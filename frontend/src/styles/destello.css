@@ -1,0 +1,84 @@
+/* Destello en reposo: una franja de luz que barre los botones cada pocos
+   segundos (Benji, 04/12/2026: nació en Automáticas y «me agradó, agrégalo a
+   las demás pestañas»).
+
+   Se carga desde index.css en la capa `components`, después de hud.css: así
+   las utilidades de Tailwind y las hojas sin capa (automaticas.css, casos.css)
+   pueden ajustarlo o apagarlo.
+
+   Dónde brilla (lo principal, no cada iconito):
+   - los botones de acción principal (`.hud-btn--solid`, de cualquier tamaño);
+   - los botones normales (`.hud-btn` sin `--sm`, `--ghost` ni `--danger`);
+   - los controles segmentados (`.hud-seg`);
+   - cualquier pieza con la clase `.destello` (para usarlo en otro lado).
+   Un botón deshabilitado no brilla. «Volver» de Casos tampoco: su ::after
+   es el corchete de la esquina.
+
+   Movimiento: el barrido solo corre con `prefers-reduced-motion:
+   no-preference`. Con «reducir movimiento» la franja se queda apagada (index.css
+   deja las animaciones en 1 ms y un ciclo infinito de 1 ms parpadearía). */
+
+:root {
+  /* Cada cuánto barre el destello (Benji: «cada 7 segundos»). */
+  --destello-reposo: 7s;
+  /* La franja: cian tenue en las orillas y un centro casi blanco. */
+  --destello-franja: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgb(0 210 255 / 0.25) 40%,
+    rgb(200 248 255 / 0.8) 50%,
+    rgb(0 210 255 / 0.25) 60%,
+    transparent 70%
+  );
+}
+
+/* Las piezas que llevan el destello encierran la franja. */
+.destello,
+.hud-btn--solid:not(.caso-volver),
+.hud-btn:not(.hud-btn--sm, .hud-btn--ghost, .hud-btn--danger, .caso-volver),
+.hud-seg {
+  position: relative;
+  overflow: hidden;
+}
+
+/* La franja, apagada hasta que le toca barrer. */
+.destello::after,
+.hud-btn--solid:not(.caso-volver)::after,
+.hud-btn:not(.hud-btn--sm, .hud-btn--ghost, .hud-btn--danger, .caso-volver)::after,
+.hud-seg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--destello-franja);
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* El barrido ocupa el primer tramo del ciclo; el resto, la franja espera
+     apagada. Todos barren a la vez, como en Automáticas. */
+  .destello::after,
+  .hud-btn--solid:not(.caso-volver, :disabled)::after,
+  .hud-btn:not(.hud-btn--sm, .hud-btn--ghost, .hud-btn--danger, .caso-volver, :disabled)::after,
+  .hud-seg::after {
+    animation: destello-barre var(--destello-reposo) var(--hud-ease) infinite;
+  }
+}
+
+/* Cruza en el primer 12 % del ciclo (unos 0.8 s de 7 s) y espera apagada el
+   resto. Los porcentajes de un @keyframes no aceptan variables. */
+@keyframes destello-barre {
+  0% {
+    opacity: 1;
+    transform: translateX(-100%);
+  }
+  12% {
+    opacity: 1;
+    transform: translateX(100%);
+  }
+  12.01%,
+  100% {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}

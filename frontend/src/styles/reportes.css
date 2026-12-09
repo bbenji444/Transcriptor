@@ -1,0 +1,108 @@
+/* «Generar reporte» (F7, ADR-0005): la ventana que ofrece el PDF y el HTML
+   interactivo de una carpeta o de una consulta.
+
+   Se carga desde localizador.css (`@import` al inicio), después de las
+   copias del monitor, que no se tocan (ADR-0001). Usa los colores del HUD
+   (cian y esmeralda) y el borde dorado tenue de las fichas (#e3c779).
+
+   - Cada formato es una tarjeta grande que se toca entera: ícono, nombre y
+     lo que trae. Mientras se genera, la elegida late y las dos se apagan.
+   - En el celular todo lo que se toca mide 44 px o más (especificación 9.6).
+
+   No hace: no dibuja el reporte (eso lo hace el servidor). */
+
+.reporte-formatos {
+  display: grid;
+  gap: 10px;
+}
+
+@media (min-width: 560px) {
+  .reporte-formatos {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.reporte-formato {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 44px;
+  padding: 14px;
+  border: 1px solid rgb(227 199 121 / 0.28);
+  border-radius: 8px;
+  background: linear-gradient(135deg, rgb(0 210 255 / 0.08), transparent 60%), rgb(2 10 16 / 0.65);
+  color: var(--hud-ink);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.2s var(--hud-ease),
+    background-color 0.2s var(--hud-ease),
+    box-shadow 0.2s var(--hud-ease);
+}
+
+.reporte-formato:hover:not(:disabled),
+.reporte-formato:focus-visible {
+  border-color: rgb(0 210 255 / 0.7);
+  box-shadow: 0 0 18px rgb(0 210 255 / 0.18);
+  outline: none;
+}
+
+.reporte-formato:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.reporte-formato[aria-busy='true'] {
+  opacity: 1;
+  border-color: rgb(52 211 153 / 0.7);
+  animation: reporte-late 1.2s ease-in-out infinite;
+}
+
+@keyframes reporte-late {
+  50% {
+    box-shadow: 0 0 22px rgb(52 211 153 / 0.35);
+  }
+}
+
+.reporte-formato-icono {
+  flex: none;
+  font-size: 28px;
+  color: var(--hud-cyan);
+}
+
+.reporte-formato:last-child .reporte-formato-icono {
+  color: #34d399;
+}
+
+.reporte-formato-texto {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.reporte-formato-texto strong {
+  font-size: 13px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+
+.reporte-formato-texto span {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--hud-muted);
+}
+
+.reporte-nota {
+  padding-left: 10px;
+  border-left: 2px solid rgb(227 199 121 / 0.45);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--hud-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reporte-formato[aria-busy='true'] {
+    animation: none;
+  }
+}

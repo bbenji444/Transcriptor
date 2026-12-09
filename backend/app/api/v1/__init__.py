@@ -1,0 +1,52 @@
+"""Versión 1 de la API REST (``/api/v1``).
+
+Junta los routers del módulo. Es propio del transcriptor: crece por fase
+(audios y carpetas en la F3, diccionario en la F4, reportes en la F5).
+
+No hace: no define rutas; cada router vive en su archivo.
+"""
+
+from fastapi import APIRouter
+
+from app.api.v1.access import router as access_router
+from app.api.v1.app_config import router as app_config_router
+from app.api.v1.auth import router as auth_router
+from app.api.v1.credits import router as credits_router
+from app.api.v1.events import router as events_router
+from app.api.v1.health import router as health_router
+
+api_router = APIRouter()
+api_router.include_router(health_router)
+api_router.include_router(app_config_router)
+api_router.include_router(auth_router)
+api_router.include_router(access_router)
+api_router.include_router(credits_router)
+api_router.include_router(events_router)
+
+# Etiquetas de OpenAPI, en el orden en que se muestran en /api/v1/docs.
+OPENAPI_TAGS = [
+    {"name": "diagnóstico", "description": "Salud del sistema y configuración de la pantalla."},
+    {
+        "name": "acceso",
+        "description": (
+            "Entrar con una llave orc_live_… (cookie de sesión) o mandarla en "
+            "Authorization: Bearer; personas y llaves, solo superusuarios (ADR-0042 del monitor)."
+        ),
+    },
+    {
+        "name": "créditos",
+        "description": (
+            "Cada minuto de audio transcrito, empezado, gasta los créditos del precio "
+            "«Minuto de audio»; los superusuarios son ilimitados. Pedir más, aprobar o "
+            "rechazar solicitudes, asignar saldos y poner el precio (ADR-0005)."
+        ),
+    },
+    {
+        "name": "avisos en vivo",
+        "description": (
+            "Flujo de Server-Sent Events con los cambios que la persona puede ver (solo "
+            "tipo, id y etapa, nunca nombres ni texto de los audios), para que la "
+            "pantalla se actualice sola."
+        ),
+    },
+]

@@ -1,0 +1,75 @@
+/* El color de cada número, mate y con relieve (Benji, 04/12/2026: «no tan
+   neones… más mate, con algún efecto 3D… formal… sombras»; su jefe: «que no
+   sean tan IA o tan brillosos»).
+
+   1. `.color-3d`: la cuenta de color. Un círculo del color de un número con
+      relieve de cuenta pulida: una luz suave arriba a la izquierda, la orilla
+      de abajo más oscura, un filo fino oscuro y una sombra corta debajo. Sin
+      brillo alrededor (nada de neón). Se usa en la paleta del color, la
+      línea de tiempo, las coincidencias y las fichas del mapa:
+
+        <span className="color-3d" style={{ '--color-3d': color }} aria-hidden="true" />
+
+      - `--color-3d`: el color del número (sin darlo, el azul acero de fábrica).
+      - `--color-3d-lado`: el lado de la cuenta (10 px si no se da). El
+        relieve va en porcentajes: se ve igual de 7 que de 22 px.
+
+   2. Los brillos de la HUD (hud.css, copia del monitor que no se toca,
+      ADR-0001) dentro de «Casos» y su reproductor: el título, los rótulos
+      de sección, los botones de ícono al pasar el ratón y el punto de los
+      chips. Solo bajo `.caso-raiz` y `.trayecto` (el reproductor va en un
+      portal al `body` en la «Vista en globo»): las demás pantallas siguen
+      como el monitor.
+
+   Esta hoja va después de casos.css y coincidencias.css (localizador.css):
+   a la par de especificidad, gana. */
+
+/* ── 1. La cuenta de color ──────────────────────────────────────────────── */
+.color-3d {
+  display: inline-block;
+  flex: none;
+  width: var(--color-3d-lado, 10px);
+  height: var(--color-3d-lado, 10px);
+  border-radius: 50%;
+  /* De arriba hacia abajo: la luz (arriba a la izquierda), la orilla que
+     se oscurece hacia afuera, la mitad de abajo en sombra y el color. */
+  background:
+    radial-gradient(
+      circle at 34% 30%,
+      rgb(255 255 255 / 0.5) 0,
+      rgb(255 255 255 / 0.14) 24%,
+      transparent 48%
+    ),
+    radial-gradient(circle at 50% 45%, transparent 56%, rgb(0 0 0 / 0.26) 100%),
+    linear-gradient(to bottom, transparent 50%, rgb(0 0 0 / 0.16)), var(--color-3d, #4a90b8);
+  /* El filo fino oscuro (separa la cuenta de un fondo claro) y la sombra
+     corta abajo: se asienta sobre la ficha, no flota. */
+  box-shadow:
+    inset 0 0 0 1px rgb(2 6 23 / 0.35),
+    0 1px 1.5px rgb(0 0 0 / 0.45);
+  vertical-align: middle;
+}
+/* Con «Colores forzados» (alto contraste de Windows) el navegador quita los
+   fondos: la cuenta perdería su color, que es lo que dice de quién es. */
+@media (forced-colors: active) {
+  .color-3d {
+    forced-color-adjust: none;
+  }
+}
+
+/* ── 2. Sin brillos de neón en «Casos» ──────────────────────────────────── */
+:is(.caso-raiz, .trayecto) :is(.hud-title, .hud-section-title) {
+  text-shadow: none;
+}
+:is(.caso-raiz, .trayecto) .hud-icon-btn:hover:not(:disabled) {
+  text-shadow: none;
+}
+/* El punto de los chips: una cuenta chica, mate, en vez de un foco. */
+:is(.caso-raiz, .trayecto) .hud-dot {
+  background:
+    radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.45) 0, transparent 52%),
+    var(--chip, var(--hud-cyan));
+  box-shadow:
+    inset 0 0 0 1px rgb(2 6 23 / 0.3),
+    0 1px 1px rgb(0 0 0 / 0.45);
+}
