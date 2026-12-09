@@ -1,46 +1,39 @@
 /**
- * Créditos de consulta (Benji, 07/12/2026: «cada consulta se va a hacer que
- * se gaste un crédito»). Lo que decidió Benji:
+ * Créditos de transcripción (ADR-0005; vienen de los créditos de consulta
+ * del localizador, su ADR-0010). Lo que cuenta:
  *
- * - gastan crédito las consultas que respondieron (con o sin ubicación); un
- *   error de la compañía o una cancelada no gastan;
- * - cada compañía tiene su **precio** por consulta, que ponen los
- *   superusuarios (Telcel y Altán arrancan en 1) y se pueden agregar otras
- *   («por si en el futuro yo quiero tener AT&T»): quedan «sin conectar»
- *   hasta que el servicio interno las consulte;
+ * - cada audio transcrito gasta el **precio del minuto** por cada minuto
+ *   empezado (35 s = 1 minuto; 61 s = 2); un audio que falla no gasta;
+ * - el precio lo ponen los superusuarios en «Accesos → Créditos» (arranca
+ *   en 1 crédito por minuto);
  * - los superusuarios tienen créditos ilimitados (`balance: null`);
  * - una persona nueva empieza en 0: un superusuario le asigna los créditos;
  * - para tener más, la persona pide un paquete (`requestCredits`) y un
- *   superusuario aprueba o rechaza la solicitud en «Accesos → Créditos»; el
- *   pago es por fuera;
- * - sin créditos no deja buscar (la pantalla avisa y ofrece pedir más); sus
- *   automáticas se saltan la corrida.
+ *   superusuario aprueba o rechaza la solicitud en «Accesos → Créditos»;
+ * - sin créditos no deja subir audios (la pantalla avisa y ofrece pedir más).
  *
  * El contrato con el servidor (`backend/app/api/v1/credits.py`):
  *
  * - `GET  /credits/me` → `{balance, unlimited, requests[]}`;
  * - `POST /credits/requests` `{amount, note}` → la solicitud (201);
- * - `GET  /credits/prices` → `{items: [{code, name, cost, connected}]}` (todos);
+ * - `GET  /credits/prices` → `{items: [{code, name, cost}]}` (todos);
  * - `GET  /credits/requests` (superusuario) → `{items[]}` (todas, pendientes primero);
  * - `POST /credits/requests/{id}/approve` y `/reject` (superusuario) → la solicitud;
  * - `GET  /credits/users` (superusuario) → `{items: [{userId, balance}]}`;
  * - `PUT  /credits/users/{id}` (superusuario) `{balance}` → `{userId, balance}`;
  * - `POST /credits/users/{id}/top-up` (superusuario) `{amount}` → `{userId, balance}`;
- * - `POST /credits/prices` (superusuario) `{name, cost}` → la compañía (201);
- * - `PUT  /credits/prices/{code}` (superusuario) `{cost}` → la compañía;
- * - `DELETE /credits/prices/{code}` (superusuario, solo sin conectar) → 204.
+ * - `PUT  /credits/prices/{code}` (superusuario) `{cost}` → el precio.
  *
  * Mientras el servidor responda 404 (no tiene estas rutas), todo corre en
  * **modo demostración**: en la memoria de la pestaña, con datos de ejemplo, y
  * la pantalla lo dice (`demo: true`). Al recargar se pierde.
  *
  * Lo usan los hooks de `hooks/useCredits.ts`. No hace: no cobra ni revisa el
- * saldo antes de una consulta (eso lo hará el servidor).
+ * saldo antes de subir un audio (eso lo hace el servidor).
  */
 import { apiUrl } from '../config/api';
 import type { Role } from './auth';
 import { ApiError, badFormat, requestJson } from './http';
-import { LOOKUP_SOURCES } from './lookups';
 
 /** Cómo va una solicitud de créditos. */
 export type CreditRequestStatus = 'pending' | 'approved' | 'rejected';
@@ -80,23 +73,21 @@ export interface UserCredits {
   balance: number | null;
 }
 
-/** Lo que cuesta consultar en una compañía. */
-export interface CompanyPrice {
-  /** `fuente_a` (Telcel), `fuente_b` (Altán) o la clave de una nueva («att»). */
+/** Un precio: hoy solo el del minuto de audio. */
+export interface CreditPrice {
+  /** `audio_minute`. */
   code: string;
   name: string;
-  /** Créditos por consulta respondida (0 = gratis). */
+  /** Créditos por minuto de audio, empezado (0 = gratis). */
   cost: number;
-  /** Si el servicio interno ya la consulta (las nuevas quedan sin conectar). */
-  connected: boolean;
 }
 
-/** Lo que cuesta una consulta si su compañía no tiene precio (el de arranque). */
-export const DEFAULT_LOOKUP_COST = 1;
-/** Lo más que puede costar una consulta (`MAX_LOOKUP_COST` del servidor). */
-export const MAX_LOOKUP_COST = 1_000;
-/** Largo máximo del nombre de una compañía (`COMPANY_NAME_MAX_CHARS`). */
-export const COMPANY_NAME_MAX_CHARS = 40;
+/** La clave del precio del minuto de audio. */
+export const AUDIO_MINUTE = 'audio_minute';
+/** Lo que cuesta un minuto si no hay precio guardado (el de arranque). */
+export const DEFAULT_MINUTE_COST = 1;
+/** Lo más que puede costar un minuto (`MAX_MINUTE_COST` del servidor). */
+export const MAX_MINUTE_COST = 1_000;
 
 /** Los paquetes que se ofrecen al pedir más (Benji los puede cambiar). */
 export const CREDIT_PACKS: readonly number[] = [50, 100, 250, 500];
@@ -142,15 +133,15 @@ export function parseCreditRequest(body: unknown): CreditRequest {
 }
 
 /**
- * Revisa la forma del precio de una compañía.
+ * Revisa la forma de un precio.
  *
  * @throws {ApiError} `bad_format` si falta algo.
  */
-export function parseCompanyPrice(body: unknown): CompanyPrice {
+export function parseCreditPrice(body: unknown): CreditPrice {
   if (!isObject(body)) throw badFormat();
-  const { code, name, cost, connected } = body;
+  const { code, name, cost } = body;
   if (typeof code !== 'string' || typeof name !== 'string' || !isCount(cost)) throw badFormat();
-  return { code, name, cost, connected: connected === true };
+  return { code, name, cost };
 }
 
 function parseBalance(value: unknown): number | null {
@@ -172,7 +163,7 @@ interface DemoState {
   balances: Map<number, number>;
   requests: CreditRequest[];
   nextId: number;
-  prices: CompanyPrice[];
+  prices: CreditPrice[];
 }
 
 /** Quién soy en la demostración (lo pone `useCredits` con `/auth/me`). */
@@ -213,12 +204,7 @@ function demoState(): DemoState {
       },
     ],
     nextId: 3,
-    prices: LOOKUP_SOURCES.map((option) => ({
-      code: option.value,
-      name: option.label,
-      cost: DEFAULT_LOOKUP_COST,
-      connected: true,
-    })),
+    prices: [{ code: AUDIO_MINUTE, name: 'Minuto de audio', cost: DEFAULT_MINUTE_COST }],
   };
   return demo;
 }
@@ -398,12 +384,12 @@ export async function topUpCredits(userId: number, amount: number): Promise<User
   }
 }
 
-/** Lo que cuesta cada compañía: las conectadas primero (cualquier persona). */
-export async function listCreditPrices(signal?: AbortSignal): Promise<CompanyPrice[]> {
+/** Lo que cuesta un minuto de audio (cualquier persona). */
+export async function listCreditPrices(signal?: AbortSignal): Promise<CreditPrice[]> {
   try {
     const body = await requestJson(apiUrl(`${BASE}/prices`), { signal });
     if (!isObject(body) || !Array.isArray(body.items)) throw badFormat();
-    return body.items.map(parseCompanyPrice);
+    return body.items.map(parseCreditPrice);
   } catch (error) {
     if (!missingRoute(error)) throw error;
     return demoState().prices.map((price) => ({ ...price }));
@@ -411,57 +397,23 @@ export async function listCreditPrices(signal?: AbortSignal): Promise<CompanyPri
 }
 
 function checkCost(cost: number): void {
-  if (!Number.isInteger(cost) || cost < 0 || cost > MAX_LOOKUP_COST) {
+  if (!Number.isInteger(cost) || cost < 0 || cost > MAX_MINUTE_COST) {
     throw new ApiError(
-      `El precio va de 0 a ${MAX_LOOKUP_COST.toLocaleString('es-MX')} créditos por consulta.`,
+      `El precio va de 0 a ${MAX_MINUTE_COST.toLocaleString('es-MX')} créditos por minuto.`,
       'invalid_credit_price',
     );
   }
 }
 
 /**
- * Agrega una compañía con su precio (superusuario). Queda «sin conectar».
- *
- * @throws {ApiError} `invalid_credit_price` si el nombre o el precio no sirven;
- *   `credit_price_conflict` si ya existe.
- */
-export async function addCreditPrice(name: string, cost: number): Promise<CompanyPrice> {
-  const clean = name.trim().replace(/\s+/g, ' ');
-  if (clean === '' || clean.length > COMPANY_NAME_MAX_CHARS) {
-    throw new ApiError(
-      `Escribe el nombre de la compañía (hasta ${String(COMPANY_NAME_MAX_CHARS)} caracteres).`,
-      'invalid_credit_price',
-    );
-  }
-  checkCost(cost);
-  try {
-    return parseCompanyPrice(
-      await requestJson(apiUrl(`${BASE}/prices`), {
-        method: 'POST',
-        body: { name: clean, cost },
-      }),
-    );
-  } catch (error) {
-    if (!missingRoute(error)) throw error;
-    const prices = demoState().prices;
-    if (prices.some((price) => price.name.toLowerCase() === clean.toLowerCase())) {
-      throw new ApiError('Ya hay una compañía con ese nombre.', 'credit_price_conflict');
-    }
-    const created = { code: clean.toLowerCase(), name: clean, cost, connected: false };
-    prices.push(created);
-    return { ...created };
-  }
-}
-
-/**
- * Cambia lo que cuesta una compañía (superusuario).
+ * Cambia lo que cuesta un minuto de audio (superusuario).
  *
  * @throws {ApiError} `invalid_credit_price` si el precio no sirve.
  */
-export async function setCreditPrice(code: string, cost: number): Promise<CompanyPrice> {
+export async function setCreditPrice(code: string, cost: number): Promise<CreditPrice> {
   checkCost(cost);
   try {
-    return parseCompanyPrice(
+    return parseCreditPrice(
       await requestJson(apiUrl(`${BASE}/prices/${encodeURIComponent(code)}`), {
         method: 'PUT',
         body: { cost },
@@ -473,19 +425,6 @@ export async function setCreditPrice(code: string, cost: number): Promise<Compan
     if (!found) throw error;
     found.cost = cost;
     return { ...found };
-  }
-}
-
-/** Quita una compañía sin conectar (superusuario). */
-export async function removeCreditPrice(code: string): Promise<void> {
-  try {
-    await requestJson(apiUrl(`${BASE}/prices/${encodeURIComponent(code)}`), {
-      method: 'DELETE',
-    });
-  } catch (error) {
-    if (!missingRoute(error)) throw error;
-    const state = demoState();
-    state.prices = state.prices.filter((price) => price.code !== code || price.connected);
   }
 }
 

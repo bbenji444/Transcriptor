@@ -167,9 +167,9 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/.prettierignore` | `a5b26b92bccd` | `a5b26b92bccd` | idéntico | |
 | `frontend/.prettierrc.json` | `733f4d43cd40` | `733f4d43cd40` | idéntico | |
 | `frontend/eslint.config.js` | `a80213dc4a8d` | `a80213dc4a8d` | idéntico | |
-| `frontend/index.html` | `99b42d152e3b` | `99b42d152e3b` | idéntico | |
-| `frontend/package-lock.json` | `e22057f1280e` | `e22057f1280e` | idéntico | |
-| `frontend/package.json` | `4142a27254c4` | `4142a27254c4` | idéntico | |
+| `frontend/index.html` | `99b42d152e3b` | `99b42d152e3b` | adaptado | Título «Transcriptor» e icono de Oráculo (sin globo) |
+| `frontend/package-lock.json` | `e22057f1280e` | `e22057f1280e` | adaptado | Sin MapLibre ni Protomaps |
+| `frontend/package.json` | `4142a27254c4` | `4142a27254c4` | adaptado | Nombre y descripción del transcriptor; sin MapLibre ni Protomaps |
 | `frontend/src/assets/brand/README.md` | `3a928252a27a` | `3a928252a27a` | idéntico | |
 | `frontend/src/assets/brand/oraculo-icon.svg` | `2a412dba3c1f` | `2a412dba3c1f` | idéntico | |
 | `frontend/src/assets/fonts/LICENSE-Exo2.txt` | `7644b74e0721` | `7644b74e0721` | idéntico | |
@@ -189,15 +189,15 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/assets/fonts/roboto-300.woff2` | `299f10a52fe1` | `299f10a52fe1` | idéntico | |
 | `frontend/src/assets/fonts/roboto-400.woff2` | `425c0713a817` | `425c0713a817` | idéntico | |
 | `frontend/src/assets/fonts/roboto-500.woff2` | `5bcc3aa180e7` | `5bcc3aa180e7` | idéntico | |
-| `frontend/src/components/Access/AccessPage.tsx` | `e482aa71eaaa` | `e482aa71eaaa` | idéntico | |
+| `frontend/src/components/Access/AccessPage.tsx` | `e482aa71eaaa` | `e482aa71eaaa` | adaptado | Sin «Búsquedas» del equipo |
 | `frontend/src/components/Access/ApiKeyRow.test.tsx` | `2701ddf137ff` | `2701ddf137ff` | idéntico | |
 | `frontend/src/components/Access/ApiKeyRow.tsx` | `678b4c45e060` | `678b4c45e060` | idéntico | |
 | `frontend/src/components/Access/AuditTrail.tsx` | `647a06188069` | `647a06188069` | idéntico | |
 | `frontend/src/components/Access/LoginSettings.tsx` | `2949408d9b2c` | `2949408d9b2c` | idéntico | |
 | `frontend/src/components/Access/NewKeyNotice.tsx` | `2e625e8ea026` | `2e625e8ea026` | idéntico | |
 | `frontend/src/components/Access/SecurityActions.tsx` | `bdd22e1a31bf` | `bdd22e1a31bf` | idéntico | |
-| `frontend/src/components/Access/TeamFilters.tsx` | `f70320f80ebc` | `f70320f80ebc` | idéntico | |
-| `frontend/src/components/Access/TeamSummary.tsx` | `19f34b4d67e2` | `19f34b4d67e2` | idéntico | |
+| `frontend/src/components/Access/TeamFilters.tsx` | `f70320f80ebc` | `f70320f80ebc` | quitado | «Búsquedas» del equipo (consultas) |
+| `frontend/src/components/Access/TeamSummary.tsx` | `19f34b4d67e2` | `19f34b4d67e2` | quitado | «Búsquedas» del equipo (consultas) |
 | `frontend/src/components/Access/TemporaryPasswordNotice.tsx` | `11e474a541fe` | `11e474a541fe` | idéntico | |
 | `frontend/src/components/Access/UserForm.tsx` | `be714cb9a016` | `be714cb9a016` | idéntico | |
 | `frontend/src/components/Access/UserKeys.tsx` | `151d462f080c` | `151d462f080c` | idéntico | |
@@ -213,16 +213,16 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/components/Auth/UserCapsule.tsx` | `4245523f089e` | `4245523f089e` | idéntico | |
 | `frontend/src/components/ConfirmDelete.test.tsx` | `2b5ccf7af026` | `2b5ccf7af026` | idéntico | |
 | `frontend/src/components/ConfirmDelete.tsx` | `29a3e3cc3269` | `29a3e3cc3269` | idéntico | |
-| `frontend/src/components/Credits/CreditCost.tsx` | `c5fd2c33c64c` | `c5fd2c33c64c` | idéntico | |
-| `frontend/src/components/Credits/CreditsAdmin.tsx` | `f68c3ab21705` | `f68c3ab21705` | idéntico | |
+| `frontend/src/components/Credits/CreditCost.tsx` | `c5fd2c33c64c` | `c5fd2c33c64c` | adaptado | Costo de un audio: minutos × precio del minuto |
+| `frontend/src/components/Credits/CreditsAdmin.tsx` | `f68c3ab21705` | `f68c3ab21705` | adaptado | Un solo precio, el del minuto de audio: sin compañías |
 | `frontend/src/components/Credits/CreditsButton.tsx` | `850b07597cc4` | `850b07597cc4` | idéntico | |
-| `frontend/src/components/Credits/MyCreditsDialog.tsx` | `d1bd6215228e` | `d1bd6215228e` | idéntico | |
+| `frontend/src/components/Credits/MyCreditsDialog.tsx` | `d1bd6215228e` | `d1bd6215228e` | adaptado | Precio del minuto de audio en vez del de cada compañía |
 | `frontend/src/components/Deliveries/Modal.test.tsx` | `54e902275ad9` | `54e902275ad9` | idéntico | |
-| `frontend/src/components/Deliveries/Modal.tsx` | `d2547642c176` | `d2547642c176` | idéntico | |
-| `frontend/src/components/LiveUpdatesProvider.test.tsx` | `f036ac16c0ca` | `f036ac16c0ca` | idéntico | |
-| `frontend/src/components/LiveUpdatesProvider.tsx` | `5b0a2577d7c9` | `5b0a2577d7c9` | idéntico | |
-| `frontend/src/components/Reports/ReportButton.test.tsx` | `39a32726c75a` | `39a32726c75a` | idéntico | |
-| `frontend/src/components/Reports/ReportButton.tsx` | `041e5e46eb2f` | `041e5e46eb2f` | idéntico | |
+| `frontend/src/components/Deliveries/Modal.tsx` | `d2547642c176` | `d2547642c176` | adaptado | Sin el vidrio del globo (`GLASS`) |
+| `frontend/src/components/LiveUpdatesProvider.test.tsx` | `f036ac16c0ca` | `f036ac16c0ca` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
+| `frontend/src/components/LiveUpdatesProvider.tsx` | `5b0a2577d7c9` | `5b0a2577d7c9` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
+| `frontend/src/components/Reports/ReportButton.test.tsx` | `39a32726c75a` | `39a32726c75a` | quitado | Reportes de consultas; los del transcriptor llegan en F5 |
+| `frontend/src/components/Reports/ReportButton.tsx` | `041e5e46eb2f` | `041e5e46eb2f` | quitado | Reportes de consultas; los del transcriptor llegan en F5 |
 | `frontend/src/components/UndoToast.tsx` | `1e7c27365514` | `1e7c27365514` | idéntico | |
 | `frontend/src/components/ui/CountUp.tsx` | `ac5045635a92` | `ac5045635a92` | idéntico | |
 | `frontend/src/components/ui/DecodeText.test.tsx` | `592aa3950340` | `592aa3950340` | idéntico | |
@@ -243,87 +243,88 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/components/ui/HudTimePicker.test.tsx` | `d12bfa86ff86` | `d12bfa86ff86` | idéntico | |
 | `frontend/src/components/ui/HudTimePicker.tsx` | `ead285f76b99` | `ead285f76b99` | idéntico | |
 | `frontend/src/components/ui/Icon.test.tsx` | `2156368d4c9f` | `2156368d4c9f` | idéntico | |
-| `frontend/src/components/ui/Icon.tsx` | `619cc5d8bb51` | `619cc5d8bb51` | idéntico | |
+| `frontend/src/components/ui/Icon.tsx` | `619cc5d8bb51` | `619cc5d8bb51` | adaptado | Iconos de la maqueta del transcriptor |
 | `frontend/src/components/ui/README.md` | `91926097c767` | `91926097c767` | idéntico | |
 | `frontend/src/components/ui/SectionHeading.tsx` | `aff4db30a967` | `aff4db30a967` | idéntico | |
-| `frontend/src/components/ui/Sparkline.tsx` | `dc659f7b2c5a` | `dc659f7b2c5a` | idéntico | |
+| `frontend/src/components/ui/Sparkline.tsx` | `dc659f7b2c5a` | `dc659f7b2c5a` | quitado | Solo la usaba «Búsquedas» del equipo |
 | `frontend/src/config/api.test.ts` | `a74fa6cab3aa` | `a74fa6cab3aa` | idéntico | |
 | `frontend/src/config/api.ts` | `e2cbc4c9cbbf` | `e2cbc4c9cbbf` | idéntico | |
-| `frontend/src/hooks/liveUpdates.test.ts` | `e86f0c42ee5b` | `e86f0c42ee5b` | idéntico | |
-| `frontend/src/hooks/liveUpdates.ts` | `2935df5e50af` | `2935df5e50af` | idéntico | |
+| `frontend/src/hooks/liveUpdates.test.ts` | `e86f0c42ee5b` | `e86f0c42ee5b` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
+| `frontend/src/hooks/liveUpdates.ts` | `2935df5e50af` | `2935df5e50af` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
 | `frontend/src/hooks/useAccess.ts` | `c34127516fca` | `c34127516fca` | idéntico | |
 | `frontend/src/hooks/useAppConfig.ts` | `3047ebee4e81` | `3047ebee4e81` | idéntico | |
-| `frontend/src/hooks/useAuth.test.tsx` | `0f575dc72d4a` | `0f575dc72d4a` | idéntico | |
-| `frontend/src/hooks/useAuth.ts` | `7a2109d75679` | `7a2109d75679` | idéntico | |
-| `frontend/src/hooks/useCases.ts` | `5a6489ea7285` | `5a6489ea7285` | idéntico | |
-| `frontend/src/hooks/useCredits.ts` | `6a81afcd9d4b` | `6a81afcd9d4b` | idéntico | |
+| `frontend/src/hooks/useAuth.test.tsx` | `0f575dc72d4a` | `0f575dc72d4a` | adaptado | Al salir solo limpia el almacén de avisos |
+| `frontend/src/hooks/useAuth.ts` | `7a2109d75679` | `7a2109d75679` | adaptado | Al salir solo limpia el almacén de avisos |
+| `frontend/src/hooks/useCases.ts` | `5a6489ea7285` | `5a6489ea7285` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
+| `frontend/src/hooks/useCredits.ts` | `6a81afcd9d4b` | `6a81afcd9d4b` | adaptado | Costo de un audio; sin agregar ni quitar compañías |
 | `frontend/src/hooks/useDebouncedValue.ts` | `435077338083` | `435077338083` | idéntico | |
-| `frontend/src/hooks/useDownloads.test.ts` | `b5641b078a50` | `b5641b078a50` | idéntico | |
-| `frontend/src/hooks/useDownloads.ts` | `426fac0cc18d` | `426fac0cc18d` | idéntico | |
+| `frontend/src/hooks/useDownloads.test.ts` | `b5641b078a50` | `b5641b078a50` | quitado | Descargas de reportes de consultas |
+| `frontend/src/hooks/useDownloads.ts` | `426fac0cc18d` | `426fac0cc18d` | quitado | Descargas de reportes de consultas |
 | `frontend/src/hooks/useMediaQuery.test.ts` | `1e11d59a0417` | `1e11d59a0417` | idéntico | |
 | `frontend/src/hooks/useMediaQuery.ts` | `31661f7db28a` | `31661f7db28a` | idéntico | |
 | `frontend/src/hooks/useOffline.ts` | `01f697d140b5` | `01f697d140b5` | idéntico | |
-| `frontend/src/main.tsx` | `3fb4d2987885` | `3fb4d2987885` | idéntico | |
+| `frontend/src/main.tsx` | `3fb4d2987885` | `3fb4d2987885` | adaptado | Carga `styles/transcriptor.css` después de las copias |
 | `frontend/src/services/access.test.ts` | `98ae0d7359d1` | `98ae0d7359d1` | idéntico | |
 | `frontend/src/services/access.ts` | `976e459377b5` | `976e459377b5` | idéntico | |
 | `frontend/src/services/appConfig.test.ts` | `3e65c030eccb` | `3e65c030eccb` | idéntico | |
 | `frontend/src/services/appConfig.ts` | `a52ef88a85ff` | `a52ef88a85ff` | idéntico | |
-| `frontend/src/services/auth.ts` | `719b02e8ab91` | `719b02e8ab91` | idéntico | |
-| `frontend/src/services/cases.test.ts` | `f3bbae1be310` | `f3bbae1be310` | idéntico | |
-| `frontend/src/services/cases.ts` | `2d70651dac9d` | `2d70651dac9d` | idéntico | |
+| `frontend/src/services/auth.ts` | `719b02e8ab91` | `719b02e8ab91` | adaptado | Secciones del transcriptor |
+| `frontend/src/services/cases.test.ts` | `f3bbae1be310` | `f3bbae1be310` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
+| `frontend/src/services/cases.ts` | `2d70651dac9d` | `2d70651dac9d` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
 | `frontend/src/services/credits.test.ts` | `6295bb95b6a2` | `6295bb95b6a2` | idéntico | |
-| `frontend/src/services/credits.ts` | `65e6bf383593` | `65e6bf383593` | idéntico | |
-| `frontend/src/services/events.ts` | `afda1a6ae982` | `afda1a6ae982` | idéntico | |
+| `frontend/src/services/credits.ts` | `65e6bf383593` | `65e6bf383593` | adaptado | Precio del minuto de audio en vez del de cada compañía |
+| `frontend/src/services/events.ts` | `afda1a6ae982` | `afda1a6ae982` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
 | `frontend/src/services/http.test.ts` | `5380ca4b6463` | `5380ca4b6463` | idéntico | |
 | `frontend/src/services/http.ts` | `d8830cf21fc3` | `d8830cf21fc3` | idéntico | |
-| `frontend/src/services/reports.test.ts` | `401d48a4f98f` | `401d48a4f98f` | idéntico | |
-| `frontend/src/services/reports.ts` | `50ac9c231e0b` | `50ac9c231e0b` | idéntico | |
-| `frontend/src/store/access.ts` | `1343a84f2d9b` | `1343a84f2d9b` | idéntico | |
-| `frontend/src/store/cases.test.ts` | `9e990e95d762` | `9e990e95d762` | idéntico | |
-| `frontend/src/store/cases.ts` | `fc91a3ff9907` | `fc91a3ff9907` | idéntico | |
+| `frontend/src/services/reports.test.ts` | `401d48a4f98f` | `401d48a4f98f` | quitado | Reportes de consultas; los del transcriptor llegan en F5 |
+| `frontend/src/services/reports.ts` | `50ac9c231e0b` | `50ac9c231e0b` | quitado | Reportes de consultas; los del transcriptor llegan en F5 |
+| `frontend/src/store/access.ts` | `1343a84f2d9b` | `1343a84f2d9b` | adaptado | Sin «Búsquedas» del equipo |
+| `frontend/src/store/cases.test.ts` | `9e990e95d762` | `9e990e95d762` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
+| `frontend/src/store/cases.ts` | `fc91a3ff9907` | `fc91a3ff9907` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
 | `frontend/src/store/connection.ts` | `21b0518cf034` | `21b0518cf034` | idéntico | |
-| `frontend/src/store/live.ts` | `e8883798e9bf` | `e8883798e9bf` | idéntico | |
-| `frontend/src/store/session.test.ts` | `ef0cc09839f4` | `ef0cc09839f4` | idéntico | |
-| `frontend/src/store/session.ts` | `3db51b695d1b` | `3db51b695d1b` | idéntico | |
+| `frontend/src/store/live.ts` | `e8883798e9bf` | `e8883798e9bf` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
+| `frontend/src/store/session.test.ts` | `ef0cc09839f4` | `ef0cc09839f4` | quitado | Estado de la pantalla «Localizar» |
+| `frontend/src/store/session.ts` | `3db51b695d1b` | `3db51b695d1b` | quitado | Estado de la pantalla «Localizar» |
 | `frontend/src/styles/casos.css` | `0acd0d44cb28` | `0acd0d44cb28` | idéntico | |
 | `frontend/src/styles/colores3d.css` | `189a3a69c720` | `189a3a69c720` | idéntico | |
 | `frontend/src/styles/desplegables.css` | `d4197cd9a363` | `d4197cd9a363` | idéntico | |
 | `frontend/src/styles/destello.css` | `fbadf02315c1` | `fbadf02315c1` | idéntico | |
 | `frontend/src/styles/hud.css` | `6a3dea596446` | `6a3dea596446` | idéntico | |
 | `frontend/src/styles/index.css` | `3d4cc5378b4c` | `3d4cc5378b4c` | idéntico | |
+| `frontend/src/styles/mando.css` | `f73af9a29d82` | `f73af9a29d82` | idéntico | |
 | `frontend/src/styles/reportes.css` | `f49bdbc3bf8b` | `f49bdbc3bf8b` | idéntico | |
 | `frontend/src/styles/secciones-celular.css` | `74b98b6671cc` | `74b98b6671cc` | idéntico | |
-| `frontend/src/styles/vidrio.css` | `23d2a9075189` | `23d2a9075189` | idéntico | |
+| `frontend/src/styles/vidrio.css` | `23d2a9075189` | `23d2a9075189` | quitado | Dejaba ver el globo detrás de los paneles; sin globo, el acabado es el mate de la maqueta |
 | `frontend/src/test/withQuery.tsx` | `e208b4cf8ce5` | `e208b4cf8ce5` | idéntico | |
 | `frontend/src/ui/calendar.test.ts` | `f8d4653b8a10` | `f8d4653b8a10` | idéntico | |
 | `frontend/src/ui/calendar.ts` | `fd658eb83d8b` | `fd658eb83d8b` | idéntico | |
-| `frontend/src/ui/casePeriod.test.ts` | `bcc8f67a82c4` | `bcc8f67a82c4` | idéntico | |
-| `frontend/src/ui/casePeriod.ts` | `8c4cfb729190` | `8c4cfb729190` | idéntico | |
-| `frontend/src/ui/cases.test.ts` | `818b10e94824` | `818b10e94824` | idéntico | |
-| `frontend/src/ui/cases.ts` | `fab1092f82fa` | `fab1092f82fa` | idéntico | |
+| `frontend/src/ui/casePeriod.test.ts` | `bcc8f67a82c4` | `bcc8f67a82c4` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
+| `frontend/src/ui/casePeriod.ts` | `8c4cfb729190` | `8c4cfb729190` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
+| `frontend/src/ui/cases.test.ts` | `818b10e94824` | `818b10e94824` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
+| `frontend/src/ui/cases.ts` | `fab1092f82fa` | `fab1092f82fa` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
 | `frontend/src/ui/copyText.test.ts` | `6addf4da2031` | `6addf4da2031` | idéntico | |
 | `frontend/src/ui/copyText.ts` | `2c745c457794` | `2c745c457794` | idéntico | |
-| `frontend/src/ui/credits.ts` | `674cb31918a1` | `674cb31918a1` | idéntico | |
+| `frontend/src/ui/credits.ts` | `674cb31918a1` | `674cb31918a1` | adaptado | Minutos cobrables y costo de un audio |
 | `frontend/src/ui/dates.test.ts` | `d9173102f6aa` | `d9173102f6aa` | idéntico | |
 | `frontend/src/ui/dates.ts` | `c123bbed35e4` | `c123bbed35e4` | idéntico | |
 | `frontend/src/ui/elapsed.test.ts` | `55a771970560` | `55a771970560` | idéntico | |
 | `frontend/src/ui/elapsed.ts` | `93c8454a8dbe` | `93c8454a8dbe` | idéntico | |
 | `frontend/src/ui/enterKey.ts` | `68de8430b4c7` | `68de8430b4c7` | idéntico | |
 | `frontend/src/ui/hudCollapse.ts` | `6c6700f950b3` | `6c6700f950b3` | idéntico | |
-| `frontend/src/ui/motion.test.ts` | `a48a53f2a0ea` | `a48a53f2a0ea` | idéntico | |
+| `frontend/src/ui/motion.test.ts` | `a48a53f2a0ea` | `a48a53f2a0ea` | adaptado | Sin la prueba de `Sparkline` |
 | `frontend/src/ui/motion.ts` | `7d5abe9de428` | `7d5abe9de428` | idéntico | |
-| `frontend/src/ui/notify.test.ts` | `26b8dacea17a` | `26b8dacea17a` | idéntico | |
-| `frontend/src/ui/notify.ts` | `ba8aba3956c0` | `ba8aba3956c0` | idéntico | |
+| `frontend/src/ui/notify.test.ts` | `26b8dacea17a` | `26b8dacea17a` | quitado | Avisos de consultas en curso |
+| `frontend/src/ui/notify.ts` | `ba8aba3956c0` | `ba8aba3956c0` | quitado | Avisos de consultas en curso |
 | `frontend/src/ui/select.test.ts` | `8244b48e96fb` | `8244b48e96fb` | idéntico | |
 | `frontend/src/ui/select.ts` | `ee8ce2cf5468` | `ee8ce2cf5468` | idéntico | |
-| `frontend/src/ui/texts.ts` | `db56dd6f14d7` | `db56dd6f14d7` | idéntico | |
+| `frontend/src/ui/texts.ts` | `db56dd6f14d7` | `db56dd6f14d7` | adaptado | Solo el selector de hora, las secciones y los créditos por minuto; cada fase agrega sus frases |
 | `frontend/src/ui/timePicker.test.ts` | `acc79a680abe` | `acc79a680abe` | idéntico | |
 | `frontend/src/ui/timePicker.ts` | `0ccaf49a1fcd` | `0ccaf49a1fcd` | idéntico | |
-| `frontend/src/ui/waiting.ts` | `7bedc3f14631` | `7bedc3f14631` | idéntico | |
+| `frontend/src/ui/waiting.ts` | `7bedc3f14631` | `7bedc3f14631` | quitado | Espera de consultas en curso |
 | `frontend/tsconfig.app.json` | `543b7b96f860` | `543b7b96f860` | idéntico | |
 | `frontend/tsconfig.json` | `e8d6f7b50828` | `e8d6f7b50828` | idéntico | |
 | `frontend/tsconfig.node.json` | `6c362831a268` | `6c362831a268` | idéntico | |
-| `frontend/vite.config.ts` | `f83b3d7a02c8` | `f83b3d7a02c8` | idéntico | |
+| `frontend/vite.config.ts` | `f83b3d7a02c8` | `f83b3d7a02c8` | adaptado | Puerto 5175 y API 8002; sin /tiles |
 | `nginx/README.md` | `1f7a33a69a76` | `1f7a33a69a76` | adaptado | Puerto 8082 y sitio `transcriptor.conf` |
 | `nginx/encabezados-seguridad.conf.template` | `dc2f32caa5e4` | `dc2f32caa5e4` | idéntico | |
 | `nginx/localizador.conf.template` | `17f7e7605204` | `17f7e7605204` | quitado | Renombrado a `nginx/transcriptor.conf.template`, sin /tiles/ ni el worker de MapLibre |

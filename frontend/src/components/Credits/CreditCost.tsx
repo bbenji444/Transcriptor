@@ -1,53 +1,45 @@
 /**
- * «Esto descontará N créditos de tu saldo» (Benji, 07/12/2026: «al momento
- * de confirmar cada petición debe de venir cuántos créditos se les van a
- * descontar de su saldo… ten en cuenta que esto puede cambiar»).
+ * «Al terminar se descontarán N créditos de tu saldo». Viene de
+ * `CreditCost` del localizador (Benji, 07/12/2026: «al momento de confirmar
+ * cada petición debe de venir cuántos créditos se les van a descontar de su
+ * saldo… ten en cuenta que esto puede cambiar»), adaptado al minuto de audio
+ * (ADR-0005).
  *
- * Son las consultas por el precio de su compañía (los superusuarios lo ponen
- * en «Accesos → Créditos»), y se dice el detalle: «3 consultas × 2 créditos,
- * Telcel».
+ * Son los minutos empezados del audio por el precio del minuto (los
+ * superusuarios lo ponen en «Accesos → Créditos»), y se dice el detalle:
+ * «3 minutos × 2 créditos».
  *
- * Va antes de confirmar: en `Locate/ConfirmLookups` (buscar, volver a buscar
- * desde el historial y reintentar) y en las automáticas (`PlanSummary` y
- * `ConfirmAutomatic`). Dice cuántos tienes y cuántos te quedarán; si no
- * alcanzan, lo dice en ámbar. Al superusuario le dice que no se le descuentan.
+ * Va antes de subir un audio (F3). Dice cuántos tienes y cuántos te
+ * quedarán; si no alcanzan, lo dice en ámbar. Al superusuario le dice que no
+ * se le descuentan.
  *
- * No hace: no cobra ni frena (Localizar ya frena sin créditos; el cobro es
- * del servidor). Mientras no llegan los precios no dice nada.
+ * No hace: no cobra ni frena (el cobro y el freno son del servidor). Mientras
+ * no llegan los precios no dice nada.
  */
-import { useLookupCost, useMyBalance } from '../../hooks/useCredits';
-import type { LookupSource } from '../../services/lookups';
+import { useAudioCost, useCreditPrices, useMyBalance } from '../../hooks/useCredits';
+import { billableMinutes, minuteCost } from '../../ui/credits';
 import { CREDIT_TEXTS } from '../../ui/texts';
 import { Icon } from '../ui/Icon';
 
 interface CreditCostProps {
-  /** Cuántas consultas se van a hacer. */
-  count: number;
-  /** La compañía: cada consulta cuesta su precio. */
-  source: LookupSource | null;
-  /** `automatic`: si no alcanzan, se saltan corridas (no se frena). */
-  kind?: 'now' | 'automatic';
+  /** Lo que dura el audio, en segundos. */
+  durationSeconds: number;
   className?: string;
 }
 
-export function CreditCost({ count, source, kind = 'now', className = '' }: CreditCostProps) {
+export function CreditCost({ durationSeconds, className = '' }: CreditCostProps) {
   const { balance } = useMyBalance();
-  const { cost: price, name } = useLookupCost(source);
-  // Sin fin (las de antes, sin fecha de fin) no hay un total que decir.
-  if (count <= 0 || !Number.isFinite(count) || price === undefined) return null;
-  const total = count * price;
+  const price = minuteCost(useCreditPrices().data);
+  const total = useAudioCost(durationSeconds);
+  if (durationSeconds <= 0 || !Number.isFinite(durationSeconds)) return null;
+  if (price === undefined || total === undefined) return null;
+  const minutes = billableMinutes(durationSeconds);
   const short = typeof balance === 'number' && balance < total;
-  let text: string = CREDIT_TEXTS.cost(total, count, price, name);
-  if (total === 0) text = CREDIT_TEXTS.costFree(name);
-  else if (balance === null) text = CREDIT_TEXTS.costUnlimited(total, count, price, name);
+  let text: string = CREDIT_TEXTS.cost(total, minutes, price);
+  if (total === 0) text = CREDIT_TEXTS.costFree;
+  else if (balance === null) text = CREDIT_TEXTS.costUnlimited(total, minutes, price);
   else if (typeof balance === 'number') {
-    text += ' ';
-    if (!short) text += CREDIT_TEXTS.costLeft(balance, balance - total);
-    else
-      text +=
-        kind === 'automatic'
-          ? CREDIT_TEXTS.costShortAuto(balance)
-          : CREDIT_TEXTS.costShort(balance);
+    text += ` ${short ? CREDIT_TEXTS.costShort(balance) : CREDIT_TEXTS.costLeft(balance, balance - total)}`;
   }
   return (
     <p

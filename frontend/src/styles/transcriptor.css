@@ -1,0 +1,691 @@
+/* Estilos propios del transcriptor.
+
+   Los de hud.css, mando.css, destello.css e index.css son copias del
+   localizador (que a su vez las trae del monitor) y no se tocan (ADR-0001);
+   esta hoja se carga después y agrega lo del módulo:
+   - las hojas copiadas del localizador que no van en index.css
+     (desplegables, celular, casos, reportes y la cuenta de color mate);
+   - el encabezado del celular en un solo renglón y su entrada (de
+     localizador.css);
+   - el diseño nuevo de la maqueta aprobada por Benji el 09/12/2026
+     (docs/maqueta/maqueta.html): zona para soltar, cola, reproductor con la
+     onda, texto por hablante, palabras marcadas, medidor de interés, temas y
+     diccionario. Solo usa las variables de hud.css.
+
+   Sin globo ni estrellas (Benji, 09/12/2026): el fondo es el negro de
+   Oráculo con la cuadrícula tenue (.fondo-oraculo de index.css).
+
+   Escala de espacios: 4, 8, 12, 16 y 24 px. Con «Reducir movimiento» del
+   sistema, nada se anima. */
+
+/* Copias del localizador. Un @import va antes que cualquier regla. */
+@import './desplegables.css';
+@import './secciones-celular.css';
+@import './casos.css';
+@import './reportes.css';
+@import './colores3d.css';
+
+/* ── Encabezado del celular: un solo renglón (de localizador.css) ───────── */
+@media (max-width: 639px) {
+  :root {
+    --header-h: calc(56px + env(safe-area-inset-top));
+  }
+  .encabezado {
+    padding-top: env(safe-area-inset-top);
+  }
+  .encabezado .hud-chip {
+    padding: 4px 8px;
+    font-size: 9px;
+  }
+  /* Los nombres de las secciones se quedan para el lector de pantalla. */
+  .encabezado .hud-dock-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .encabezado .hud-dock-link {
+    padding: 4px;
+  }
+  .encabezado .hud-dock-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 17px;
+  }
+  .encabezado .user-capsule__name {
+    display: none;
+  }
+  .encabezado .user-capsule__who {
+    padding: 0 6px;
+  }
+}
+/* Con las cinco secciones (superusuario), en un celular de menos de 420 px
+   no caben logo, nombre del módulo, secciones y sesión: el nombre del módulo
+   se esconde a la vista y se queda para el lector de pantalla. */
+@media (max-width: 419px) {
+  .encabezado:has(.hud-dock-link:nth-child(4)) .hud-chip {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* Al abrir baja el encabezado (de localizador.css). */
+.entrada-encabezado {
+  animation: baja-encabezado 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.15s both;
+}
+@keyframes baja-encabezado {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+/* Las ventanas (Deliveries/Modal): sus corchetes justo en la orilla (de
+   localizador.css; sin esto una ventana corta sacaba una barra). */
+.mando-modal::after {
+  inset: 0;
+}
+
+/* La página de cada sección: ancho máximo y aire (la maqueta). */
+.tr-page {
+  max-width: 96rem;
+  margin-inline: auto;
+  padding: 20px 16px 24px;
+}
+@media (min-width: 640px) {
+  .tr-page {
+    padding-inline: 24px;
+  }
+}
+
+/* ── Diseño del transcriptor (maqueta aprobada) ─────────────────────────── */
+
+/* Regla de Benji: sin píldoras ni neón. Chips con esquinas de 2 px y
+   títulos sin brillo, como «Casos» (colores3d.css, sección 2). */
+.hud-chip {
+  border-radius: 2px;
+}
+:is(.hud-title, .hud-section-title),
+.hud-icon-btn:hover:not(:disabled) {
+  text-shadow: none;
+}
+.hud-dot {
+  box-shadow:
+    inset 0 0 0 1px rgb(2 6 23 / 0.3),
+    0 1px 1px rgb(0 0 0 / 0.45);
+}
+
+/* Los temas: un color por tema, de la paleta de estados de Oráculo. */
+.tema-narco {
+  --tema: var(--hud-violet);
+}
+.tema-extor {
+  --tema: var(--hud-amber);
+}
+.tema-armas {
+  --tema: var(--hud-rose);
+}
+.tema-lavado {
+  --tema: var(--hud-green);
+}
+.tema-propia {
+  --tema: var(--hud-cyan);
+}
+
+.tr-page {
+  max-width: 96rem;
+  margin-inline: auto;
+}
+.tr-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+/* Fila de arriba: subir audio y la cola. */
+.tr-top {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 1fr;
+}
+@media (min-width: 860px) {
+  .tr-top {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+}
+
+/* Zona para soltar el audio: el aviso vacío de la HUD, más grande, con una
+   onda que respira. Al arrastrar encima se enciende como un campo enfocado. */
+.tr-drop {
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  min-height: 190px;
+  padding: 24px;
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 0.3s,
+    background-color 0.3s,
+    box-shadow 0.3s;
+}
+.tr-drop.is-over {
+  border-color: var(--hud-cyan);
+  background: rgb(0 210 255 / 0.08);
+  box-shadow:
+    0 0 15px rgb(0 210 255 / 0.35),
+    inset 0 0 10px rgb(0 210 255 / 0.1);
+}
+.tr-drop-wave {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 34px;
+}
+.tr-drop-wave i {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--hud-cyan);
+  opacity: 0.7;
+  animation: tr-eq 1.4s ease-in-out infinite;
+  animation-delay: calc(var(--k) * -0.12s);
+}
+@keyframes tr-eq {
+  0%,
+  100% {
+    height: 6px;
+  }
+  50% {
+    height: 30px;
+  }
+}
+.tr-drop h3 {
+  margin: 0;
+  color: var(--hud-ink);
+  font: 400 0.85rem/1.4 var(--font-display);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+.tr-drop p {
+  margin: 0;
+  color: var(--hud-muted);
+  font-size: 0.85rem;
+}
+.tr-formats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* La cola: un renglón por audio con su etapa. */
+.tr-queue li {
+  list-style: none;
+}
+.tr-queue ul {
+  margin: 0;
+  padding: 8px;
+  overflow: hidden;
+}
+.tr-q-name {
+  min-width: 0;
+  flex: 1;
+}
+.tr-q-name b {
+  display: block;
+  overflow: hidden;
+  color: var(--hud-ink);
+  font-weight: 500;
+  font-size: 0.88rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tr-q-name small {
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+}
+.tr-bar {
+  height: 3px;
+  margin-top: 6px;
+  border-radius: 1px;
+  background: rgb(0 210 255 / 0.1);
+}
+.tr-bar > span {
+  display: block;
+  height: 100%;
+  width: var(--v);
+  border-radius: inherit;
+  background: linear-gradient(90deg, rgb(0 144 184), var(--hud-cyan));
+  transform-origin: left;
+  animation: hud-fill 1.1s var(--hud-ease) both;
+}
+.tr-stages {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+.tr-stages span {
+  flex: 1;
+  height: 3px;
+  border-radius: 1px;
+  background: rgb(0 210 255 / 0.1);
+}
+.tr-stages span.ok {
+  background: var(--hud-cyan);
+}
+.tr-stages span.now {
+  background: rgb(0 210 255 / 0.5);
+}
+
+/* El resultado: reproductor y texto a la izquierda, análisis a la derecha. */
+.tr-result {
+  margin-top: 16px;
+}
+.tr-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+}
+.tr-result-title {
+  min-width: 0;
+  flex: 1 1 420px;
+}
+.tr-result-title b {
+  display: block;
+  color: var(--hud-ink);
+  font: 400 1rem/1.3 var(--font-display);
+  letter-spacing: 1.5px;
+}
+.tr-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.tr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tr-body {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+@media (min-width: 1100px) {
+  .tr-body {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+  .tr-side {
+    border-left: 1px solid rgb(0 210 255 / 0.1);
+  }
+}
+@media (max-width: 1099px) {
+  .tr-side {
+    border-top: 1px solid rgb(0 210 255 / 0.1);
+  }
+}
+
+/* Reproductor: botón, onda y tiempo. La onda se colorea hasta donde va;
+   las marcas de arriba son los hallazgos, del color de su tema. */
+.tr-player {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+}
+.tr-play {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: rgb(0 210 255 / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.6);
+  color: var(--hud-cyan);
+  font-size: 22px;
+}
+.tr-play:hover {
+  background: rgb(0 210 255 / 0.2);
+  transform: none;
+}
+.tr-wave {
+  position: relative;
+  height: 64px;
+  cursor: pointer;
+}
+.tr-wave-bars {
+  position: absolute;
+  inset: 14px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.tr-wave-bars i {
+  flex: 1;
+  min-width: 1px;
+  border-radius: 1px;
+  background: rgb(128 150 153 / 0.45);
+  transition: background-color 0.15s;
+}
+.tr-wave-bars i.on {
+  background: var(--hud-cyan);
+}
+.tr-head-line {
+  position: absolute;
+  top: 10px;
+  bottom: 0;
+  width: 2px;
+  background: var(--hud-ink);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4);
+  pointer-events: none;
+}
+.tr-pin {
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  --color-3d: var(--tema);
+  --color-3d-lado: 8px;
+}
+.tr-time {
+  color: var(--hud-ink);
+  font: 400 0.8rem/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+.tr-time small {
+  color: var(--hud-muted);
+}
+
+/* Texto por hablante. El renglón que suena se marca como la fila elegida. */
+.tr-transcript {
+  max-height: 460px;
+  overflow-y: auto;
+  padding: 8px 12px 16px;
+}
+.tr-seg {
+  display: grid;
+  grid-template-columns: 64px 110px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 8px 10px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.3s var(--hud-ease);
+  box-shadow: inset 2px 0 0 transparent;
+}
+.tr-seg:hover {
+  background: color-mix(in srgb, var(--hud-cyan) 5%, transparent);
+}
+.tr-seg[aria-current='true'] {
+  background: linear-gradient(90deg, rgb(0 210 255 / 0.09), rgb(0 210 255 / 0.015) 70%);
+  box-shadow: inset 2px 0 0 var(--hud-cyan);
+}
+.tr-seg.flash {
+  animation: tr-flash 1.2s var(--hud-ease);
+}
+@keyframes tr-flash {
+  0%,
+  40% {
+    background: rgb(0 210 255 / 0.18);
+  }
+}
+.tr-seg-time {
+  color: var(--hud-muted);
+  font: 400 0.7rem/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 1px;
+}
+.tr-speaker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--hud-muted);
+  font: 400 0.62rem/1 var(--font-display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+.tr-speaker .color-3d {
+  --color-3d-lado: 9px;
+}
+.tr-seg p {
+  margin: 0;
+  color: var(--hud-ink);
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+@media (max-width: 700px) {
+  .tr-seg {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+
+/* La palabra detectada: tinte de su tema y una línea debajo; al pasar el
+   ratón dice qué significa y de qué tema es. */
+.tr-mark {
+  position: relative;
+  padding: 1px 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--tema) 15%, transparent);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--tema) 70%, transparent);
+  color: color-mix(in srgb, var(--tema) 45%, var(--hud-ink));
+  cursor: help;
+}
+.tr-mark[data-clave]:hover::after {
+  content: attr(data-clave);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 5;
+  padding: 6px 10px;
+  border: 1px solid rgb(0 210 255 / 0.25);
+  border-radius: 2px;
+  background: #071219;
+  color: var(--hud-ink);
+  font: 400 0.75rem/1.3 var(--font-sans);
+  white-space: nowrap;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.5);
+}
+
+/* El análisis. */
+.tr-side-block {
+  padding: 16px 20px;
+}
+.tr-side-block + .tr-side-block {
+  border-top: 1px solid rgb(0 210 255 / 0.1);
+}
+.tr-level {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.tr-level-gauge {
+  position: relative;
+  width: 74px;
+  height: 74px;
+  flex: none;
+}
+.tr-level-gauge svg {
+  width: 100%;
+  height: 100%;
+  rotate: -90deg;
+}
+.tr-level-gauge .track {
+  stroke: rgb(0 210 255 / 0.1);
+}
+.tr-level-gauge .fill {
+  stroke: var(--gauge-color, var(--hud-rose));
+  stroke-linecap: butt;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: tr-gauge 1.4s var(--hud-ease) 0.3s forwards;
+}
+@keyframes tr-gauge {
+  to {
+    stroke-dashoffset: var(--gauge-offset, 18);
+  }
+}
+.tr-level-gauge b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--hud-ink);
+  font: 700 1.1rem/1 var(--font-display);
+}
+.tr-topic {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 7px 0;
+}
+.tr-topic .color-3d {
+  --color-3d: var(--tema);
+}
+.tr-topic-name {
+  color: var(--hud-ink);
+  font-size: 0.85rem;
+}
+.tr-topic-count {
+  color: var(--hud-muted);
+  font: 400 0.7rem/1 var(--font-display);
+  letter-spacing: 1px;
+}
+.tr-topic-bar {
+  grid-column: 2 / 4;
+  height: 4px;
+  border-radius: 1px;
+  background: rgb(0 210 255 / 0.08);
+}
+.tr-topic-bar span {
+  display: block;
+  height: 100%;
+  width: var(--v);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--tema) 80%, #000);
+  transform-origin: left;
+  animation: hud-fill 1.1s var(--hud-ease) both;
+  animation-delay: calc(var(--i, 0) * 90ms + 0.3s);
+}
+.tr-find {
+  gap: 10px;
+  padding: 0.5rem 0.6rem 0.5rem 0.9rem;
+}
+/* Los hallazgos no estiran el panel: se desplazan dentro de su bloque. */
+.tr-finds {
+  max-height: 300px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(0 210 255 / 0.3) transparent;
+}
+.tr-find .color-3d {
+  --color-3d: var(--tema);
+}
+.tr-find-text {
+  min-width: 0;
+  flex: 1;
+}
+.tr-find-text b {
+  color: var(--hud-ink);
+  font-weight: 500;
+  font-size: 0.88rem;
+}
+.tr-find-text small {
+  display: block;
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+}
+.tr-find-time {
+  color: var(--hud-cyan);
+  font: 400 0.68rem/1 var(--font-display);
+  letter-spacing: 1px;
+}
+.tr-summary {
+  margin: 0;
+  color: var(--hud-ink);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+.tr-summary-note {
+  margin: 8px 0 0;
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+}
+
+/* Diccionario. */
+.tr-dict {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 1fr;
+}
+@media (min-width: 1000px) {
+  .tr-dict {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+}
+.tr-dict-topic .color-3d {
+  --color-3d: var(--tema);
+  --color-3d-lado: 12px;
+}
+.tr-dict-topic b {
+  flex: 1;
+  color: var(--hud-ink);
+  font-weight: 500;
+  font-size: 0.9rem;
+}
+.tr-add {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 1fr;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+}
+@media (min-width: 800px) {
+  .tr-add {
+    grid-template-columns: 1.1fr 1.4fr 0.8fr auto;
+    align-items: end;
+  }
+}
+.tr-kind {
+  color: var(--hud-muted);
+  font: 400 0.62rem/1 var(--font-display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+.tr-table-wrap {
+  overflow-x: auto;
+}
+.tr-term {
+  color: color-mix(in srgb, var(--tema) 45%, var(--hud-ink));
+  font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entrada-encabezado,
+  .tr-drop-wave i,
+  .tr-bar > span,
+  .tr-topic-bar span,
+  .tr-level-gauge .fill,
+  .tr-seg.flash {
+    animation: none;
+  }
+  .tr-level-gauge .fill {
+    stroke-dashoffset: var(--gauge-offset, 18);
+  }
+}

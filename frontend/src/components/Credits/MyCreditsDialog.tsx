@@ -1,32 +1,31 @@
 /**
- * «Mis créditos» (Benji, 07/12/2026): cuántos me quedan, cómo se gastan, pedir
- * más y cómo van mis solicitudes.
+ * «Mis créditos» (del localizador; Benji, 07/12/2026): cuántos me quedan,
+ * cómo se gastan, pedir más y cómo van mis solicitudes.
  *
  * - Superusuario: dice «Ilimitados» y no ofrece pedir (no gasta).
  * - Persona normal: el saldo grande, los paquetes (50, 100, 250, 500) u «Otra
  *   cantidad», una nota opcional y «Pedir N créditos». La solicitud queda
  *   «Pendiente» hasta que un superusuario la aprueba en «Accesos → Créditos»
  *   (el pago es por fuera).
- * - Todos ven lo que cuesta una consulta en cada compañía conectada (los
- *   superusuarios lo cambian en «Accesos → Créditos»).
+ * - Todos ven lo que cuesta el minuto de audio (los superusuarios lo cambian
+ *   en «Accesos → Créditos»).
  * - Sin servidor todavía, lo dice arriba (modo demostración).
  *
- * La abren la cápsula de la sesión (`CreditsButton`) y el aviso de Localizar
- * sin créditos. No hace: no cobra ni aprueba.
+ * La abren la cápsula de la sesión (`CreditsButton`) y el aviso de
+ * «Transcribir» sin créditos. No hace: no cobra ni aprueba.
  */
 import { useId, useState } from 'react';
 
 import { useCreditPrices, useMyCredits, useRequestCredits } from '../../hooks/useCredits';
 import type { Me } from '../../services/auth';
 import { CREDIT_NOTE_MAX_CHARS, CREDIT_PACKS, MAX_CREDIT_REQUEST } from '../../services/credits';
-import { STATUS_TONE } from '../../ui/credits';
+import { minuteCost, STATUS_TONE } from '../../ui/credits';
 import { formatMexicoCity } from '../../ui/dates';
 import { CREDIT_TEXTS } from '../../ui/texts';
 import { Modal } from '../Deliveries/Modal';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { Icon } from '../ui/Icon';
-import { CompanyMark } from './CompanyMark';
 
 /** Lo escrito en «Otra cantidad» como entero válido, o `null`. */
 function customAmount(text: string): number | null {
@@ -40,7 +39,7 @@ export function MyCreditsDialog({ me, onClose }: { me: Me; onClose: () => void }
   const id = useId();
   const credits = useMyCredits(me);
   const ask = useRequestCredits();
-  const prices = useCreditPrices().data?.filter((price) => price.connected);
+  const price = minuteCost(useCreditPrices().data);
   const [pack, setPack] = useState<number | null>(null);
   const [other, setOther] = useState('');
   const [note, setNote] = useState('');
@@ -69,19 +68,10 @@ export function MyCreditsDialog({ me, onClose }: { me: Me; onClose: () => void }
       <p className="text-xs text-slate-400">
         {unlimited ? CREDIT_TEXTS.unlimitedHint : CREDIT_TEXTS.howItWorks}
       </p>
-      {prices && prices.length > 0 && (
-        <p
-          className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-300"
-          aria-label={CREDIT_TEXTS.pricesLine(prices)}
-        >
+      {price !== undefined && (
+        <p className="flex items-center gap-1.5 text-xs text-slate-300">
           <Icon name="toll" className="text-sm text-amber-300" />
-          {CREDIT_TEXTS.myPricesTitle}
-          {prices.map((price) => (
-            <span key={price.code} className="inline-flex items-center gap-1">
-              <CompanyMark code={price.code} name={price.name} />
-              {CREDIT_TEXTS.priceEach(price.cost)}
-            </span>
-          ))}
+          {CREDIT_TEXTS.minutePrice(price)}
         </p>
       )}
 

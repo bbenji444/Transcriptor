@@ -1,6 +1,6 @@
 /**
  * `LiveUpdates`: qué se vuelve a pedir con cada aviso, cómo se juntan y cómo
- * se reconecta (ADR-0007).
+ * se reconecta (del localizador, su ADR-0007).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -15,10 +15,8 @@ import {
   RECONNECT_FIRST_MS,
   RECONNECT_MAX_MS,
 } from './liveUpdates';
-import { AUTOMATIC_KEY } from './useAutomaticLookups';
-import { CASES_KEY } from './useCases';
+import { AUDIOS_KEY, CASES_KEY, DICTIONARY_KEY } from './liveKeys';
 import { CREDITS_KEY } from './useCredits';
-import { LOOKUP_HISTORY_KEY } from './useLookupHistory';
 
 /** Un `EventSource` de mentira: la prueba manda los eventos. */
 class FakeEventSource {
@@ -61,14 +59,13 @@ class FakeEventSource {
 const open = (url: string) => new FakeEventSource(url) as unknown as EventSource;
 
 function change(overrides: Partial<LiveChange>): LiveChange {
-  return { type: 'lookup', id: 1, mine: true, automatic: false, located: true, ...overrides };
+  return { type: 'audio', id: 1, mine: true, stage: 'transcribing', ...overrides };
 }
 
 function handlers() {
   return {
     invalidate: vi.fn<LiveHandlers['invalidate']>(),
-    automaticArrived: vi.fn<LiveHandlers['automaticArrived']>(),
-    teamChanged: vi.fn<LiveHandlers['teamChanged']>(),
+    audioStage: vi.fn<LiveHandlers['audioStage']>(),
   };
 }
 
@@ -82,34 +79,26 @@ afterEach(() => {
 });
 
 describe('keysFor', () => {
-  it('una consulta propia vuelve a pedir el historial, las carpetas y el saldo', () => {
-    expect(keysFor(change({}))).toEqual([CASES_KEY, LOOKUP_HISTORY_KEY, CREDITS_KEY]);
+  it('un audio que avanza vuelve a pedir los audios y las carpetas', () => {
+    expect(keysFor(change({}))).toEqual([AUDIOS_KEY, CASES_KEY]);
   });
 
-  it('una consulta propia de una automática también vuelve a pedir «Automáticas»', () => {
-    expect(keysFor(change({ automatic: true }))).toEqual([
-      CASES_KEY,
-      LOOKUP_HISTORY_KEY,
-      AUTOMATIC_KEY,
-      CREDITS_KEY,
+  it('un audio que termina también vuelve a pedir el saldo (se cobró)', () => {
+    expect(keysFor(change({ stage: 'done' }))).toEqual([AUDIOS_KEY, CASES_KEY, CREDITS_KEY]);
+  });
+
+  it('carpetas y diccionario', () => {
+    expect(keysFor(change({ type: 'case', stage: '' }))).toEqual([CASES_KEY]);
+    expect(keysFor(change({ type: 'dictionary', stage: '', mine: false }))).toEqual([
+      DICTIONARY_KEY,
     ]);
-  });
-
-  it('una consulta ajena (superusuario) toca las carpetas y los saldos de «Accesos»', () => {
-    expect(keysFor(change({ mine: false, automatic: true }))).toEqual([CASES_KEY, CREDITS_KEY]);
-  });
-
-  it('automáticas y carpetas', () => {
-    expect(keysFor(change({ type: 'automatic' }))).toEqual([AUTOMATIC_KEY, CASES_KEY]);
-    expect(keysFor(change({ type: 'automatic', mine: false }))).toEqual([CASES_KEY]);
-    expect(keysFor(change({ type: 'case' }))).toEqual([CASES_KEY]);
   });
 });
 
 describe('LiveUpdates', () => {
   it('junta los avisos que llegan juntos en una sola vuelta', () => {
     const calls = handlers();
-    const live = new LiveUpdates(calls, false, open);
+    const live = new LiveUpdates(calls, open);
     live.start();
     const source = FakeEventSource.last();
     source.emit('ready', '1-0');
@@ -120,42 +109,40 @@ describe('LiveUpdates', () => {
     vi.advanceTimersByTime(INVALIDATE_WAIT_MS);
 
     expect(calls.invalidate).toHaveBeenCalledOnce();
-    expect(new Set(calls.invalidate.mock.calls[0]?.[0])).toEqual(
-      new Set([CASES_KEY, LOOKUP_HISTORY_KEY, CREDITS_KEY]),
-    );
+    expect(new Set(calls.invalidate.mock.calls[0]?.[0])).toEqual(new Set([AUDIOS_KEY, CASES_KEY]));
     live.stop();
   });
 
-  it('cada automática propia se avisa (con o sin ubicación); las hechas a mano no', () => {
+  it('cada etapa de un audio se anota; una carpeta no', () => {
     const calls = handlers();
-    const live = new LiveUpdates(calls, false, open);
+    const live = new LiveUpdates(calls, open);
     live.start();
     const source = FakeEventSource.last();
 
-    source.emit('change', '2-0', change({ automatic: true }));
-    source.emit('change', '3-0', change({ automatic: true, located: false }));
-    source.emit('change', '4-0', change({ automatic: false }));
+    source.emit('change', '2-0', change({ stage: 'queued' }));
+    source.emit('change', '3-0', change({ stage: 'done' }));
+    source.emit('change', '4-0', change({ type: 'case', stage: '' }));
 
-    expect(calls.automaticArrived).toHaveBeenCalledTimes(2);
-    expect(calls.automaticArrived.mock.calls.map(([item]) => item.located)).toEqual([true, false]);
-    expect(calls.teamChanged).not.toHaveBeenCalled();
+    expect(calls.audioStage.mock.calls.map(([item]) => item.stage)).toEqual(['queued', 'done']);
     live.stop();
   });
 
-  it('al superusuario le avisa que hay búsquedas nuevas del equipo', () => {
+  it('una etapa rara se lee como vacía y no se anota', () => {
     const calls = handlers();
-    const live = new LiveUpdates(calls, true, open);
+    const live = new LiveUpdates(calls, open);
     live.start();
 
-    FakeEventSource.last().emit('change', '2-0', change({ mine: false }));
+    FakeEventSource.last().emit('change', '2-0', { type: 'audio', id: 3, stage: 'volando' });
+    vi.advanceTimersByTime(INVALIDATE_WAIT_MS);
 
-    expect(calls.teamChanged).toHaveBeenCalledOnce();
+    expect(calls.audioStage).not.toHaveBeenCalled();
+    expect(calls.invalidate).toHaveBeenCalledOnce();
     live.stop();
   });
 
   it('ignora un aviso con forma rara', () => {
     const calls = handlers();
-    const live = new LiveUpdates(calls, false, open);
+    const live = new LiveUpdates(calls, open);
     live.start();
 
     FakeEventSource.last().emit('change', '2-0', { type: 'otra', id: 'x' });
@@ -167,19 +154,18 @@ describe('LiveUpdates', () => {
 
   it('resync vuelve a pedir todo', () => {
     const calls = handlers();
-    const live = new LiveUpdates(calls, true, open);
+    const live = new LiveUpdates(calls, open);
     live.start();
 
     FakeEventSource.last().emit('resync', '9-0');
     vi.advanceTimersByTime(INVALIDATE_WAIT_MS);
 
     expect(calls.invalidate).toHaveBeenCalledWith(LIVE_KEYS);
-    expect(calls.teamChanged).toHaveBeenCalledOnce();
     live.stop();
   });
 
   it('si se cae, reconecta con espera creciente y con el último id', () => {
-    const live = new LiveUpdates(handlers(), false, open);
+    const live = new LiveUpdates(handlers(), open);
     live.start();
     const first = FakeEventSource.last();
     first.emit('ready', '5-0');
@@ -208,7 +194,7 @@ describe('LiveUpdates', () => {
   });
 
   it('la espera no pasa del tope', () => {
-    const live = new LiveUpdates(handlers(), false, open);
+    const live = new LiveUpdates(handlers(), open);
     live.start();
     for (let attempt = 0; attempt < 12; attempt += 1) {
       FakeEventSource.last().fail();
@@ -221,7 +207,7 @@ describe('LiveUpdates', () => {
 
   it('si nunca supo desde dónde seguir, al conectar vuelve a pedir todo', () => {
     const calls = handlers();
-    const live = new LiveUpdates(calls, false, open);
+    const live = new LiveUpdates(calls, open);
     live.start();
     FakeEventSource.last().fail();
     vi.advanceTimersByTime(RECONNECT_FIRST_MS);
@@ -235,7 +221,7 @@ describe('LiveUpdates', () => {
   });
 
   it('con la pestaña oculta un rato se cierra y al volver se pone al día', () => {
-    const live = new LiveUpdates(handlers(), false, open);
+    const live = new LiveUpdates(handlers(), open);
     live.start();
     FakeEventSource.last().emit('ready', '7-0');
 
@@ -251,7 +237,7 @@ describe('LiveUpdates', () => {
   });
 
   it('un cambio rápido de pestaña no cierra la conexión', () => {
-    const live = new LiveUpdates(handlers(), false, open);
+    const live = new LiveUpdates(handlers(), open);
     live.start();
 
     live.setVisible(false);
@@ -266,7 +252,7 @@ describe('LiveUpdates', () => {
 
   it('al detenerse cierra y ya no reconecta ni pide nada', () => {
     const calls = handlers();
-    const live = new LiveUpdates(calls, false, open);
+    const live = new LiveUpdates(calls, open);
     live.start();
     const source = FakeEventSource.last();
     source.emit('change', '2-0', change({}));
@@ -281,7 +267,7 @@ describe('LiveUpdates', () => {
   });
 
   it('sin EventSource en el navegador no rompe nada', () => {
-    const live = new LiveUpdates(handlers(), false, () => {
+    const live = new LiveUpdates(handlers(), () => {
       throw new ReferenceError('EventSource is not defined');
     });
 

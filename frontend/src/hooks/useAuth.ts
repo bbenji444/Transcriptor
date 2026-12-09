@@ -11,12 +11,7 @@ import { useEffect } from 'react';
 
 import { type Me, type Section, changePassword, getMe, logout } from '../services/auth';
 import { ApiError, isSessionHeld, SESSION_EXPIRED_EVENT } from '../services/http';
-import { useAutomaticDraftStore } from '../store/automaticDraft';
-import { useCasesStore } from '../store/cases';
-import { useCoincidenceRadiusStore } from '../store/coincidenceRadius';
-import { useGlobeStore } from '../store/globe';
 import { useLiveStore } from '../store/live';
-import { useSessionStore } from '../store/session';
 
 export const ME_KEY = ['auth', 'me'] as const;
 
@@ -41,15 +36,8 @@ function switchPerson(client: QueryClient, me: Me | null): void {
  */
 function forgetPerson(client: QueryClient): void {
   client.removeQueries({ predicate: (query) => query.queryKey[0] !== ME_KEY[0] });
-  // La ubicación abierta en el globo y el historial eran de la persona anterior.
-  useGlobeStore.getState().setTarget(null);
-  useSessionStore.getState().clear();
-  // Carpeta abierta y sus números a la vista, el número que «Automatizar»
-  // dejó para el formulario, el radio de cada carpeta y las búsquedas
-  // nuevas del equipo: también eran de la anterior.
-  useCasesStore.setState(useCasesStore.getInitialState(), true);
-  useAutomaticDraftStore.setState(useAutomaticDraftStore.getInitialState(), true);
-  useCoincidenceRadiusStore.setState(useCoincidenceRadiusStore.getInitialState(), true);
+  // Lo que llegó en vivo era de la persona anterior. Cada almacén nuevo
+  // (el audio abierto, la carpeta abierta) se vacía aquí también.
   useLiveStore.setState(useLiveStore.getInitialState(), true);
 }
 

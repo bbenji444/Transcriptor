@@ -1,0 +1,1979 @@
+/*
+ * Diseño «Centro de mando» (diseño 3, 27/10/2026): la búsqueda como una
+ * consola de consulta abajo, el globo flotando encima, un radar que barre el
+ * globo mientras se busca y un expediente de resultados a la derecha.
+ *
+ * Usa los colores, letras y piezas de la consola táctica (hud.css) y sigue
+ * sus reglas: solo se anima `transform`, `opacity` y sombras pequeñas; nada
+ * de `backdrop-filter`; con «reducir animaciones» del sistema, todo queda
+ * quieto.
+ *
+ * Desde el 17/11/2026 sus esquinas y lo que flota toman la forma de Oráculo
+ * core (ADR-0108).
+ *
+ * Quién lo usa: src/components/Mando/, el diseño principal de Explorar. No
+ * hace: no cambia el diseño de columnas, que se abre con `?clasico`.
+ */
+
+/* --- Centro de mando -------------------------------------------------------- */
+
+.mando-dock {
+  border-radius: 4px;
+  animation: mando-rise 0.9s var(--hud-ease) both;
+}
+
+/* Lo que flota en un solo renglón (la barra «Consulta activa» y el botón del
+   Centro de mando minimizado) es una píldora, como el dock y los chips de
+   Oráculo core (ADR-0108). Sin corchetes: no caben en una orilla redonda. En
+   el celular la barra se parte en renglones y vuelve a ser panel. */
+@media (min-width: 640px) {
+  .mando-pill {
+    border-radius: 30px;
+  }
+  .mando-pill.hud-panel::after {
+    display: none;
+  }
+}
+
+/* Vidrio: translúcido para que se vea el globo detrás, con un brillo en la
+   orilla de arriba como el de una lámina. Sin desenfoque (ADR-0036). */
+.mando-glass {
+  border-color: rgb(170 235 255 / 0.2);
+  background:
+    linear-gradient(
+      155deg,
+      rgb(255 255 255 / 0.08),
+      rgb(255 255 255 / 0.015) 38%,
+      rgb(0 210 255 / 0.035) 100%
+    ),
+    rgb(5 14 20 / 0.42);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14),
+    inset 0 -1px 0 rgb(0 210 255 / 0.08),
+    0 24px 50px -30px rgb(0 0 0 / 0.95);
+}
+.mando-glass:hover {
+  border-color: rgb(170 235 255 / 0.32);
+}
+
+/* Haz de luz que recorre el borde de arriba de la consola. */
+.mando-beam {
+  position: absolute;
+  top: -1px;
+  left: 0;
+  z-index: 3;
+  width: 30%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--hud-cyan), transparent);
+  pointer-events: none;
+  animation: mando-glide 5.5s ease-in-out infinite;
+}
+
+.mando-kicker {
+  color: var(--hud-cyan);
+  font: 600 10px/1 var(--font-display);
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  text-shadow: 0 0 10px rgb(0 210 255 / 0.45);
+}
+
+.mando-clock {
+  color: var(--hud-ink);
+  font: 600 12px/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.16em;
+}
+
+/* La frase de la consulta: los verbos tenues y las partes tocables brillantes. */
+.mando-sentence {
+  color: rgb(203 213 225);
+  font-size: 0.98rem;
+  line-height: 2.3;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
+}
+
+.mando-token {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.45em;
+  margin: 0 0.1em;
+  padding: 0.02em 0.55em 0.08em;
+  border: 1px solid rgb(0 210 255 / 0.22);
+  border-radius: 9px;
+  background: rgb(0 210 255 / 0.06);
+  box-shadow: inset 0 -2px 0 rgb(0 210 255 / 0.55);
+  color: var(--hud-ink);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform 0.3s var(--hud-ease),
+    background-color 0.3s var(--hud-ease),
+    border-color 0.3s var(--hud-ease),
+    box-shadow 0.3s var(--hud-ease);
+}
+.mando-token::after {
+  content: '';
+  position: absolute;
+  right: 12%;
+  bottom: -2px;
+  left: 12%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #fff, transparent);
+  opacity: 0;
+  transform: scaleX(0.2);
+  transition:
+    opacity 0.3s var(--hud-ease),
+    transform 0.45s var(--hud-ease);
+}
+.mando-token:hover,
+.mando-token:focus-visible {
+  border-color: rgb(0 210 255 / 0.55);
+  background: rgb(0 210 255 / 0.12);
+  box-shadow:
+    inset 0 -2px 0 var(--hud-cyan),
+    0 10px 24px -12px rgb(0 210 255 / 0.8);
+  transform: translateY(-2px);
+  outline: none;
+}
+.mando-token:hover::after,
+.mando-token:focus-visible::after,
+.mando-token[aria-expanded='true']::after {
+  opacity: 0.9;
+  transform: scaleX(1);
+}
+.mando-token[aria-expanded='true'] {
+  border-color: var(--hud-cyan);
+  background: rgb(0 210 255 / 0.18);
+  box-shadow:
+    inset 0 -2px 0 var(--hud-cyan),
+    0 0 22px rgb(0 210 255 / 0.45);
+}
+/* Falta elegir esta parte: borde punteado que late en cian (antes era ámbar;
+   Benji pidió que no hubiera naranja en la consola). */
+.mando-token[data-empty] {
+  border-style: dashed;
+  border-color: rgb(0 210 255 / 0.55);
+  background: rgb(0 210 255 / 0.03);
+  box-shadow: inset 0 -2px 0 rgb(0 210 255 / 0.3);
+  color: rgb(186 230 253);
+  animation: mando-attn 1.8s ease-in-out infinite;
+}
+/* El número de la parte («01»), como en un tablero. */
+.mando-token-index {
+  color: rgb(0 210 255 / 0.7);
+  font: 600 0.52em/1 var(--font-display);
+  letter-spacing: 0.14em;
+}
+/* Al cambiar, el valor nuevo entra con un destello. */
+.mando-token-value {
+  display: inline-block;
+  animation: mando-flash 0.7s var(--hud-ease);
+}
+
+/* La tarjeta que sube de la consola para ajustar una parte de la consulta. */
+.mando-editor {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 0;
+  z-index: 20;
+  width: min(36rem, 100%);
+  transform-origin: bottom left;
+  /* backwards y no both: al terminar se quita el recorte (clip-path), que si no
+     cortaba la lista del buscador de regiones. */
+  animation: mando-editor-in 0.5s var(--hud-ease) backwards;
+}
+.mando-editor-body {
+  max-height: min(52vh, 28rem);
+  overflow: hidden auto;
+  padding: 2px;
+}
+/* La región deja salir la lista del buscador (va encima de la consola). */
+.mando-editor-body[data-slot='region'] {
+  max-height: none;
+  overflow: visible;
+}
+
+.mando-kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5em;
+  padding: 0.1em 0.4em;
+  border: 1px solid rgb(0 210 255 / 0.35);
+  border-radius: 5px;
+  color: var(--hud-ink);
+  font: 600 10px/1.4 var(--font-display);
+  box-shadow: inset 0 -1px 0 rgb(0 210 255 / 0.35);
+}
+
+/* --- Botón de lanzar ----------------------------------------------------------- */
+
+/* El botón va dentro de un marco para que el aro y la onda se vean por
+   fuera. */
+.mando-launch-wrap {
+  position: relative;
+  isolation: isolate;
+}
+.mando-launch-wrap > .hud-btn {
+  position: relative;
+  z-index: 1;
+  min-width: 10.5rem;
+  /* El aro gira detrás del botón, y el tinte de Oráculo es translúcido: va
+     sobre el fondo de Oráculo (--jarvis-bg) para que el aro solo asome por la
+     orilla. */
+  background: linear-gradient(rgb(0 210 255 / 0.18) 0 0), #050505;
+}
+.mando-launch-wrap > .hud-btn:is(:hover, :active):not(:disabled) {
+  background: linear-gradient(rgb(0 210 255 / 0.28) 0 0), #050505;
+}
+/* Aro de carga: gira alrededor del botón al pasar el mouse. */
+.mando-launch-ring {
+  position: absolute;
+  inset: -2px;
+  overflow: hidden;
+  /* Las esquinas del botón (4 px) más los 2 px que sobresale. */
+  border-radius: 6px;
+  background: conic-gradient(from 0deg, transparent 0 60%, var(--hud-cyan) 78%, transparent 92%);
+  opacity: 0;
+  transition: opacity 0.4s var(--hud-ease);
+  animation: hud-spin 2.4s linear infinite;
+  pointer-events: none;
+}
+.mando-launch-wrap:has(.hud-btn:hover:not(:disabled)) .mando-launch-ring,
+.mando-launch-wrap:has(.hud-btn:focus-visible) .mando-launch-ring {
+  opacity: 1;
+}
+/* Onda expansiva al lanzar. */
+.mando-shock {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 2px solid var(--hud-cyan);
+  border-radius: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+  animation: mando-shock 0.9s var(--hud-ease) forwards;
+}
+
+/* --- Consola: radar, consulta y lanzamiento --------------------------------- */
+
+/* Tres zonas que no se pisan (Benji, 28/10/2026: lo de la consulta anterior
+   se encimaba con el costo). Se acomodan según el ancho de la propia consola,
+   no de la ventana: con el expediente abierto la consola es más angosta. */
+/* Chaparrita (Benji, 28/10/2026: «que no abarque mucho espacio del globo»):
+   de 240 a unos 165 px de alto con las mismas piezas. Con la búsqueda rápida
+   creció a 326 px; otra vez «un poquito más chaparrito» (18/11/2026). */
+.mando-console {
+  container: mando-console / inline-size;
+  overflow: hidden;
+  padding: 0.4rem 0.9rem 0.45rem;
+}
+.mando-console .mando-sentence {
+  font-size: 0.92rem;
+  line-height: 1.85;
+}
+.mando-console .mando-token {
+  padding: 0 0.5em 0.05em;
+}
+.mando-console-grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: center;
+}
+/* Retícula tenue que se desliza detrás del radar, como una pantalla. */
+.mando-console-grid-bg {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgb(0 210 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(0 210 255 / 0.05) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse at 10% 50%, #000, transparent 65%);
+  pointer-events: none;
+  animation: mando-grid-drift 18s linear infinite;
+}
+/* Encabezado a todo el ancho: el título y la próxima corrida completos. */
+.mando-console-head {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.75rem;
+  margin-bottom: 0.15rem;
+}
+/* Búsqueda rápida a todo el ancho, arriba de la frase (ADR-0110). */
+.mando-console-quick {
+  position: relative;
+  z-index: 1;
+  margin: 0.25rem 0 0.35rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+}
+/* La explicación (dos renglones) sale solo mientras se escribe: es cuando
+   sirve, y en reposo le quitaba altura al globo. */
+.mando-console-quick form:not(:focus-within) .quick-help {
+  display: none;
+}
+/* Pie a todo el ancho: los resultados anteriores completos. */
+.mando-console-foot {
+  position: relative;
+  z-index: 1;
+  margin-top: 0.25rem;
+  padding-top: 0.3rem;
+  border-top: 1px solid rgb(0 210 255 / 0.1);
+}
+.mando-console-launch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid rgb(0 210 255 / 0.1);
+}
+.mando-console-launch > [aria-live] {
+  flex: 1 1 14rem;
+}
+.mando-scope {
+  display: none;
+}
+.mando-next-run {
+  display: none;
+  white-space: nowrap;
+}
+@media (min-width: 1024px) {
+  .mando-next-run {
+    display: inline;
+  }
+}
+
+@container mando-console (min-width: 40rem) {
+  .mando-console-grid {
+    grid-template-columns: minmax(0, 1fr) 16rem;
+    align-items: stretch;
+  }
+  .mando-console-launch {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    justify-content: center;
+    padding: 0 0 0 1rem;
+    border-top: 0;
+    border-left: 1px solid rgb(0 210 255 / 0.12);
+  }
+  .mando-console-launch > [aria-live] {
+    flex: none;
+  }
+}
+@container mando-console (min-width: 52rem) {
+  .mando-console-grid {
+    grid-template-columns: 5.6rem minmax(0, 1fr) 16rem;
+  }
+  .mando-scope {
+    display: grid;
+  }
+}
+/* Sin espacio, la cuenta a la próxima corrida se calla (el reloj se queda). */
+@container mando-console (max-width: 44rem) {
+  .mando-next-run {
+    display: none;
+  }
+}
+/* En el celular el encabezado ocupaba dos renglones y se cortaba en
+   «AJUSTAR CONSUL…». Se quitan «Centro de mando ·» (ya lo dice la pastilla)
+   y el reloj (el teléfono ya muestra la hora); los botones van a la derecha. */
+@container mando-console (max-width: 30rem) {
+  .mando-console-brand,
+  .mando-console-clock {
+    display: none;
+  }
+  .mando-console-head {
+    column-gap: 0.4rem;
+  }
+  .mando-console-head > .mando-kicker {
+    margin-right: auto;
+  }
+}
+
+/* Costo en renglones: la etiqueta completa a la izquierda y la cifra a la
+   derecha, cada una con su color (antes, en láminas, se cortaba «CONSU…»). */
+.mando-cost-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.mando-cost {
+  --tone: 0 210 255;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  overflow: hidden;
+  padding: 0.22rem 0.2rem 0.24rem;
+  border: 1px solid rgb(var(--tone) / 0.22);
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgb(var(--tone) / 0.14), rgb(var(--tone) / 0.02) 80%);
+  transition:
+    border-color 0.3s var(--hud-ease),
+    transform 0.3s var(--hud-ease);
+}
+/* Línea de su color arriba. */
+.mando-cost::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 18%;
+  left: 18%;
+  height: 1px;
+  border-radius: 2px;
+  background: rgb(var(--tone));
+  box-shadow: 0 0 8px rgb(var(--tone));
+}
+/* Brillo que cruza cada renglón a destiempo. */
+.mando-cost::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 35%,
+    rgb(255 255 255 / 0.12) 50%,
+    transparent 65%
+  );
+  transform: translateX(-120%);
+  animation: mando-shine 6s var(--hud-ease) var(--shine-delay, 0s) infinite;
+  pointer-events: none;
+}
+.mando-cost:nth-child(2) {
+  --shine-delay: 1.2s;
+}
+.mando-cost:nth-child(3) {
+  --shine-delay: 2.4s;
+}
+.mando-cost:hover {
+  border-color: rgb(var(--tone) / 0.55);
+  transform: translateY(-2px);
+}
+.mando-cost-label {
+  color: rgb(var(--tone) / 0.9);
+  font: 600 8px/1.2 var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.mando-cost-value {
+  font-size: 0.82rem;
+  text-shadow: 0 0 12px rgb(var(--tone) / 0.6);
+}
+
+/* Con la consulta lista, el botón respira para invitar a lanzar. */
+.mando-launch-wrap[data-ready] > .hud-btn:not(:disabled) {
+  animation: mando-breathe 2.6s ease-in-out infinite;
+}
+
+/* --- Radar grande ------------------------------------------------------------- */
+
+/* Cian mientras se arma la consulta; verde y más rápido cuando ya se puede
+   lanzar. */
+.mando-scope {
+  --scope-period: 4.2s;
+  --scope-tone: 0 210 255;
+  justify-items: center;
+  gap: 0.4rem;
+  align-self: center;
+}
+.mando-scope[data-ready] {
+  --scope-period: 2.4s;
+  --scope-tone: 52 211 153;
+}
+.mando-scope-dish {
+  position: relative;
+  width: 3.8rem;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid rgb(var(--scope-tone) / 0.45);
+  border-radius: 50%;
+  background:
+    linear-gradient(rgb(var(--scope-tone) / 0.16), rgb(var(--scope-tone) / 0.16)) center / 1px 100%
+      no-repeat,
+    linear-gradient(rgb(var(--scope-tone) / 0.16), rgb(var(--scope-tone) / 0.16)) center / 100% 1px
+      no-repeat,
+    repeating-radial-gradient(
+      circle,
+      transparent 0 calc(16.5% - 1px),
+      rgb(var(--scope-tone) / 0.2) calc(16.5% - 1px) 16.5%
+    ),
+    radial-gradient(circle, rgb(var(--scope-tone) / 0.12), rgb(2 8 12 / 0.6) 72%);
+  box-shadow:
+    inset 0 0 24px rgb(var(--scope-tone) / 0.18),
+    0 0 26px -6px rgb(var(--scope-tone) / 0.55);
+}
+/* El haz: borde brillante adelante y estela que se apaga detrás. */
+.mando-scope-sweep {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 72%,
+    rgb(var(--scope-tone) / 0.08) 80%,
+    rgb(var(--scope-tone) / 0.55) 99.4%,
+    rgb(var(--scope-tone)) 100%
+  );
+  animation: hud-spin var(--scope-period) linear infinite;
+}
+/* Un eco se enciende justo cuando lo toca el haz y se desvanece. */
+.mando-scope-blip {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgb(var(--scope-tone));
+  box-shadow: 0 0 10px rgb(var(--scope-tone));
+  opacity: 0;
+  translate: -50% -50%;
+  animation: mando-blip var(--scope-period) linear infinite;
+  animation-delay: calc(var(--scope-period) * var(--turn));
+}
+.mando-scope-core {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 12px rgb(var(--scope-tone));
+  translate: -50% -50%;
+}
+.mando-scope-core::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border: 1px solid rgb(var(--scope-tone) / 0.8);
+  border-radius: 50%;
+  animation: hud-ping 2.2s var(--hud-ease) infinite;
+}
+.mando-scope-label {
+  color: rgb(var(--scope-tone) / 0.9);
+  font: 600 8.5px/1.2 var(--font-display);
+  letter-spacing: 0.2em;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* --- Consultas recientes -------------------------------------------------------- */
+
+.mando-recents-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+/* Todas completas: si no caben en un renglón, bajan al siguiente. */
+.mando-recents {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.mando-recent {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.2rem 0.65rem;
+  white-space: nowrap;
+  border: 1px solid rgb(0 210 255 / 0.18);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.02);
+  color: rgb(203 213 225);
+  font-size: 11.5px;
+  animation: hud-rise 0.5s var(--hud-ease) calc(0.25s + var(--i, 0) * 0.07s) backwards;
+  transition:
+    transform 0.3s var(--hud-ease),
+    border-color 0.3s var(--hud-ease),
+    background-color 0.3s var(--hud-ease),
+    box-shadow 0.3s var(--hud-ease);
+}
+/* La corrida automática va primero y resalta: es la que más se abre. */
+.mando-recent--run {
+  border-color: rgb(0 210 255 / 0.4);
+  background: rgb(0 210 255 / 0.07);
+  color: var(--hud-ink);
+}
+.mando-recent:hover,
+.mando-recent:focus-visible {
+  border-color: rgb(0 210 255 / 0.5);
+  background: rgb(0 210 255 / 0.08);
+  box-shadow: 0 8px 20px -12px rgb(0 210 255 / 0.8);
+  color: #fff;
+  transform: translateY(-2px);
+  outline: none;
+}
+
+/* --- Riel de avance del barrido ---------------------------------------------- */
+
+.mando-rail {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--rail-n, 8), minmax(0, 1fr));
+}
+.mando-rail-track {
+  position: absolute;
+  top: 9px;
+  right: calc(50% / var(--rail-n, 8));
+  left: calc(50% / var(--rail-n, 8));
+  height: 2px;
+  background: rgb(0 210 255 / 0.12);
+}
+.mando-rail-fill {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #0891b2, var(--hud-cyan));
+  box-shadow: 0 0 10px var(--hud-cyan);
+  transform: scaleX(var(--rail-progress, 0));
+  transform-origin: left;
+  transition: transform 0.8s var(--hud-ease);
+}
+.mando-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  color: var(--hud-muted);
+  font: 600 8.5px/1.1 var(--font-display);
+  letter-spacing: 0.16em;
+  text-align: center;
+  text-transform: uppercase;
+  transition: color 0.4s var(--hud-ease);
+}
+.mando-node-dot {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  border: 1px solid rgb(0 210 255 / 0.3);
+  border-radius: 50%;
+  background: #04121a;
+  transition:
+    background-color 0.4s var(--hud-ease),
+    border-color 0.4s var(--hud-ease),
+    box-shadow 0.4s var(--hud-ease);
+}
+.mando-node[data-state='done'] {
+  color: var(--hud-ink);
+}
+.mando-node[data-state='done'] .mando-node-dot {
+  border-color: var(--hud-cyan);
+  background: radial-gradient(circle, #fff 0 2px, var(--hud-cyan) 3px);
+  box-shadow: 0 0 12px var(--hud-cyan);
+}
+.mando-node[data-state='active'] {
+  color: var(--hud-cyan);
+}
+.mando-node[data-state='active'] .mando-node-dot {
+  border-color: var(--hud-cyan);
+  box-shadow:
+    0 0 0 4px rgb(0 210 255 / 0.15),
+    0 0 16px rgb(0 210 255 / 0.7);
+}
+.mando-node[data-state='active'] .mando-node-dot::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid var(--hud-cyan);
+  border-radius: 50%;
+  animation: hud-ping 1.6s var(--hud-ease) infinite;
+}
+.mando-node[data-state='failed'] {
+  color: var(--hud-rose);
+}
+.mando-node[data-state='failed'] .mando-node-dot {
+  border-color: var(--hud-rose);
+  box-shadow: 0 0 12px var(--hud-rose);
+}
+
+/* --- Barrido vivo (28/10/2026) ------------------------------------------------ */
+
+/* Ráfaga de luz que corre por el tramo recorrido hacia la etapa en curso. */
+.mando-rail-flow {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.mando-rail-comet {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 22%;
+  min-width: 40px;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.95), transparent);
+  transform: translateX(-100%);
+  animation: mando-comet 1.6s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+}
+/* El nodo en curso: un aro que gira alrededor (conic con un hueco). */
+.mando-node[data-state='active'] .mando-node-dot::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 55%, var(--hud-cyan) 85%, #fff 100%);
+  mask: radial-gradient(circle, transparent 0 calc(50% - 2px), #000 calc(50% - 1.5px));
+  animation: hud-spin 1.1s linear infinite;
+}
+/* Etiqueta de la etapa en curso: con brillo. */
+.mando-node[data-state='active'] {
+  text-shadow: 0 0 10px rgb(0 210 255 / 0.8);
+}
+/* Terminada: la palomita entra con un brinco. */
+.mando-node-check {
+  position: absolute;
+  inset: 2px;
+  color: #04121a;
+  animation: mando-pop 0.5s var(--hud-ease) both;
+}
+.mando-node[data-state='done'] .mando-node-dot {
+  background: var(--hud-cyan);
+  animation: mando-pop 0.5s var(--hud-ease) both;
+}
+/* Las que faltan laten en ola, una tras otra (--i: distancia a la en curso). */
+.mando-node[data-state='todo'] .mando-node-dot {
+  animation: mando-wait 2.4s ease-in-out calc(var(--i, 1) * 0.18s) infinite;
+}
+/* Cursor que parpadea al final del último renglón de la bitácora. */
+.mando-log-line[data-last]::after {
+  content: '▌';
+  margin-left: 2px;
+  color: var(--hud-cyan);
+  animation: mando-blink 1s steps(1) infinite;
+}
+/* Franja de escaneo que recorre la consola mientras busca. */
+.mando-sweeping {
+  overflow: hidden;
+}
+.mando-scanline {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  width: 18%;
+  background: linear-gradient(90deg, transparent, rgb(0 210 255 / 0.07), transparent);
+  pointer-events: none;
+  transform: translateX(-100%);
+  animation: mando-scanline 3.8s linear infinite;
+}
+
+/* Renglón nuevo de la bitácora. */
+.mando-log-line {
+  animation: mando-type 0.5s var(--hud-ease) both;
+}
+
+/* --- Radar sobre el globo ------------------------------------------------------ */
+
+.mando-scan {
+  position: absolute;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  translate: -50% -50%;
+  pointer-events: none;
+  animation: mando-scan-in 0.9s var(--hud-ease) both;
+}
+.mando-scan-sweep {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    rgb(0 210 255 / 0.32),
+    rgb(0 210 255 / 0.06) 10%,
+    transparent 22%
+  );
+  animation: hud-spin 3.4s linear infinite;
+}
+.mando-scan-ring {
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgb(0 210 255 / 0.55);
+  border-radius: 50%;
+  animation: mando-ring 3.3s var(--hud-ease) infinite;
+}
+/* Anillo exterior de mira, con marcas cada 10°, girando muy lento. */
+.mando-scan-frame {
+  position: absolute;
+  inset: -5%;
+  border: 1px dashed rgb(0 210 255 / 0.3);
+  border-radius: 50%;
+  animation: hud-spin 48s linear infinite reverse;
+}
+.mando-scan-cross {
+  position: absolute;
+  inset: -9%;
+  background:
+    linear-gradient(rgb(0 210 255 / 0.5), rgb(0 210 255 / 0.5)) center top / 1px 7% no-repeat,
+    linear-gradient(rgb(0 210 255 / 0.5), rgb(0 210 255 / 0.5)) center bottom / 1px 7% no-repeat,
+    linear-gradient(rgb(0 210 255 / 0.5), rgb(0 210 255 / 0.5)) left center / 7% 1px no-repeat,
+    linear-gradient(rgb(0 210 255 / 0.5), rgb(0 210 255 / 0.5)) right center / 7% 1px no-repeat;
+}
+.mando-scan-label {
+  position: absolute;
+  top: -9%;
+  left: 50%;
+  translate: -50% -100%;
+  color: var(--hud-cyan);
+  font: 600 10px/1 var(--font-display);
+  letter-spacing: 0.3em;
+  text-shadow: 0 0 10px rgb(0 210 255 / 0.6);
+  white-space: nowrap;
+}
+
+/* Letrero grande al terminar el barrido. */
+.mando-banner {
+  position: absolute;
+  translate: -50% -50%;
+  text-align: center;
+  pointer-events: none;
+  animation: mando-banner 4.6s var(--hud-ease) both;
+}
+.mando-banner-title {
+  color: #fff;
+  font: 700 clamp(1.4rem, 3.2vw, 2.6rem) / 1.1 var(--font-display);
+  letter-spacing: 0.3em;
+  text-shadow:
+    0 0 24px var(--hud-cyan),
+    0 0 4px rgb(0 210 255 / 0.9);
+}
+.mando-banner-line {
+  height: 1px;
+  margin: 0.9rem auto;
+  background: linear-gradient(90deg, transparent, var(--hud-cyan), transparent);
+  animation: hud-draw 0.9s var(--hud-ease) 0.2s both;
+}
+
+/* --- Expediente ---------------------------------------------------------------- */
+
+.mando-dossier {
+  animation: mando-slide-in 0.7s var(--hud-ease) both;
+}
+/* Cada cifra es una lámina de vidrio teñida de su color (--tone, «r g b»). */
+.mando-kpi {
+  --tone: 0 210 255;
+  position: relative;
+  overflow: hidden;
+  padding: 0.38rem 0.6rem 0.36rem;
+  border: 1px solid rgb(var(--tone) / 0.3);
+  border-radius: 4px;
+  background:
+    linear-gradient(160deg, rgb(var(--tone) / 0.2), rgb(var(--tone) / 0.03) 70%),
+    rgb(255 255 255 / 0.02);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 10px 24px -18px rgb(var(--tone) / 0.9);
+  transition:
+    border-color 0.3s var(--hud-ease),
+    box-shadow 0.3s var(--hud-ease),
+    transform 0.3s var(--hud-ease);
+}
+/* Línea de luz arriba, de su color. */
+.mando-kpi::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 14%;
+  left: 14%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgb(var(--tone)), transparent);
+}
+/* Brillo que cruza la lámina de vez en cuando, cada cifra a destiempo. */
+.mando-kpi::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 35%,
+    rgb(255 255 255 / 0.16) 50%,
+    transparent 65%
+  );
+  transform: translateX(-120%);
+  animation: mando-shine 6s var(--hud-ease) var(--shine-delay, 0s) infinite;
+  pointer-events: none;
+}
+.mando-kpi:hover {
+  border-color: rgb(var(--tone) / 0.6);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.18),
+    0 14px 30px -14px rgb(var(--tone) / 0.9);
+  transform: translateY(-3px);
+}
+/* Más apretada que en el resto: «RELEVANTES» tiene que caber en su lámina. */
+.mando-kpi .hud-kpi-label {
+  overflow: hidden;
+  color: rgb(var(--tone) / 0.85);
+  font-size: 8.5px;
+  letter-spacing: 0.12em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mando-kpi .hud-kpi-value {
+  margin-top: 0.22rem;
+  font-size: 1rem;
+  text-shadow: 0 0 16px rgb(var(--tone) / 0.55);
+}
+
+/* El resumen entra con un despliegue suave al abrirlo. */
+.mando-summary {
+  animation: hud-rise 0.45s var(--hud-ease) both;
+}
+
+/* Barra de categorías: cada tramo crece desde la izquierda y un brillo la
+   recorre de vez en cuando. */
+.mando-meter {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(0 210 255 / 0.06);
+}
+.mando-meter > span {
+  transform-origin: left;
+  box-shadow: 0 0 10px currentColor;
+  animation: hud-draw 0.9s var(--hud-ease) both;
+}
+.mando-meter::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 40%, rgb(255 255 255 / 0.55) 50%, transparent 60%);
+  transform: translateX(-100%);
+  animation: mando-shine 4.5s var(--hud-ease) 1.2s infinite;
+}
+
+/* Botones de color por categoría (CategoryFilter): cada uno de su color
+   (--cat, «r g b»); prendido se llena, apagado queda tenue si hay otro
+   prendido. */
+.mando-cat {
+  --cat: 148 163 184;
+  display: inline-flex;
+  max-width: 15rem;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.18rem 0.55rem;
+  border: 1px solid rgb(var(--cat) / 0.38);
+  border-radius: 999px;
+  background: rgb(var(--cat) / 0.07);
+  color: rgb(226 232 240);
+  font-size: 10.5px;
+  line-height: 1.3;
+  transition:
+    transform 0.25s var(--hud-ease),
+    background-color 0.25s var(--hud-ease),
+    border-color 0.25s var(--hud-ease),
+    box-shadow 0.25s var(--hud-ease),
+    opacity 0.25s var(--hud-ease);
+}
+.mando-cat:hover,
+.mando-cat:focus-visible {
+  border-color: rgb(var(--cat) / 0.75);
+  background: rgb(var(--cat) / 0.16);
+  transform: translateY(-1px);
+  outline: none;
+}
+.mando-cat[aria-pressed='true'] {
+  border-color: rgb(var(--cat));
+  background: rgb(var(--cat) / 0.26);
+  box-shadow: 0 0 14px -4px rgb(var(--cat) / 0.9);
+  color: #fff;
+}
+.mando-cat[data-dim] {
+  opacity: 0.45;
+}
+.mando-cat-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  flex: none;
+  border-radius: 50%;
+  background: rgb(var(--cat));
+  box-shadow: 0 0 6px rgb(var(--cat));
+}
+.mando-cat-count {
+  color: rgb(var(--cat) / 0.95);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Número de filtros puestos en el botón «Filtro». */
+.mando-filter-count {
+  display: inline-grid;
+  min-width: 1.15rem;
+  place-items: center;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--hud-cyan);
+  color: #021018;
+  font: 700 10px/1.4 var(--font-display);
+}
+
+/* La ventana del filtro, al centro sobre un fondo oscuro: entra con un
+   crecimiento corto. Oráculo core desenfoca la página de atrás en lugar de
+   oscurecerla; aquí se oscurece porque el desenfoque obligaría a la tarjeta
+   integrada a redibujar el globo en cada cuadro (ADR-0036, ADR-0108). */
+.mando-modal-backdrop {
+  background: rgb(2 6 10 / 0.62);
+  animation: hud-fade 0.2s var(--hud-ease) both;
+  opacity: 0;
+}
+/* «Dentro de zona» y «Fuera de zona» en un renglón (Benji, 28/10/2026). */
+.mando-modal .hud-seg > button {
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+/* La ventana, como .jarvis-modal-card de Oráculo core (ADR-0108): sin borde,
+   solo sus dos corchetes, con una sombra honda y entrando desde abajo. */
+.mando-modal {
+  max-height: calc(100vh - 2rem);
+  /* Solo hacia abajo: los corchetes (1 px afuera) sacaban una barra
+     horizontal. */
+  overflow: hidden auto;
+  border-color: transparent;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.85);
+  animation: mando-modal-in 0.28s ease-out both;
+}
+/* El título, en el renglón de arriba de cada ventana, como .jarvis-modal-title:
+   en cian, sin brillo y sin mayúsculas. */
+.mando-modal > :first-child > .mando-kicker {
+  font: 400 0.95rem/1.3 var(--font-display);
+  letter-spacing: 1.5px;
+  text-transform: none;
+  text-shadow: none;
+}
+
+/* Categorías como cuadros del mismo alto en la cuadrícula del filtro. */
+.mando-cat--card {
+  min-height: 2.7rem;
+  max-width: none;
+  border-radius: 4px;
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+}
+.mando-cat-name {
+  display: -webkit-box;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.25;
+}
+
+/* Pestaña en el borde para volver a abrir el expediente. */
+.mando-edge-tab {
+  writing-mode: vertical-rl;
+  border-radius: 4px 0 0 4px;
+  border-right: 0;
+}
+
+/* Los controles del mapa (acercar, alejar, brújula) se recorren junto con el
+   expediente para no quedar encima de su esquina. Los 12px extra los separan
+   de su borde: sin ellos quedaban pegados (medido a 1024 px, 17/11/2026). */
+.maplibregl-ctrl-top-right {
+  transition: translate 0.7s var(--hud-ease);
+}
+[data-dossier='open'] .maplibregl-ctrl-top-right {
+  translate: calc(-30rem - 1rem - 12px) 0;
+}
+
+/* --- Movimientos --------------------------------------------------------------- */
+
+@keyframes mando-blip {
+  0% {
+    opacity: 1;
+    transform: scale(1.6);
+  }
+  12% {
+    opacity: 0.9;
+    transform: none;
+  }
+  70%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes mando-breathe {
+  50% {
+    box-shadow:
+      0 0 0 1px rgb(0 210 255 / 0.5),
+      0 0 26px rgb(0 210 255 / 0.55);
+  }
+}
+
+@keyframes mando-grid-drift {
+  to {
+    background-position: 22px 22px;
+  }
+}
+
+@keyframes mando-comet {
+  to {
+    transform: translateX(520%);
+  }
+}
+
+@keyframes mando-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  70% {
+    transform: scale(1.2);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes mando-wait {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+@keyframes mando-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes mando-scanline {
+  to {
+    transform: translateX(650%);
+  }
+}
+
+@keyframes mando-shine {
+  0% {
+    transform: translateX(-120%);
+  }
+  30%,
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+@keyframes mando-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes mando-rise {
+  from {
+    opacity: 0;
+    transform: translateY(40px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes mando-glide {
+  0% {
+    transform: translateX(-30%);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(330%);
+    opacity: 0;
+  }
+}
+
+@keyframes mando-attn {
+  50% {
+    border-color: var(--hud-cyan);
+    box-shadow:
+      inset 0 -2px 0 var(--hud-cyan),
+      0 0 18px rgb(0 210 255 / 0.4);
+  }
+}
+
+@keyframes mando-flash {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+    text-shadow: 0 0 18px #fff;
+  }
+  60% {
+    opacity: 1;
+    text-shadow: 0 0 12px var(--hud-cyan);
+  }
+  100% {
+    transform: none;
+    text-shadow: none;
+  }
+}
+
+@keyframes mando-editor-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scaleY(0.9);
+    clip-path: inset(100% 0 0 0 round 14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(0 0 0 0 round 14px);
+  }
+}
+
+@keyframes mando-shock {
+  from {
+    opacity: 1;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+
+@keyframes mando-type {
+  from {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes mando-scan-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes mando-ring {
+  from {
+    opacity: 0.9;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes mando-banner {
+  0% {
+    opacity: 0;
+    transform: scale(1.14);
+  }
+  12% {
+    opacity: 1;
+    transform: none;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes mando-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(48px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Con «reducir animaciones» del sistema, nada se mueve solo. */
+@media (prefers-reduced-motion: reduce) {
+  .mando-token,
+  .mando-token::after,
+  .mando-recent,
+  .mando-node,
+  .mando-node-dot,
+  .mando-rail-fill,
+  .mando-kpi,
+  .mando-cat,
+  .maplibregl-ctrl-top-right {
+    transition: none;
+  }
+  .mando-dock,
+  .mando-beam,
+  .mando-token[data-empty],
+  .mando-token-value,
+  .mando-editor,
+  .mando-launch-ring,
+  .mando-shock,
+  .mando-console-grid-bg,
+  .mando-scope-sweep,
+  .mando-scope-blip,
+  .mando-scope-core::after,
+  .mando-launch-wrap[data-ready] > .hud-btn:not(:disabled),
+  .mando-recent,
+  .mando-node[data-state='active'] .mando-node-dot::after,
+  .mando-node[data-state='active'] .mando-node-dot::before,
+  .mando-node[data-state='done'] .mando-node-dot,
+  .mando-node[data-state='todo'] .mando-node-dot,
+  .mando-node-check,
+  .mando-rail-comet,
+  .mando-scanline,
+  .mando-log-line[data-last]::after,
+  .mando-log-line,
+  .mando-scan,
+  .mando-scan-sweep,
+  .mando-scan-ring,
+  .mando-scan-frame,
+  .mando-banner-line,
+  .mando-dossier,
+  .mando-kpi::after,
+  .mando-meter::after,
+  .mando-modal,
+  .mando-modal-backdrop,
+  .mando-summary,
+  .mando-meter > span,
+  .mando-banner {
+    animation: none;
+  }
+}
+
+/* En celular (Benji, 11/11/2026: «esas flechas de más y menos me estorban»):
+   el globo se acerca y se gira con los dedos; los botones del mapa se quitan. */
+@media (max-width: 639px) {
+  .maplibregl-ctrl-top-right {
+    display: none;
+  }
+}
+
+/* Hoja de la ficha de una noticia en el celular (PhoneSheet, 11/11/2026):
+   opaca, a todo lo ancho, con un asa arriba y un velo que oscurece el globo. */
+.hoja-celular__velo {
+  /* Suave: arriba se tiene que ver el globo volar al lugar de la noticia. */
+  background: linear-gradient(180deg, transparent 0%, rgb(2 6 12 / 0.35) 100%);
+  animation: hoja-velo 0.2s ease-out both;
+}
+.hoja-celular__cuerpo {
+  border: 1px solid var(--hud-cyan-line);
+  border-bottom: 0;
+  border-radius: 4px 4px 0 0;
+  /* Un poco transparente: se adivina el globo detrás (Benji, 11/11/2026). */
+  background: linear-gradient(180deg, rgb(7 23 35 / 0.84), rgb(4 11 18 / 0.9));
+  backdrop-filter: blur(10px);
+  box-shadow:
+    0 -12px 40px rgb(0 0 0 / 0.45),
+    0 0 24px rgb(0 210 255 / 0.08);
+  animation: hoja-sube 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Mientras el dedo arrastra, la hoja lo sigue sin retraso. */
+.hoja-celular__cuerpo[data-dragging] {
+  transition: none;
+}
+.hoja-celular__asa {
+  display: block;
+  width: 42px;
+  height: 4px;
+  margin: 0 auto 12px;
+  border-radius: 999px;
+  background: rgb(0 210 255 / 0.35);
+}
+@keyframes hoja-sube {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes hoja-velo {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hoja-celular__velo,
+  .hoja-celular__cuerpo {
+    animation: none;
+  }
+}
+
+/* En celular el aviso de créditos del mapa (la «i») pasa a la esquina de
+   abajo a la izquierda: a la derecha quedaba encima del expediente y la
+   pastilla de la consola va al centro. */
+@media (max-width: 639px) {
+  /* Más específico que la hoja de MapLibre, que se carga después. */
+  .maplibregl-map .maplibregl-ctrl-bottom-right {
+    right: auto;
+    left: 0;
+  }
+  .maplibregl-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl {
+    float: left;
+    margin: 0 0 10px 10px;
+  }
+}
+
+/* Celular (11/11/2026): botón redondo de las opciones del globo y su panel, y
+   las consultas anteriores en una tira que se desliza de lado. */
+.globo-menu-boton {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--hud-cyan-line);
+  border-radius: 999px;
+  color: var(--hud-cyan);
+  background: rgb(5 13 18 / 0.85);
+  box-shadow: 0 0 14px rgb(0 210 255 / 0.15);
+  backdrop-filter: blur(6px);
+}
+.globo-menu {
+  padding: 0.6rem;
+  border: 1px solid var(--hud-cyan-line);
+  border-radius: 4px;
+  background: rgb(5 13 18 / 0.92);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 0.5);
+  animation: hud-rise 0.25s var(--hud-ease) both;
+}
+@media (max-width: 639px) {
+  .mando-recents-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.35rem;
+  }
+  .mando-recents {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .mando-recents::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* --- Radar sobre la zona buscada (11/11/2026) ------------------------------------
+   Esquinas de «objetivo fijado» alrededor de la región, rejilla polar, ecos que
+   se encienden por cada nota encontrada, coordenadas y la etapa en curso. */
+.mando-target {
+  position: absolute;
+  pointer-events: none;
+  animation: mando-target-lock 1.1s var(--hud-ease) both;
+}
+.mando-target-corner {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 0 solid rgb(0 210 255 / 0.85);
+  filter: drop-shadow(0 0 6px rgb(0 210 255 / 0.7));
+}
+.mando-target-corner--tl {
+  top: -6px;
+  left: -6px;
+  border-top-width: 2px;
+  border-left-width: 2px;
+}
+.mando-target-corner--tr {
+  top: -6px;
+  right: -6px;
+  border-top-width: 2px;
+  border-right-width: 2px;
+}
+.mando-target-corner--bl {
+  bottom: -6px;
+  left: -6px;
+  border-bottom-width: 2px;
+  border-left-width: 2px;
+}
+.mando-target-corner--br {
+  right: -6px;
+  bottom: -6px;
+  border-right-width: 2px;
+  border-bottom-width: 2px;
+}
+/* Rejilla polar tenue: círculos a cada cuarto del radio y la cruz. */
+.mando-scan-grid {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, transparent 24.5%, rgb(0 210 255 / 0.16) 25%, transparent 25.5%),
+    radial-gradient(circle, transparent 49.5%, rgb(0 210 255 / 0.14) 50%, transparent 50.5%),
+    radial-gradient(circle, transparent 74.5%, rgb(0 210 255 / 0.12) 75%, transparent 75.5%),
+    radial-gradient(circle, rgb(0 210 255 / 0.08), transparent 70%);
+  box-shadow: inset 0 0 40px rgb(0 210 255 / 0.12);
+}
+/* Cada eco: un símbolo de nota que se enciende, late y queda tenue. */
+.mando-blip {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  translate: -50% -50%;
+  border-radius: 6px;
+  color: #e7fbff;
+  background: rgb(0 210 255 / 0.18);
+  box-shadow: 0 0 12px rgb(0 210 255 / 0.65);
+  animation: mando-blip 2.6s var(--hud-ease) both;
+}
+.mando-blip svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.mando-blip::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border: 1px solid rgb(0 210 255 / 0.6);
+  border-radius: 50%;
+  animation: mando-blip-ping 2.6s ease-out infinite;
+  animation-delay: inherit;
+}
+.mando-scan-coords {
+  position: absolute;
+  top: 6%;
+  right: -4%;
+  translate: 100% 0;
+  color: rgb(150 225 240 / 0.85);
+  font: 500 10px/1 var(--font-display);
+  letter-spacing: 0.18em;
+  white-space: nowrap;
+}
+.mando-scan-status {
+  position: absolute;
+  bottom: -9%;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.3rem 0.7rem;
+  translate: -50% 100%;
+  border: 1px solid rgb(0 210 255 / 0.35);
+  border-radius: 999px;
+  color: #e7fbff;
+  background: rgb(5 13 18 / 0.75);
+  font: 600 10px/1 var(--font-display);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.mando-scan-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--hud-cyan);
+  box-shadow: 0 0 8px var(--hud-cyan);
+  animation: mando-status-blink 1s steps(2) infinite;
+}
+.mando-scan {
+  transition:
+    left 0.25s linear,
+    top 0.25s linear,
+    width 0.4s var(--hud-ease);
+}
+@keyframes mando-target-lock {
+  from {
+    opacity: 0;
+    transform: scale(1.25);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes mando-blip {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  15% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  30% {
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0.75;
+  }
+}
+@keyframes mando-blip-ping {
+  from {
+    opacity: 0.9;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+@keyframes mando-status-blink {
+  to {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mando-target,
+  .mando-blip,
+  .mando-blip::after,
+  .mando-scan-status-dot {
+    animation: none;
+  }
+  .mando-scan {
+    transition: none;
+  }
+}
+@media (max-width: 639px) {
+  .mando-scan-coords {
+    display: none;
+  }
+}
+
+/* Letreros de la cúpula 3D (map/radar/dome.ts): arriba la región y sus
+   coordenadas, abajo la etapa. Siguen a la cúpula al mover el mapa. */
+.mando-dome-labels {
+  position: absolute;
+  translate: -50% 0;
+  pointer-events: none;
+  transition:
+    left 0.25s linear,
+    top 0.25s linear,
+    height 0.25s linear;
+}
+.mando-dome-title {
+  position: absolute;
+  top: -1.4rem;
+  left: 50%;
+  display: flex;
+  align-items: baseline;
+  gap: 0.8rem;
+  translate: -50% -100%;
+  color: var(--hud-cyan);
+  font: 600 10px/1 var(--font-display);
+  letter-spacing: 0.3em;
+  text-shadow: 0 0 10px rgb(0 210 255 / 0.6);
+  white-space: nowrap;
+}
+.mando-dome-coords {
+  color: rgb(150 225 240 / 0.85);
+  font-weight: 500;
+  letter-spacing: 0.18em;
+}
+.mando-dome-status {
+  top: 100%;
+  bottom: auto;
+  translate: -50% 1.4rem;
+}
+@media (max-width: 639px) {
+  .mando-dome-coords {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mando-dome-labels {
+    transition: none;
+  }
+}
+
+/* ─── Esfera de «Todo el mundo» (map/radar/shell.ts, ADR-0116) ────────────
+   Letreros sobre el borde de arriba de la esfera: el título con la cobertura
+   y, debajo, la etapa. El bloque se apoya por su pie en ese borde (de ahí el
+   -100%); ScanOverlay no lo deja subir hasta el encabezado. La cobertura usa
+   .mando-dome-coords (se oculta en celular igual que las coordenadas). */
+.mando-shell-labels {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.7rem;
+  padding-bottom: 0.9rem;
+  translate: -50% -100%;
+  pointer-events: none;
+  /* Aparecen cuando la esfera ya subió (su aparición dura 1.4 s). */
+  animation: mando-shell-labels-in 0.8s var(--hud-ease) 0.6s both;
+  transition:
+    left 0.25s linear,
+    top 0.25s linear;
+}
+.mando-shell-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.8rem;
+  color: var(--hud-cyan);
+  font: 600 10px/1 var(--font-display);
+  letter-spacing: 0.3em;
+  text-shadow: 0 0 10px rgb(0 210 255 / 0.6);
+  white-space: nowrap;
+}
+/* La etapa va en el flujo, debajo del título (no colgada del radar plano). */
+.mando-shell-status {
+  position: static;
+  translate: none;
+}
+@keyframes mando-shell-labels-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mando-shell-labels {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* ─── Plataformas y bandas de relevancia (ADR-0117) ─────────────────────
+   Bloque propio, al final del archivo, para no chocar con otros cambios. */
+
+/* Pestañas «Todo · Noticias · Facebook…» del expediente (PlatformTabs),
+   como las de Google. En escritorio bajan a otro renglón si no caben (con
+   el mouse no hay cómo deslizar una fila sin barra); en celular se deslizan
+   de lado (abajo). Cada pestaña lleva el color de su marca en --cat
+   («r g b», platforms.ts). */
+.platform-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.platform-tab {
+  --cat: 148 163 184;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 1.6rem;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid rgb(var(--cat) / 0.32);
+  border-radius: 999px;
+  background: rgb(var(--cat) / 0.06);
+  color: rgb(203 213 225);
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  scroll-snap-align: start;
+  transition:
+    background-color 0.2s var(--hud-ease),
+    border-color 0.2s var(--hud-ease),
+    box-shadow 0.2s var(--hud-ease),
+    color 0.2s var(--hud-ease);
+}
+.platform-tab:hover,
+.platform-tab:focus-visible {
+  border-color: rgb(var(--cat) / 0.7);
+  background: rgb(var(--cat) / 0.14);
+  color: #fff;
+  outline: none;
+}
+.platform-tab:focus-visible {
+  box-shadow: 0 0 0 2px rgb(0 210 255 / 0.6);
+}
+.platform-tab[aria-pressed='true'] {
+  border-color: rgb(var(--cat));
+  background: rgb(var(--cat) / 0.24);
+  box-shadow: 0 0 12px -4px rgb(var(--cat) / 0.9);
+  color: #fff;
+}
+.platform-tab-icon {
+  color: rgb(var(--cat));
+}
+.platform-tab-count {
+  color: rgb(var(--cat) / 0.95);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+/* La letra de iconos no trae el logo de X: su nombre en negritas hace de
+   dibujo (en las pestañas, en «Filtro» y en la marca de cada nota). */
+.platform-letter {
+  font-family: var(--font-sans);
+  font-weight: 800;
+}
+/* Celular: un solo renglón que se desliza con el dedo, pestañas de al menos
+   32 px de alto y un desvanecido a la derecha que avisa que hay más. El
+   relleno de la derecha deja la última pestaña fuera del desvanecido al
+   llegar al final. */
+@media (max-width: 639px) {
+  .platform-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    padding-right: 1.5rem;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+  }
+  .platform-tab {
+    min-height: 2rem;
+    padding-inline: 0.75rem;
+    font-size: 12px;
+  }
+}
+
+/* Marca de la plataforma de una nota (PlatformMark): «f Facebook», «X»… solo
+   en redes y otros sitios; las noticias de medios no la llevan. */
+.platform-mark {
+  --cat: 148 163 184;
+  display: inline-flex;
+  max-width: 9rem;
+  flex: none;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0 0.3rem;
+  border: 1px solid rgb(var(--cat) / 0.42);
+  border-radius: 4px;
+  background: rgb(var(--cat) / 0.1);
+  color: rgb(226 232 240);
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.platform-mark .hud-icon {
+  color: rgb(var(--cat));
+}
+.platform-mark--card {
+  padding: 0.05rem 0.4rem;
+  font-size: 11px;
+}
+
+/* «Por confirmar», «Cercana» y «Sin revisar» (StandingNote), y la razón de
+   la IA en letra chica. Ámbar la que es relevante pero dudosa; gris las que
+   no lo son. */
+.standing-badge {
+  display: inline-block;
+  flex: none;
+  padding: 0 0.3rem;
+  border: 1px solid rgb(252 211 77 / 0.45);
+  border-radius: 4px;
+  color: rgb(253 230 138);
+  font-size: 9.5px;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.standing-badge[data-standing='related'] {
+  border-color: rgb(148 163 184 / 0.45);
+  color: rgb(203 213 225);
+}
+.standing-badge[data-standing='unjudged'] {
+  border-style: dashed;
+  border-color: rgb(148 163 184 / 0.4);
+  color: rgb(148 163 184);
+}
+/* «Descartada por la IA»: rosa tenue, para que se note que la IA la quitó
+   y que hay que revisarla (ADR-0117). */
+.standing-badge[data-standing='unrelated'] {
+  border-color: rgb(253 164 175 / 0.4);
+  color: rgb(254 205 211);
+}
+/* «Ver las N que descartó la IA»: un link discreto bajo el conteo, no un
+   botón con borde, para que no compita con las noticias. */
+.discarded-toggle {
+  display: block;
+  max-width: 100%;
+  color: rgb(148 163 184);
+  text-align: left;
+  text-decoration: underline dotted rgb(148 163 184 / 0.5);
+  text-underline-offset: 2px;
+  transition: color 0.2s var(--hud-ease);
+}
+.discarded-toggle:hover,
+.discarded-toggle[aria-pressed='true'] {
+  color: rgb(186 230 253);
+}
+.discarded-toggle:focus-visible {
+  outline: 2px solid rgb(56 189 248);
+  outline-offset: 2px;
+}
+/* Celular: más alto para el dedo (al menos 32 px como las pestañas). */
+@media (max-width: 639px) {
+  .discarded-toggle {
+    min-height: 2rem;
+  }
+}
+
+/* Avisos de la búsqueda (SearchNotices, ADR-0115): «Sin créditos de Google
+   web: se buscó en noticias». Ámbar tenue y en letra chica: informan, no
+   asustan. */
+.search-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.3rem;
+  color: rgb(253 230 138 / 0.9);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+.search-notice-icon {
+  flex: none;
+  margin-top: 0.05rem;
+  color: rgb(252 211 77 / 0.8);
+  font-size: 12px;
+}
+.standing-reason {
+  color: rgb(148 163 184);
+  font-size: 10px;
+  line-height: 1.35;
+}
+@media (prefers-reduced-motion: reduce) {
+  .platform-tab,
+  .discarded-toggle {
+    transition: none;
+  }
+}

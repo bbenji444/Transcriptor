@@ -1,10 +1,11 @@
 /**
- * Los avisos en vivo del servidor (`GET /api/v1/events`, ADR-0007).
+ * Los avisos en vivo del servidor (`GET /api/v1/events`; ADR-0007 del localizador).
  *
  * El servidor deja una conexión abierta (Server-Sent Events) y avisa cada
- * cambio que la persona puede ver: qué tipo de cosa cambió y su id. **Nunca**
- * trae números ni ubicaciones; la pantalla vuelve a pedir lo suyo por las
- * rutas de siempre (`hooks/liveUpdates.ts`).
+ * cambio que la persona puede ver: qué tipo de cosa cambió, su id y, si es
+ * un audio, en qué etapa va. **Nunca** trae el nombre del audio ni su texto;
+ * la pantalla vuelve a pedir lo suyo por las rutas de siempre
+ * (`hooks/liveUpdates.ts`).
  *
  * Aquí solo se arma la dirección y se leen los avisos. `EventSource` manda
  * la cookie de sesión sola (mismo servidor); detrás del gateway de Oráculo,
@@ -15,19 +16,20 @@
 import { apiUrl } from '../config/api';
 
 /** Qué tipo de cosa cambió (las llaves de la caché que se vuelven a pedir). */
-export type ChangeType = 'lookup' | 'automatic' | 'case';
+export type ChangeType = 'audio' | 'case' | 'dictionary';
+
+/** En qué va un audio: en cola, transcribiendo, analizando, listo o falló. */
+export type AudioStage = '' | 'queued' | 'transcribing' | 'analyzing' | 'done' | 'failed';
 
 /** Un aviso de cambio. */
 export interface LiveChange {
   type: ChangeType;
-  /** Id de la consulta, de la búsqueda automática o de la carpeta. */
+  /** Id del audio, de la carpeta o del tema del diccionario. */
   id: number;
   /** Si es de la persona que está viendo (un superusuario recibe los de todos). */
   mine: boolean;
-  /** Si la consulta la hizo una búsqueda automática. */
-  automatic: boolean;
-  /** Si la consulta trajo ubicación (el globito del historial cuenta solo esas). */
-  located: boolean;
+  /** La etapa del audio (vacía para lo demás). */
+  stage: AudioStage;
 }
 
 /** Los eventos con nombre que manda el servidor. */
@@ -37,13 +39,14 @@ export const LIVE_EVENTS = {
   resync: 'resync',
 } as const;
 
-const CHANGE_TYPES: readonly string[] = ['lookup', 'automatic', 'case'];
+const CHANGE_TYPES: readonly string[] = ['audio', 'case', 'dictionary'];
+const STAGES: readonly string[] = ['', 'queued', 'transcribing', 'analyzing', 'done', 'failed'];
 
 /**
  * La dirección del flujo.
  *
  * @param after El último id recibido, para ponerse al día al reconectar
- *   (solo es un id del flujo, nunca un dato de la consulta).
+ *   (solo es un id del flujo, nunca un dato del audio).
  */
 export function eventsUrl(after: string | null): string {
   const base = apiUrl('events');
@@ -66,12 +69,12 @@ export function parseChange(data: string): LiveChange | null {
   const value = raw as Record<string, unknown>;
   if (typeof value.type !== 'string' || !CHANGE_TYPES.includes(value.type)) return null;
   if (typeof value.id !== 'number') return null;
+  const stage = typeof value.stage === 'string' && STAGES.includes(value.stage) ? value.stage : '';
   return {
     type: value.type as ChangeType,
     id: value.id,
     mine: value.mine === true,
-    automatic: value.automatic === true,
-    located: value.located === true,
+    stage: stage as AudioStage,
   };
 }
 

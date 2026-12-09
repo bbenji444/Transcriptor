@@ -7,7 +7,7 @@
  * llega la llave de otra persona, `/auth/me` responde otro usuario al volver
  * a preguntar (al regresar a la pestaña). Lo de la anterior (caché de
  * TanStack Query y lo que vive en memoria) se tiene que olvidar igual que
- * al salir. Solo números simulados.
+ * al salir. Solo datos simulados.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -15,11 +15,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Me } from '../services/auth';
-import { useAutomaticDraftStore } from '../store/automaticDraft';
-import { useCasesStore } from '../store/cases';
-import { useCoincidenceRadiusStore } from '../store/coincidenceRadius';
 import { useLiveStore } from '../store/live';
-import { useSessionStore } from '../store/session';
 import { useMe } from './useAuth';
 
 const getMe = vi.hoisted(() => vi.fn<() => Promise<Me>>());
@@ -43,11 +39,7 @@ function setup() {
 /** Deja en memoria lo que la persona anterior tenía abierto. */
 function leaveTraces(client: QueryClient): void {
   client.setQueryData(['cases'], { items: [{ id: 7 }] });
-  useSessionStore.setState({ selectedIds: [41] });
-  useAutomaticDraftStore.getState().offer({ query: '5550006666', source: 'fuente_a' });
-  useCasesStore.getState().open(7, '5550006666');
-  useCoincidenceRadiusStore.getState().setRadius(7, 1000);
-  useLiveStore.getState().teamChanged();
+  useLiveStore.getState().noteStage(41, 'transcribing');
 }
 
 describe('useMe', () => {
@@ -56,8 +48,7 @@ describe('useMe', () => {
   });
 
   afterEach(() => {
-    useAutomaticDraftStore.getState().clear();
-    useCasesStore.getState().back();
+    useLiveStore.setState(useLiveStore.getInitialState(), true);
   });
 
   it('si /auth/me responde otra persona, olvida todo lo de la anterior', async () => {
@@ -78,12 +69,7 @@ describe('useMe', () => {
       expect(result.current.data?.username).toBe('beto');
     });
     expect(client.getQueryData(['cases'])).toBeUndefined();
-    expect(useSessionStore.getState().selectedIds).toEqual([]);
-    expect(useAutomaticDraftStore.getState().draft).toBeNull();
-    expect(useCasesStore.getState().openId).toBeNull();
-    expect(useCasesStore.getState().watching).toBeNull();
-    expect(useCoincidenceRadiusStore.getState().byCase).toEqual({});
-    expect(useLiveStore.getState().teamNews).toBe(0);
+    expect(useLiveStore.getState().stages).toEqual({});
   });
 
   it('la misma persona al volver a la pestaña conserva lo que tenía', async () => {
@@ -99,7 +85,6 @@ describe('useMe', () => {
     });
 
     expect(client.getQueryData(['cases'])).toEqual({ items: [{ id: 7 }] });
-    expect(useAutomaticDraftStore.getState().draft?.query).toBe('5550006666');
-    expect(useCasesStore.getState().openId).toBe(7);
+    expect(useLiveStore.getState().stages).toEqual({ 41: 'transcribing' });
   });
 });

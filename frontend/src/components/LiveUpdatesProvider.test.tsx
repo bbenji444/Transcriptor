@@ -1,21 +1,17 @@
 // @vitest-environment jsdom
 /**
  * `LiveUpdatesProvider`: con un aviso del servidor se vuelven a pedir las
- * listas de TanStack Query, sube el globito del historial y, a un
- * superusuario, se le avisa de búsquedas nuevas del equipo (ADR-0007).
+ * listas de TanStack Query y se anota la etapa de cada audio (del
+ * localizador, su ADR-0007).
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AUDIOS_KEY, CASES_KEY, DICTIONARY_KEY } from '../hooks/liveKeys';
 import { INVALIDATE_WAIT_MS } from '../hooks/liveUpdates';
-import { AUTOMATIC_KEY } from '../hooks/useAutomaticLookups';
-import { CASES_KEY } from '../hooks/useCases';
 import { CREDITS_KEY } from '../hooks/useCredits';
-import { LOOKUP_HISTORY_KEY } from '../hooks/useLookupHistory';
-import type { LookupResult } from '../services/lookups';
 import { useLiveStore } from '../store/live';
-import { unseenArrivals, useSessionStore } from '../store/session';
 import { LiveUpdatesProvider } from './LiveUpdatesProvider';
 
 /** Un `EventSource` de mentira: la prueba manda los avisos. */
@@ -52,36 +48,12 @@ const open = (url: string) => {
   return source as unknown as EventSource;
 };
 
-// Una consulta simulada (número de prueba, coordenadas junto al Zócalo).
-function found(lookupId: number): LookupResult {
-  return {
-    lookupId,
-    status: 'found',
-    query: '5550008888',
-    source: 'fuente_a',
-    cellId: null,
-    lac: null,
-    mcc: null,
-    mnc: null,
-    imei: null,
-    deviceModel: null,
-    lat: 19.43,
-    lng: -99.13,
-    radiusM: null,
-    externalUrl: null,
-  };
-}
-
-const findLookup = vi.fn((lookupId: number) =>
-  Promise.resolve<LookupResult | null>(found(lookupId)),
-);
-
-function mount(superuser: boolean) {
+function mount() {
   const client = new QueryClient();
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   const view = render(
     <QueryClientProvider client={client}>
-      <LiveUpdatesProvider superuser={superuser} open={open} findLookup={findLookup}>
+      <LiveUpdatesProvider open={open}>
         <p>Pantalla</p>
       </LiveUpdatesProvider>
     </QueryClientProvider>,
@@ -98,9 +70,7 @@ function invalidatedKeys(invalidate: { mock: { calls: unknown[][] } }): unknown[
 beforeEach(() => {
   vi.useFakeTimers();
   sources = [];
-  findLookup.mockClear();
-  useSessionStore.getState().clear();
-  useLiveStore.getState().teamSeen();
+  useLiveStore.setState(useLiveStore.getInitialState(), true);
 });
 
 afterEach(() => {
@@ -109,90 +79,45 @@ afterEach(() => {
 });
 
 describe('LiveUpdatesProvider', () => {
-  it('una automática que corrió en el servidor aparece sin recargar', () => {
-    const { invalidate, source } = mount(false);
+  it('un audio que avanza en el servidor se ve sin recargar', () => {
+    const { invalidate, source } = mount();
     expect(source.url).toBe('/api/v1/events');
 
     act(() => {
-      source.emit('change', '2-0', {
-        type: 'lookup',
-        id: 40,
-        mine: true,
-        automatic: true,
-        located: true,
-      });
+      source.emit('change', '2-0', { type: 'audio', id: 40, mine: true, stage: 'analyzing' });
       vi.advanceTimersByTime(INVALIDATE_WAIT_MS);
     });
 
-    expect(new Set(invalidatedKeys(invalidate))).toEqual(
-      new Set([CASES_KEY, LOOKUP_HISTORY_KEY, AUTOMATIC_KEY, CREDITS_KEY]),
-    );
-    expect(unseenArrivals(useSessionStore.getState())).toBe(1);
-    expect(useLiveStore.getState().teamNews).toBe(0);
+    expect(new Set(invalidatedKeys(invalidate))).toEqual(new Set([AUDIOS_KEY, CASES_KEY]));
+    expect(useLiveStore.getState().stages).toEqual({ 40: 'analyzing' });
   });
 
-  it('el resultado de una automática sale en «Localizar» sin mover lo elegido (Benji, 04/12/2026)', async () => {
-    useSessionStore.getState().recall(found(7));
-    useSessionStore.getState().select(7);
-    const { source } = mount(false);
-
-    await act(async () => {
-      source.emit('change', '2-0', {
-        type: 'lookup',
-        id: 42,
-        mine: true,
-        automatic: true,
-        located: false,
-      });
-      await Promise.resolve();
-    });
-
-    expect(findLookup).toHaveBeenCalledWith(42);
-    const state = useSessionStore.getState();
-    expect(state.selectedIds).toEqual([7, 42]);
-    expect(state.selectedId).toBe(7);
-    expect(state.openId).toBe(7);
-    expect(state.history.some((item) => item.lookupId === 42)).toBe(true);
-    // Sin ubicación no sube el globito.
-    expect(unseenArrivals(state)).toBe(0);
-  });
-
-  it('una consulta hecha a mano no se busca otra vez', () => {
-    const { source } = mount(false);
+  it('al terminar un audio también se vuelve a pedir el saldo', () => {
+    const { invalidate, source } = mount();
 
     act(() => {
-      source.emit('change', '2-0', {
-        type: 'lookup',
-        id: 43,
-        mine: true,
-        automatic: false,
-        located: true,
-      });
+      source.emit('change', '2-0', { type: 'audio', id: 41, mine: true, stage: 'done' });
+      vi.advanceTimersByTime(INVALIDATE_WAIT_MS);
     });
 
-    expect(findLookup).not.toHaveBeenCalled();
+    expect(invalidatedKeys(invalidate)).toContain(CREDITS_KEY);
+    expect(useLiveStore.getState().stages[41]).toBe('done');
   });
 
-  it('al superusuario le avisa de las búsquedas nuevas del equipo', () => {
-    const { source } = mount(true);
+  it('un cambio del diccionario de otra persona vuelve a pedir el diccionario', () => {
+    const { invalidate, source } = mount();
 
     act(() => {
-      source.emit('change', '2-0', {
-        type: 'lookup',
-        id: 41,
-        mine: false,
-        automatic: false,
-        located: true,
-      });
+      source.emit('change', '2-0', { type: 'dictionary', id: 3, mine: false, stage: '' });
+      vi.advanceTimersByTime(INVALIDATE_WAIT_MS);
     });
 
-    expect(useLiveStore.getState().teamNews).toBe(1);
-    // No es suya: su globito no sube.
-    expect(unseenArrivals(useSessionStore.getState())).toBe(0);
+    expect(invalidatedKeys(invalidate)).toEqual([DICTIONARY_KEY]);
+    expect(useLiveStore.getState().stages).toEqual({});
   });
 
   it('al desmontarse (salir o cambiar de persona) cierra la conexión', () => {
-    const { view, source } = mount(false);
+    const { view, source } = mount();
 
     view.unmount();
 

@@ -14,7 +14,6 @@ import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
 import { isPlainEnter, isTypingField, ownsEnter } from '../../ui/enterKey';
-import { GLASS } from '../Explore/ui';
 import { Icon } from '../ui/Icon';
 
 interface ModalProps {
@@ -82,7 +81,7 @@ export function Modal({ title, onClose, onEnter, children }: ModalProps) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`${GLASS} mando-modal w-[30rem] max-w-full space-y-4 bg-[#06121a]/[0.98] p-5 outline-none`}
+        className={`hud-panel mando-modal w-[30rem] max-w-full space-y-4 bg-[#06121a]/[0.98] p-5 outline-none`}
       >
         <div className="flex items-center justify-between">
           <h2 id={titleId} className="mando-kicker">

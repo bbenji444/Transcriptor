@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest';
 
 import { countAt, DECODE_GLYPHS, decodeAt, easeOutExpo } from './motion';
-import { sparklinePoints } from './sparkline';
 
 describe('easeOutExpo', () => {
   it('empieza en 0, termina en 1 y no se sale de ese rango', () => {
@@ -48,24 +47,5 @@ describe('decodeAt', () => {
   it('el relleno sale de los caracteres de terminal', () => {
     const glyphs = new Set(DECODE_GLYPHS);
     for (const char of decodeAt('MONITOR', 0)) expect(glyphs.has(char)).toBe(true);
-  });
-});
-
-describe('sparklinePoints', () => {
-  it('reparte los puntos a lo ancho, con margen para no cortar el trazo', () => {
-    expect(sparklinePoints([0, 5, 10], 100, 20)).toEqual([
-      [3, 17],
-      [50, 10],
-      [97, 3],
-    ]);
-  });
-
-  it('una serie plana queda a media altura… o abajo, sin dividir entre cero', () => {
-    const points = sparklinePoints([4, 4], 100, 20);
-    expect(points.every(([, y]) => Number.isFinite(y))).toBe(true);
-  });
-
-  it('sin valores no hay puntos', () => {
-    expect(sparklinePoints([], 100, 20)).toEqual([]);
   });
 });

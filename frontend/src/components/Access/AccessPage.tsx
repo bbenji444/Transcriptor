@@ -1,6 +1,6 @@
 /**
  * Pantalla «Accesos» (solo superusuarios, ADR-0042, ADR-0043 y ADR-0047):
- * quién puede entrar al monitor.
+ * quién puede entrar al transcriptor.
  *
  * - Arriba, el interruptor «Pedir código de Microsoft Authenticator al entrar»
  *   (`LoginSettings`): apagado, basta usuario y contraseña.
@@ -14,13 +14,14 @@
  * - «Editar» cambia nombre, correo, rol o la desactiva, y tiene la sección
  *   «Seguridad»: restablecer contraseña o reiniciar autenticador.
  * - «Llaves de sistema» son para otros programas (no para personas).
- * - «Búsquedas» (`TeamSearches`): qué buscó cada persona («Consultas», con
- *   filtros y un resumen por persona) y sus carpetas de casos («Carpetas»,
- *   agrupadas por persona; Benji, 08/12/2026).
- * - «Créditos» (`Credits/CreditsAdmin`; Benji, 07/12/2026): aprobar o rechazar
- *   las solicitudes de créditos y asignar los de cada persona.
+ * - «Créditos» (`Credits/CreditsAdmin`; del localizador): aprobar o rechazar
+ *   las solicitudes de créditos, asignar los de cada persona y poner el
+ *   precio del minuto de audio (ADR-0005).
  * - «Bitácora» (`AuditTrail`): quién entró, quién generó cada llave y
- *   quién buscó o cambió algo, con la hora y desde dónde.
+ *   quién subió, leyó o cambió algo, con la hora y desde dónde.
+ *
+ * Viene de «Accesos» del localizador, sin la pestaña «Búsquedas» (las
+ * consultas de cada persona; aquí no hay consultas).
  *
  * No hace: no aplica reglas (el servidor impide, por ejemplo, quitarte tu
  * propio rol o dejar el sistema sin superusuario).
@@ -43,12 +44,11 @@ import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { HudPanel } from '../ui/HudPanel';
 import { HudSegmented } from '../ui/HudSegmented';
-import { CREDIT_TEXTS, TEXTS } from '../../ui/texts';
+import { CREDIT_TEXTS } from '../../ui/texts';
 import { SectionHeading } from '../ui/SectionHeading';
 import { ApiKeyRow } from './ApiKeyRow';
 import { AuditTrail } from './AuditTrail';
 import { CreditsAdmin } from '../Credits/CreditsAdmin';
-import { TeamSearches } from './TeamSearches';
 import { LoginSettings } from './LoginSettings';
 import { SecurityActions } from './SecurityActions';
 import { TemporaryPasswordNotice } from './TemporaryPasswordNotice';
@@ -62,8 +62,6 @@ const VIEWS: readonly { value: AccessView; label: string }[] = [
   { value: 'personas', label: 'Personas' },
   { value: 'creditos', label: CREDIT_TEXTS.tab },
   { value: 'bitacora', label: 'Bitácora' },
-  // Las búsquedas de todas las personas (Benji, 01/12/2026: «saber qué está buscando cada uno»).
-  { value: 'busquedas', label: TEXTS.teamTab },
 ];
 
 function UserItem({
@@ -173,7 +171,7 @@ export function AccessPage() {
         <SectionHeading
           kicker="Solo superusuarios"
           title="Accesos"
-          description="Quién puede entrar al localizador, la llave de API de cada persona para conectarla con el resto de Oráculo y la bitácora de lo que pasa."
+          description="Quién puede entrar al transcriptor, la llave de API de cada persona para conectarla con el resto de Oráculo, sus créditos y la bitácora de lo que pasa."
           actions={
             view === 'personas' && (
               <HudButton
@@ -194,8 +192,6 @@ export function AccessPage() {
         </div>
         {view === 'creditos' && me ? (
           <CreditsAdmin me={me} people={list} />
-        ) : view === 'busquedas' ? (
-          <TeamSearches people={list} />
         ) : view === 'bitacora' ? (
           <AuditTrail people={list} />
         ) : (

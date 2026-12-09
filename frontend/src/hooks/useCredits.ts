@@ -1,13 +1,13 @@
 /**
  * Créditos con TanStack Query: los míos (todas las personas), pedir más, lo
- * que cuesta cada compañía, y lo de los superusuarios (las solicitudes, los
- * créditos de cada persona, aprobar, rechazar, recargar, ajustar y poner
- * precios).
+ * que cuesta un minuto de audio, y lo de los superusuarios (las solicitudes,
+ * los créditos de cada persona, aprobar, rechazar, recargar, ajustar y poner
+ * el precio). Viene del localizador.
  *
  * Todo vive bajo la llave `['credits']`: cualquier cambio la vuelve a pedir,
- * así el saldo del encabezado y el de «Accesos» se actualizan juntos. Una
- * consulta nueva también la refresca (`useRefreshCredits`, desde Localizar),
- * porque el servidor descuenta el crédito al responder.
+ * así el saldo del encabezado y el de «Accesos» se actualizan juntos. Un
+ * audio que termina también la refresca (el aviso en vivo `done`), porque el
+ * servidor descuenta los créditos al terminar de transcribir.
  *
  * No hace: no cobra (eso es del servidor).
  */
@@ -15,13 +15,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { Me } from '../services/auth';
 import {
-  addCreditPrice,
   decideCreditRequest,
   getMyCredits,
   listCreditPrices,
   listCreditRequests,
   listUserCredits,
-  removeCreditPrice,
   requestCredits,
   setCreditPrice,
   setDemoIdentity,
@@ -29,8 +27,7 @@ import {
   topUpCredits,
 } from '../services/credits';
 import type { AccessUser } from '../services/access';
-import { type LookupSource, sourceName } from '../services/lookups';
-import { lookupCost } from '../ui/credits';
+import { audioCost } from '../ui/credits';
 import { ME_KEY } from './useAuth';
 
 /** La llave de todo lo de créditos (los avisos en vivo también la usan). */
@@ -120,7 +117,7 @@ export function useTopUpCredits() {
   });
 }
 
-/** Lo que cuesta cada compañía (las conectadas primero). */
+/** Lo que cuesta un minuto de audio. */
 export function useCreditPrices() {
   return useQuery({
     queryKey: [...KEY, 'prices'],
@@ -129,38 +126,17 @@ export function useCreditPrices() {
 }
 
 /**
- * Lo que cuesta una consulta a esa compañía y cómo se llama. `cost` es
- * `undefined` mientras no llegan los precios.
+ * Lo que cuesta un audio de esa duración. `undefined` mientras no llegan los
+ * precios.
  */
-export function useLookupCost(source: LookupSource | null): {
-  cost: number | undefined;
-  name: string;
-} {
-  const prices = useCreditPrices().data;
-  const name = prices?.find((price) => price.code === source)?.name ?? sourceName(source);
-  return { cost: lookupCost(prices, source), name };
-}
-
-export function useAddCreditPrice() {
-  const refresh = useRefreshCredits();
-  return useMutation({
-    mutationFn: ({ name, cost }: { name: string; cost: number }) => addCreditPrice(name, cost),
-    onSuccess: refresh,
-  });
+export function useAudioCost(durationSeconds: number): number | undefined {
+  return audioCost(useCreditPrices().data, durationSeconds);
 }
 
 export function useSetCreditPrice() {
   const refresh = useRefreshCredits();
   return useMutation({
     mutationFn: ({ code, cost }: { code: string; cost: number }) => setCreditPrice(code, cost),
-    onSuccess: refresh,
-  });
-}
-
-export function useRemoveCreditPrice() {
-  const refresh = useRefreshCredits();
-  return useMutation({
-    mutationFn: (code: string) => removeCreditPrice(code),
     onSuccess: refresh,
   });
 }

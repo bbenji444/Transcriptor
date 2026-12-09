@@ -1,22 +1,19 @@
 /**
- * La conexión de avisos en vivo (ADR-0007): una sola por pestaña, que
- * reconecta sola y dice qué datos volver a pedir.
+ * La conexión de avisos en vivo (del localizador, su ADR-0007): una sola por
+ * pestaña, que reconecta sola y dice qué datos volver a pedir.
  *
- * Benji, 04/12/2026: una búsqueda automática corrió a las 12:50 y la
- * pantalla no la mostró hasta recargar. Con esto, cada aviso del servidor
- * (`services/events.ts`) vuelve a pedir lo que muestra ese tipo de cosa:
- * - una consulta (`lookup`): el historial (si es de la persona), las
- *   carpetas (cuentas, última consulta, trayectos y coincidencias) y, si la
- *   hizo una automática, «Automáticas» (última corrida), el panel de
- *   «Localizar» (Benji, 04/12/2026) y, si trajo ubicación, el globito del
- *   historial; para un superusuario, avisa que hay búsquedas nuevas del
- *   equipo (`store/live.ts`);
- * - una búsqueda automática (`automatic`): «Automáticas» y las carpetas (su
- *   seguimiento);
- * - una carpeta (`case`): las carpetas.
+ * Cada aviso del servidor (`services/events.ts`) vuelve a pedir lo que
+ * muestra ese tipo de cosa:
+ * - un audio (`audio`): la lista de audios (la cola «En proceso» y el
+ *   historial) y las carpetas; cuando termina (`done`), también los créditos
+ *   (cada audio transcrito cobra). Su etapa se anota en `store/live.ts` para
+ *   que la cola avance al momento;
+ * - una carpeta (`case`): las carpetas;
+ * - el diccionario (`dictionary`): el diccionario (es del equipo: llega a
+ *   todos).
  *
- * Los avisos que llegan juntos (una lista de 50 números) se juntan en una
- * sola vuelta (`INVALIDATE_WAIT_MS`) para no pedir lo mismo 50 veces.
+ * Los avisos que llegan juntos (una tanda de audios) se juntan en una sola
+ * vuelta (`INVALIDATE_WAIT_MS`) para no pedir lo mismo varias veces.
  *
  * Si la conexión se cae (el servidor se reinició, cada conexión dura unos
  * minutos, no hay red) se vuelve a abrir con espera creciente
@@ -41,10 +38,8 @@ import {
   openEvents,
   parseChange,
 } from '../services/events';
-import { AUTOMATIC_KEY } from './useAutomaticLookups';
-import { CASES_KEY } from './useCases';
+import { AUDIOS_KEY, CASES_KEY, DICTIONARY_KEY } from './liveKeys';
 import { CREDITS_KEY } from './useCredits';
-import { LOOKUP_HISTORY_KEY } from './useLookupHistory';
 
 /** Primera espera antes de reconectar. */
 export const RECONNECT_FIRST_MS = 1000;
@@ -56,24 +51,14 @@ export const INVALIDATE_WAIT_MS = 300;
 export const HIDDEN_CLOSE_MS = 30_000;
 
 /** Todo lo que se actualiza con avisos (al reconectar sin saber qué se perdió). */
-export const LIVE_KEYS: readonly string[] = [
-  LOOKUP_HISTORY_KEY,
-  AUTOMATIC_KEY,
-  CASES_KEY,
-  CREDITS_KEY,
-];
+export const LIVE_KEYS: readonly string[] = [AUDIOS_KEY, CASES_KEY, DICTIONARY_KEY, CREDITS_KEY];
 
 /** Lo que hace la pantalla con cada aviso. */
 export interface LiveHandlers {
   /** Vuelve a pedir las listas que empiezan con estas llaves. */
   invalidate: (keys: readonly string[]) => void;
-  /**
-   * Llegó el resultado de una automática de la persona: va al panel de
-   * «Localizar» y, si trajo ubicación, sube el globito del historial.
-   */
-  automaticArrived: (change: LiveChange) => void;
-  /** Llegó una búsqueda de alguien del equipo (solo superusuarios). */
-  teamChanged: () => void;
+  /** Un audio cambió de etapa (la cola la muestra sin esperar la lista). */
+  audioStage: (change: LiveChange) => void;
 }
 
 /** Relojes (las pruebas usan los de mentira de vitest). */
@@ -97,21 +82,16 @@ const REAL_TIMERS: Timers = {
  */
 export function keysFor(change: LiveChange): string[] {
   switch (change.type) {
-    case 'lookup': {
-      // El historial y «Automáticas» son solo de la persona; las carpetas
-      // de otros las ve el superusuario con sus trayectos.
-      const keys = [CASES_KEY];
-      if (change.mine) keys.push(LOOKUP_HISTORY_KEY);
-      if (change.mine && change.automatic) keys.push(AUTOMATIC_KEY);
-      // Cada consulta respondida cobra 1 crédito (ADR-0010), también las de
-      // una automática; el superusuario ve el saldo de todos en «Accesos».
-      keys.push(CREDITS_KEY);
-      return keys;
-    }
-    case 'automatic':
-      return change.mine ? [AUTOMATIC_KEY, CASES_KEY] : [CASES_KEY];
+    case 'audio':
+      // Al terminar se cobra (ADR-0005); el superusuario ve el saldo de
+      // todos en «Accesos».
+      return change.stage === 'done'
+        ? [AUDIOS_KEY, CASES_KEY, CREDITS_KEY]
+        : [AUDIOS_KEY, CASES_KEY];
     case 'case':
       return [CASES_KEY];
+    case 'dictionary':
+      return [DICTIONARY_KEY];
   }
 }
 
@@ -131,23 +111,15 @@ export class LiveUpdates {
 
   /**
    * @param handlers Lo que hace la pantalla con cada aviso.
-   * @param superuser Si la persona es superusuario (recibe las búsquedas de todos).
    * @param open Cómo abrir el flujo (las pruebas pasan uno de mentira).
    * @param timers Los relojes.
    */
   private readonly handlers: LiveHandlers;
-  private readonly superuser: boolean;
   private readonly open: OpenEvents;
   private readonly timers: Timers;
 
-  constructor(
-    handlers: LiveHandlers,
-    superuser: boolean,
-    open: OpenEvents = openEvents,
-    timers: Timers = REAL_TIMERS,
-  ) {
+  constructor(handlers: LiveHandlers, open: OpenEvents = openEvents, timers: Timers = REAL_TIMERS) {
     this.handlers = handlers;
-    this.superuser = superuser;
     this.open = open;
     this.timers = timers;
   }
@@ -238,16 +210,12 @@ export class LiveUpdates {
 
   private apply(change: LiveChange): void {
     for (const key of keysFor(change)) this.pending.add(key);
-    if (change.type === 'lookup') {
-      if (change.mine && change.automatic) this.handlers.automaticArrived(change);
-      if (this.superuser) this.handlers.teamChanged();
-    }
+    if (change.type === 'audio' && change.stage !== '') this.handlers.audioStage(change);
     this.scheduleFlush();
   }
 
   private refreshAll(): void {
     for (const key of LIVE_KEYS) this.pending.add(key);
-    if (this.superuser) this.handlers.teamChanged();
     this.scheduleFlush();
   }
 

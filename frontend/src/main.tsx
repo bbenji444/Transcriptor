@@ -9,8 +9,8 @@ import { createRoot } from 'react-dom/client';
 
 import { App } from './App';
 import './styles/index.css';
-// Lo propio de «Localizar», después de las copias del monitor para poder ajustarlas.
-import './styles/localizador.css';
+// Lo propio del transcriptor, después de las copias del localizador para poder ajustarlas.
+import './styles/transcriptor.css';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

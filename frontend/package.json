@@ -1,8 +1,8 @@
 {
-  "name": "localizador-frontend",
+  "name": "transcriptor-frontend",
   "private": true,
   "version": "0.0.0",
-  "description": "Interfaz del módulo localizador de Oráculo (globo 3D, consulta y tarjetas).",
+  "description": "Interfaz del módulo transcriptor de Oráculo (subir audios, transcripción, análisis, casos y accesos).",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"
@@ -17,13 +17,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@protomaps/basemaps": "5.7.2",
     "@tanstack/react-query": "5.104.3",
-    "maplibre-gl": "6.14.0",
-    "pmtiles": "4.5.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",
-    "three": "0.186.1",
     "zustand": "5.0.15"
   },
   "devDependencies": {
@@ -34,7 +30,6 @@
     "@types/node": "22.20.5",
     "@types/react": "18.3.31",
     "@types/react-dom": "18.3.7",
-    "@types/three": "0.186.0",
     "@vitejs/plugin-react": "6.1.2",
     "eslint": "10.12.0",
     "eslint-config-prettier": "10.1.8",

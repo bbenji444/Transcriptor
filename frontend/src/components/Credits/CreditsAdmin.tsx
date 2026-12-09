@@ -1,14 +1,13 @@
 /**
- * «Accesos → Créditos» (solo superusuarios). Benji, 07/12/2026: «editar
- * cuánto cuesta cada consulta… añadir nuevas compañías… aceptar y denegar
+ * «Accesos → Créditos» (solo superusuarios). Viene del localizador (Benji,
+ * 07/12/2026: «editar cuánto cuesta cada consulta… aceptar y denegar
  * créditos y recargarle créditos a los demás. Hazme todo un panel bien
- * estructurado». De arriba abajo:
+ * estructurado»), con un solo precio: el del minuto de audio (ADR-0005).
+ * De arriba abajo:
  *
  * 1. **Resumen:** solicitudes pendientes, créditos en saldos y personas sin
  *    créditos.
- * 2. **Precio por consulta:** el de cada compañía con su caja y «Guardar»;
- *    «Conectada» (Telcel, Altán) o «Sin conectar» (las que se agreguen, que
- *    se pueden quitar), y «Agregar compañía» con nombre y precio.
+ * 2. **Precio por minuto de audio:** su caja y «Guardar».
  * 3. **Solicitudes pendientes:** quién pidió cuántos y para qué, con
  *    «Aprobar» (le suma los créditos) y «Rechazar».
  * 4. **Saldo de cada persona:** «Recargar» suma; «Ajustar» deja el número
@@ -17,15 +16,13 @@
  *
  * Lo usa `Access/AccessPage`. No hace: no cobra (el pago es por fuera).
  */
-import { type CSSProperties, type ReactNode, useId, useState } from 'react';
+import { type CSSProperties, type ReactNode, useState } from 'react';
 
 import {
-  useAddCreditPrice,
   useCreditPrices,
   useCreditRequests,
   useDecideCreditRequest,
   useMyCredits,
-  useRemoveCreditPrice,
   useSetCreditPrice,
   useSetUserCredits,
   useTopUpCredits,
@@ -34,11 +31,10 @@ import {
 import type { AccessUser } from '../../services/access';
 import type { Me } from '../../services/auth';
 import {
-  COMPANY_NAME_MAX_CHARS,
-  type CompanyPrice,
+  type CreditPrice,
   type CreditRequest,
   MAX_CREDIT_REQUEST,
-  MAX_LOOKUP_COST,
+  MAX_MINUTE_COST,
 } from '../../services/credits';
 import { creditLevel, STATUS_TONE } from '../../ui/credits';
 import { formatMexicoCity } from '../../ui/dates';
@@ -47,7 +43,6 @@ import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { HudPanel } from '../ui/HudPanel';
 import { Icon, type IconName } from '../ui/Icon';
-import { CompanyMark } from './CompanyMark';
 
 // Las entradas escalonadas se cortan aquí (como en «Personas»).
 const MAX_STAGGER = 12;
@@ -137,23 +132,20 @@ function Summary({
 }
 
 // ---------------------------------------------------------------------------
-// 2. Precio por consulta
+// 2. Precio por minuto de audio
 
-function PriceRow({ price }: { price: CompanyPrice }) {
+function PriceRow({ price }: { price: CreditPrice }) {
   const save = useSetCreditPrice();
-  const remove = useRemoveCreditPrice();
   const [draft, setDraft] = useState<string | null>(null);
   const shown = draft ?? String(price.cost);
-  const value = whole(shown, 0, MAX_LOOKUP_COST);
+  const value = whole(shown, 0, MAX_MINUTE_COST);
   const changed = draft !== null && value !== price.cost;
 
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
       <div className="flex min-w-0 flex-1 basis-48 items-center gap-2">
-        <CompanyMark code={price.code} name={price.name} />
-        <HudChip tone={price.connected ? 'green' : 'slate'}>
-          {price.connected ? CREDIT_TEXTS.connected : CREDIT_TEXTS.notConnected}
-        </HudChip>
+        <Icon name="graphic_eq" className="text-base text-cyan-300" />
+        <span className="text-sm text-slate-100">{price.name}</span>
       </div>
       <form
         className="flex items-center gap-2"
@@ -180,96 +172,13 @@ function PriceRow({ price }: { price: CompanyPrice }) {
           }}
           className="hud-input w-20 text-right font-mono"
         />
-        <span className="text-xs text-slate-400">{CREDIT_TEXTS.perLookup}</span>
+        <span className="text-xs text-slate-400">{CREDIT_TEXTS.perMinute}</span>
         <HudButton type="submit" size="sm" disabled={value === null || !changed || save.isPending}>
           {save.isSuccess && !changed ? CREDIT_TEXTS.saved : CREDIT_TEXTS.save}
         </HudButton>
-        {/* Mismo ancho en todas las filas: las cajas quedan alineadas aunque
-            las conectadas no tengan «Quitar». */}
-        <span className="flex w-20 justify-end">
-          {!price.connected && (
-            <HudButton
-              size="sm"
-              variant="ghost"
-              aria-label={CREDIT_TEXTS.removeLabel(price.name)}
-              disabled={remove.isPending}
-              onClick={() => {
-                remove.mutate(price.code);
-              }}
-            >
-              {CREDIT_TEXTS.remove}
-            </HudButton>
-          )}
-        </span>
       </form>
-      <ErrorLine error={save.error ?? remove.error} />
+      <ErrorLine error={save.error} />
     </li>
-  );
-}
-
-function AddCompany() {
-  const id = useId();
-  const add = useAddCreditPrice();
-  const [name, setName] = useState('');
-  const [cost, setCost] = useState('1');
-  const value = whole(cost, 0, MAX_LOOKUP_COST);
-  const ready = name.trim() !== '' && value !== null;
-
-  return (
-    <form
-      className="mt-3 flex flex-wrap items-end gap-3 border-t border-cyan-300/10 pt-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!ready || add.isPending) return;
-        add.mutate(
-          { name, cost: value },
-          {
-            onSuccess: () => {
-              setName('');
-              setCost('1');
-            },
-          },
-        );
-      }}
-    >
-      <p className="basis-full text-xs font-medium text-slate-200">{CREDIT_TEXTS.addTitle}</p>
-      <div className="min-w-0 flex-1 basis-40">
-        <label htmlFor={`${id}-nombre`} className="mb-1 block text-xs text-slate-400">
-          {CREDIT_TEXTS.addName}
-        </label>
-        <input
-          id={`${id}-nombre`}
-          value={name}
-          maxLength={COMPANY_NAME_MAX_CHARS}
-          autoComplete="off"
-          placeholder={CREDIT_TEXTS.addNamePlaceholder}
-          onChange={(event) => {
-            setName(event.target.value);
-          }}
-          className="hud-input w-full"
-        />
-      </div>
-      <div>
-        <label htmlFor={`${id}-costo`} className="mb-1 block text-xs text-slate-400">
-          {CREDIT_TEXTS.addCost}
-        </label>
-        <input
-          id={`${id}-costo`}
-          value={cost}
-          inputMode="numeric"
-          autoComplete="off"
-          onChange={(event) => {
-            setCost(digits(event.target.value));
-          }}
-          className="hud-input w-24 text-right font-mono"
-        />
-      </div>
-      <HudButton type="submit" size="sm" variant="solid" disabled={!ready || add.isPending}>
-        {CREDIT_TEXTS.add}
-      </HudButton>
-      <p className="basis-full text-[11px] text-slate-500">{CREDIT_TEXTS.notConnectedHint}</p>
-      <ErrorLine error={add.error} />
-    </form>
   );
 }
 
@@ -524,7 +433,6 @@ export function CreditsAdmin({ me, people }: { me: Me; people: readonly AccessUs
             <PriceRow key={price.code} price={price} />
           ))}
         </ul>
-        <AddCompany />
       </Section>
 
       <Section
