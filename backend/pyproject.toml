@@ -14,7 +14,7 @@
 
 [project]
 name = "transcriptor-backend"
-version = "0.0.0"
+version = "0.2.0"
 description = "API del módulo transcriptor de Oráculo."
 readme = "README.md"
 # CLAUDE.md §6.1 fija Python 3.12.
@@ -137,9 +137,10 @@ module = ["fontTools", "fontTools.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-# faster-whisper es opcional (extra «whisper») y no trae py.typed; solo lo
-# importa whisper_local.py, que trata su modelo como Any.
-module = ["faster_whisper", "faster_whisper.*"]
+# faster-whisper es opcional (extra «whisper») y no trae py.typed; numpy
+# llega con él. Solo los importa whisper_local.py, que trata su modelo y el
+# audio decodificado como Any.
+module = ["faster_whisper", "faster_whisper.*", "numpy", "numpy.*"]
 ignore_missing_imports = true
 
 # --- pytest --------------------------------------------------------------------

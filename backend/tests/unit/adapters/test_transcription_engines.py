@@ -4,9 +4,13 @@ Las respuestas siguen el formato documentado de AssemblyAI y ElevenLabs con
 textos inventados (CLAUDE.md §7). Whisper se prueba con un modelo falso.
 """
 
+import array
+import io
 import json
+import math
 import sys
 import types
+import wave
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar
@@ -14,12 +18,12 @@ from typing import Any, ClassVar
 import httpx2
 import pytest
 
-from app.adapters.transcription import build_transcriber
+from app.adapters.transcription import build_transcriber, whisper_local
 from app.adapters.transcription.assemblyai import AssemblyAITranscriber
 from app.adapters.transcription.cloud import CloudOptions
 from app.adapters.transcription.elevenlabs import ElevenLabsTranscriber
 from app.adapters.transcription.fixture import SIMULATED_TEXT, FixtureTranscriber, fingerprint
-from app.adapters.transcription.whisper_local import WhisperLocalTranscriber
+from app.adapters.transcription.whisper_local import WhisperLocalTranscriber, decode_audio
 from app.application.ports.transcriber import AudioInput
 from app.core.config import Settings
 from app.domain.transcription import TranscriberUnavailableError, TranscriptionFailedError
@@ -311,8 +315,8 @@ class FakeWhisperModel:
 
     def transcribe(self, audio: Any, **options: Any) -> tuple[list[FakePiece], Any]:
         self.prompts.append(options.get("initial_prompt"))
-        if audio.read() == b"roto":
-            raise RuntimeError("no se pudo decodificar")
+        if audio == b"roto":
+            raise RuntimeError("Whisper falló")
         pieces = [FakePiece(0, 1.5, " Ya llegó la merca. "), FakePiece(1.5, 2, "  ")]
         return pieces, types.SimpleNamespace(language="es", duration=2.0)
 
@@ -322,6 +326,8 @@ def fake_whisper(monkeypatch: pytest.MonkeyPatch) -> type[FakeWhisperModel]:
     module = types.ModuleType("faster_whisper")
     module.WhisperModel = FakeWhisperModel  # type: ignore[attr-defined]  # módulo falso armado a mano
     monkeypatch.setitem(sys.modules, "faster_whisper", module)
+    # Sin decodificar: el modelo falso recibe los bytes tal cual.
+    monkeypatch.setattr(whisper_local, "decode_audio", lambda content: content)
     FakeWhisperModel.created = []
     FakeWhisperModel.prompts = []
     return FakeWhisperModel
@@ -350,6 +356,39 @@ async def test_whisper_un_hablante_y_el_modelo_se_carga_una_vez(
 async def test_whisper_audio_danado(fake_whisper: type[FakeWhisperModel]) -> None:
     with pytest.raises(TranscriptionFailedError):
         await whisper().transcribe(AudioInput(b"roto", "a.wav", "audio/wav"))
+
+
+async def test_whisper_archivo_que_no_se_decodifica(
+    fake_whisper: type[FakeWhisperModel], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(content: bytes) -> Any:
+        raise ValueError(content.decode())
+
+    monkeypatch.setattr(whisper_local, "decode_audio", broken)
+
+    with pytest.raises(TranscriptionFailedError, match="dañado"):
+        await whisper().transcribe(AUDIO)
+
+
+def test_whisper_decodifica_a_16_khz_mono() -> None:
+    # Necesita numpy, que viene con el extra «whisper» (make comparar-motores).
+    pytest.importorskip("numpy")
+    rate = 8000
+    samples = [round(8000 * math.sin(2 * math.pi * 440 * n / rate)) for n in range(rate)]
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as audio:
+        audio.setnchannels(2)
+        audio.setsampwidth(2)
+        audio.setframerate(rate)
+        audio.writeframes(array.array("h", [v for s in samples for v in (s, s)]).tobytes())
+
+    decoded = decode_audio(buffer.getvalue())
+
+    assert decoded.dtype.name == "float32"
+    assert abs(len(decoded) - 16_000) < 100
+    assert float(abs(decoded).max()) <= 1.0
+    with pytest.raises(ValueError, match="decodificar"):
+        decode_audio(b"esto no es audio")
 
 
 async def test_whisper_sin_instalar(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -13,6 +13,11 @@ Limitación: Whisper no separa hablantes; todo sale como «Hablante A». Las
 palabras del diccionario van como ``initial_prompt``, que le ayuda a
 escribirlas bien.
 
+El audio lo decodifica este adaptador con PyAV (16 kHz, mono) y le pasa
+las muestras a Whisper: la lectura propia de faster-whisper 1.2.1 llama a
+``av.open(..., metadata_errors=...)``, que PyAV quitó (medido el
+09/12/2026 con PyAV 19).
+
 No hace: no guarda nada ni escribe el texto en los logs.
 """
 
@@ -35,6 +40,39 @@ from app.domain.transcription import (
 _BEAM_SIZE = 5
 # El prompt inicial de Whisper admite unos 220 tokens; 60 palabras clave caben.
 _MAX_HINTS = 60
+# Whisper escucha a 16 kHz, en mono (frecuencia con que se entrenó).
+_SAMPLE_RATE = 16_000
+
+
+def decode_audio(content: bytes) -> Any:
+    """Las muestras del audio como las espera Whisper: 16 kHz, mono, float32.
+
+    Necesita PyAV y numpy (vienen con el extra «whisper»).
+
+    Args:
+        content: Los bytes del archivo, en cualquier formato que lea FFmpeg.
+
+    Returns:
+        Un arreglo de numpy con las muestras entre -1 y 1.
+
+    Raises:
+        ValueError: Si el archivo no se pudo decodificar.
+    """
+    import av  # noqa: PLC0415 - dependencia opcional (extra whisper)
+    import av.error  # noqa: PLC0415 - dependencia opcional (extra whisper)
+    import numpy as np  # noqa: PLC0415 - dependencia opcional (extra whisper)
+
+    resampler = av.AudioResampler(format="flt", layout="mono", rate=_SAMPLE_RATE)
+    chunks: list[Any] = []
+    try:
+        with av.open(io.BytesIO(content), mode="r") as container:
+            for frame in container.decode(audio=0):
+                chunks.extend(out.to_ndarray().reshape(-1) for out in resampler.resample(frame))
+            chunks.extend(out.to_ndarray().reshape(-1) for out in resampler.resample(None))
+    except (av.error.FFmpegError, OSError, IndexError) as error:
+        msg = "No se pudo decodificar el audio."
+        raise ValueError(msg) from error
+    return np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
 
 
 class WhisperLocalTranscriber:
@@ -114,7 +152,7 @@ class WhisperLocalTranscriber:
         prompt = ", ".join(hints[:_MAX_HINTS]) or None
         try:
             pieces, info = model.transcribe(
-                io.BytesIO(content),
+                decode_audio(content),
                 language=self._language,
                 beam_size=_BEAM_SIZE,
                 vad_filter=True,

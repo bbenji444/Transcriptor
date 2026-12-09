@@ -421,7 +421,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         ),
         "Idioma": settings.transcription_language,
     }
-    args.salida.write_text(render(runs, meta) + "\n", encoding="utf-8")
+    # Una sola línea vacía al final (render ya termina en salto de línea).
+    args.salida.write_text(render(runs, meta).rstrip("\n") + "\n", encoding="utf-8")
     _say(f"Tabla en {args.salida}")
     return 0
 

@@ -123,9 +123,9 @@ Ver `docs/piezas-del-localizador.md` y ADR-0001.
 |---|---|---|
 | **F0 Cimientos** | Repo, reglas, especificación, ADRs, copia de piezas con inventario, procesos propios, `/health`, pantalla con las cinco secciones, créditos por minuto | Corre junto al localizador y al monitor. `make test` y `make lint` pasan |
 | **F1 Acceso y gateway** | Usuarios, llaves y «Accesos»; nginx del gateway | Sin llave → «Acceso denegado». Con llave → entra |
-| **F2 Prueba de motores** | Puertos `Transcriber` y `Summarizer`, adaptadores, `make comparar-motores` | Tabla de resultados → ADR-0002 y tamaño de la VM |
+| **F2 Prueba de motores** | Puerto `Transcriber`, adaptadores, audios sintéticos, `make comparar-motores` | Tabla de resultados → ADR-0002 y tamaño de la VM |
 | **F3 Subir y transcribir** | Subida, cola, trabajador, avisos en vivo, reproductor con texto por hablante, «Audios», «Casos», cobro de créditos, borrado a los 90 días | Un audio sintético sale transcrito; si falla se ve por qué |
-| **F4 Análisis** | Diccionario, detección normalizada, resumen, nivel de interés, volver a analizar | Las claves nuevas se resaltan también en audios viejos |
+| **F4 Análisis** | Diccionario, detección normalizada, puerto `Summarizer` y resumen, nivel de interés, volver a analizar | Las claves nuevas se resaltan también en audios viejos |
 | **F5 Reportes** | PDF y HTML con el diseño de la pantalla | El reporte se ve igual que la pantalla |
 | **F6 VM e integración** | Scripts de despliegue, servicio systemd, `docs/gateway-oraculo.md` | Lista lista para desplegar (el despliegue espera a Benji) |
 
@@ -150,3 +150,4 @@ Cada fase cierra con el tag `v0.<N>.0`.
 ## 16. Historial del documento
 
 - 09/12/2026: primera versión, a partir del plan aprobado.
+- 09/12/2026 (cierre de la F2): el puerto `Summarizer` pasa a la F4, donde hay diccionario y detección con qué medirlo (ADR-0002). La transcripción arranca con Whisper local; la nube se mide cuando haya llaves.

@@ -4,6 +4,23 @@ Todos los cambios importantes del transcriptor se anotan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen la regla `v0.<fase>.0` de `docs/ESPECIFICACION.md`, sección 13.
 Qué hace cada fase está en la especificación; aquí va lo que cambió para quien usa el módulo.
 
+## [0.2.0] - 2026-12-09
+
+### Agregado
+
+- **Motores de transcripción (F2, ADR-0002):** el módulo ya puede pasar un audio a texto con Whisper en la propia máquina (`TRANSCRIBER=whisper_local`), con AssemblyAI o ElevenLabs en la nube, o con textos guardados para pruebas (`fixture`). El motor se cambia con una línea del `.env`. Los motores en la nube solo se llaman con su llave y con la aprobación de Benji.
+- **Audios sintéticos:** `make audios-sinteticos` arma 14 llamadas inventadas con las voces de Windows, limpias y con calidad de teléfono. Nunca se usa un audio real.
+- **Comparación de motores:** `make comparar-motores` mide cada motor con esos audios: error de palabras, claves escritas bien, hablantes, tiempo y costo. Deja la tabla en `docs/comparacion-motores.md`.
+
+### Decidido
+
+- **Whisper local para arrancar:** escribió bien las 80 claves de los guiones, con 1.7 % de error en audio limpio y 1.9 % con calidad de teléfono. Una llamada de 1 minuto tarda unos 53 segundos con 4 hilos, y no separa a quién habla. La nube se mide cuando haya llaves (unos 0.04 USD). La VM de Whisper: 4 núcleos, 8 GB y 40 GB.
+- **El resumen pasa a la F4**, junto con el diccionario.
+
+### Corregido
+
+- Whisper leía los audios con una función de faster-whisper que ya no funciona con la versión actual de PyAV. Ahora el módulo decodifica el audio por su cuenta, y un archivo dañado da un mensaje claro en lugar de un error.
+
 ## [0.1.0] - 2026-12-09
 
 ### Cambiado
