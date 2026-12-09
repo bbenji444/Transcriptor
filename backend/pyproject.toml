@@ -39,6 +39,13 @@ dependencies = [
     "weasyprint>=70.0",
 ]
 
+[project.optional-dependencies]
+# Whisper local (ADR-0002): solo donde se transcribe en la propia máquina.
+# Pesa unos 200 MB más el modelo; en una VM con motor en la nube no va.
+whisper = [
+    "faster-whisper>=1.1",
+]
+
 [dependency-groups]
 dev = [
     "mypy>=2.4.0",
@@ -127,6 +134,12 @@ ignore_missing_imports = true
 # y tampoco trae py.typed. map_text.py lo usa solo para leer el ancho de
 # cada letra de Orbitron y anota lo que devuelve (números).
 module = ["fontTools", "fontTools.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# faster-whisper es opcional (extra «whisper») y no trae py.typed; solo lo
+# importa whisper_local.py, que trata su modelo como Any.
+module = ["faster_whisper", "faster_whisper.*"]
 ignore_missing_imports = true
 
 # --- pytest --------------------------------------------------------------------
