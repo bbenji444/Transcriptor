@@ -1,0 +1,11 @@
+# Decisiones de arquitectura (ADR)
+
+Cada decisión que cambia cómo está armado el transcriptor queda aquí, con Contexto, Decisión, Alternativas consideradas y Consecuencias (`CLAUDE.md`, sección 5). Las que vienen de otro módulo se citan con su nombre («ADR-0042 del monitor», «ADR-0010 del localizador»).
+
+| ADR | Título | Estado |
+|---|---|---|
+| [0001](0001-copiar-piezas-del-localizador.md) | Copiar las piezas del localizador en lugar de un paquete compartido | Aceptado |
+| [0002](0002-motor-de-transcripcion-y-resumen.md) | Motor de transcripción y resumen | Propuesto (F2) |
+| [0003](0003-diccionario-de-temas-y-claves.md) | Diccionario de temas y claves | Aceptado en ausencia de Benji |
+| [0004](0004-audios-cifrados-90-dias.md) | Audios cifrados en disco, borrados a los 90 días | Aceptado |
+| [0005](0005-creditos-por-minuto-de-audio.md) | Créditos por minuto de audio | Aceptado |

@@ -1,6 +1,6 @@
 # Plan propuesto — módulo `transcriptor` de Oráculo
 
-- **Estado:** borrador para que Benji lo apruebe (09/12/2026). Nada de código todavía.
+- **Estado:** aprobado por Benji con la maqueta (09/12/2026: «apruebo la maqueta, trae casos y créditos, arranca la F0»). Lo vigente está en `docs/ESPECIFICACION.md`; este plan queda como registro.
 - **Respondido por Benji (09/12/2026):** sí a la prueba de motores (F2), retención de audios de 90 días, slug `transcriptor`, diseño nuevo sin globo ni estrellas (maqueta en `docs/maqueta/maqueta.html`).
 - **Gemelo de:** `../localizador` (mismo stack, misma pantalla, mismo acceso). Sin globo ni mapa.
 
@@ -138,8 +138,9 @@ Cada fase cierra con tag `v0.<N>.0`, resumen y tu aprobación.
 
 - **0001** Copiar las piezas del localizador (no paquete compartido), con huella y commit de origen. Mismo criterio que el localizador con el monitor.
 - **0002** Motor de transcripción y resumen (sale de la F2).
-- **0003** Diccionario de temas y claves: compartido por el equipo; solo admin y superusuario lo editan.
+- **0003** Diccionario de temas y claves: compartido (lo editan los superusuarios) y personal (claves propias de cada analista).
 - **0004** Guardado de audios: cifrados; se borran a los 90 días (el texto y el análisis se quedan).
+- **0005** Créditos por minuto de audio (se trajeron los créditos del localizador).
 
 ---
 
@@ -182,8 +183,8 @@ Cada fase cierra con tag `v0.<N>.0`, resumen y tu aprobación.
 2. **¿El Proxmox tiene tarjeta de video** que se pueda pasar a una VM?
 3. ~~**Retención**~~ — **90 días** el audio; el texto y el análisis se quedan (Benji, 09/12/2026).
 4. ~~**Fondo**~~ — **sin estrellas ni globo**; fondo negro de Oráculo con la aurora cian tenue (Benji, 09/12/2026).
-5. **Del localizador:** ¿también carpetas de casos y créditos por persona?
+5. ~~**Del localizador**~~ — **sí: casos y créditos** (Benji, 09/12/2026).
 6. ~~**Slug**~~ — **`transcriptor`** (Benji, 09/12/2026).
-7. **Diccionario:** ¿lo editan solo admin y superusuario, o cada analista puede tener claves propias?
+7. **Diccionario:** ¿lo editan solo admin y superusuario, o cada analista puede tener claves propias? — *Sin respuesta; se tomó «los dos» en ADR-0003 mientras Benji lo revisa.*
 
 **Riesgo conocido:** el tamaño máximo de archivo que deja pasar el gateway de Oráculo. Un `.wav` de 30 min pesa ~300 MB y un `.opus`, ~5 MB. Hay que preguntarlo al programador del core antes de la F6.
