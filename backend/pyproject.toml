@@ -14,7 +14,7 @@
 
 [project]
 name = "transcriptor-backend"
-version = "0.0.0"
+version = "0.2.0"
 description = "API del módulo transcriptor de Oráculo."
 readme = "README.md"
 # CLAUDE.md §6.1 fija Python 3.12.
@@ -37,6 +37,13 @@ dependencies = [
     "tenacity>=9.2.1",
     "uvicorn[standard]>=0.54.0",
     "weasyprint>=70.0",
+]
+
+[project.optional-dependencies]
+# Whisper local (ADR-0002): solo donde se transcribe en la propia máquina.
+# Pesa unos 200 MB más el modelo; en una VM con motor en la nube no va.
+whisper = [
+    "faster-whisper>=1.1",
 ]
 
 [dependency-groups]
@@ -107,7 +114,7 @@ convention = "google"
 
 [tool.mypy]
 python_version = "3.12"
-files = ["app", "tests"]
+files = ["app", "scripts", "tests"]
 plugins = ["pydantic.mypy"]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
@@ -127,6 +134,13 @@ ignore_missing_imports = true
 # y tampoco trae py.typed. map_text.py lo usa solo para leer el ancho de
 # cada letra de Orbitron y anota lo que devuelve (números).
 module = ["fontTools", "fontTools.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# faster-whisper es opcional (extra «whisper») y no trae py.typed; numpy
+# llega con él. Solo los importa whisper_local.py, que trata su modelo y el
+# audio decodificado como Any.
+module = ["faster_whisper", "faster_whisper.*", "numpy", "numpy.*"]
 ignore_missing_imports = true
 
 # --- pytest --------------------------------------------------------------------

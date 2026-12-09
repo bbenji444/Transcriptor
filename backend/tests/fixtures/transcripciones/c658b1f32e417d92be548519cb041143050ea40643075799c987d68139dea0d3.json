@@ -1,0 +1,49 @@
+{
+  "script": "01-bodega",
+  "language": "es",
+  "duration_seconds": 36.85,
+  "segments": [
+    {
+      "speaker": "A",
+      "start": 0.5,
+      "end": 4.38,
+      "text": "Bueno, ¿qué onda, Chuy? ¿Ya llegó el pollo?"
+    },
+    {
+      "speaker": "B",
+      "start": 5.26,
+      "end": 10.17,
+      "text": "Ya, güey. Llegaron diez kilos a la bodega de la colonia Industrial."
+    },
+    {
+      "speaker": "A",
+      "start": 11.03,
+      "end": 14.67,
+      "text": "Órale. ¿Y la merca viene limpia o la tienen que cortar?"
+    },
+    {
+      "speaker": "B",
+      "start": 15.17,
+      "end": 21.52,
+      "text": "Viene pura. El patrón quiere que la repartan mañana temprano, antes de que pasen los verdes."
+    },
+    {
+      "speaker": "A",
+      "start": 22.16,
+      "end": 27.1,
+      "text": "Va. Manda a los halcones a la esquina para que avisen si se acerca una patrulla."
+    },
+    {
+      "speaker": "B",
+      "start": 27.4,
+      "end": 31.96,
+      "text": "Sale. Y no hables de esto por aquí, mejor por la otra línea."
+    },
+    {
+      "speaker": "A",
+      "start": 32.5,
+      "end": 36.35,
+      "text": "Ya sé, ya sé. Nos vemos en la bodega a las seis."
+    }
+  ]
+}

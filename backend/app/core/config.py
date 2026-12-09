@@ -60,9 +60,18 @@ _DEFAULT_EVENTS_HEARTBEAT_SECONDS = 15.0
 _DEFAULT_EVENTS_STREAM_MAX_SECONDS = 240.0
 _MAX_EVENTS_STREAM_SECONDS = 290.0
 
+# Motores de transcripción (ADR-0002). Una llamada de 30 min tarda unos
+# 2 min en la nube y hasta unos 15 en una CPU; 900 s cubre las dos sin dejar
+# una petición colgada para siempre.
+_DEFAULT_TRANSCRIPTION_TIMEOUT_SECONDS = 900.0
+_MAX_TRANSCRIPTION_TIMEOUT_SECONDS = 3600.0
+# El motor de prueba contesta de inmediato; con unos segundos se ve avanzar
+# la cola en la pantalla. Tope para no dejar un audio de prueba atorado.
+_MAX_FIXTURE_DELAY_SECONDS = 60.0
+
 # Versión de la API que se reporta en /health y en OpenAPI. Sube con cada fase
 # (CLAUDE.md §4.3: tag v0.<N>.0 al cerrar la fase N).
-APP_VERSION = "0.0.0"
+APP_VERSION = "0.2.0"
 
 
 class Settings(BaseSettings):
@@ -121,6 +130,42 @@ class Settings(BaseSettings):
     events_stream_max_seconds: float = Field(
         default=_DEFAULT_EVENTS_STREAM_MAX_SECONDS, gt=0, le=_MAX_EVENTS_STREAM_SECONDS
     )
+
+    # --- Motores de transcripción (ADR-0002) ---
+    # fixture: textos guardados (pruebas y desarrollo); whisper_local: en esta
+    # máquina (uv sync --extra whisper); assemblyai y elevenlabs: en la nube.
+    transcriber: Literal["fixture", "whisper_local", "assemblyai", "elevenlabs"] = "fixture"
+    transcription_language: str = Field(default="es", min_length=2, max_length=3)
+    transcription_timeout_seconds: float = Field(
+        default=_DEFAULT_TRANSCRIPTION_TIMEOUT_SECONDS, gt=0, le=_MAX_TRANSCRIPTION_TIMEOUT_SECONDS
+    )
+    # Carpeta de las transcripciones del motor de prueba (vacío: las de las pruebas).
+    fixture_transcripts_dir: str | None = None
+    fixture_delay_seconds: float = Field(default=0.0, ge=0, le=_MAX_FIXTURE_DELAY_SECONDS)
+    assemblyai_api_key: SecretStr | None = None
+    assemblyai_base_url: str = "https://api.assemblyai.com"
+    assemblyai_model: str = "universal"
+    elevenlabs_api_key: SecretStr | None = None
+    elevenlabs_base_url: str = "https://api.elevenlabs.io"
+    elevenlabs_model: str = "scribe_v1"
+    whisper_model: str = "large-v3-turbo"
+    whisper_compute_type: str = "int8"
+    # Dónde se baja el modelo (vacío: la caché de Hugging Face del usuario).
+    whisper_download_dir: str | None = None
+    # Hilos de CPU para Whisper; 0 deja que decida CTranslate2.
+    whisper_threads: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def _engine_keys(self) -> Self:
+        """Un motor en la nube necesita su llave: sin ella, la API no arranca."""
+        needed = {"assemblyai": self.assemblyai_api_key, "elevenlabs": self.elevenlabs_api_key}
+        if self.transcriber in needed:
+            key = needed[self.transcriber]
+            if key is None or not key.get_secret_value():
+                name = f"{self.transcriber.upper()}_API_KEY"
+                msg = f"TRANSCRIBER={self.transcriber} necesita {name} en .env."
+                raise ValueError(msg)
+        return self
 
     @model_validator(mode="after")
     def _pepper_for_keys(self) -> Self:

@@ -1,0 +1,51 @@
+{
+  "id": "02-cuota",
+  "title": "Cobro de piso a una tienda",
+  "topic": "extorsión y secuestro",
+  "note": "Inventado para las pruebas: ninguna persona, lugar, cuenta ni número es real.",
+  "turns": [
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Buenas tardes. ¿Hablo con la dueña de la tienda de abarrotes?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Helena",
+      "text": "Sí, ¿quién habla?"
+    },
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Eso no importa. Le hablamos de parte de la empresa. Usted no ha pagado la cuota de este mes."
+    },
+    {
+      "speaker": "B",
+      "voice": "Helena",
+      "text": "Ya les dije que las ventas están muy bajas, no tengo de dónde sacar."
+    },
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Mire, señora, son cinco mil pesos por semana por el derecho de piso. Si no paga, le quemamos el local."
+    },
+    {
+      "speaker": "B",
+      "voice": "Helena",
+      "text": "Por favor, no me hagan nada, tengo hijos."
+    },
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Por eso mismo. El viernes pasa un muchacho en moto a recoger el dinero. Y nada de policías, que sabemos dónde vive."
+    }
+  ],
+  "keywords": [
+    "la cuota",
+    "derecho de piso",
+    "le quemamos el local",
+    "recoger el dinero",
+    "nada de policías",
+    "sabemos dónde vive"
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "script": "02-cuota",
+  "language": "es",
+  "duration_seconds": 38.74,
+  "segments": [
+    {
+      "speaker": "A",
+      "start": 0.5,
+      "end": 4.48,
+      "text": "Buenas tardes. ¿Hablo con la dueña de la tienda de abarrotes?"
+    },
+    {
+      "speaker": "B",
+      "start": 4.94,
+      "end": 6.28,
+      "text": "Sí, ¿quién habla?"
+    },
+    {
+      "speaker": "A",
+      "start": 7.03,
+      "end": 13.54,
+      "text": "Eso no importa. Le hablamos de parte de la empresa. Usted no ha pagado la cuota de este mes."
+    },
+    {
+      "speaker": "B",
+      "start": 13.83,
+      "end": 17.56,
+      "text": "Ya les dije que las ventas están muy bajas, no tengo de dónde sacar."
+    },
+    {
+      "speaker": "A",
+      "start": 18.23,
+      "end": 25.89,
+      "text": "Mire, señora, son cinco mil pesos por semana por el derecho de piso. Si no paga, le quemamos el local."
+    },
+    {
+      "speaker": "B",
+      "start": 26.41,
+      "end": 29.33,
+      "text": "Por favor, no me hagan nada, tengo hijos."
+    },
+    {
+      "speaker": "A",
+      "start": 30.1,
+      "end": 38.24,
+      "text": "Por eso mismo. El viernes pasa un muchacho en moto a recoger el dinero. Y nada de policías, que sabemos dónde vive."
+    }
+  ]
+}

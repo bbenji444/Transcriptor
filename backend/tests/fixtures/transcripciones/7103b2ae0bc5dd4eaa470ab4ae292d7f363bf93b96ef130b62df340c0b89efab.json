@@ -1,0 +1,43 @@
+{
+  "script": "04-fierros",
+  "language": "es",
+  "duration_seconds": 30.68,
+  "segments": [
+    {
+      "speaker": "A",
+      "start": 0.5,
+      "end": 2.8,
+      "text": "Oye, ¿ya conseguiste los fierros?"
+    },
+    {
+      "speaker": "B",
+      "start": 3.61,
+      "end": 7.23,
+      "text": "Tengo dos cuernos de chivo y una nueve milímetros, con cargadores."
+    },
+    {
+      "speaker": "A",
+      "start": 7.84,
+      "end": 14.05,
+      "text": "Bien. El jale es el sábado. Hay que darle piso al Flaco, ya se pasó de lanza."
+    },
+    {
+      "speaker": "B",
+      "start": 14.84,
+      "end": 17.58,
+      "text": "¿Seguro? Eso va a calentar la plaza."
+    },
+    {
+      "speaker": "A",
+      "start": 18.42,
+      "end": 25.09,
+      "text": "Son órdenes de arriba. Lo esperan afuera del bar y se lo echan. Luego tiran la troca en el monte."
+    },
+    {
+      "speaker": "B",
+      "start": 25.98,
+      "end": 30.18,
+      "text": "Va. Nada más necesito para el parque, que ya se nos acabó."
+    }
+  ]
+}

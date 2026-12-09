@@ -1,0 +1,46 @@
+{
+  "id": "03-paquete",
+  "title": "El paquete en la casa de seguridad",
+  "topic": "extorsión y secuestro",
+  "note": "Inventado para las pruebas: ninguna persona, lugar, cuenta ni número es real.",
+  "turns": [
+    {
+      "speaker": "A",
+      "voice": "Laura",
+      "text": "¿Ya tienen el paquete?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Sí, lo levantamos saliendo del gimnasio. Está en la casa de seguridad."
+    },
+    {
+      "speaker": "A",
+      "voice": "Laura",
+      "text": "¿La familia ya sabe?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Todavía no. Mañana les marcamos para pedir el rescate. Dos millones o no lo vuelven a ver."
+    },
+    {
+      "speaker": "A",
+      "voice": "Laura",
+      "text": "Que no le vean la cara a nadie, y quítenle el celular."
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Ya se lo quitamos y lo tiramos al canal."
+    }
+  ],
+  "keywords": [
+    "el paquete",
+    "lo levantamos",
+    "casa de seguridad",
+    "el rescate",
+    "no lo vuelven a ver",
+    "el celular"
+  ]
+}

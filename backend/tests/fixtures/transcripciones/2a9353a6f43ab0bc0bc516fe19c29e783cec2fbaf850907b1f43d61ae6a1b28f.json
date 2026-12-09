@@ -1,0 +1,49 @@
+{
+  "script": "07-ducto",
+  "language": "es",
+  "duration_seconds": 30.2,
+  "segments": [
+    {
+      "speaker": "A",
+      "start": 0.5,
+      "end": 4.46,
+      "text": "Ya estamos los tres en la línea. ¿Cómo va lo de la gasolina?"
+    },
+    {
+      "speaker": "B",
+      "start": 4.74,
+      "end": 8.08,
+      "text": "Anoche sacamos dos pipas de la toma clandestina del ducto."
+    },
+    {
+      "speaker": "C",
+      "start": 8.69,
+      "end": 12.96,
+      "text": "Yo ya tengo compradores en tres gasolineras. Pagan en efectivo."
+    },
+    {
+      "speaker": "A",
+      "start": 13.49,
+      "end": 17.62,
+      "text": "Cuidado con los de la petrolera, andan revisando los ductos con drones."
+    },
+    {
+      "speaker": "B",
+      "start": 18.44,
+      "end": 20.67,
+      "text": "Por eso cambiamos de punto cada semana."
+    },
+    {
+      "speaker": "C",
+      "start": 21.26,
+      "end": 25.45,
+      "text": "El dinero lo meto a la cuenta del negocio de mi cuñado, como si fueran ventas."
+    },
+    {
+      "speaker": "A",
+      "start": 26.06,
+      "end": 29.7,
+      "text": "Bien. Y al que hable, ya saben lo que le pasa."
+    }
+  ]
+}

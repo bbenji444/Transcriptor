@@ -1,0 +1,43 @@
+{
+  "script": "06-tienda",
+  "language": "es",
+  "duration_seconds": 25.97,
+  "segments": [
+    {
+      "speaker": "A",
+      "start": 0.5,
+      "end": 3.56,
+      "text": "Hola, amor, ¿ya saliste del trabajo?"
+    },
+    {
+      "speaker": "B",
+      "start": 4.03,
+      "end": 7.66,
+      "text": "Ya voy para la casa. ¿Necesitas algo de la tienda?"
+    },
+    {
+      "speaker": "A",
+      "start": 8.18,
+      "end": 12.65,
+      "text": "Sí, trae tortillas, leche y unos jitomates para la salsa."
+    },
+    {
+      "speaker": "B",
+      "start": 13.5,
+      "end": 16.26,
+      "text": "Va. ¿Los niños ya hicieron la tarea?"
+    },
+    {
+      "speaker": "A",
+      "start": 16.65,
+      "end": 20.89,
+      "text": "Ya, y ahorita están viendo la tele. Se portaron bien."
+    },
+    {
+      "speaker": "B",
+      "start": 21.31,
+      "end": 25.47,
+      "text": "Qué bueno. Llego en veinte minutos. Te quiero."
+    }
+  ]
+}
