@@ -1,4 +1,4 @@
-"""``/api/v1/credits`` con los créditos en memoria (ADR-0010).
+"""``/api/v1/credits`` con los créditos en memoria (ADR-0005).
 
 Sin ``lifespan`` (sin PostgreSQL): el caso de uso se arma con ``FakeCredits``.
 La persona de cada petición se reemplaza con ``dependency_overrides``: el
@@ -105,9 +105,7 @@ async def test_un_usuario_normal_no_administra(as_prueba: httpx2.AsyncClient) ->
         ("GET", f"{BASE}/users", None),
         ("PUT", f"{BASE}/users/3", {"balance": 1000}),
         ("POST", f"{BASE}/users/3/top-up", {"amount": 1000}),
-        ("POST", f"{BASE}/prices", {"name": "AT&T", "cost": 0}),
-        ("PUT", f"{BASE}/prices/fuente_a", {"cost": 0}),
-        ("DELETE", f"{BASE}/prices/fuente_a", None),
+        ("PUT", f"{BASE}/prices/audio_minute", {"cost": 0}),
     ):
         response = await as_prueba.request(method, path, json=body)
         assert response.status_code == 403, path
@@ -158,42 +156,30 @@ async def test_el_superusuario_recarga(as_benji: httpx2.AsyncClient, store: Fake
     assert store.balances[PRUEBA.user_id] == 40
 
 
-async def test_cualquiera_ve_los_precios(as_prueba: httpx2.AsyncClient) -> None:
+async def test_cualquiera_ve_el_precio_del_minuto(as_prueba: httpx2.AsyncClient) -> None:
     response = await as_prueba.get(f"{BASE}/prices")
 
     assert response.status_code == 200
     assert response.headers["cache-control"] == "no-store"
     assert response.json() == {
-        "items": [
-            {"code": "fuente_b", "name": "Altán", "cost": 1, "connected": True},
-            {"code": "fuente_a", "name": "Telcel", "cost": 1, "connected": True},
-        ]
+        "items": [{"code": "audio_minute", "name": "Minuto de audio", "cost": 1}]
     }
 
 
-async def test_el_superusuario_agrega_cambia_y_quita_companias(
+async def test_el_superusuario_cambia_el_precio(
     as_benji: httpx2.AsyncClient, store: FakeCredits
 ) -> None:
-    added = await as_benji.post(f"{BASE}/prices", json={"name": " AT&T ", "cost": 2})
-    repeated = await as_benji.post(f"{BASE}/prices", json={"name": "at&t", "cost": 1})
-    blank = await as_benji.post(f"{BASE}/prices", json={"name": "&&", "cost": 1})
-    changed = await as_benji.put(f"{BASE}/prices/fuente_a", json={"cost": 3})
-    too_much = await as_benji.put(f"{BASE}/prices/fuente_a", json={"cost": 1001})
+    changed = await as_benji.put(f"{BASE}/prices/audio_minute", json={"cost": 3})
+    too_much = await as_benji.put(f"{BASE}/prices/audio_minute", json={"cost": 1001})
     unknown = await as_benji.put(f"{BASE}/prices/nadie", json={"cost": 1})
     bad_code = await as_benji.put(f"{BASE}/prices/AT%26T", json={"cost": 1})
-    connected = await as_benji.delete(f"{BASE}/prices/fuente_b")
-    removed = await as_benji.delete(f"{BASE}/prices/att")
+    gone = await as_benji.post(f"{BASE}/prices", json={"name": "Otro", "cost": 1})
 
-    assert added.status_code == 201
-    assert added.json() == {"code": "att", "name": "AT&T", "cost": 2, "connected": False}
-    assert repeated.status_code == 409
-    assert repeated.json()["error"]["code"] == "credit_price_conflict"
-    assert blank.status_code == 422
-    assert blank.json()["error"]["code"] == "invalid_credit_price"
-    assert changed.json() == {"code": "fuente_a", "name": "Telcel", "cost": 3, "connected": True}
+    assert changed.json() == {"code": "audio_minute", "name": "Minuto de audio", "cost": 3}
     assert too_much.status_code == 422
+    assert too_much.json()["error"]["code"] == "invalid_credit_price"
     assert unknown.status_code == 404
     assert bad_code.status_code == 422
-    assert connected.status_code == 409
-    assert removed.status_code == 204
-    assert [(p.code, p.cost) for p in store.price_list] == [("fuente_a", 3), ("fuente_b", 1)]
+    # Ya no se agregan precios: hay uno solo.
+    assert gone.status_code == 405
+    assert [(p.code, p.cost) for p in store.price_list] == [("audio_minute", 3)]

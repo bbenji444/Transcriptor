@@ -1,21 +1,21 @@
-"""Avisos de cambio para que la pantalla se actualice sola (ADR-0007).
+"""Avisos de cambio para que la pantalla se actualice sola.
 
-Benji, 04/12/2026: una búsqueda automática corrió a las 12:50 en el
-servidor y la pantalla no la mostró hasta recargar. Desde entonces, cada vez
-que algo cambia en el servidor (termina una consulta, corre una automática,
-se guarda una carpeta) se deja un **aviso de cambio**: qué tipo de cosa
-cambió, su id y de quién es. La pantalla, al recibirlo, vuelve a pedir lo
-que muestra de ese tipo; el aviso no trae los datos.
+Viene del localizador (su ADR-0007). Cada vez que algo cambia en el
+servidor (un audio avanza en la cola, se guarda una carpeta, alguien edita
+el diccionario) se deja un **aviso de cambio**: qué tipo de cosa cambió, su
+id y de quién es. La pantalla, al recibirlo, vuelve a pedir lo que muestra
+de ese tipo; el aviso no trae los datos.
 
 Aquí viven las reglas que no dependen de Redis ni de HTTP:
 
 - los tipos de cambio y la forma del aviso;
-- **quién puede recibirlo**: el dueño, y los superusuarios (que ven todo);
+- **quién puede recibirlo**: el dueño y los superusuarios (que ven todo);
+  los cambios del diccionario compartido, todos;
 - el id de cada aviso en el flujo (``<milisegundos>-<secuencia>``, el formato
   de los streams de Redis) y cómo se comparan.
 
-Un aviso **nunca** lleva el número consultado, ubicaciones, nombres ni
-correos: solo ids (CLAUDE.md §8).
+Un aviso **nunca** lleva el nombre del audio, su texto, palabras del
+diccionario, nombres ni correos: solo ids y la etapa (CLAUDE.md §8).
 
 No hace: no guarda ni reparte avisos (``adapters/cache/redis_changes.py`` y
 ``application/use_cases/changes.py``).
@@ -36,9 +36,9 @@ FIRST_EVENT_ID = "0-0"
 class ChangeKind(StrEnum):
     """Qué tipo de cosa cambió (es la llave que usa la pantalla)."""
 
-    LOOKUP = "lookup"
-    AUTOMATIC = "automatic"
+    AUDIO = "audio"
     CASE = "case"
+    DICTIONARY = "dictionary"
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,45 +47,43 @@ class Change:
 
     Attributes:
         kind: Qué tipo de cosa cambió.
-        entity_id: Su id (de la bitácora, de la búsqueda automática o de la
-            carpeta).
+        entity_id: Su id (del audio, de la carpeta o del tema/clave).
         owner_id: Id de la persona dueña; decide quién recibe el aviso y
             nunca sale del servidor.
-        automatic: Si la consulta la hizo una búsqueda automática (solo
-            para ``lookup``).
-        located: Si la consulta trajo ubicación (solo para ``lookup``; el
-            globito del historial cuenta solo esas).
+        stage: En qué etapa va el audio (``queued``, ``transcribing``,
+            ``analyzing``, ``done``, ``failed``); vacío para lo demás.
+        shared: Si es del equipo (el diccionario compartido): lo reciben
+            todos.
     """
 
     kind: ChangeKind
     entity_id: int
     owner_id: int
-    automatic: bool = False
-    located: bool = False
+    stage: str = ""
+    shared: bool = False
 
     def visible_to(self, user: AuthUser) -> bool:
         """Si la persona puede recibir este aviso.
 
         Es la misma regla de la seguridad por filas de la base: cada quien ve
-        lo suyo y el superusuario, todo.
+        lo suyo y el superusuario, todo. Lo compartido lo ven todos.
         """
-        return user.is_superuser or user.user_id == self.owner_id
+        return self.shared or user.is_superuser or user.user_id == self.owner_id
 
     def public(self, user: AuthUser) -> dict[str, object]:
-        """Lo que se manda a la pantalla de ``user``: ids y banderas, nada más.
+        """Lo que se manda a la pantalla de ``user``: ids y la etapa, nada más.
 
         Args:
             user: Quién lo recibe (para decirle si es suyo).
 
         Returns:
-            ``{"type", "id", "mine", "automatic", "located"}``.
+            ``{"type", "id", "mine", "stage"}``.
         """
         return {
             "type": self.kind.value,
             "id": self.entity_id,
             "mine": user.user_id == self.owner_id,
-            "automatic": self.automatic,
-            "located": self.located,
+            "stage": self.stage,
         }
 
 

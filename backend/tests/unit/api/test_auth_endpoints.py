@@ -219,7 +219,7 @@ def test_un_usuario_normal_no_abre_lo_del_superusuario(
 
     assert me["role"] == "user"
     # Localiza, pero no abre «Accesos»: ni personas, ni bitácora, ni ajustes.
-    assert me["sections"] == ["localizar", "automaticas", "casos"]
+    assert me["sections"] == ["transcribir", "audios", "casos", "diccionario"]
     for path in (USERS, AUDIT, "/api/v1/access/settings"):
         assert client.get(path).status_code == 403, path
     put_settings = client.put(
@@ -319,7 +319,7 @@ def test_en_modo_dev_se_entra_sin_contrasena_como_superusuario() -> None:
     me = client.get(ME).json()
 
     assert (me["username"], me["role"], me["auth_mode"]) == ("benji", "superuser", "dev")
-    assert me["sections"] == ["localizar", "automaticas", "casos", "accesos"]
+    assert me["sections"] == ["transcribir", "audios", "casos", "diccionario", "accesos"]
     assert client.post(LOGIN, json={"username": "x", "password": "y"}).status_code == 409
 
 
@@ -439,7 +439,7 @@ def test_la_bitacora_dice_quien_genero_la_llave(
     response = client.get(AUDIT, params={"group": "access", "limit": 1})
     page = response.json()
     rest = client.get(AUDIT, params={"group": "access", "before": page["next_before"]}).json()
-    searches = client.get(AUDIT, params={"group": "searches"}).json()
+    audios = client.get(AUDIT, params={"group": "audios"}).json()
 
     assert response.status_code == 200
     assert response.headers["Cache-Control"] == "no-store"
@@ -456,7 +456,7 @@ def test_la_bitacora_dice_quien_genero_la_llave(
     assert page["next_before"] is not None
     assert rest["items"][0]["action"] == "auth.login"
     assert rest["next_before"] is None
-    assert searches == {"items": [], "next_before": None}
+    assert audios == {"items": [], "next_before": None}
     assert client.get(AUDIT, params={"group": "nada"}).status_code == 422
 
 

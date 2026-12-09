@@ -15,14 +15,14 @@ from app.domain.changes import Change, ChangeKind
 
 pytestmark = pytest.mark.anyio
 
-OF_ANA = Change(ChangeKind.LOOKUP, 41, 5, automatic=True)
+OF_ANA = Change(ChangeKind.AUDIO, 41, 5, stage="transcribing")
 OF_PEPE = Change(ChangeKind.CASE, 3, 6)
 WAIT = 5.0
 
 
 @pytest.fixture
 async def stream_key(test_redis: Redis) -> AsyncIterator[str]:
-    key = f"localizador:cambios:prueba:{secrets.token_hex(4)}"
+    key = f"transcriptor:cambios:prueba:{secrets.token_hex(4)}"
     yield key
     await test_redis.delete(key)
 
@@ -42,7 +42,7 @@ async def test_publica_y_se_pone_al_dia_desde_un_id(test_redis: Redis, stream_ke
     assert await bus.since(first, limit=0) is None
     # Solo ids y la bandera: ni números ni nombres en Redis.
     [(_, fields)] = await test_redis.xrange(stream_key, count=1)
-    assert fields == {b"d": b'{"k":"lookup","i":41,"o":5,"a":true,"l":false}'}
+    assert fields == {b"d": b'{"k":"audio","i":41,"o":5,"s":"transcribing","h":false}'}
 
 
 async def test_si_ya_se_borraron_avisos_pide_resync(test_redis: Redis, stream_key: str) -> None:
@@ -77,6 +77,6 @@ async def test_sin_redis_publicar_no_detiene_nada() -> None:
     # Un puerto donde nada escucha: el aviso se pierde, la consulta sigue.
     down = Redis.from_url("redis://127.0.0.1:1/0", socket_connect_timeout=0.2)
     try:
-        await RedisChangeBus(down, stream_key="localizador:cambios:caido").publish(OF_ANA)
+        await RedisChangeBus(down, stream_key="transcriptor:cambios:caido").publish(OF_ANA)
     finally:
         await down.aclose()

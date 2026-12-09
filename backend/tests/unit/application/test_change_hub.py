@@ -15,7 +15,7 @@ pytestmark = pytest.mark.anyio
 ANA = AuthUser(5, "ana", "Ana", Role.USER)
 PEPE = AuthUser(6, "pepe", "Pepe", Role.USER)
 BENJI = AuthUser(1, "benji", "Benji", Role.SUPERUSER)
-OF_ANA = Change(ChangeKind.LOOKUP, 40, ANA.user_id, automatic=True)
+OF_ANA = Change(ChangeKind.AUDIO, 40, ANA.user_id, stage="queued")
 OF_PEPE = Change(ChangeKind.CASE, 3, PEPE.user_id)
 # Largo para que no estorbe; las pruebas del ping usan uno corto.
 QUIET = 30.0
@@ -71,14 +71,14 @@ async def test_al_reconectar_recibe_lo_que_se_perdio_y_sigue_desde_ahi() -> None
     feed = FakeFeed()
     seen = feed.add(OF_ANA)
     feed.add(OF_PEPE)
-    feed.add(Change(ChangeKind.AUTOMATIC, 9, ANA.user_id))
+    feed.add(Change(ChangeKind.DICTIONARY, 9, ANA.user_id))
     hub = ChangeHub(feed)
     ana = hub.watch(ANA, seen, QUIET)
 
     missed = await next_notice(ana)
     ready = await next_notice(ana)
 
-    assert missed == Notice(NoticeKind.CHANGE, "3-0", Change(ChangeKind.AUTOMATIC, 9, 5))
+    assert missed == Notice(NoticeKind.CHANGE, "3-0", Change(ChangeKind.DICTIONARY, 9, 5))
     assert ready == Notice(NoticeKind.READY, "3-0")
     await ana.aclose()
 

@@ -85,7 +85,7 @@ def test_los_espacios_del_codigo_no_estorban() -> None:
 def test_el_qr_lleva_lo_que_pide_microsoft_authenticator() -> None:
     enrollment = totp_enrollment("ABCDEF", "benji")
 
-    assert enrollment.uri.startswith("otpauth://totp/Or%C3%A1culo%20Localizador%3Abenji?")
+    assert enrollment.uri.startswith("otpauth://totp/Or%C3%A1culo%20Transcriptor%3Abenji?")
     for part in ("secret=ABCDEF", "digits=6", "period=30", "algorithm=SHA1"):
         assert part in enrollment.uri
 

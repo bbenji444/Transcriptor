@@ -87,7 +87,7 @@ async def test_manda_ready_los_cambios_y_ping_sin_numeros(
     client: httpx2.AsyncClient, hub: ChangeHub, feed: FakeFeed
 ) -> None:
     listening = asyncio.create_task(hub.run())
-    lookup = Change(ChangeKind.LOOKUP, 41, owner_id=0, automatic=True)
+    lookup = Change(ChangeKind.AUDIO, 41, owner_id=0, stage="transcribing")
 
     response, _ = await asyncio.gather(client.get(EVENTS), _later(hub, feed, lookup))
     listening.cancel()
@@ -100,7 +100,7 @@ async def test_manda_ready_los_cambios_y_ping_sin_numeros(
     assert events[0] == ("ready", "0-0", {})
     # El usuario de modo dev es el superusuario con id 0: el aviso es suyo.
     assert changes_of(events) == [
-        {"type": "lookup", "id": 41, "mine": True, "automatic": True, "located": False}
+        {"type": "audio", "id": 41, "mine": True, "stage": "transcribing"}
     ]
     assert ("ping", None, {}) in events
     # Al terminar la conexión, el repartidor la suelta.
@@ -112,7 +112,7 @@ async def test_al_reconectar_recibe_lo_que_se_perdio(
     client: httpx2.AsyncClient, feed: FakeFeed
 ) -> None:
     seen = feed.add(Change(ChangeKind.CASE, 1, owner_id=0))
-    feed.add(Change(ChangeKind.AUTOMATIC, 7, owner_id=9))
+    feed.add(Change(ChangeKind.DICTIONARY, 7, owner_id=9))
 
     by_query = parse((await client.get(EVENTS, params={"after": seen})).text)
     by_header = parse((await client.get(EVENTS, headers={"Last-Event-ID": seen})).text)
@@ -121,7 +121,7 @@ async def test_al_reconectar_recibe_lo_que_se_perdio(
         assert events[0] == (
             "change",
             "2-0",
-            {"type": "automatic", "id": 7, "mine": False, "automatic": False, "located": False},
+            {"type": "dictionary", "id": 7, "mine": False, "stage": ""},
         )
         assert events[1] == ("ready", "2-0", {})
 
@@ -177,7 +177,7 @@ async def test_cada_persona_recibe_solo_lo_suyo_y_el_superusuario_todo(
     benji_key = (await world.admin.issue_key(BENJI, None, 1, "sistema", None)).key.full
     application = _keys_app(world, hub)
     listening = asyncio.create_task(hub.run())
-    of_ana = Change(ChangeKind.LOOKUP, 10, ana_id)
+    of_ana = Change(ChangeKind.AUDIO, 10, ana_id)
     of_pepe = Change(ChangeKind.CASE, 20, pepe_id)
 
     async with httpx2.AsyncClient(
@@ -191,10 +191,8 @@ async def test_cada_persona_recibe_solo_lo_suyo_y_el_superusuario_todo(
     listening.cancel()
 
     assert (ana.status_code, benji.status_code) == (200, 200)
-    assert changes_of(parse(ana.text)) == [
-        {"type": "lookup", "id": 10, "mine": True, "automatic": False, "located": False}
-    ]
+    assert changes_of(parse(ana.text)) == [{"type": "audio", "id": 10, "mine": True, "stage": ""}]
     assert changes_of(parse(benji.text)) == [
-        {"type": "case", "id": 20, "mine": False, "automatic": False, "located": False},
-        {"type": "lookup", "id": 10, "mine": False, "automatic": False, "located": False},
+        {"type": "case", "id": 20, "mine": False, "stage": ""},
+        {"type": "audio", "id": 10, "mine": False, "stage": ""},
     ]

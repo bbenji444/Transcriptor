@@ -1,14 +1,15 @@
 """``GET /api/v1/events``: avisos en vivo para que la pantalla se actualice sola.
 
-Benji, 04/12/2026: una búsqueda automática corrió a las 12:50 y la pantalla
-no la mostró hasta recargar. Esta ruta deja una conexión abierta
+Viene del localizador (su ADR-0007). Esta ruta deja una conexión abierta
 (*Server-Sent Events*, ``text/event-stream``) por la que el servidor avisa
-cada cambio que la persona puede ver (ADR-0007):
+cada cambio que la persona puede ver: así la cola «En proceso» avanza sola
+mientras el trabajador transcribe.
 
-- ``event: change`` con ``{"type", "id", "mine", "automatic"}``: qué tipo de
-  cosa cambió (``lookup``, ``automatic`` o ``case``) y su id. **Nunca** el
-  número, la ubicación ni nombres: la pantalla vuelve a pedir lo suyo por
-  las rutas de siempre, que aplican sus permisos;
+- ``event: change`` con ``{"type", "id", "mine", "stage"}``: qué tipo de
+  cosa cambió (``audio``, ``case`` o ``dictionary``), su id y, si es un
+  audio, su etapa. **Nunca** el nombre del audio, su texto ni nombres: la
+  pantalla vuelve a pedir lo suyo por las rutas de siempre, que aplican sus
+  permisos;
 - ``event: ready``: ya está conectada; su ``id`` es desde dónde sigue;
 - ``event: resync``: se perdieron avisos; volver a pedir todo;
 - ``: ping`` cada ``EVENTS_HEARTBEAT_SECONDS``, para que nadie corte una
@@ -19,7 +20,7 @@ conexión dura a lo más ``EVENTS_STREAM_MAX_SECONDS``; la pantalla se
 reconecta con ``?after=<último id>`` y recibe lo que pasó en medio.
 
 Lleva ``X-Accel-Buffering: no`` para que nginx entregue cada aviso al
-momento (y ``nginx/localizador.conf.template`` apaga el búfer de esta ruta).
+momento (y ``nginx/transcriptor.conf.template`` apaga el búfer de esta ruta).
 
 No hace: no decide qué avisos ve cada quien (``Change.visible_to``) ni lee
 el flujo (``ChangeHub``).

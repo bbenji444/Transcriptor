@@ -44,9 +44,7 @@ async def test_toma_el_rol_de_la_base_para_ver_como_una_persona_normal() -> None
 
 async def test_un_aviso_del_reloj_le_sale_como_suyo() -> None:
     user = await resolve_dev_user("benji", _found)
-    clock_change = Change(
-        ChangeKind.LOOKUP, entity_id=245, owner_id=DB_USER.user_id, automatic=True
-    )
+    clock_change = Change(ChangeKind.AUDIO, entity_id=245, owner_id=DB_USER.user_id, stage="done")
 
     assert clock_change.public(user)["mine"] is True
 

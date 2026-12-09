@@ -1,7 +1,7 @@
 """Puertos de los avisos de cambio (ADR-0007).
 
 - ``ChangePublisherPort``: deja un aviso cuando algo cambia (lo usan la
-  consulta, el reloj de las automáticas, las automáticas y las carpetas).
+  subida de audios, el trabajador, las carpetas y el diccionario).
 - ``ChangeFeedPort``: lee el flujo de avisos de **todos** los procesos: el
   último id, lo que pasó después de un id (para ponerse al día al
   reconectar) y los que van llegando.

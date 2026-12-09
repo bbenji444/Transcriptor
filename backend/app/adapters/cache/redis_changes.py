@@ -1,12 +1,12 @@
-"""Avisos de cambio sobre un stream de Redis (ADR-0007).
+"""Avisos de cambio sobre un stream de Redis (viene del localizador, su ADR-0007).
 
 Implementa ``ChangePublisherPort`` y ``ChangeFeedPort`` con el stream
-``localizador:cambios``:
+``transcriptor:cambios``:
 
 - ``publish`` agrega un aviso (``XADD``) y deja solo los últimos
   ``STREAM_MAX_LEN`` (aproximado, que es lo barato para Redis);
 - ``listen`` lee los nuevos con ``XREAD BLOCK``: cualquier proceso que
-  escriba (la API, el reloj de las automáticas, un comando) llega a todos los
+  escriba (la API, el trabajador que transcribe, un comando) llega a todos los
   procesos que escuchan;
 - ``since`` devuelve los posteriores a un id (``XRANGE``), para que una
   pantalla que se reconecta se ponga al día sin volver a pedir todo.
@@ -15,11 +15,12 @@ Se eligió un stream y no ``PUBLISH``/``SUBSCRIBE`` porque guarda los avisos
 recientes con un id ordenado: al reconectar no se pierde lo que pasó en
 medio, y el id es el mismo en todos los procesos.
 
-Cada aviso guarda solo ids y dos banderas: tipo, id, dueño, si fue
-automática y si trajo ubicación. **Nunca** el número, la ubicación ni el nombre de la persona.
+Cada aviso guarda solo ids, la etapa del audio y si es del equipo: tipo, id,
+dueño, etapa y compartido. **Nunca** el nombre del audio, su texto ni el
+nombre de la persona.
 
 Si Redis no responde, ``publish`` lo anota en el log (solo el tipo de error)
-y no detiene la consulta; ``listen`` reintenta con espera creciente.
+y no detiene el trabajo; ``listen`` reintenta con espera creciente.
 
 No hace: no decide quién recibe cada aviso ni habla con la pantalla
 (``application/use_cases/changes.py`` y ``api/v1/events.py``).
@@ -37,10 +38,10 @@ from app.domain.changes import FIRST_EVENT_ID, Change, ChangeKind, newer
 
 logger = logging.getLogger(__name__)
 
-STREAM_KEY = "localizador:cambios"
+STREAM_KEY = "transcriptor:cambios"
 # Avisos que se guardan para ponerse al día. Un día de trabajo intenso deja
-# unos cientos (cada consulta deja uno por compañía); con 2000 una pantalla
-# puede pasar horas desconectada y ponerse al día sin pedir todo.
+# unos cientos (cada audio deja uno por etapa); con 2000 una pantalla puede
+# pasar horas desconectada y ponerse al día sin pedir todo.
 STREAM_MAX_LEN = 2000
 # Cuánto espera cada XREAD antes de volver a preguntar. Corto para notar
 # pronto una conexión muerta; los avisos llegan al momento de todos modos.
@@ -54,14 +55,14 @@ _DATA_FIELD = b"d"
 
 
 def encode(change: Change) -> str:
-    """El aviso en JSON compacto (solo ids y las banderas)."""
+    """El aviso en JSON compacto (solo ids, la etapa y si es compartido)."""
     return json.dumps(
         {
             "k": change.kind.value,
             "i": change.entity_id,
             "o": change.owner_id,
-            "a": change.automatic,
-            "l": change.located,
+            "s": change.stage,
+            "h": change.shared,
         },
         separators=(",", ":"),
     )
@@ -75,8 +76,8 @@ def decode(raw: bytes | str) -> Change | None:
             kind=ChangeKind(data["k"]),
             entity_id=int(data["i"]),
             owner_id=int(data["o"]),
-            automatic=bool(data.get("a", False)),
-            located=bool(data.get("l", False)),
+            stage=str(data.get("s", "")),
+            shared=bool(data.get("h", False)),
         )
     except (ValueError, KeyError, TypeError):
         return None

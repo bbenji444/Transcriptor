@@ -1,8 +1,8 @@
 """Quién consulta la base: el «contexto» que usa la seguridad por filas (RLS).
 
-PostgreSQL filtra solo las filas de ``searches``, ``search_results``,
-``reports``, ``users`` y ``access_keys`` según dos variables de la
-transacción (migración 0039, ADR-0042):
+PostgreSQL filtra las filas de las tablas con seguridad por filas (``users``,
+``access_keys``, los créditos y, desde la F3, los audios y las carpetas)
+según dos variables de la transacción (migración 0001; ADR-0042 del monitor):
 
 - ``app.role``: ``superuser``, ``user``, ``system`` o ``anonymous``;
 - ``app.username``: el identificador de la persona («benji»).
@@ -17,7 +17,7 @@ Este módulo las llena:
   políticas los tratan como el sistema (corren en el servidor, no por HTTP).
 
 No hace: no decide quién es la persona (eso es de ``app.api.auth``) ni
-define las políticas (migración 0039).
+define las políticas (las migraciones).
 """
 
 from collections.abc import Iterator

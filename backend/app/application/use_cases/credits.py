@@ -1,14 +1,14 @@
-"""Créditos de consulta: ver, pedir, aprobar, recargar, poner precios y cobrar.
+"""Créditos de transcripción: ver, pedir, aprobar, recargar, poner precio y cobrar.
 
-(ADR-0010.)
+(ADR-0005; viene del caso de uso del localizador, su ADR-0010.)
 
-- Cada persona ve su saldo, sus solicitudes y lo que cuesta cada compañía,
-  y pide más.
+- Cada persona ve su saldo, sus solicitudes y lo que cuesta un minuto de
+  audio, y pide más.
 - Un superusuario ve todas las solicitudes, las aprueba (se suman al saldo)
   o rechaza, recarga o ajusta el saldo de cualquier persona, y pone el
-  precio de cada compañía (también de las que se agreguen, como AT&T).
-- ``RunLookup`` pregunta antes de consultar si alcanzan (``check``) y cobra
-  lo que cueste la compañía por cada consulta que respondió (``charge``).
+  precio del minuto.
+- La subida de audios pregunta si alcanzan (``check``) y el trabajador cobra
+  cada audio que se transcribió bien (``charge``).
 
 Los superusuarios no gastan: tienen créditos ilimitados.
 
@@ -24,21 +24,16 @@ from app.application.ports.credits import CreditsPort, PersonCredits
 from app.application.use_cases.access import require_superuser
 from app.domain.access import AuthUser
 from app.domain.credits import (
-    CONNECTED_CODES,
-    CompanyPrice,
-    CreditPriceConflictError,
+    CreditPrice,
     CreditRequest,
     check_balance,
-    check_company_name,
     check_cost,
     check_enough,
     check_request,
     check_top_up,
-    company_code,
     cost_of,
     is_unlimited,
 )
-from app.domain.lookup import LookupSource
 
 logger = logging.getLogger(__name__)
 
@@ -47,9 +42,7 @@ ACTION_APPROVED = "credit.approved"
 ACTION_REJECTED = "credit.rejected"
 ACTION_BALANCE_SET = "credit.balance_set"
 ACTION_TOPPED_UP = "credit.topped_up"
-ACTION_PRICE_ADDED = "credit.price_added"
 ACTION_PRICE_CHANGED = "credit.price_changed"
-ACTION_PRICE_REMOVED = "credit.price_removed"
 # Las solicitudes que se muestran: de sobra para una persona o para revisar.
 REQUESTS_SHOWN = 200
 
@@ -162,122 +155,73 @@ class ManageCredits:
         audit = AuditEntry(Actor(user.username, ip), ACTION_TOPPED_UP, {"amount": amount})
         return await self._store.top_up(user_id, check_top_up(amount), audit)
 
-    async def prices(self) -> list[CompanyPrice]:
-        """El precio de cada compañía, las conectadas primero.
+    async def prices(self) -> list[CreditPrice]:
+        """Los precios (hoy, solo el del minuto de audio).
 
-        Lo ve cualquier persona: la pantalla lo dice antes de confirmar cada
-        consulta.
+        Lo ve cualquier persona: la pantalla dice cuánto costará un audio
+        antes de subirlo.
         """
         return await self._store.prices()
 
-    async def add_price(
-        self, user: AuthUser, name: str, cost: int, ip: str | None = None
-    ) -> CompanyPrice:
-        """Da de alta una compañía con su precio (solo superusuarios).
-
-        Queda «sin conectar» si el servicio interno aún no la consulta.
-
-        Raises:
-            ForbiddenError: Si no es superusuario.
-            InvalidCreditPriceError: Si el nombre o el precio no sirven.
-            CreditPriceConflictError: Si ya existe.
-        """
-        require_superuser(user)
-        clean = check_company_name(name)
-        code = company_code(clean)
-        price = CompanyPrice(code, clean, check_cost(cost), connected=code in CONNECTED_CODES)
-        audit = AuditEntry(
-            Actor(user.username, ip), ACTION_PRICE_ADDED, {"name": clean, "cost": price.cost}
-        )
-        return await self._store.add_price(price, audit)
-
     async def set_price(
         self, user: AuthUser, code: str, cost: int, ip: str | None = None
-    ) -> CompanyPrice:
-        """Cambia lo que cuesta una compañía (solo superusuarios).
+    ) -> CreditPrice:
+        """Cambia lo que cuesta un minuto de audio (solo superusuarios).
 
         Raises:
             ForbiddenError: Si no es superusuario.
             InvalidCreditPriceError: Si el precio no sirve.
-            NotFoundError: Si la compañía no existe.
+            NotFoundError: Si el precio no existe.
         """
         require_superuser(user)
         audit = AuditEntry(Actor(user.username, ip), ACTION_PRICE_CHANGED, {})
         return await self._store.set_price(code, check_cost(cost), audit)
 
-    async def remove_price(self, user: AuthUser, code: str, ip: str | None = None) -> None:
-        """Quita una compañía sin conectar (solo superusuarios).
+    async def quote(self, duration_seconds: float) -> int:
+        """Lo que costará un audio de esa duración con el precio de hoy."""
+        return cost_of(await self._costs(), duration_seconds)
 
-        Raises:
-            ForbiddenError: Si no es superusuario.
-            CreditPriceConflictError: Si está conectada (Telcel, Altán): se
-                consulta todos los días y siempre necesita precio.
-            NotFoundError: Si no existe.
-        """
-        require_superuser(user)
-        if code in CONNECTED_CODES:
-            raise CreditPriceConflictError(
-                "Esa compañía está conectada: se le puede cambiar el precio, pero no quitarla."
-            )
-        audit = AuditEntry(Actor(user.username, ip), ACTION_PRICE_REMOVED, {"code": code})
-        await self._store.remove_price(code, audit)
-
-    async def check(
-        self,
-        user: AuthUser,
-        source: LookupSource | None,
-        running: Sequence[LookupSource | None] = (),
-    ) -> None:
-        """Revisa, sin cobrar, que alcancen los créditos para esta consulta.
+    async def check(self, user: AuthUser, cost: int, reserved: Sequence[int] = ()) -> None:
+        """Revisa, sin cobrar, que alcancen los créditos para este audio.
 
         Args:
-            user: Quién consulta.
-            source: La compañía de esta consulta.
-            running: Las compañías de sus consultas en curso (aún sin cobrar).
+            user: Quién sube el audio.
+            cost: Lo que cuesta este audio (``quote``).
+            reserved: Lo que costarán sus audios que siguen en cola.
 
         Raises:
             InsufficientCreditsError: Si no alcanzan.
         """
         if is_unlimited(user):
             return
-        prices = await self._costs()
-        check_enough(
-            await self._store.balance(user.user_id),
-            cost_of(prices, source),
-            (cost_of(prices, each) for each in running),
-        )
+        check_enough(await self._store.balance(user.user_id), cost, reserved)
 
-    async def charge(self, user: AuthUser, source: LookupSource | None) -> None:
-        """Cobra lo que cueste la compañía (nada si es superusuario o es gratis)."""
-        if is_unlimited(user):
+    async def charge(self, user_id: int, is_superuser: bool, cost: int) -> None:
+        """Cobra un audio transcrito (nada si es superusuario o cuesta 0)."""
+        if is_superuser or cost == 0:
             return
-        cost = cost_of(await self._costs(), source)
-        if cost == 0:
-            return
-        left = await self._store.charge(user.user_id, cost)
-        # Solo ids y números de créditos, nunca el número consultado.
-        logger.info("Crédito cobrado", extra={"user_id": user.user_id, "cost": cost, "left": left})
+        left = await self._store.charge(user_id, cost)
+        # Solo ids y números de créditos, nunca el nombre del audio.
+        logger.info("Crédito cobrado", extra={"user_id": user_id, "cost": cost, "left": left})
 
     async def _costs(self) -> dict[str, int]:
         return {price.code: price.cost for price in await self._store.prices()}
 
 
 class NoCredits:
-    """Sin créditos que cuidar: todo alcanza y nada se cobra.
+    """Sin créditos que cuidar: todo alcanza, todo es gratis y nada se cobra.
 
-    Es lo que usa ``RunLookup`` cuando no le pasan créditos (las pruebas de
-    antes de los créditos y las herramientas de consola).
+    Lo usan las pruebas y las herramientas de consola.
     """
 
-    async def check(
-        self,
-        user: AuthUser,
-        source: LookupSource | None,
-        running: Sequence[LookupSource | None] = (),
-    ) -> None:
+    async def quote(self, duration_seconds: float) -> int:
+        """Gratis."""
+        return 0
+
+    async def check(self, user: AuthUser, cost: int, reserved: Sequence[int] = ()) -> None:
         """Siempre alcanza."""
 
-    async def charge(self, user: AuthUser, source: LookupSource | None) -> None:
+    async def charge(self, user_id: int, is_superuser: bool, cost: int) -> None:
         """No cobra."""
 
 

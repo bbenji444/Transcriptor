@@ -1,18 +1,19 @@
-"""Endpoints ``/api/v1/credits``: créditos de consulta (ADR-0010).
+"""Endpoints ``/api/v1/credits``: créditos de transcripción (ADR-0005).
+
+Vienen del localizador (su ADR-0010), con un solo precio: el minuto de audio.
+
 
 - ``GET  /credits/me``: mi saldo (``unlimited`` si soy superusuario) y mis
   solicitudes;
 - ``POST /credits/requests``: pedir más créditos;
-- ``GET  /credits/prices``: lo que cuesta una consulta en cada compañía
-  (cualquier persona: la pantalla lo dice antes de confirmar);
+- ``GET  /credits/prices``: lo que cuesta un minuto de audio (cualquier
+  persona: la pantalla lo dice antes de subir);
 - solo superusuarios: ``GET /credits/requests`` (todas, pendientes primero),
   ``POST /credits/requests/{id}/approve`` y ``/reject``,
   ``GET /credits/users`` (el saldo de cada persona),
   ``PUT /credits/users/{id}`` (ajustar un saldo),
-  ``POST /credits/users/{id}/top-up`` (recargar: sumar créditos),
-  ``POST /credits/prices`` (agregar una compañía con su precio),
-  ``PUT /credits/prices/{code}`` (cambiar un precio) y
-  ``DELETE /credits/prices/{code}`` (quitar una compañía sin conectar).
+  ``POST /credits/users/{id}/top-up`` (recargar: sumar créditos) y
+  ``PUT /credits/prices/{code}`` (cambiar un precio).
 
 Los nombres van en camelCase, como espera ``frontend/src/services/credits.ts``.
 Las cantidades se revisan en el dominio para que el error lleve su código
@@ -33,8 +34,8 @@ from app.api.errors import error_responses
 from app.application.ports.credits import PersonCredits
 from app.application.use_cases.credits import ManageCredits
 from app.domain.credits import (
-    COMPANY_CODE_MAX_CHARS,
-    CompanyPrice,
+    PRICE_CODE_MAX_CHARS,
+    CreditPrice,
     CreditRequest,
     CreditRequestStatus,
 )
@@ -58,12 +59,9 @@ _MAX_NOTE_INPUT = 500
 # que no cabe en la base antes de llegar allá.
 _MAX_INPUT = 2**31 - 1
 
-# Lo que llega como nombre antes de limpiarlo (el dominio lo corta a 40).
-_MAX_NAME_INPUT = 200
-
 RequestId = Annotated[int, Path(ge=1)]
 UserId = Annotated[int, Path(ge=1)]
-PriceCode = Annotated[str, Path(pattern=r"^[a-z0-9_]+$", max_length=COMPANY_CODE_MAX_CHARS)]
+PriceCode = Annotated[str, Path(pattern=r"^[a-z0-9_]+$", max_length=PRICE_CODE_MAX_CHARS)]
 
 
 class _CamelModel(BaseModel):
@@ -149,34 +147,26 @@ class TopUpIn(_CamelModel):
 
 
 class PriceOut(_CamelModel):
-    """Lo que cuesta una consulta en una compañía."""
+    """Un precio: cuántos créditos cuesta cada minuto de audio, empezado."""
 
-    code: str = Field(description="Clave: fuente_a (Telcel), fuente_b (Altán) o la de una nueva.")
+    code: str = Field(description="Clave: audio_minute.")
     name: str
-    cost: int = Field(description="Créditos por consulta respondida.")
-    connected: bool = Field(description="Si el servicio interno ya la consulta.")
+    cost: int = Field(description="Créditos por minuto de audio transcrito.")
 
     @classmethod
-    def of(cls, price: CompanyPrice) -> "PriceOut":
+    def of(cls, price: CreditPrice) -> "PriceOut":
         """Desde el dominio."""
-        return cls(code=price.code, name=price.name, cost=price.cost, connected=price.connected)
+        return cls(code=price.code, name=price.name, cost=price.cost)
 
 
 class PricesOut(_CamelModel):
-    """El precio de cada compañía (las conectadas primero)."""
+    """Los precios (hoy, solo el minuto de audio)."""
 
     items: list[PriceOut]
 
 
-class NewPriceIn(_CamelModel):
-    """Una compañía nueva con su precio."""
-
-    name: str = Field(max_length=_MAX_NAME_INPUT, description="Hasta 40 caracteres («AT&T»).")
-    cost: int = Field(ge=-_MAX_INPUT, le=_MAX_INPUT, description="De 0 a 1 000 créditos.")
-
-
 class PriceIn(_CamelModel):
-    """El precio nuevo de una compañía."""
+    """El precio nuevo."""
 
     cost: int = Field(ge=-_MAX_INPUT, le=_MAX_INPUT, description="De 0 a 1 000 créditos.")
 
@@ -190,33 +180,16 @@ def get_credits(request: Request) -> ManageCredits:
 Manage = Annotated[ManageCredits, Depends(get_credits)]
 
 
-@router.get("/prices", response_model=PricesOut, summary="Lo que cuesta cada compañía")
+@router.get("/prices", response_model=PricesOut, summary="Lo que cuesta un minuto de audio")
 async def credit_prices(user: CurrentUser, manage: Manage) -> PricesOut:
-    """Las conectadas (Telcel, Altán) primero y luego las demás por nombre."""
+    """Cualquier persona: la pantalla lo dice antes de subir un audio."""
     return PricesOut(items=[PriceOut.of(price) for price in await manage.prices()])
-
-
-@router.post(
-    "/prices",
-    response_model=PriceOut,
-    status_code=status.HTTP_201_CREATED,
-    summary="Agregar una compañía (superusuarios)",
-    responses=error_responses(
-        status.HTTP_403_FORBIDDEN, status.HTTP_409_CONFLICT, status.HTTP_422_UNPROCESSABLE_CONTENT
-    ),
-)
-async def add_credit_price(
-    body: NewPriceIn, request: Request, user: SuperUser, manage: Manage
-) -> PriceOut:
-    """Queda «sin conectar» hasta que el servicio interno la consulte."""
-    price = await manage.add_price(user, body.name, body.cost, client_ip(request))
-    return PriceOut.of(price)
 
 
 @router.put(
     "/prices/{code}",
     response_model=PriceOut,
-    summary="Cambiar el precio de una compañía (superusuarios)",
+    summary="Cambiar un precio (superusuarios)",
     responses=error_responses(
         status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_422_UNPROCESSABLE_CONTENT
     ),
@@ -224,25 +197,9 @@ async def add_credit_price(
 async def set_credit_price(
     code: PriceCode, body: PriceIn, request: Request, user: SuperUser, manage: Manage
 ) -> PriceOut:
-    """Vale para las consultas que se cobren desde ahora (queda en la bitácora)."""
+    """Vale para los audios que se cobren desde ahora (queda en la bitácora)."""
     price = await manage.set_price(user, code, body.cost, client_ip(request))
     return PriceOut.of(price)
-
-
-@router.delete(
-    "/prices/{code}",
-    status_code=status.HTTP_204_NO_CONTENT,
-    summary="Quitar una compañía sin conectar (superusuarios)",
-    responses=error_responses(
-        status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT
-    ),
-)
-async def remove_credit_price(
-    code: PriceCode, request: Request, user: SuperUser, manage: Manage
-) -> Response:
-    """Telcel y Altán no se quitan: se consultan todos los días."""
-    await manage.remove_price(user, code, client_ip(request))
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/me", response_model=MyCreditsOut, summary="Mis créditos")

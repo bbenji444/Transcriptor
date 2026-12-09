@@ -59,7 +59,7 @@ TOTP_PERIOD_SECONDS = 30
 TOTP_WINDOW = 1
 # 20 bytes = 160 bits, lo que recomienda RFC 4226 para HMAC-SHA1.
 _TOTP_SECRET_BYTES = 20
-TOTP_ISSUER = "Oráculo Localizador"
+TOTP_ISSUER = "Oráculo Transcriptor"
 _CODE = re.compile(rf"^\d{{{TOTP_DIGITS}}}$")
 
 

@@ -39,10 +39,10 @@ from app.domain.errors import ConflictError
 
 router = APIRouter(prefix="/auth", tags=["acceso"], responses=ERROR_RESPONSES)
 
-# Secciones de la pantalla por rol (especificación, sección 9.1): todos
-# localizan, automatizan y llevan carpetas de casos (F7); «Accesos» (personas,
-# llaves y bitácora) es solo del superusuario.
-_USER_SECTIONS = ["localizar", "automaticas", "casos"]
+# Secciones de la pantalla por rol (especificación): todos transcriben, ven
+# sus audios, llevan carpetas y usan el diccionario; «Accesos» (personas,
+# llaves, créditos y bitácora) es solo del superusuario.
+_USER_SECTIONS = ["transcribir", "audios", "casos", "diccionario"]
 _SUPERUSER_SECTIONS = [*_USER_SECTIONS, "accesos"]
 # Topes de tamaño de lo que llega (un usuario mide 60; un ticket, 43).
 _MAX_USERNAME = 60

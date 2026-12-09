@@ -1,19 +1,15 @@
-"""Créditos de consulta (ADR-0010): ``ManageCredits`` y el cobro en ``RunLookup``.
+"""Créditos de transcripción (ADR-0005): ``ManageCredits``.
 
 Todo en memoria (``FakeCredits``). Lo que cuenta:
 
-- se cobra lo que cueste la compañía por consulta **respondida** (con o sin
-  ubicación, o «no está»), una sola vez aunque se pregunte a Telcel y Altán a
-  la vez;
-- los superusuarios ponen el precio de cada compañía y agregan otras;
-- un error de la compañía o una cancelación no cobran;
-- sin créditos no se pregunta a nadie, ni se gasta un lugar del freno;
+- un audio cuesta el precio del minuto por cada minuto empezado (35 s → 1,
+  61 s → 2);
+- los superusuarios ponen el precio; nadie más;
+- sin créditos no se acepta el audio, contando lo que ya está en cola;
 - los superusuarios no gastan ni se revisan;
-- una lista de consultas en curso aparta los créditos que va a gastar.
+- un audio gratis (precio 0) no cobra.
 """
 
-import asyncio
-import itertools
 import logging
 
 import pytest
@@ -21,19 +17,16 @@ import pytest
 from app.application.use_cases.credits import (
     ACTION_APPROVED,
     ACTION_BALANCE_SET,
-    ACTION_PRICE_ADDED,
     ACTION_PRICE_CHANGED,
-    ACTION_PRICE_REMOVED,
     ACTION_REJECTED,
     ACTION_REQUESTED,
     ACTION_TOPPED_UP,
+    NO_CREDITS,
     ManageCredits,
 )
-from app.application.use_cases.lookup import LookupRequest, RunLookup
-from app.application.use_cases.lookup_jobs import JobState, LookupJobs
 from app.domain.access import AuthUser, Role
 from app.domain.credits import (
-    CreditPriceConflictError,
+    AUDIO_MINUTE,
     CreditRequestClosedError,
     CreditRequestStatus,
     InsufficientCreditsError,
@@ -42,33 +35,16 @@ from app.domain.credits import (
     InvalidCreditRequestError,
 )
 from app.domain.errors import ForbiddenError, NotFoundError
-from app.domain.lookup import LookupSource, LookupStatus, SourceRecord, SourceUnavailableError
 from tests.unit.fake_credits import FakeCredits
-from tests.unit.fake_lookup import FakeClock, FakeLimiter, FakeLog, ScriptedSource
 
 pytestmark = pytest.mark.anyio
 
 BENJI = AuthUser(1, "benji", "Benji", Role.SUPERUSER)
 PRUEBA = AuthUser(3, "prueba", "Prueba", Role.USER)
-# Números simulados.
-PHONE = "5550000001"
-POINT = SourceRecord(cell_id="10000001", lat="19.4234", lng="-99.1252")
-NO_COORDS = SourceRecord(cell_id="10000001")
 
 
 def _store(balance: int = 0) -> FakeCredits:
     return FakeCredits([BENJI, PRUEBA], {PRUEBA.user_id: balance})
-
-
-def _lookup(
-    store: FakeCredits, answers: dict[LookupSource, object], limiter: FakeLimiter | None = None
-) -> tuple[RunLookup, ScriptedSource, FakeLog]:
-    source = ScriptedSource(answers)
-    log = FakeLog()
-    run = RunLookup(
-        source, log, limiter or FakeLimiter(), FakeClock(), credit_gate=ManageCredits(store)
-    )
-    return run, source, log
 
 
 # --- Ver, pedir, aprobar y asignar -----------------------------------------
@@ -137,11 +113,7 @@ async def test_solo_el_superusuario_decide_ve_todo_y_asigna() -> None:
     with pytest.raises(ForbiddenError):
         await manage.top_up(PRUEBA, PRUEBA.user_id, 1000)
     with pytest.raises(ForbiddenError):
-        await manage.add_price(PRUEBA, "AT&T", 0)
-    with pytest.raises(ForbiddenError):
-        await manage.set_price(PRUEBA, "fuente_a", 0)
-    with pytest.raises(ForbiddenError):
-        await manage.remove_price(PRUEBA, "fuente_a")
+        await manage.set_price(PRUEBA, AUDIO_MINUTE, 0)
 
 
 async def test_recargar_suma_al_saldo() -> None:
@@ -160,58 +132,6 @@ async def test_recargar_suma_al_saldo() -> None:
     with pytest.raises(NotFoundError):
         await manage.top_up(BENJI, 999, 10)
     assert store.balances[PRUEBA.user_id] == 25
-
-
-async def test_todos_ven_los_precios_conectadas_primero() -> None:
-    manage = ManageCredits(_store())
-    await manage.add_price(BENJI, "AT&T", 4)
-
-    prices = await manage.prices()
-
-    assert [(p.code, p.name, p.cost, p.connected) for p in prices] == [
-        ("fuente_b", "Altán", 1, True),
-        ("fuente_a", "Telcel", 1, True),
-        ("att", "AT&T", 4, False),
-    ]
-
-
-async def test_agregar_cambiar_y_quitar_una_compania() -> None:
-    store = _store()
-    manage = ManageCredits(store)
-
-    added = await manage.add_price(BENJI, "  AT&T ", 2, ip="10.0.0.1")
-    changed = await manage.set_price(BENJI, "att", 3)
-    await manage.remove_price(BENJI, "att")
-
-    assert (added.code, added.name, added.cost, added.connected) == ("att", "AT&T", 2, False)
-    assert changed.cost == 3
-    assert [a.action for a in store.audits] == [
-        ACTION_PRICE_ADDED,
-        ACTION_PRICE_CHANGED,
-        ACTION_PRICE_REMOVED,
-    ]
-    assert [p.code for p in await manage.prices()] == ["fuente_b", "fuente_a"]
-
-
-async def test_una_compania_repetida_o_con_precio_malo_no_se_guarda() -> None:
-    store = _store()
-    manage = ManageCredits(store)
-    with pytest.raises(CreditPriceConflictError):
-        await manage.add_price(BENJI, "telcel", 2)
-    with pytest.raises(InvalidCreditPriceError):
-        await manage.add_price(BENJI, "AT&T", -1)
-    with pytest.raises(InvalidCreditPriceError):
-        await manage.set_price(BENJI, "fuente_a", 5000)
-    with pytest.raises(NotFoundError):
-        await manage.set_price(BENJI, "nadie", 2)
-    assert store.audits == []
-
-
-async def test_una_compania_conectada_no_se_quita() -> None:
-    store = _store()
-    with pytest.raises(CreditPriceConflictError):
-        await ManageCredits(store).remove_price(BENJI, "fuente_a")
-    assert len(store.price_list) == 2
 
 
 async def test_asignar_un_saldo() -> None:
@@ -247,170 +167,115 @@ async def test_todas_las_solicitudes_pendientes_primero() -> None:
 # --- El cobro en cada consulta ----------------------------------------------
 
 
-@pytest.mark.parametrize(
-    ("answer", "status"),
-    [
-        (POINT, LookupStatus.FOUND),
-        (NO_COORDS, LookupStatus.FOUND_WITHOUT_COORDINATES),
-        (None, LookupStatus.NOT_FOUND),
-    ],
-)
-async def test_una_consulta_respondida_cobra_uno(answer: object, status: LookupStatus) -> None:
-    store = _store(3)
-    run, _, _ = _lookup(store, {LookupSource.A: answer})
-
-    outcome = await run.run(PRUEBA, LookupRequest(LookupSource.A, PHONE))
-
-    assert outcome.status is status
-    assert store.balances[PRUEBA.user_id] == 2
+# --- El precio del minuto -----------------------------------------------------
 
 
-async def test_cada_compania_cobra_su_precio() -> None:
-    store = _store(10)
-    manage = ManageCredits(store)
-    await manage.set_price(BENJI, "fuente_a", 3)
-    await manage.set_price(BENJI, "fuente_b", 2)
-    run, _, _ = _lookup(store, {LookupSource.A: POINT, LookupSource.B: POINT})
+async def test_todos_ven_el_precio_del_minuto() -> None:
+    prices = await ManageCredits(_store()).prices()
 
-    await run.run(PRUEBA, LookupRequest(LookupSource.A, PHONE))
-    await run.run(PRUEBA, LookupRequest(LookupSource.B, PHONE))
-
-    assert store.amounts == [3, 2]
-    assert store.balances[PRUEBA.user_id] == 5
+    assert [(p.code, p.name, p.cost) for p in prices] == [(AUDIO_MINUTE, "Minuto de audio", 1)]
 
 
-async def test_si_no_alcanza_para_el_precio_no_se_pregunta() -> None:
-    store = _store(2)
-    await ManageCredits(store).set_price(BENJI, "fuente_a", 3)
-    run, source, _ = _lookup(store, {LookupSource.A: POINT})
-
-    with pytest.raises(InsufficientCreditsError) as error:
-        await run.run(PRUEBA, LookupRequest(LookupSource.A, PHONE))
-
-    assert "cuesta 3" in error.value.message
-    assert source.asked == []
-    assert store.charges == []
-
-
-async def test_una_compania_gratis_no_cobra() -> None:
-    store = _store(0)
-    await ManageCredits(store).set_price(BENJI, "fuente_a", 0)
-    run, _, _ = _lookup(store, {LookupSource.A: POINT})
-
-    outcome = await run.run(PRUEBA, LookupRequest(LookupSource.A, PHONE))
-
-    assert outcome.status is LookupStatus.FOUND
-    assert store.charges == []
-
-
-async def test_en_modo_automatico_se_cobra_una_sola_vez() -> None:
-    store = _store(3)
-    run, source, log = _lookup(store, {LookupSource.A: None, LookupSource.B: None})
-
-    outcome = await run.run(PRUEBA, LookupRequest(None, PHONE))
-
-    assert outcome.status is LookupStatus.NOT_FOUND
-    assert sorted(source.asked) == sorted(LookupSource)
-    assert len(log.entries) == 2
-    assert store.charges == [PRUEBA.user_id]
-    assert store.balances[PRUEBA.user_id] == 2
-
-
-async def test_un_error_de_la_compania_no_cobra() -> None:
-    store = _store(3)
-    error = SourceUnavailableError("La compañía no respondió.", source=LookupSource.A)
-    run, _, _ = _lookup(store, {LookupSource.A: error})
-
-    with pytest.raises(SourceUnavailableError):
-        await run.run(PRUEBA, LookupRequest(LookupSource.A, PHONE))
-
-    assert store.charges == []
-    assert store.balances[PRUEBA.user_id] == 3
-
-
-async def test_una_consulta_cancelada_no_cobra() -> None:
-    store = _store(3)
-    run, source, _ = _lookup(store, {LookupSource.A: "wait"})
-    task = asyncio.create_task(run.run(PRUEBA, LookupRequest(LookupSource.A, PHONE)))
-    for _ in range(5):
-        await asyncio.sleep(0)
-
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
-
-    assert source.cancelled == [LookupSource.A]
-    assert store.charges == []
-
-
-async def test_sin_creditos_no_se_pregunta_ni_se_gasta_el_freno() -> None:
-    store = _store(0)
-    limiter = FakeLimiter()
-    run, source, log = _lookup(store, {LookupSource.A: POINT}, limiter)
-
-    with pytest.raises(InsufficientCreditsError):
-        await run.run(PRUEBA, LookupRequest(LookupSource.A, PHONE))
-
-    assert source.asked == []
-    assert log.entries == []
-    assert limiter.counted == []
-
-
-async def test_el_superusuario_no_gasta() -> None:
+async def test_el_superusuario_cambia_el_precio_y_queda_en_la_bitacora() -> None:
     store = _store()
-    run, _, _ = _lookup(store, {LookupSource.A: POINT})
+    manage = ManageCredits(store)
 
-    outcome = await run.run(BENJI, LookupRequest(LookupSource.A, PHONE))
+    changed = await manage.set_price(BENJI, AUDIO_MINUTE, 3, ip="10.0.0.1")
 
-    assert outcome.status is LookupStatus.FOUND
-    assert store.charges == []
+    assert changed.cost == 3
+    assert [a.action for a in store.audits] == [ACTION_PRICE_CHANGED]
+    assert await manage.quote(90) == 6
 
 
-async def test_si_falla_el_cobro_la_consulta_no_se_pierde(caplog: pytest.LogCaptureFixture) -> None:
+async def test_un_precio_malo_o_que_no_existe_no_se_guarda() -> None:
+    store = _store()
+    manage = ManageCredits(store)
+    with pytest.raises(InvalidCreditPriceError):
+        await manage.set_price(BENJI, AUDIO_MINUTE, -1)
+    with pytest.raises(InvalidCreditPriceError):
+        await manage.set_price(BENJI, AUDIO_MINUTE, 5000)
+    with pytest.raises(NotFoundError):
+        await manage.set_price(BENJI, "nadie", 2)
+    with pytest.raises(ForbiddenError):
+        await manage.set_price(PRUEBA, AUDIO_MINUTE, 2)
+    assert store.audits == []
+
+
+# --- Cotizar, revisar y cobrar un audio --------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("seconds", "cost"),
+    [(0.5, 1), (35, 1), (60, 1), (60.4, 2), (61, 2), (600, 10), (1799, 30)],
+)
+async def test_se_cobra_cada_minuto_empezado(seconds: float, cost: int) -> None:
+    assert await ManageCredits(_store()).quote(seconds) == cost
+
+
+async def test_si_alcanza_se_acepta_y_si_no_se_dice_por_que() -> None:
+    manage = ManageCredits(_store(3))
+
+    await manage.check(PRUEBA, 3)
+    with pytest.raises(InsufficientCreditsError) as caught:
+        await manage.check(PRUEBA, 4)
+
+    assert "audio" in caught.value.message
+
+
+async def test_lo_que_ya_esta_en_cola_aparta_sus_creditos() -> None:
+    manage = ManageCredits(_store(5))
+
+    await manage.check(PRUEBA, 2, reserved=[3])
+    with pytest.raises(InsufficientCreditsError) as caught:
+        await manage.check(PRUEBA, 2, reserved=[3, 1])
+
+    assert "cola" in caught.value.message
+
+
+async def test_cobrar_resta_del_saldo_y_nunca_baja_de_cero() -> None:
     store = _store(3)
-    store.fail_charge = True
-    run, _, _ = _lookup(store, {LookupSource.A: POINT})
+    manage = ManageCredits(store)
 
-    with caplog.at_level(logging.ERROR):
-        outcome = await run.run(PRUEBA, LookupRequest(LookupSource.A, PHONE))
+    await manage.charge(PRUEBA.user_id, is_superuser=False, cost=2)
+    await manage.charge(PRUEBA.user_id, is_superuser=False, cost=5)
 
-    assert outcome.status is LookupStatus.FOUND
-    assert "No se pudo cobrar" in caplog.text
-    assert PHONE not in caplog.text
-
-
-async def test_una_lista_en_curso_aparta_sus_creditos() -> None:
-    store = _store(2)
-    run, source, _ = _lookup(store, {LookupSource.A: "wait"})
-    ids = (f"{n:032x}" for n in itertools.count(1))
-    jobs = LookupJobs(run, clock=FakeClock(), new_id=lambda: next(ids))
-
-    first = await jobs.start(PRUEBA, LookupRequest(LookupSource.A, PHONE))
-    second = await jobs.start(PRUEBA, LookupRequest(LookupSource.A, "5550000004"))
-    with pytest.raises(InsufficientCreditsError):
-        await jobs.start(PRUEBA, LookupRequest(LookupSource.A, "5550006666"))
-
-    source.release.set()
-    for _ in range(10):
-        await asyncio.sleep(0)
-    states = [job.state for job in jobs.status(PRUEBA, [first.job_id, second.job_id])]
-    assert states == [JobState.DONE, JobState.DONE]
+    assert store.amounts == [2, 5]
     assert store.balances[PRUEBA.user_id] == 0
 
 
-async def test_lo_apartado_va_con_el_precio_de_cada_compania() -> None:
-    store = _store(5)
-    await ManageCredits(store).set_price(BENJI, "fuente_a", 2)
-    run, _, _ = _lookup(store, {LookupSource.A: "wait", LookupSource.B: "wait"})
-    ids = (f"{n:032x}" for n in itertools.count(1))
-    jobs = LookupJobs(run, clock=FakeClock(), new_id=lambda: next(ids))
+async def test_el_superusuario_no_gasta_ni_se_revisa() -> None:
+    store = _store()
+    manage = ManageCredits(store)
 
-    await jobs.start(PRUEBA, LookupRequest(LookupSource.A, PHONE))
-    await jobs.start(PRUEBA, LookupRequest(LookupSource.A, "5550000004"))
-    # Quedan 5 y hay 4 apartados: Altán (1) sí cabe y Telcel (2) ya no.
-    await jobs.start(PRUEBA, LookupRequest(LookupSource.B, "5550006666"))
-    with pytest.raises(InsufficientCreditsError) as error:
-        await jobs.start(PRUEBA, LookupRequest(LookupSource.A, "5550007777"))
+    await manage.check(BENJI, 10_000)
+    await manage.charge(BENJI.user_id, is_superuser=True, cost=10)
 
-    assert "5 ya están apartados" in error.value.message
-    await jobs.shutdown()
+    assert store.charges == []
+
+
+async def test_un_audio_gratis_no_cobra() -> None:
+    store = _store()
+    manage = ManageCredits(store)
+    await manage.set_price(BENJI, AUDIO_MINUTE, 0)
+
+    await manage.check(PRUEBA, await manage.quote(300))
+    await manage.charge(PRUEBA.user_id, is_superuser=False, cost=0)
+
+    assert store.charges == []
+
+
+async def test_el_cobro_solo_deja_ids_y_numeros_en_el_log(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
+
+    await ManageCredits(_store(4)).charge(PRUEBA.user_id, is_superuser=False, cost=1)
+
+    record = next(r for r in caplog.records if r.getMessage() == "Crédito cobrado")
+    assert (record.user_id, record.cost, record.left) == (PRUEBA.user_id, 1, 3)  # type: ignore[attr-defined]
+
+
+async def test_sin_creditos_que_cuidar_todo_es_gratis() -> None:
+    assert await NO_CREDITS.quote(600) == 0
+    await NO_CREDITS.check(PRUEBA, 10_000)
+    await NO_CREDITS.charge(PRUEBA.user_id, is_superuser=False, cost=10)

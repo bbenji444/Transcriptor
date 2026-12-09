@@ -1,33 +1,26 @@
-# Configuración del backend de localizador: dependencias (uv), lint y
+# Configuración del backend de transcriptor: dependencias (uv), lint y
 # formato (ruff), tipos (mypy) y pruebas (pytest).
 #
-# Copiada del monitor de noticias (docs/piezas-del-monitor.md) con las mismas
-# reglas de ruff, mypy y pytest. Solo se quitaron las dependencias que este
-# módulo no usa (Celery, IA, extracción de texto, RSS): las
-# demás conservan sus versiones exactas en uv.lock.
+# Copiada del localizador (docs/piezas-del-localizador.md) con las mismas
+# reglas de ruff, mypy y pytest. Se quitó composio (el correo de las
+# búsquedas automáticas): el transcriptor no manda correos.
 #
-# HTTP externo (F3, adaptador de las fuentes): httpx2 + tenacity, igual que el
-# monitor (su ADR-0010). httpx2 también es el cliente de pruebas de FastAPI.
+# HTTP externo (motores de transcripción en la nube, F2): httpx2 + tenacity,
+# igual que el localizador. httpx2 también es el cliente de pruebas de FastAPI.
 #
-# Correo (F6): composio, igual que el monitor, en adapters/mail/.
-#
-# Reportes de casos (F7, ADR-0005): jinja2 arma el HTML y weasyprint lo
-# convierte a PDF (necesita Pango >= 1.44 del sistema), igual que el monitor
-# (su ADR-0018). pypdf, solo en pruebas, lee el texto del PDF para comprobar
-# la Ñ y los acentos. Aprobadas por Benji el 02/12/2026.
+# Reportes (F5): jinja2 arma el HTML y weasyprint lo convierte a PDF
+# (necesita Pango >= 1.44 del sistema), igual que el localizador (su
+# ADR-0005). pypdf, solo en pruebas, lee el texto del PDF.
 
 [project]
-name = "localizador-backend"
+name = "transcriptor-backend"
 version = "0.0.0"
-description = "API del módulo localizador de Oráculo."
+description = "API del módulo transcriptor de Oráculo."
 readme = "README.md"
 # CLAUDE.md §6.1 fija Python 3.12.
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.20.0",
-    # Manda el aviso por correo de las búsquedas automáticas desde la cuenta
-    # conectada (F6, ADR-0002); la misma versión que el monitor (su ADR-0039).
-    "composio>=0.31,<0.32",
     # Cifra con AES-GCM el secreto del código de 6 dígitos de cada persona
     # (acceso copiado del monitor, su ADR-0043).
     "cryptography>=44",
@@ -114,7 +107,7 @@ convention = "google"
 
 [tool.mypy]
 python_version = "3.12"
-files = ["app", "scripts", "tests"]
+files = ["app", "tests"]
 plugins = ["pydantic.mypy"]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true

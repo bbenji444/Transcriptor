@@ -1,16 +1,14 @@
-"""Punto de entrada de la API FastAPI del módulo.
+"""Punto de entrada de la API FastAPI del transcriptor.
 
 Arma la aplicación: configuración, logs, conexiones (PostgreSQL y Redis), los
 casos de uso que usan los routers y las rutas de ``/api/v1``. Lo arranca
 uvicorn (``make up``): ``uvicorn app.main:app``.
 
-Sigue la forma de ``app/main.py`` del monitor de noticias, pero solo con lo
-que el módulo usa: el diagnóstico (``/health``) y el acceso con llave
-(ingreso, sesiones, «Accesos» y su bitácora), la consulta, las búsquedas
-automáticas, la ficha del equipo por IMEI (ADR-0004), las carpetas de
-casos (ADR-0003) y los avisos en vivo a la pantalla (ADR-0007). Sin worker:
-el reloj de las búsquedas automáticas es una tarea de asyncio dentro de la
-API (ADR-0002), prendida con ``AUTOMATIC_LOOKUPS_ENABLED``.
+Sigue la forma de ``app/main.py`` del localizador, con lo que este módulo
+usa: el diagnóstico (``/health``), el acceso con llave (ingreso, sesiones,
+«Accesos» y su bitácora), los créditos por minuto de audio (ADR-0005) y los
+avisos en vivo a la pantalla. La transcripción no corre aquí: la hace el
+trabajador (``app/worker.py``, desde la F3), que toma los audios de la cola.
 
 No hace: no tiene lógica de negocio; solo conecta piezas.
 """
@@ -18,73 +16,41 @@ No hace: no tiene lógica de negocio; solo conecta piezas.
 import asyncio
 import signal
 import threading
-import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from types import FrameType
 
-import httpx2
 from fastapi import FastAPI
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.adapters.cache.redis_changes import RedisChangeBus
-from app.adapters.cache.redis_lookup_limiter import RedisLookupLimiter
 from app.adapters.cache.redis_sessions import (
     RedisLoginLimiter,
     RedisLoginTicketStore,
     RedisSessionStore,
 )
-from app.adapters.devices import build_device_lookup
 from app.adapters.health.app_probe import AppHealthProbe
 from app.adapters.health.postgres_probe import PostgresHealthProbe
 from app.adapters.health.redis_probe import RedisHealthProbe
-from app.adapters.mail.composio_mail import ComposioMailSender
 from app.adapters.persistence.access_repository import PostgresAccessStore
 from app.adapters.persistence.access_scope import create_api_engine
 from app.adapters.persistence.audit_trail_repository import PostgresAuditTrail
-from app.adapters.persistence.automatic_lookups_repository import (
-    PostgresAutomaticLookups,
-    PostgresAutomaticRuns,
-    ScopeSwitch,
-)
-from app.adapters.persistence.cases_repository import PostgresCases
 from app.adapters.persistence.credits_repository import PostgresCredits
-from app.adapters.persistence.device_repository import PostgresDeviceCache, PostgresTacDirectory
-from app.adapters.persistence.lookup_history_repository import PostgresLookupHistory
-from app.adapters.persistence.lookups_repository import PostgresLookupLog
-from app.adapters.persistence.reports_repository import PostgresReports
-from app.adapters.persistence.team_lookups_repository import PostgresTeamLookups
-from app.adapters.reports.automatic_report import GeneratedAutomaticReport
-from app.adapters.reports.basemap import Basemap
-from app.adapters.reports.render import ReportRenderer
 from app.adapters.security.qr import SegnoQrRenderer
 from app.adapters.security.secret_box import AesGcmSecretBox
-from app.adapters.sources import build_lookup_source
 from app.api.auth import dev_user, install_auth, resolve_dev_user
 from app.api.errors import register_error_handlers
 from app.api.v1 import OPENAPI_TAGS, api_router
 from app.api.v1.app_config import AppConfigOut
 from app.api.v1.events import EventsTiming
-from app.application.clock import MEXICO_CITY
-from app.application.ports.changes import ChangePublisherPort
 from app.application.use_cases.access import AccessAdmin, Authenticator, SessionPolicy
 from app.application.use_cases.audit_trail import ReadAuditTrail
-from app.application.use_cases.automatic_clock import ClockLoop, RunAutomaticLookups
-from app.application.use_cases.automatic_lookups import ManageAutomaticLookups
-from app.application.use_cases.automatic_notices import SendAutomaticNotices
-from app.application.use_cases.automatic_reports import SendAutomaticReports
-from app.application.use_cases.cases import ManageCases
 from app.application.use_cases.changes import ChangeHub
 from app.application.use_cases.check_health import CheckSystemHealth
 from app.application.use_cases.credits import ManageCredits
 from app.application.use_cases.login import PasswordLogin
-from app.application.use_cases.lookup import RunLookup
-from app.application.use_cases.lookup_history import ReadLookupHistory
-from app.application.use_cases.lookup_jobs import LookupJobs
-from app.application.use_cases.reports import GenerateReports
-from app.application.use_cases.team_lookups import ReadTeamLookups
 from app.core.config import APP_VERSION, Settings, get_settings
 from app.core.logging import configure_logging
 from app.domain.access import AuthUser
@@ -100,10 +66,6 @@ _SECONDS_PER_MINUTE = 60
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
-
-
-def _mexico_city_now() -> datetime:
-    return datetime.now(MEXICO_CITY)
 
 
 def _user_finder(store: PostgresAccessStore) -> Callable[[str], Awaitable[AuthUser | None]]:
@@ -164,75 +126,6 @@ def _wire_access(app: FastAPI, settings: Settings, engine: AsyncEngine, redis: R
             policy=policy,
             clock=_utc_now,
         )
-
-
-def _wire_lookups(  # noqa: PLR0913, PLR0917 — la app, su configuración y cada conexión.
-    app: FastAPI,
-    settings: Settings,
-    engine: AsyncEngine,
-    redis: Redis,
-    http_client: httpx2.AsyncClient,
-    changes: ChangePublisherPort,
-) -> None:
-    """La consulta: fuente (según ``SOURCE_MODE``), bitácora, freno e historiales.
-
-    Historiales: el propio (``/lookups/history``) y el de todos, solo para
-    superusuarios (``/access/lookups``). Cada consulta guardada deja su aviso
-    de cambio (ADR-0007). Cada consulta respondida cobra 1 crédito y, sin
-    créditos, no se consulta (ADR-0010).
-    """
-    credit_book = ManageCredits(PostgresCredits(engine))
-    app.state.credits = credit_book
-    run_lookup = RunLookup(
-        source=build_lookup_source(settings, http_client),
-        log=PostgresLookupLog(engine),
-        limiter=RedisLookupLimiter(redis, settings.lookup_max_per_minute),
-        clock=time.monotonic,
-        changes=changes,
-        credit_gate=credit_book,
-    )
-    app.state.lookup_jobs = LookupJobs(run_lookup, clock=time.monotonic)
-    app.state.lookup_history = ReadLookupHistory(PostgresLookupHistory(engine))
-    app.state.team_lookups = ReadTeamLookups(PostgresTeamLookups(engine))
-    app.state.run_lookup = run_lookup
-
-
-def _automatic_loop(
-    settings: Settings,
-    engine: AsyncEngine,
-    run_lookup: RunLookup,
-    reports: GenerateReports,
-    changes: ChangePublisherPort,
-) -> ClockLoop:
-    """El reloj de las búsquedas automáticas y, si hay correo, su bandeja y sus reportes."""
-    runs = PostgresAutomaticRuns(engine)
-    scope = ScopeSwitch()
-    notices = None
-    automatic_reports = None
-    # _mail_complete ya exige estas tres con MAIL_ENABLED.
-    if settings.mail_enabled and settings.composio_api_key:
-        sender = ComposioMailSender(
-            user_id=settings.composio_user_id or "",
-            account_id=settings.mail_account_id or "",
-            provider=settings.mail_provider,
-            api_key=settings.composio_api_key.get_secret_value(),
-        )
-        notices = SendAutomaticNotices(runs, sender, scope, _mexico_city_now)
-        # El PDF del correo es el mismo de «Generar reporte» (ADR-0005).
-        automatic_reports = SendAutomaticReports(
-            runs, GeneratedAutomaticReport(reports), sender, scope
-        )
-    clock = RunAutomaticLookups(
-        runs,
-        run_lookup,
-        scope,
-        _mexico_city_now,
-        settings.localizador_url,
-        send_notices=settings.mail_enabled,
-        reports=automatic_reports,
-        changes=changes,
-    )
-    return ClockLoop(clock, notices, wall=time.time, sleep=asyncio.sleep)
 
 
 def _close_streams_on_exit(hub: ChangeHub) -> Callable[[], None]:
@@ -332,7 +225,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # pool_pre_ping descarta conexiones muertas (por ejemplo, si
         # PostgreSQL se reinició) antes de usarlas. Cada transacción lleva
-        # quién pide, para la seguridad por filas de las tablas de acceso.
+        # quién pide, para la seguridad por filas.
         engine = create_api_engine(settings.database_url(), pool_pre_ping=True)
         redis_client = Redis.from_url(
             settings.redis_url,
@@ -349,68 +242,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
         _wire_access(app, settings, engine, redis_client)
         if settings.auth_mode == "dev":
-            # Con el id de la base, los avisos en vivo de lo que corre el
-            # reloj le salen como suyos (QA de «Automáticas», 04/12/2026).
+            # Con el id de la base, los avisos en vivo le salen como suyos.
             app.state.dev_auth_user = await resolve_dev_user(
                 settings.dev_user, _user_finder(PostgresAccessStore(engine))
             )
-        changes, stop_live_updates = _start_live_updates(app, settings, redis_client)
-        # Un solo cliente para las fuentes: reutiliza conexiones entre
-        # consultas. Sin redirecciones: el servicio interno no las usa y así
-        # el token nunca viaja a otro servidor.
-        http_client = httpx2.AsyncClient(follow_redirects=False)
-        _wire_lookups(app, settings, engine, redis_client, http_client, changes)
-        app.state.automatic_lookups = ManageAutomaticLookups(
-            PostgresAutomaticLookups(engine), _mexico_city_now, changes
-        )
-        # Otro cliente para las fuentes públicas de la ficha del equipo: no
-        # comparte conexiones ni configuración con el del servicio interno.
-        device_client = httpx2.AsyncClient(follow_redirects=False)
-        app.state.device_lookup = build_device_lookup(settings, engine, device_client, _utc_now)
-        # Carpetas de casos (F7): su seguimiento es una búsqueda automática.
-        app.state.cases = ManageCases(PostgresCases(engine), app.state.automatic_lookups, changes)
-        # Reportes de carpetas y consultas (ADR-0005): la ficha del equipo sale
-        # solo de lo ya guardado y las calles del mapa base propio, nunca de
-        # internet (el HTML solo nombra la capa en vivo, que pide el navegador).
-        basemap = Basemap.open(settings.report_basemap_dir)
-        app.state.reports = GenerateReports(
-            cases=PostgresCases(engine),
-            store=PostgresReports(engine),
-            device_cache=PostgresDeviceCache(engine),
-            tac_directory=PostgresTacDirectory(engine),
-            documents=ReportRenderer(
-                basemap=basemap, live_tiles_url=settings.report_live_tiles_url or None
-            ),
-            clock=_utc_now,
-        )
-        automatic: asyncio.Task[None] | None = None
-        if settings.automatic_lookups_enabled:
-            loop = _automatic_loop(
-                settings, engine, app.state.run_lookup, app.state.reports, changes
-            )
-            automatic = asyncio.create_task(loop.run(), name="busquedas-automaticas")
+        _changes, stop_live_updates = _start_live_updates(app, settings, redis_client)
+        app.state.credits = ManageCredits(PostgresCredits(engine))
         try:
             yield
         finally:
             await stop_live_updates()
-            # Primero se detiene el reloj y se cancelan las consultas en curso
-            # (quedan en la bitácora como canceladas); luego se cierra el cliente.
-            if automatic is not None:
-                automatic.cancel()
-                await asyncio.gather(automatic, return_exceptions=True)
-            await app.state.lookup_jobs.shutdown()
-            await app.state.device_lookup.shutdown()
-            await http_client.aclose()
-            await device_client.aclose()
             await redis_client.aclose()
             await engine.dispose()
-            if basemap is not None:
-                basemap.close()
 
     app = FastAPI(
-        title="Localizador",
+        title="Transcriptor",
         description=(
-            "API del módulo localizador de Oráculo. Errores con la forma "
+            "API del módulo transcriptor de audios de Oráculo. Errores con la forma "
             '{"error": {"code", "message", "details"}} y mensajes en español.'
         ),
         openapi_tags=OPENAPI_TAGS,

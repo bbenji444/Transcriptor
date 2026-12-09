@@ -1,20 +1,29 @@
-"""Lo que registra el localizador cae en un grupo de la bitácora.
+"""Lo que registra el transcriptor cae en un grupo de la bitácora.
 
 En «Accesos» → «Bitácora», el filtro «Qué» pide un grupo y el servidor
-filtra por lo de antes del punto en la acción (``GROUP_PREFIXES``). Las
-búsquedas automáticas y la revisión de las búsquedas del equipo no estaban en
-ningún grupo: «Búsquedas» salía siempre vacío (QA, 03/12/2026).
+filtra por lo de antes del punto en la acción (``GROUP_PREFIXES``). Una
+acción sin grupo solo saldría en «Todo» (en el localizador pasó con
+«Búsquedas», QA del 03/12/2026).
 """
 
 from types import ModuleType
 
 import pytest
 
-from app.application.use_cases import automatic_lookups, cases, reports, team_lookups
+from app.application.use_cases import access, login
+from app.application.use_cases import credits as credit_book
 from app.domain.audit_trail import GROUP_PREFIXES, AuditGroup, AuditQuery
 
-# Los casos de uso propios del localizador que dejan registro en la bitácora.
-_LOCALIZADOR = (automatic_lookups, cases, reports, team_lookups)
+# Los casos de uso con acciones ``ACTION_*`` (crecen por fase).
+_REGISTRAN = (credit_book,)
+# Los que nombran sus acciones de otra forma (vienen así del monitor).
+_SUELTAS = (
+    access.LOGIN_OK,
+    access.USER_CREATED,
+    access.KEY_CREATED,
+    access.TOTP_SETTING,
+    login.PASSWORD_CHANGED,
+)
 
 
 def _actions(module: ModuleType) -> list[str]:
@@ -26,8 +35,8 @@ def _actions(module: ModuleType) -> list[str]:
     ]
 
 
-@pytest.mark.parametrize("module", _LOCALIZADOR, ids=lambda module: module.__name__)
-def test_cada_accion_del_localizador_tiene_grupo(module: ModuleType) -> None:
+@pytest.mark.parametrize("module", _REGISTRAN, ids=lambda module: module.__name__)
+def test_cada_accion_tiene_grupo(module: ModuleType) -> None:
     actions = _actions(module)
     assert actions
     grouped = {
@@ -40,7 +49,11 @@ def test_cada_accion_del_localizador_tiene_grupo(module: ModuleType) -> None:
         assert action.split(".", maxsplit=1)[0] in grouped, action
 
 
-def test_busquedas_trae_las_automaticas_y_las_del_equipo() -> None:
-    prefixes = AuditQuery(AuditGroup.SEARCHES).prefixes
-    assert automatic_lookups.ACTION_CREATED.split(".")[0] in prefixes
-    assert team_lookups.ACTION_VIEWED.split(".")[0] in prefixes
+@pytest.mark.parametrize("action", _SUELTAS)
+def test_las_de_acceso_caen_en_accesos(action: str) -> None:
+    assert action.split(".", maxsplit=1)[0] in AuditQuery(AuditGroup.ACCESS).prefixes
+
+
+def test_accesos_trae_los_creditos() -> None:
+    prefixes = AuditQuery(AuditGroup.ACCESS).prefixes
+    assert credit_book.ACTION_PRICE_CHANGED.split(".")[0] in prefixes

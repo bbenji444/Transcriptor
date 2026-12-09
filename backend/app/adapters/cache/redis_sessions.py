@@ -1,12 +1,12 @@
 """Sesiones, ingresos a medias y freno de intentos, en Redis (ADR-0042 y 0043).
 
-- ``RedisSessionStore``: cada sesión es una llave ``localizador:sesion:<huella>``
+- ``RedisSessionStore``: cada sesión es una llave ``transcriptor:sesion:<huella>``
   que se borra sola tras el tiempo sin uso. Se guarda la **huella** SHA-256
   del valor de la cookie, no el valor: quien lea Redis no puede usarla. Un
-  conjunto ``localizador:sesiones:<user_id>`` permite cerrar de golpe las de
+  conjunto ``transcriptor:sesiones:<user_id>`` permite cerrar de golpe las de
   una persona (al revocar o desactivar).
 - ``RedisLoginTicketStore``: el ingreso a medias entre la contraseña y el
-  código (``localizador:ingreso:<huella>``, 10 min). También se guarda por huella.
+  código (``transcriptor:ingreso:<huella>``, 10 min). También se guarda por huella.
 - ``RedisLoginLimiter``: cuenta fallos por IP en una ventana fija.
 
 No hace: no decide si una llave sirve (eso es de los casos de uso).
@@ -22,10 +22,10 @@ from redis.asyncio import Redis
 from app.application.ports.access import LoginTicket, SessionData
 from app.domain.access import AuthUser, Role, new_session_token, session_digest
 
-_SESSION = "localizador:sesion:"
-_USER_SESSIONS = "localizador:sesiones:"
-_FAILURES = "localizador:fallos-llave:"
-_TICKET = "localizador:ingreso:"
+_SESSION = "transcriptor:sesion:"
+_USER_SESSIONS = "transcriptor:sesiones:"
+_FAILURES = "transcriptor:fallos-llave:"
+_TICKET = "transcriptor:ingreso:"
 
 
 async def _awaited[T](value: Awaitable[T] | T) -> T:

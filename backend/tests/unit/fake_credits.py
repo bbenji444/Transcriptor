@@ -1,4 +1,4 @@
-"""Saldos, solicitudes y precios de créditos en memoria, para las pruebas (``CreditsPort``)."""
+"""Saldos, solicitudes y precio de créditos en memoria, para las pruebas (``CreditsPort``)."""
 
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -7,10 +7,8 @@ from app.application.audit import AuditEntry
 from app.application.ports.credits import PersonCredits
 from app.domain.access import AuthUser
 from app.domain.credits import (
-    DUPLICATE_COMPANY,
     MAX_CREDIT_BALANCE,
-    CompanyPrice,
-    CreditPriceConflictError,
+    CreditPrice,
     CreditRequest,
     CreditRequestClosedError,
     CreditRequestStatus,
@@ -19,11 +17,8 @@ from app.domain.credits import (
 from app.domain.errors import NotFoundError
 
 WHEN = datetime(2026, 12, 7, 18, 0, tzinfo=UTC)
-# Los precios de arranque de la migración 0014.
-STARTING_PRICES = (
-    CompanyPrice("fuente_a", "Telcel", 1, connected=True),
-    CompanyPrice("fuente_b", "Altán", 1, connected=True),
-)
+# El precio de arranque de la migración 0001.
+STARTING_PRICES = (CreditPrice("audio_minute", "Minuto de audio", 1),)
 
 
 class FakeCredits:
@@ -45,7 +40,7 @@ class FakeCredits:
         # Lo que se cobró en cada ``charge`` (en el mismo orden que ``charges``).
         self.amounts: list[int] = []
         self.fail_charge = False
-        self.price_list: list[CompanyPrice] = list(STARTING_PRICES)
+        self.price_list: list[CreditPrice] = list(STARTING_PRICES)
 
     async def balance(self, user_id: int) -> int:
         return self.balances.get(user_id, 0)
@@ -134,31 +129,14 @@ class FakeCredits:
         self.audits.append(audit)
         return PersonCredits(user_id, after)
 
-    async def prices(self) -> list[CompanyPrice]:
-        by_name = sorted(self.price_list, key=lambda price: price.name.lower())
-        return sorted(by_name, key=lambda price: not price.connected)
+    async def prices(self) -> list[CreditPrice]:
+        return sorted(self.price_list, key=lambda price: price.name.lower())
 
-    async def add_price(self, price: CompanyPrice, audit: AuditEntry) -> CompanyPrice:
-        if any(
-            p.code == price.code or p.name.lower() == price.name.lower() for p in self.price_list
-        ):
-            raise CreditPriceConflictError(DUPLICATE_COMPANY)
-        self.price_list.append(price)
-        self.audits.append(audit)
-        return price
-
-    async def set_price(self, code: str, cost: int, audit: AuditEntry) -> CompanyPrice:
+    async def set_price(self, code: str, cost: int, audit: AuditEntry) -> CreditPrice:
         for index, price in enumerate(self.price_list):
             if price.code == code:
                 changed = replace(price, cost=cost)
                 self.price_list[index] = changed
                 self.audits.append(audit)
                 return changed
-        raise NotFoundError("Esa compañía no existe.")
-
-    async def remove_price(self, code: str, audit: AuditEntry) -> None:
-        kept = [price for price in self.price_list if price.code != code]
-        if len(kept) == len(self.price_list):
-            raise NotFoundError("Esa compañía no existe.")
-        self.price_list = kept
-        self.audits.append(audit)
+        raise NotFoundError("Ese precio no existe.")

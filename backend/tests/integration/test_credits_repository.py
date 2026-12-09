@@ -1,4 +1,4 @@
-"""Créditos contra el PostgreSQL de pruebas (``localizador_test``, migraciones 0013 y 0014).
+"""Créditos contra el PostgreSQL de pruebas (``transcriptor_test``, migración 0001).
 
 Con la seguridad por filas de verdad:
 
@@ -8,8 +8,8 @@ Con la seguridad por filas de verdad:
 - el superusuario ve todas, las aprueba (suma al saldo) o rechaza una sola
   vez, y asigna saldos; los superusuarios salen con saldo ``None``;
 - el cobro nunca baja de 0, y sin fila de saldo no hay nada que cobrar;
-- todos leen los precios (Telcel y Altán arrancan en 1); solo el
-  superusuario los cambia, agrega o quita, y una recarga suma al saldo;
+- todos leen el precio del minuto (arranca en 1); solo el superusuario lo
+  cambia; la base no deja precios fuera de rango; una recarga suma al saldo;
 - cada cambio deja su registro en ``audit_log``.
 """
 
@@ -29,8 +29,7 @@ from app.application.audit import Actor, AuditEntry
 from app.core.config import Settings
 from app.domain.access import AuthUser, Role
 from app.domain.credits import (
-    CompanyPrice,
-    CreditPriceConflictError,
+    AUDIO_MINUTE,
     CreditRequestClosedError,
     CreditRequestStatus,
     InvalidCreditBalanceError,
@@ -47,14 +46,9 @@ NAMES = {"a": ANA, "p": PEPE, "j": JEFA}
 _THEIRS = "(SELECT id FROM users WHERE username IN (:a, :p, :j))"
 
 
-# Una compañía de prueba (se quita al terminar).
-TEST_COMPANY = CompanyPrice("prueba_creditos_att", "Prueba Créditos AT&T", 2, connected=False)
-
-
 def _empty(engine: Engine) -> None:
     # Sin app.role la base trata la conexión como el sistema (puede borrar).
     with engine.begin() as conn:
-        conn.execute(text("DELETE FROM credit_prices WHERE code = :c"), {"c": TEST_COMPANY.code})
         conn.execute(text(f"DELETE FROM credit_requests WHERE user_id IN {_THEIRS}"), NAMES)  # noqa: S608 — texto fijo
         conn.execute(text(f"DELETE FROM user_credits WHERE user_id IN {_THEIRS}"), NAMES)  # noqa: S608 — texto fijo
         conn.execute(text("DELETE FROM audit_log WHERE user_id IN (:a, :p, :j)"), NAMES)
@@ -196,7 +190,7 @@ async def test_el_cobro_nunca_baja_de_cero(
 
 @pytest.fixture
 def starting_costs(sync_engine: Engine) -> Iterator[dict[str, int]]:
-    # Lo que cuestan Telcel y Altán antes de la prueba: se deja igual al final.
+    # Lo que cuesta el minuto antes de la prueba: se deja igual al final.
     with sync_engine.begin() as conn:
         rows = conn.execute(text("SELECT code, cost FROM credit_prices")).all()
     costs = {str(code): int(cost) for code, cost in rows}
@@ -209,7 +203,7 @@ def starting_costs(sync_engine: Engine) -> Iterator[dict[str, int]]:
             )
 
 
-async def test_todos_leen_los_precios_y_solo_el_superusuario_los_cambia(
+async def test_todos_leen_el_precio_y_solo_el_superusuario_lo_cambia(
     store: PostgresCredits,
     people: tuple[AuthUser, AuthUser, AuthUser],
     starting_costs: dict[str, int],
@@ -218,34 +212,19 @@ async def test_todos_leen_los_precios_y_solo_el_superusuario_los_cambia(
     ana, _, jefa = people
     with as_user(ana):
         seen = await store.prices()
-        # La política no le deja cambiarla: para el repositorio no existe.
+        # La política no le deja cambiarlo: para el repositorio no existe.
         with pytest.raises(NotFoundError):
-            await store.set_price("fuente_a", 0, _audit(ana, "credit.price_changed"))
-        with pytest.raises(DBAPIError):
-            await store.add_price(TEST_COMPANY, _audit(ana, "credit.price_added"))
+            await store.set_price(AUDIO_MINUTE, 0, _audit(ana, "credit.price_changed"))
     with as_user(jefa):
-        added = await store.add_price(TEST_COMPANY, _audit(jefa, "credit.price_added"))
-        with pytest.raises(CreditPriceConflictError):
-            await store.add_price(
-                CompanyPrice("otra_clave", TEST_COMPANY.name.upper(), 1, connected=False),
-                _audit(jefa, "credit.price_added"),
-            )
-        changed = await store.set_price("fuente_a", 4, _audit(jefa, "credit.price_changed"))
-        listed = await store.prices()
-        await store.remove_price(TEST_COMPANY.code, _audit(jefa, "credit.price_removed"))
+        changed = await store.set_price(AUDIO_MINUTE, 4, _audit(jefa, "credit.price_changed"))
         with pytest.raises(NotFoundError):
-            await store.remove_price(TEST_COMPANY.code, _audit(jefa, "credit.price_removed"))
+            await store.set_price("nadie", 4, _audit(jefa, "credit.price_changed"))
+        listed = await store.prices()
 
-    assert {p.code for p in seen} >= {"fuente_a", "fuente_b"}
-    assert [p.connected for p in seen][:2] == [True, True]
-    assert starting_costs["fuente_a"] == starting_costs["fuente_b"] == 1
-    assert added == TEST_COMPANY
-    assert (changed.code, changed.name, changed.cost) == ("fuente_a", "Telcel", 4)
-    assert TEST_COMPANY in listed
-    flags = [p.connected for p in listed]
-    assert flags == sorted(flags, reverse=True)
-    assert {p.code: p.cost for p in listed}["fuente_a"] == 4
-    assert TEST_COMPANY.code not in {p.code for p in await store.prices()}
+    assert [(p.code, p.name) for p in seen] == [(AUDIO_MINUTE, "Minuto de audio")]
+    assert starting_costs == {AUDIO_MINUTE: 1}
+    assert (changed.code, changed.name, changed.cost) == (AUDIO_MINUTE, "Minuto de audio", 4)
+    assert [p.cost for p in listed] == [4]
     with sync_engine.begin() as conn:
         rows = conn.execute(
             text(
@@ -254,11 +233,19 @@ async def test_todos_leen_los_precios_y_solo_el_superusuario_los_cambia(
             ),
             {"j": JEFA},
         ).all()
-    assert [tuple(row) for row in rows] == [
-        ("credit.price_added", None, None),
-        ("credit.price_changed", "1", "4"),
-        ("credit.price_removed", None, None),
-    ]
+    assert [tuple(row) for row in rows] == [("credit.price_changed", "1", "4")]
+
+
+def test_la_base_no_deja_precios_raros(sync_engine: Engine) -> None:
+    with sync_engine.connect() as conn:
+        for sql in (
+            "INSERT INTO credit_prices (code, name, cost) VALUES ('Mal Codigo', 'x', 1)",
+            "INSERT INTO credit_prices (code, name, cost) VALUES ('otro', '  ', 1)",
+            "UPDATE credit_prices SET cost = 1001 WHERE code = 'audio_minute'",
+            "UPDATE credit_prices SET cost = -1 WHERE code = 'audio_minute'",
+        ):
+            with pytest.raises(DBAPIError), conn.begin():
+                conn.execute(text(sql))
 
 
 async def test_recargar_suma_y_queda_en_la_bitacora(

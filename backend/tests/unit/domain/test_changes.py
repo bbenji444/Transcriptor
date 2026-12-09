@@ -8,7 +8,8 @@ from app.domain.changes import Change, ChangeKind, newer, parse_event_id
 ANA = AuthUser(5, "ana", "Ana", Role.USER)
 PEPE = AuthUser(6, "pepe", "Pepe", Role.USER)
 BENJI = AuthUser(1, "benji", "Benji", Role.SUPERUSER)
-OF_ANA = Change(ChangeKind.LOOKUP, 40, ANA.user_id, automatic=True)
+OF_ANA = Change(ChangeKind.AUDIO, 40, ANA.user_id, stage="analyzing")
+DICTIONARY = Change(ChangeKind.DICTIONARY, 7, BENJI.user_id, shared=True)
 
 
 def test_lo_recibe_su_duena_y_el_superusuario_pero_no_otra_persona() -> None:
@@ -17,22 +18,16 @@ def test_lo_recibe_su_duena_y_el_superusuario_pero_no_otra_persona() -> None:
     assert not OF_ANA.visible_to(PEPE)
 
 
-def test_a_la_pantalla_solo_salen_tipo_id_y_banderas() -> None:
-    assert OF_ANA.public(ANA) == {
-        "type": "lookup",
-        "id": 40,
-        "mine": True,
-        "automatic": True,
-        "located": False,
-    }
+def test_lo_compartido_lo_recibe_todo_el_equipo() -> None:
+    assert DICTIONARY.visible_to(ANA)
+    assert DICTIONARY.visible_to(PEPE)
+
+
+def test_a_la_pantalla_solo_salen_tipo_id_y_etapa() -> None:
+    assert OF_ANA.public(ANA) == {"type": "audio", "id": 40, "mine": True, "stage": "analyzing"}
     # Al superusuario le llega, pero no es suyo; nunca sale de quién es.
-    assert OF_ANA.public(BENJI) == {
-        "type": "lookup",
-        "id": 40,
-        "mine": False,
-        "automatic": True,
-        "located": False,
-    }
+    assert OF_ANA.public(BENJI) == {"type": "audio", "id": 40, "mine": False, "stage": "analyzing"}
+    assert DICTIONARY.public(ANA) == {"type": "dictionary", "id": 7, "mine": False, "stage": ""}
 
 
 def test_ids_del_flujo() -> None:

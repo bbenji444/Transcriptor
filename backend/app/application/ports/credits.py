@@ -1,10 +1,10 @@
-"""Puerto de los créditos de consulta: saldos, solicitudes y precios (ADR-0010).
+"""Puerto de los créditos de transcripción: saldos, solicitudes y precio (ADR-0005).
 
 ``CreditsPort`` guarda el saldo de cada persona, sus solicitudes, el precio
-de cada compañía y la bitácora de auditoría de cada cambio, en la misma
+del minuto de audio y la bitácora de auditoría de cada cambio, en la misma
 transacción.
 
-No hace: no decide quién puede qué ni cuánto cuesta una consulta
+No hace: no decide quién puede qué ni cuánto cuesta un audio
 (``ManageCredits`` y ``app/domain/credits.py``).
 """
 
@@ -14,8 +14,7 @@ from typing import Protocol
 
 from app.application.audit import AuditEntry
 from app.domain.access import AuthUser
-from app.domain.credits import CompanyPrice, CreditRequest
-from app.domain.lookup import LookupSource
+from app.domain.credits import CreditPrice, CreditRequest
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,29 +31,28 @@ class PersonCredits:
 
 
 class CreditGatePort(Protocol):
-    """Lo que ``RunLookup`` necesita de los créditos: revisar y cobrar."""
+    """Lo que la subida y la cola de audios necesitan de los créditos."""
 
-    async def check(
-        self,
-        user: AuthUser,
-        source: LookupSource | None,
-        running: Sequence[LookupSource | None] = (),
-    ) -> None:
-        """Corta si no alcanzan los créditos para una consulta a ``source``.
+    async def quote(self, duration_seconds: float) -> int:
+        """Lo que costará un audio de esa duración (con el precio de hoy)."""
+        ...
+
+    async def check(self, user: AuthUser, cost: int, reserved: Sequence[int] = ()) -> None:
+        """Corta si no alcanzan los créditos para un audio que cuesta ``cost``.
 
         Args:
-            user: Quién consulta.
-            source: La compañía de esta consulta.
-            running: Las compañías de sus consultas en curso (aún sin
-                cobrar): sus precios también se apartan.
+            user: Quién sube el audio.
+            cost: Lo que cuesta este audio.
+            reserved: Lo que costarán sus audios que siguen en cola (aún sin
+                cobrar): también se apartan.
 
         Raises:
             InsufficientCreditsError: Si no alcanzan.
         """
         ...
 
-    async def charge(self, user: AuthUser, source: LookupSource | None) -> None:
-        """Cobra una consulta respondida por ``source`` (lo que cueste esa compañía)."""
+    async def charge(self, user_id: int, is_superuser: bool, cost: int) -> None:
+        """Cobra un audio transcrito (nada si es superusuario o cuesta 0)."""
         ...
 
 
@@ -72,7 +70,7 @@ class CreditsPort(Protocol):
     async def charge(self, user_id: int, amount: int) -> int:
         """Descuenta créditos sin bajar de 0 y devuelve el saldo que queda.
 
-        Es una sola sentencia: dos consultas que terminan a la vez no se
+        Es una sola sentencia: dos audios que terminan a la vez no se
         pisan.
         """
         ...
@@ -124,32 +122,15 @@ class CreditsPort(Protocol):
         """
         ...
 
-    async def prices(self) -> list[CompanyPrice]:
-        """El precio de cada compañía, las conectadas primero y luego por nombre.
+    async def prices(self) -> list[CreditPrice]:
+        """Los precios de la tabla (hoy, solo el del minuto de audio).
 
-        Lo lee como el sistema: la revisión de una búsqueda automática no
-        corre a nombre de nadie.
+        Lo lee como el sistema: el cobro lo hace el trabajador.
         """
         ...
 
-    async def add_price(self, price: CompanyPrice, audit: AuditEntry) -> CompanyPrice:
-        """Da de alta una compañía con su precio (con su auditoría).
-
-        Raises:
-            CreditPriceConflictError: Si ya hay una con esa clave o ese nombre.
-        """
-        ...
-
-    async def set_price(self, code: str, cost: int, audit: AuditEntry) -> CompanyPrice:
-        """Cambia el precio de una compañía (con su auditoría: antes y después).
-
-        Raises:
-            NotFoundError: Si no existe.
-        """
-        ...
-
-    async def remove_price(self, code: str, audit: AuditEntry) -> None:
-        """Quita una compañía (con su auditoría).
+    async def set_price(self, code: str, cost: int, audit: AuditEntry) -> CreditPrice:
+        """Cambia un precio (con su auditoría: antes y después).
 
         Raises:
             NotFoundError: Si no existe.
