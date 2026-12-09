@@ -4,6 +4,18 @@ Todos los cambios importantes del transcriptor se anotan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen la regla `v0.<fase>.0` de `docs/ESPECIFICACION.md`, sección 13.
 Qué hace cada fase está en la especificación; aquí va lo que cambió para quien usa el módulo.
 
+## [0.1.0] - 2026-12-09
+
+### Cambiado
+
+- **Acceso del transcriptor (F1):** las pantallas de entrada y el aviso «Acceso denegado» dicen «Oráculo · Transcriptor», y Microsoft Authenticator pide el código de «Oráculo Transcriptor». La cookie de sesión se llama `transcriptor_sesion`: con el localizador abierto en la misma computadora ya no se pisan las sesiones. Los mensajes de la API hablan del transcriptor.
+- **Bitácora:** el filtro tiene los grupos del transcriptor (entradas, llaves y créditos; audios; reportes; casos; diccionario). Antes mandaba los del localizador y el servidor respondía 422. Los créditos se leen en español: «Benji recargó 50 créditos a Pepe (de 10 a 60)», «cambió el precio de «Minuto de audio» (de 1 a 2)».
+
+### Verificado
+
+- Con llave: sin llave y con llave mala responde 401; con la buena entra con sus secciones; una persona normal no entra a «Accesos» ni cambia precios (403).
+- nginx del gateway: con `GATEWAY_ONLY=si` quien no es el gateway recibe 403, y los encabezados `X-Oraculo-*` solo llegan a la API si vienen de sus IP.
+
 ## [0.0.0] - 2026-12-09
 
 ### Agregado

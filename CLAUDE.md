@@ -2,7 +2,7 @@
 
 Lee este archivo al inicio de cada sesión. Aquí está **cómo** trabajamos.
 **Qué** construimos está en `docs/ESPECIFICACION.md` (léelo completo antes de planear cualquier fase).
-**Fase activa:** F0 (cimientos), desde el 09/12/2026. Plan aprobado por Benji el 09/12/2026 (`docs/PLAN-PROPUESTO.md`, maqueta en `docs/maqueta/maqueta.html`).
+**Fase activa:** F2 (prueba de motores), desde el 09/12/2026. F0 (`v0.0.0`) y F1 (`v0.1.0`) terminadas el 09/12/2026. Plan aprobado por Benji el 09/12/2026 (`docs/PLAN-PROPUESTO.md`, maqueta en `docs/maqueta/maqueta.html`).
 Si una petición puntual en el chat contradice algo de aquí, pregunta antes de actuar.
 
 Viene del `CLAUDE.md` del localizador (`localizador@1da3622`), adaptado: lo que allá era del globo y de las consultas a las compañías aquí es de los audios.

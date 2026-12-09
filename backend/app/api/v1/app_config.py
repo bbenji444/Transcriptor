@@ -36,7 +36,7 @@ class AppConfigOut(BaseModel):
     via_gateway: bool = Field(
         default=False,
         description=(
-            "Si esta petición llegó por el gateway de Oráculo (/m/noticias/). "
+            "Si esta petición llegó por el gateway de Oráculo (/m/transcriptor/). "
             "Entonces el acceso lo da Oráculo y la pantalla no pide usuario ni contraseña."
         ),
     )

@@ -4,7 +4,7 @@ Toda ruta bajo ``/api/v1`` pide una de estas dos cosas, salvo las públicas
 (``/health``, ``/app-config``, los pasos de ``/auth/login…`` y
 ``/auth/logout``):
 
-- **cookie de sesión** ``monitor_sesion``: el token interno que se abre al
+- **cookie de sesión** ``transcriptor_sesion``: el token interno que se abre al
   entrar con usuario, contraseña y código (ADR-0043). Es ``HttpOnly`` (el
   JavaScript no la puede leer), ``SameSite=Strict`` y, en peticiones que
   cambian algo, el encabezado ``Origin`` debe ser el mismo servidor (CSRF);
@@ -48,7 +48,9 @@ from app.domain.errors import (
 )
 
 API_PREFIX = "/api/v1"
-SESSION_COOKIE = "monitor_sesion"
+# Nombre propio: con el localizador (8081) en la misma máquina, una cookie
+# llamada igual se pisaría, porque el navegador no separa cookies por puerto.
+SESSION_COOKIE = "transcriptor_sesion"
 # Rutas que se abren sin llave: el diagnóstico (lo usan make status y la
 # actualización automática), la configuración pública y entrar/salir.
 PUBLIC_PATHS = frozenset(
@@ -66,9 +68,9 @@ PUBLIC_PATHS = frozenset(
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 _BEARER = "bearer "
 _NEED_KEY = "Entra con tu usuario y contraseña."
-_BAD_ORIGIN = "Petición rechazada: no viene de la pantalla del monitor."
+_BAD_ORIGIN = "Petición rechazada: no viene de la pantalla del transcriptor."
 _GATEWAY_NEED_KEY = (
-    "Oráculo no mandó una llave válida para el monitor. "
+    "Oráculo no mandó una llave válida para el transcriptor. "
     "Pide al administrador que revise tu llave en Oráculo."
 )
 # Encabezados que pone el gateway de Oráculo (ADR-0119). nginx los borra si
@@ -199,7 +201,7 @@ def install_auth(app: FastAPI) -> None:
 
 
 def via_gateway(request: Request) -> bool:
-    """Si la petición llegó por el gateway de Oráculo (``/m/noticias/``).
+    """Si la petición llegó por el gateway de Oráculo (``/m/transcriptor/``).
 
     Lo dice ``X-Oraculo-Module``, que nginx solo deja pasar cuando la
     petición viene de las IP de ``ORACULO_GATEWAY_IPS`` (ADR-0119).
@@ -231,7 +233,7 @@ def _gateway_refusal(request: Request, error: DomainError) -> DomainError:
     if not via_gateway(request) or not isinstance(error, AuthenticationRequiredError):
         return error
     logger.warning(
-        "Oráculo mandó una petición sin llave válida del monitor",
+        "Oráculo mandó una petición sin llave válida del transcriptor",
         extra={**_oraculo_fields(request), "path": request.url.path},
     )
     return AuthenticationRequiredError(_GATEWAY_NEED_KEY)
@@ -258,7 +260,7 @@ def _check_gateway_user(request: Request, user: AuthUser) -> None:
     if len(reported) < _MAX_REPORTED_MISMATCHES:
         reported.add(pair)
     logger.warning(
-        "La llave que mandó Oráculo es de otra persona del monitor",
+        "La llave que mandó Oráculo es de otra persona del transcriptor",
         extra={**_oraculo_fields(request), "monitor_user": user.username},
     )
 

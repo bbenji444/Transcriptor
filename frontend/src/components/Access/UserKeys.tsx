@@ -93,9 +93,10 @@ export function UserKeys({ user }: { user: AccessUser }) {
   return (
     <div className="mt-4 rounded-lg border border-white/5 bg-black/20 p-4">
       <p className="mb-3 text-xs text-slate-400">
-        Las llaves de sistema son para que <strong>otros programas</strong> consulten el localizador
-        a nombre de esta persona. Cada persona tiene <strong>una sola llave vigente</strong>: crear
-        una nueva deja sin servir todas las anteriores, incluida la de API que usa Oráculo.
+        Las llaves de sistema son para que <strong>otros programas</strong> consulten el
+        transcriptor a nombre de esta persona. Cada persona tiene{' '}
+        <strong>una sola llave vigente</strong>: crear una nueva deja sin servir todas las
+        anteriores, incluida la de API que usa Oráculo.
       </p>
       <form
         className="flex flex-wrap items-end gap-3"

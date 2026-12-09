@@ -10,7 +10,7 @@ ingreso a medias) que se manda en el siguiente:
 - ``POST /auth/login/enroll/confirm`` → primer ingreso: primer código;
 - ``POST /auth/login/code`` → el código de cada día.
 
-El último paso responde con la cookie ``monitor_sesion``: el **token interno**
+El último paso responde con la cookie ``transcriptor_sesion``: el **token interno**
 que identifica a la persona. Además:
 
 - ``GET /auth/me``: quién soy y qué pestañas puedo abrir;

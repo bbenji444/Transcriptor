@@ -5,6 +5,10 @@
  * aquí se vuelven frases para un analista: «Benji vio la llave de API de
  * Pepe». Los nombres salen de la lista de personas de «Accesos».
  *
+ * Viene del localizador, con los grupos del transcriptor (los mismos que
+ * `app/domain/audit_trail.py`): entradas y llaves (con los créditos), audios,
+ * reportes, casos y diccionario. Cada fase agrega las frases de lo suyo.
+ *
  * No hace: no pide datos al servidor ni decide qué se ve (solo superusuarios).
  */
 import type { AuditEvent, AuditGroup } from '../../services/access';
@@ -31,28 +35,28 @@ export interface AuditLine {
 /** Los grupos del filtro, con su nombre en pantalla. */
 export const AUDIT_GROUPS: readonly { value: AuditGroup; label: string }[] = [
   { value: 'all', label: 'Todo' },
-  { value: 'access', label: 'Entradas y llaves' },
-  { value: 'searches', label: 'Búsquedas' },
+  { value: 'access', label: 'Entradas, llaves y créditos' },
+  { value: 'audios', label: 'Audios' },
   { value: 'reports', label: 'Reportes' },
   { value: 'cases', label: 'Casos' },
-  { value: 'concepts', label: 'Conceptos' },
+  { value: 'dictionary', label: 'Diccionario' },
 ];
 
 export const GROUP_LABEL: Record<AuditLine['group'], string> = {
   access: 'Acceso',
-  searches: 'Búsqueda',
+  audios: 'Audio',
   reports: 'Reporte',
   cases: 'Caso',
-  concepts: 'Concepto',
+  dictionary: 'Diccionario',
   other: 'Otro',
 };
 
 export const GROUP_TONE: Record<AuditLine['group'], ChipTone> = {
   access: 'slate',
-  searches: 'cyan',
+  audios: 'cyan',
   reports: 'green',
   cases: 'amber',
-  concepts: 'slate',
+  dictionary: 'violet',
   other: 'slate',
 };
 
@@ -62,27 +66,14 @@ const GROUP_OF_PREFIX: Record<string, Exclude<AuditGroup, 'all'>> = {
   auth: 'access',
   user: 'access',
   access_key: 'access',
-  search: 'searches',
-  provider: 'searches',
-  schedule: 'searches',
+  credit: 'access',
+  audio: 'audios',
+  transcript: 'audios',
+  analysis: 'audios',
   report: 'reports',
   case: 'cases',
-  entity: 'cases',
-  entities: 'cases',
-  relationship: 'cases',
-  concept: 'concepts',
-  category: 'concepts',
-  // Del localizador (F6 y F7): las búsquedas automáticas y la revisión de
-  // las búsquedas del equipo.
-  automatic_lookup: 'searches',
-  team_lookups: 'searches',
-};
-
-// Lo que se hace con una búsqueda automática al editarla (F6).
-const AUTOMATIC_VERBS: Record<string, string> = {
-  updated: 'editó',
-  paused: 'pausó',
-  resumed: 'reanudó',
+  topic: 'dictionary',
+  keyword: 'dictionary',
 };
 
 // Quienes no son personas: comandos, la carga inicial, el modo desarrollo.
@@ -91,6 +82,7 @@ const NOT_PEOPLE: Record<string, string> = {
   semilla: 'La carga inicial',
   anonimo: 'Alguien sin cuenta',
   desarrollo: 'Modo desarrollo',
+  trabajador: 'El trabajador',
 };
 
 const VERBS: Record<string, string> = {
@@ -99,24 +91,15 @@ const VERBS: Record<string, string> = {
   deleted: 'borró',
   closed: 'cerró',
   reopened: 'reabrió',
-  archived: 'archivó',
-  restored: 'restauró',
   viewed: 'abrió',
-  confirmed: 'confirmó',
-  discarded: 'descartó',
-  merged: 'fusionó',
-  unmerged: 'separó',
-  split: 'dividió',
-  merge_dismissed: 'descartó la fusión de',
+  shared: 'compartió',
 };
 
 // [con nombre, sin nombre]: «el caso «X»» o «un caso».
 const NOUNS: Record<string, [string, string]> = {
   case: ['el caso', 'un caso'],
-  concept: ['el concepto', 'un concepto'],
-  category: ['la categoría', 'una categoría'],
-  entity: ['', 'una entidad'],
-  relationship: ['un vínculo', 'un vínculo'],
+  topic: ['el tema', 'un tema'],
+  keyword: ['la palabra', 'una palabra'],
 };
 
 function text(value: unknown): string | null {
@@ -131,10 +114,18 @@ function quoted(value: string | null): string {
   return value ? `«${value}»` : '';
 }
 
-/** « PDF» o « HTML» después de «el reporte», si el registro lo dice. */
-function formatOf(details: Record<string, unknown>): string {
-  const format = text(details.formato);
-  return format ? ` ${format.toUpperCase()}` : '';
+/** «1 crédito» o «N créditos», si es un número. */
+function credits(value: unknown): string | null {
+  if (typeof value !== 'number') return null;
+  return value === 1 ? '1 crédito' : `${value.toLocaleString('es-MX')} créditos`;
+}
+
+/** «de 2 a 5», si el registro trae antes y después. */
+function change(details: Record<string, unknown>): string | null {
+  const { before, after } = details;
+  return typeof before === 'number' && typeof after === 'number'
+    ? `de ${before.toLocaleString('es-MX')} a ${after.toLocaleString('es-MX')}`
+    : null;
 }
 
 /** Arma la frase de un registro. */
@@ -205,96 +196,22 @@ export function describeAudit(event: AuditEvent, people: readonly AuditPerson[])
       );
     case 'access_key.revoked':
       return line(`${who} revocó una llave`);
-    case 'search.finished': {
-      const notes = typeof d.notas === 'number' ? `${String(d.notas)} notas` : null;
-      const days =
-        text(d.desde) && text(d.hasta) ? `${String(d.desde)} a ${String(d.hasta)}` : null;
-      return line(`${who} terminó una búsqueda`, [notes, days].filter(Boolean).join(' · ') || null);
-    }
-    case 'search.reprocessed':
-      return line(`${who} volvió a pasar notas por la IA`);
-    case 'search.deleted':
-      return line(`${who} quitó una búsqueda del historial`);
-    case 'search.restored':
-      return line(`${who} devolvió una búsqueda al historial`);
-    case 'provider.query_executed':
+    // Créditos (ADR-0005). Antes salían como «Benjamín: credit.price_changed».
+    case 'credit.requested':
+      return line(`${who} pidió ${credits(d.amount) ?? 'créditos'}`, text(d.note));
+    case 'credit.approved':
+      return line(`${who} aprobó una solicitud de créditos`);
+    case 'credit.rejected':
+      return line(`${who} rechazó una solicitud de créditos`);
+    case 'credit.topped_up':
+      return line(`${who} recargó ${credits(d.amount) ?? 'créditos'} a ${target}`, change(d));
+    case 'credit.balance_set':
+      return line(`${who} ajustó el saldo de ${target}`, change(d));
+    case 'credit.price_changed':
       return line(
-        `${who} consultó ${text(d.proveedor) ?? 'una fuente'}`,
-        typeof d.resultados === 'number' ? `${String(d.resultados)} resultados` : null,
+        `${who} cambió el precio ${text(d.name) ? `de ${quoted(text(d.name))}` : 'del minuto de audio'}`,
+        change(d),
       );
-    case 'schedule.updated':
-      return line(`${who} cambió el horario de las corridas`);
-    case 'report.generated': {
-      const format = text(d.formato);
-      return line(`${who} generó un reporte${format ? ` ${format.toUpperCase()}` : ''}`);
-    }
-    // Lo del localizador (F6 y F7). Los números van tapados («55 •••• 0004»).
-    case 'report.case_generated': {
-      const name = text(d.nombre);
-      return line(
-        `${who} generó el reporte${formatOf(d)} ${name ? `del caso ${quoted(name)}` : 'de un caso'}`,
-      );
-    }
-    case 'report.lookup_generated':
-      return line(`${who} generó el reporte${formatOf(d)} de una consulta`, text(d.numero));
-    case 'case.number_added':
-      return line(`${who} agregó un número a un caso`, text(d.numero));
-    case 'case.number_removed':
-      return line(`${who} quitó un número de un caso`, text(d.numero));
-    case 'case.number_renamed': {
-      const label = text(d.etiqueta);
-      return line(
-        label
-          ? `${who} cambió la etiqueta de un número de un caso a ${quoted(label)}`
-          : `${who} quitó la etiqueta de un número de un caso`,
-        text(d.numero),
-      );
-    }
-    case 'case.follow_started':
-      return line(
-        `${who} empezó a seguir un número de un caso con una búsqueda automática`,
-        text(d.numero),
-      );
-    case 'automatic_lookup.created':
-      return line(`${who} creó una búsqueda automática`, text(d.numero));
-    case 'automatic_lookup.updated':
-    case 'automatic_lookup.paused':
-    case 'automatic_lookup.resumed':
-      return line(
-        `${who} ${AUTOMATIC_VERBS[verb] ?? 'editó'} una búsqueda automática`,
-        text(record(d.after).numero),
-      );
-    case 'automatic_lookup.deleted':
-      return line(`${who} borró una búsqueda automática`);
-    case 'team_lookups.viewed':
-      return line(`${who} revisó las búsquedas del equipo`);
-    case 'team_lookups.exported':
-      return line(`${who} exportó las búsquedas del equipo`);
-    case 'case.article_added':
-      return line(`${who} agregó una nota a un caso`);
-    case 'case.article_removed':
-      return line(`${who} quitó una nota de un caso`);
-    case 'case.note_added':
-      return line(`${who} escribió un comentario en un caso`);
-    case 'case.member_added':
-      return line(`${who} agregó a alguien a un caso`);
-    case 'case.member_removed':
-      return line(`${who} quitó a alguien de un caso`);
-    case 'case.entity_added':
-      return line(`${who} agregó una entidad a un caso`);
-    case 'case.entities_extracted':
-    case 'entities.extract':
-      return line(`${who} sacó entidades de una nota con IA`);
-    case 'concept.terms_suggested': {
-      // ADR-0109: la IA propuso frases; el concepto se guarda aparte (o no).
-      const asked = text(d.descripcion);
-      const phrases = Array.isArray(d.frases) ? `${String(d.frases.length)} frases` : null;
-      return line(
-        `${who} pidió a la IA las frases de un concepto${asked ? ` («${asked}»)` : ''}`,
-        text(d.error) ?? phrases,
-        text(d.error) !== null,
-      );
-    }
     default:
       break;
   }
@@ -302,12 +219,6 @@ export function describeAudit(event: AuditEvent, people: readonly AuditPerson[])
   const action = VERBS[verb];
   const noun = NOUNS[prefix];
   if (!action || !noun) return line(`${who}: ${event.action}`);
-  if (prefix === 'relationship') {
-    const a = text(record(d.entity_a).label);
-    const b = text(record(d.entity_b).label);
-    return line(`${who} ${action} un vínculo${a && b ? ` entre «${a}» y «${b}»` : ''}`);
-  }
-  // El monitor guarda el nombre en `name`; el localizador, en `nombre`.
   const after = record(d.after);
   const before = record(d.before);
   const name =

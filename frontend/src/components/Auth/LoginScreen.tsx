@@ -46,7 +46,7 @@ const TITLES: Record<LoginStep['next'] | 'credentials', { title: string; help: s
   },
   code: {
     title: 'Código de verificación',
-    help: 'Abre Microsoft Authenticator y escribe los 6 dígitos de «Oráculo Localizador».',
+    help: 'Abre Microsoft Authenticator y escribe los 6 dígitos de «Oráculo Transcriptor».',
   },
   done: {
     title: 'Entrando…',
@@ -222,7 +222,7 @@ export function LoginScreen() {
     <div className="relative z-10 flex h-full items-center justify-center px-4">
       <HudPanel scan className="w-full max-w-md space-y-5 px-6 py-7">
         <div>
-          <p className="mando-kicker">Oráculo · Localizador</p>
+          <p className="mando-kicker">Oráculo · Transcriptor</p>
           <h1 className="mt-2 text-xl font-semibold text-slate-50">{current.title}</h1>
           <p className="mt-2 text-sm text-slate-400">{current.help}</p>
         </div>
