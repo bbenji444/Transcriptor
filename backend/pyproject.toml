@@ -114,7 +114,7 @@ convention = "google"
 
 [tool.mypy]
 python_version = "3.12"
-files = ["app", "tests"]
+files = ["app", "scripts", "tests"]
 plugins = ["pydantic.mypy"]
 disallow_untyped_defs = true
 disallow_incomplete_defs = true

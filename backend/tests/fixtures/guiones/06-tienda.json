@@ -1,0 +1,39 @@
+{
+  "id": "06-tienda",
+  "title": "Encargo de la tienda (sin interés)",
+  "topic": "ninguno",
+  "note": "Inventado para las pruebas: ninguna persona, lugar, cuenta ni número es real.",
+  "turns": [
+    {
+      "speaker": "A",
+      "voice": "Laura",
+      "text": "Hola, amor, ¿ya saliste del trabajo?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Ya voy para la casa. ¿Necesitas algo de la tienda?"
+    },
+    {
+      "speaker": "A",
+      "voice": "Laura",
+      "text": "Sí, trae tortillas, leche y unos jitomates para la salsa."
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Va. ¿Los niños ya hicieron la tarea?"
+    },
+    {
+      "speaker": "A",
+      "voice": "Laura",
+      "text": "Ya, y ahorita están viendo la tele. Se portaron bien."
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Qué bueno. Llego en veinte minutos. Te quiero."
+    }
+  ],
+  "keywords": []
+}

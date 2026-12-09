@@ -1,0 +1,51 @@
+{
+  "id": "07-ducto",
+  "title": "Tres en la línea: la toma del ducto",
+  "topic": "lavado y fraude",
+  "note": "Inventado para las pruebas: ninguna persona, lugar, cuenta ni número es real.",
+  "turns": [
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Ya estamos los tres en la línea. ¿Cómo va lo de la gasolina?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Laura",
+      "text": "Anoche sacamos dos pipas de la toma clandestina del ducto."
+    },
+    {
+      "speaker": "C",
+      "voice": "Helena",
+      "text": "Yo ya tengo compradores en tres gasolineras. Pagan en efectivo."
+    },
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Cuidado con los de la petrolera, andan revisando los ductos con drones."
+    },
+    {
+      "speaker": "B",
+      "voice": "Laura",
+      "text": "Por eso cambiamos de punto cada semana."
+    },
+    {
+      "speaker": "C",
+      "voice": "Helena",
+      "text": "El dinero lo meto a la cuenta del negocio de mi cuñado, como si fueran ventas."
+    },
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Bien. Y al que hable, ya saben lo que le pasa."
+    }
+  ],
+  "keywords": [
+    "toma clandestina",
+    "pipas",
+    "ducto",
+    "en efectivo",
+    "como si fueran ventas",
+    "ya saben lo que le pasa"
+  ]
+}

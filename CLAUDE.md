@@ -189,6 +189,8 @@ make lint            # ruff + mypy + eslint + prettier + tipos de TypeScript
 make format          # aplica el formato de ruff y Prettier
 make migrate         # aplica migraciones Alembic
 make frontend-build  # compila el frontend que sirve nginx
+make audios-sinteticos # audios de prueba con voces de Windows (tests/fixtures/audios/, fuera de git)
+make comparar-motores  # compara los motores con esos audios (docs/comparacion-motores.md)
 make verificar-copia # compara las piezas copiadas contra el inventario (docs/piezas-del-localizador.md)
 make db-shell        # consola SQL (psql) en la base de desarrollo
 make db-dump         # respaldo de la base en backups/

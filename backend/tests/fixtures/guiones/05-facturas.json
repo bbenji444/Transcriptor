@@ -1,0 +1,46 @@
+{
+  "id": "05-facturas",
+  "title": "Facturas de la constructora",
+  "topic": "lavado y fraude",
+  "note": "Inventado para las pruebas: ninguna persona, lugar, cuenta ni número es real.",
+  "turns": [
+    {
+      "speaker": "A",
+      "voice": "Helena",
+      "text": "Licenciado, ya tengo lista la empresa fantasma para las facturas."
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Perfecto. Hay que meter tres millones este mes sin que el banco se dé cuenta."
+    },
+    {
+      "speaker": "A",
+      "voice": "Helena",
+      "text": "Lo partimos en depósitos chicos, de menos de cincuenta mil, en varias cuentas de prestanombres."
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "¿Y las facturas falsas a nombre de quién van?"
+    },
+    {
+      "speaker": "A",
+      "voice": "Helena",
+      "text": "De la constructora. Simulamos obras que nunca se hicieron y el dinero regresa limpio."
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Que nadie firme con su nombre real. El contador se encarga del resto."
+    }
+  ],
+  "keywords": [
+    "empresa fantasma",
+    "facturas falsas",
+    "depósitos",
+    "prestanombres",
+    "simulamos obras",
+    "regresa limpio"
+  ]
+}

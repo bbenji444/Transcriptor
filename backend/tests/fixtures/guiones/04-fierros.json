@@ -1,0 +1,48 @@
+{
+  "id": "04-fierros",
+  "title": "Los fierros para el sábado",
+  "topic": "homicidio y armas",
+  "note": "Inventado para las pruebas: ninguna persona, lugar, cuenta ni número es real.",
+  "turns": [
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Oye, ¿ya conseguiste los fierros?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Helena",
+      "text": "Tengo dos cuernos de chivo y una nueve milímetros, con cargadores."
+    },
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Bien. El jale es el sábado. Hay que darle piso al Flaco, ya se pasó de lanza."
+    },
+    {
+      "speaker": "B",
+      "voice": "Helena",
+      "text": "¿Seguro? Eso va a calentar la plaza."
+    },
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Son órdenes de arriba. Lo esperan afuera del bar y se lo echan. Luego tiran la troca en el monte."
+    },
+    {
+      "speaker": "B",
+      "voice": "Helena",
+      "text": "Va. Nada más necesito para el parque, que ya se nos acabó."
+    }
+  ],
+  "keywords": [
+    "los fierros",
+    "cuernos de chivo",
+    "nueve milímetros",
+    "cargadores",
+    "darle piso",
+    "se lo echan",
+    "la plaza",
+    "el parque"
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "script": "05-facturas",
+  "language": "es",
+  "duration_seconds": 30.0,
+  "segments": [
+    {
+      "speaker": "A",
+      "start": 0.5,
+      "end": 4.33,
+      "text": "Licenciado, ya tengo lista la empresa fantasma para las facturas."
+    },
+    {
+      "speaker": "B",
+      "start": 4.93,
+      "end": 9.81,
+      "text": "Perfecto. Hay que meter tres millones este mes sin que el banco se dé cuenta."
+    },
+    {
+      "speaker": "A",
+      "start": 10.7,
+      "end": 16.33,
+      "text": "Lo partimos en depósitos chicos, de menos de cincuenta mil, en varias cuentas de prestanombres."
+    },
+    {
+      "speaker": "B",
+      "start": 16.81,
+      "end": 19.15,
+      "text": "¿Y las facturas falsas a nombre de quién van?"
+    },
+    {
+      "speaker": "A",
+      "start": 19.59,
+      "end": 24.56,
+      "text": "De la constructora. Simulamos obras que nunca se hicieron y el dinero regresa limpio."
+    },
+    {
+      "speaker": "B",
+      "start": 24.97,
+      "end": 29.5,
+      "text": "Que nadie firme con su nombre real. El contador se encarga del resto."
+    }
+  ]
+}
