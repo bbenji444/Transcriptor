@@ -15,7 +15,8 @@
 #
 # Estas variables del .env cambian el comportamiento:
 # - POSTGRES_PORT, REDIS_URL, API_PORT y NGINX_LISTEN: puertos propios (no los
-#   del monitor: 5432, 6379, 8000 y 8080).
+#   del monitor: 5432, 6379, 8000 y 8080, ni los del localizador: 5433, 6380,
+#   8001 y 8081).
 # - API_RELOAD=false: la API no se reinicia sola al cambiar el código.
 # - NGINX_SENDFILE=on: nginx manda los archivos sin copiarlos (en WSL, off).
 # - ORACULO_GATEWAY_IPS y GATEWAY_ONLY: el gateway de Oráculo, como en el monitor.
@@ -50,8 +51,8 @@ readonly STOP_GRACE_SECONDS=10
 # Redis (la usa la API); aquí solo se lee de ella.
 puertos() {
   REDIS_PORT="$(sed -E 's#^redis://[^:/]+:([0-9]+).*#\1#' <<<"${REDIS_URL}")"
-  [[ "${REDIS_PORT}" =~ ^[0-9]+$ ]] || fallo "REDIS_URL debe llevar el puerto (redis://127.0.0.1:6380/0)."
-  NGINX_LISTEN="${NGINX_LISTEN:-127.0.0.1:8081}"
+  [[ "${REDIS_PORT}" =~ ^[0-9]+$ ]] || fallo "REDIS_URL debe llevar el puerto (redis://127.0.0.1:6381/0)."
+  NGINX_LISTEN="${NGINX_LISTEN:-127.0.0.1:8082}"
   # El primer puerto de NGINX_LISTEN es el que se consulta en status.
   NGINX_PORT="$(awk '{print $1}' <<<"${NGINX_LISTEN}" | sed -E 's/.*:([0-9]+)$/\1/')"
 }
@@ -149,7 +150,7 @@ arrancar_redis() {
   mkdir -p "${REDIS_DATA_DIR}"
   # Se regenera en cada arranque. Solo escucha en la propia máquina. Los
   # contadores del freno de llaves y las sesiones además llevan el prefijo
-  # localizador: (adapters/cache/redis_sessions.py).
+  # transcriptor: (adapters/cache/redis_sessions.py).
   cat > "${REDIS_CONF}" <<EOF
 port ${REDIS_PORT}
 bind 127.0.0.1
@@ -204,7 +205,7 @@ generar_nginx() {
     real_ip_lines+="    real_ip_header X-Forwarded-For;"$'\n'
   fi
   local plantilla
-  for plantilla in nginx.conf localizador.conf proxy-api.conf encabezados-seguridad.conf; do
+  for plantilla in nginx.conf transcriptor.conf proxy-api.conf encabezados-seguridad.conf; do
     LISTEN_LINES="${listen_lines}" GEO_LINES="${geo_lines}" REAL_IP_LINES="${real_ip_lines}" \
       awk -v root="${ROOT_DIR}" -v conf="${NGINX_DIR}" -v run="${RUN_DIR}" \
         -v api="${API_PORT}" -v sendfile="${NGINX_SENDFILE:-off}" -v only="${GATEWAY_ONLY:-no}" '

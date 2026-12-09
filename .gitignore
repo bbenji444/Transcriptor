@@ -26,8 +26,17 @@ frontend/coverage/
 # Respaldos de la base de datos (`make db-dump`): pesados y con datos.
 backups/
 
-# Geodatos pesados: `make geo-copiar` los trae del monitor.
-geodata/
+# Audios: nunca van a git, ni los de prueba grabados de una persona real
+# (CLAUDE.md §7: los de las pruebas son sintéticos y se generan al correrlas).
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.opus
+*.flac
+*.aac
+*.webm
+*.amr
 
 # Editores y sistema operativo
 .vscode/*
@@ -49,6 +58,6 @@ secrets/
 llaves/
 *.llave
 
-# Respuestas reales de las fuentes, antes de anonimizarlas (CLAUDE.md §7):
-# solo las anonimizadas de tests/fixtures/sources/ van a git.
-backend/tests/fixtures/sources/raw/
+# Respuestas reales de los motores, antes de anonimizarlas (CLAUDE.md §7):
+# solo las inventadas de tests/fixtures/ van a git.
+backend/tests/fixtures/**/raw/

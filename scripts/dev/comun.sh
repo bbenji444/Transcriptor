@@ -19,7 +19,7 @@ readonly ROOT_DIR
 readonly UV_BIN="${HOME}/.local/bin/uv"
 # El entorno virtual vive en el disco de Linux y no en /mnt/d: leer miles de
 # archivos pequeños a través de /mnt/d es lento (ADR-0006).
-export UV_PROJECT_ENVIRONMENT="${HOME}/.venvs/localizador"
+export UV_PROJECT_ENVIRONMENT="${HOME}/.venvs/transcriptor"
 
 # Procesos propios (no los servicios del sistema): el `make down` del monitor
 # de noticias hace `service postgresql|redis-server|nginx stop` y apagaría
@@ -31,18 +31,18 @@ export UV_PROJECT_ENVIRONMENT="${HOME}/.venvs/localizador"
 # `postgres` del sistema (igual que el del monitor), pero con su propio
 # directorio de datos y su propio puerto: `service postgresql stop` solo
 # apaga los clústeres registrados en /etc/postgresql, y este no lo está.
-# Las carpetas van en /var/lib/localizador porque `postgres` y los
+# Las carpetas van en /var/lib/transcriptor porque `postgres` y los
 # trabajadores de nginx no pueden entrar a /root. Con un usuario normal (la
 # VM), todo corre con ese usuario y vive en su carpeta personal.
 if [[ ${EUID} -eq 0 ]]; then
-  readonly DATA_DIR="/var/lib/localizador"
+  readonly DATA_DIR="/var/lib/transcriptor"
   readonly RUN_DIR="${DATA_DIR}/run"
 else
-  readonly DATA_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}/localizador"
+  readonly DATA_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}/transcriptor"
   # PIDs y logs van en el disco de Linux y no en /mnt/d: leer un archivo de
   # /mnt/d justo después de escribirlo llegó a devolver basura binaria
   # (medido por el monitor con el kernel 5.10 de WSL).
-  readonly RUN_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/localizador"
+  readonly RUN_DIR="${XDG_STATE_HOME:-${HOME}/.local/state}/transcriptor"
 fi
 readonly PG_DATA_DIR="${DATA_DIR}/pg"
 # Socket y log de PostgreSQL: en una carpeta que su dueño pueda escribir.

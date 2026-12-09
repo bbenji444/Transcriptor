@@ -5,7 +5,7 @@
 # Uso directo: bash scripts/dev/base_datos.sh {shell|dump}
 #
 # La consola se conecta con el usuario de la aplicación (el de .env), igual
-# que lo haría DBeaver o pgAdmin desde Windows (puerto POSTGRES_PORT, 5433 en
+# que lo haría DBeaver o pgAdmin desde Windows (puerto POSTGRES_PORT, 5434 en
 # desarrollo). El respaldo entra como superusuario del PostgreSQL propio, por
 # su socket local (ver cmd_dump); por eso corre en la misma máquina que la
 # base, sea la WSL o la VM.

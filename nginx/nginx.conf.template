@@ -6,9 +6,9 @@
 # proyectos se prendan y apaguen por separado (scripts/dev/servicios.sh).
 #
 # Es una plantilla: `make up` reemplaza __RUN_DIR__ y __CONF_DIR__ y la escribe
-# en __CONF_DIR__/nginx.conf junto con el sitio (localizador.conf).
+# en __CONF_DIR__/nginx.conf junto con el sitio (transcriptor.conf).
 #
-# Qué NO hace: no define rutas; eso es localizador.conf.template.
+# Qué NO hace: no define rutas; eso es transcriptor.conf.template.
 
 # Un solo proceso trabajador alcanza en desarrollo y en una VM de 4 núcleos
 # con pocos analistas; se ajusta en la F5 si se mide lo contrario.
@@ -39,5 +39,5 @@ http {
     uwsgi_temp_path __CONF_DIR__/tmp/uwsgi;
     scgi_temp_path __CONF_DIR__/tmp/scgi;
 
-    include __CONF_DIR__/localizador.conf;
+    include __CONF_DIR__/transcriptor.conf;
 }

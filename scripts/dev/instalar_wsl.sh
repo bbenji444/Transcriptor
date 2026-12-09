@@ -14,7 +14,7 @@
 #
 # Diferencia con el monitor: no usa el clúster de PostgreSQL del sistema ni
 # los servicios de Redis y nginx. Crea un directorio de datos propio
-# (PG_DATA_DIR, puerto 5433) que se maneja con pg_ctl (como `postgres` si se
+# (PG_DATA_DIR, puerto 5434) que se maneja con pg_ctl (como `postgres` si se
 # corre como root, como en la WSL de Benji; si no, con el propio usuario),
 # para que el `make down` del monitor no lo apague (ver servicios.sh).
 #

@@ -1,10 +1,9 @@
-# Comandos del módulo localizador (CLAUDE.md §9).
+# Comandos del módulo transcriptor (CLAUDE.md §9).
 #
 # Se ejecutan en Ubuntu (WSL). Desde PowerShell, en la carpeta del proyecto:
 #   wsl make <comando>
-# Sin argumentos muestra la ayuda. Viene del Makefile del monitor de noticias
-# (docs/piezas-del-monitor.md), sin Celery, geodatos de INEGI ni comandos de
-# noticias.
+# Sin argumentos muestra la ayuda. Viene del Makefile del localizador
+# (docs/piezas-del-localizador.md), sin geodatos, demos ni presentaciones.
 #
 # Las tareas del frontend usan el npm de Windows (cmd.exe /c npm ...) en WSL,
 # porque sus dependencias están instaladas para Windows. En un Linux sin
@@ -21,7 +20,7 @@ FRONTEND_DIR := $(ROOT_DIR)/frontend
 UV := $(HOME)/.local/bin/uv
 # Entorno virtual en el disco de Linux, no en /mnt/d (más rápido), y distinto
 # del del monitor para no mezclar dependencias.
-export UV_PROJECT_ENVIRONMENT := $(HOME)/.venvs/localizador
+export UV_PROJECT_ENVIRONMENT := $(HOME)/.venvs/transcriptor
 UV_RUN := cd $(BACKEND_DIR) && $(UV) run --frozen
 NPM_BIN := $(if $(shell command -v cmd.exe 2>/dev/null),cmd.exe /c npm,npm)
 NPM := cd $(FRONTEND_DIR) && $(NPM_BIN)
@@ -31,8 +30,7 @@ COVERAGE_MIN := 85
 
 .PHONY: help bootstrap up down status logs migrate \
         test test-backend test-frontend lint lint-backend lint-frontend \
-        format frontend-build geo-copiar verificar-copia db-shell db-dump demo-final \
-        presentacion-final
+        format frontend-build verificar-copia db-shell db-dump
 
 help: ## Muestra esta ayuda
 	@echo "Uso (desde PowerShell, en la carpeta del proyecto): wsl make <comando>"
@@ -45,10 +43,10 @@ bootstrap: ## Instala todo: programas en Ubuntu, base propia y dependencias de b
 	@echo "==> Instalando dependencias del frontend ($(NPM_BIN))"
 	$(NPM) ci --no-fund --no-audit
 
-up: ## Levanta PostgreSQL (5433), Redis (6380), la API (8001) y nginx (http://localhost:8081)
+up: ## Levanta PostgreSQL (5434), Redis (6381), la API (8002) y nginx (http://localhost:8082)
 	bash scripts/dev/servicios.sh up
 
-down: ## Detiene los procesos del módulo (no toca los del monitor)
+down: ## Detiene los procesos del módulo (no toca los del monitor ni los del localizador)
 	bash scripts/dev/servicios.sh down
 
 status: ## Muestra qué procesos corren y el resultado de /health
@@ -89,10 +87,7 @@ format: ## Aplica el formato de ruff y Prettier
 frontend-build: ## Compila el frontend en frontend/dist (lo sirve nginx)
 	$(NPM) run build
 
-geo-copiar: ## Copia del monitor el mapa base, las texturas y las estrellas a geodata/output (~1.5 GB, solo lee del monitor)
-	bash scripts/dev/geodatos.sh
-
-verificar-copia: ## Compara cada pieza copiada contra su huella del inventario (docs/piezas-del-monitor.md)
+verificar-copia: ## Compara cada pieza copiada contra su huella del inventario (docs/piezas-del-localizador.md)
 	bash scripts/dev/verificar_copia.sh
 
 db-shell: ## Abre una consola SQL (psql) en la base de desarrollo
@@ -100,14 +95,3 @@ db-shell: ## Abre una consola SQL (psql) en la base de desarrollo
 
 db-dump: ## Respalda la base de desarrollo en backups/
 	bash scripts/dev/base_datos.sh dump
-
-demo-final: ## Crea o rehace la carpeta «Demo final» (4 números de prueba, 8 consultas cada uno) en la base de desarrollo
-	$(UV_RUN) python -m scripts.demo_final
-
-# Personas a las que se les arma la carpeta (sin valor, el script se niega).
-# En producción (la VM) hace falta además CONFIRMO_PRODUCCION=si.
-USUARIOS ?=
-CONFIRMO_PRODUCCION ?=
-
-presentacion-final: ## Crea o rehace la «Presentación final» (3 números de prueba, 100 geos c/u) de USUARIOS=benji,admin
-	$(UV_RUN) python -m scripts.presentacion_final --usuarios "$(USUARIOS)" $(if $(filter si,$(CONFIRMO_PRODUCCION)),--confirmo-produccion)

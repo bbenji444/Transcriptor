@@ -7,6 +7,8 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 - **Origen:** `localizador@1da3622` (rama `main`, la que corre en la VM 111), extraído con `git archive`. Ni la rama ni los archivos del localizador cambiaron.
 - **Archivos:** 307, idénticos byte por byte, cada uno en la misma ruta que tenía en el localizador.
 - **Huellas:** las primeras 12 cifras del SHA-256. «Origen» es el blob en `1da3622` y «Local» es el archivo como entró al commit de la copia. Las adaptaciones posteriores se anotan en la columna «Adaptación».
+- **Estado:** «idéntico» (sin tocar; `make verificar-copia` revisa su huella), «adaptado» (cambió y la columna «Adaptación» dice qué) o «quitado» (ya no está; la columna dice por qué).
+- **Después de la copia:** `frontend/src/styles/mando.css` se trajo en la F0 al armar la pantalla nueva (la maqueta usa sus piezas del tablero), idéntico, del mismo commit.
 - **Qué se trajo:** la infraestructura (Makefile, scripts de los procesos propios, nginx), el acceso con llave y el gateway de Oráculo, «Accesos» y su bitácora, los avisos en vivo, los créditos, las carpetas de casos, el kit visual (`components/ui/`, estilos, letras, sello) y la base de los reportes (plantillas CSS y letras).
 
 ### Qué no se copió y por qué
@@ -18,7 +20,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `components/Cases/` (trayecto, coincidencias, calor) | La carpeta del transcriptor agrupa audios, no números con trayecto: se escribe propia con las mismas piezas |
 | `adapters/sources/`, `devices/`, `mail/` | Fuentes de las compañías, ficha del equipo por IMEI y correo de las automáticas |
 | `backend/alembic/versions/` | Crean el esquema del localizador. El transcriptor tiene su propia migración 0001 |
-| `adapters/reports/` (mapas, teselas, MapLibre) | Son del mapa del trayecto. Solo se traen las letras, el sello, `report.css`, `case-report.css`, `render.py`, `cover.py` y `labels.py` |
+| `adapters/reports/` (mapas, teselas, MapLibre) | Son del mapa del trayecto. Solo se traen las letras, el sello, `report.css`, `case-report.css` y `cover.py`; `render.py` y `labels.py` entraron con la copia y se quitaron en la F0 (se reescriben en la F5) |
 | `.env`, `backups/`, `geodata/` | Secretos y datos |
 
 ### Archivos
@@ -26,11 +28,11 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | Archivo | Origen | Local | Estado | Adaptación |
 |---|---|---|---|---|
 | `.editorconfig` | `58788ae2561a` | `58788ae2561a` | idéntico | |
-| `.env.example` | `426aa601b4d5` | `426aa601b4d5` | idéntico | |
+| `.env.example` | `426aa601b4d5` | `426aa601b4d5` | adaptado | Puertos propios (5434, 6381, 8002, 8082), base y usuario `transcriptor`; sin fuentes, consultas, automáticas, IMEI ni calles |
 | `.gitattributes` | `a447828ca80a` | `a447828ca80a` | idéntico | |
-| `.gitignore` | `c42bd99ba1a4` | `c42bd99ba1a4` | idéntico | |
+| `.gitignore` | `c42bd99ba1a4` | `c42bd99ba1a4` | adaptado | Sin geodatos; ningún audio va a git; respuestas crudas de los motores |
 | `.pre-commit-config.yaml` | `bc3a6ad0fc2b` | `bc3a6ad0fc2b` | idéntico | |
-| `Makefile` | `3ff684f01691` | `3ff684f01691` | idéntico | |
+| `Makefile` | `3ff684f01691` | `3ff684f01691` | adaptado | Sin geodatos, demos ni presentaciones; nombres y puertos del transcriptor |
 | `backend/alembic.ini` | `f202f0afde74` | `f202f0afde74` | idéntico | |
 | `backend/alembic/env.py` | `caec4568c342` | `caec4568c342` | idéntico | |
 | `backend/alembic/script.py.mako` | `d1e3a8f77af5` | `d1e3a8f77af5` | idéntico | |
@@ -322,13 +324,13 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/tsconfig.json` | `e8d6f7b50828` | `e8d6f7b50828` | idéntico | |
 | `frontend/tsconfig.node.json` | `6c362831a268` | `6c362831a268` | idéntico | |
 | `frontend/vite.config.ts` | `f83b3d7a02c8` | `f83b3d7a02c8` | idéntico | |
-| `nginx/README.md` | `1f7a33a69a76` | `1f7a33a69a76` | idéntico | |
-| `nginx/encabezados-seguridad.conf.template` | `dc2f32caa5e4` | `dc2f32caa5e4` | idéntico | |
-| `nginx/localizador.conf.template` | `17f7e7605204` | `17f7e7605204` | idéntico | |
-| `nginx/nginx.conf.template` | `4d7c6e30f37d` | `4d7c6e30f37d` | idéntico | |
-| `nginx/proxy-api.conf.template` | `8c0b6204604a` | `8c0b6204604a` | idéntico | |
-| `scripts/dev/base_datos.sh` | `e2b24d998d0c` | `e2b24d998d0c` | idéntico | |
-| `scripts/dev/comun.sh` | `6ed2192bc653` | `6ed2192bc653` | idéntico | |
-| `scripts/dev/instalar_wsl.sh` | `74150ae843be` | `74150ae843be` | idéntico | |
-| `scripts/dev/servicios.sh` | `0d32c0e5cc5a` | `0d32c0e5cc5a` | idéntico | |
-| `scripts/dev/verificar_copia.sh` | `0d7367e8e272` | `0d7367e8e272` | idéntico | |
+| `nginx/README.md` | `1f7a33a69a76` | `1f7a33a69a76` | adaptado | Puerto 8082 y sitio `transcriptor.conf` |
+| `nginx/encabezados-seguridad.conf.template` | `dc2f32caa5e4` | `dc2f32caa5e4` | idéntico |  |
+| `nginx/localizador.conf.template` | `17f7e7605204` | `17f7e7605204` | quitado | Renombrado a `nginx/transcriptor.conf.template`, sin /tiles/ ni el worker de MapLibre |
+| `nginx/nginx.conf.template` | `4d7c6e30f37d` | `4d7c6e30f37d` | adaptado | Incluye `transcriptor.conf` |
+| `nginx/proxy-api.conf.template` | `8c0b6204604a` | `8c0b6204604a` | adaptado | Puertos del transcriptor |
+| `scripts/dev/base_datos.sh` | `e2b24d998d0c` | `e2b24d998d0c` | adaptado | Puerto 5434 |
+| `scripts/dev/comun.sh` | `6ed2192bc653` | `6ed2192bc653` | adaptado | Entorno `~/.venvs/transcriptor` y datos en `/var/lib/transcriptor` |
+| `scripts/dev/instalar_wsl.sh` | `74150ae843be` | `74150ae843be` | adaptado | Puerto 5434 |
+| `scripts/dev/servicios.sh` | `0d32c0e5cc5a` | `0d32c0e5cc5a` | adaptado | Puertos propios del transcriptor; no choca con el monitor ni el localizador |
+| `scripts/dev/verificar_copia.sh` | `0d7367e8e272` | `0d7367e8e272` | adaptado | Contra el localizador; columna «Estado» con «quitado» |

@@ -1,20 +1,20 @@
 # nginx/
 
-Configuración del nginx propio del módulo, el punto de entrada único: <http://localhost:8081>.
+Configuración del nginx propio del módulo, el punto de entrada único: <http://localhost:8082>.
 
-A diferencia del monitor de noticias, este nginx **no es el del sistema**. `make up` arranca su propio proceso con el usuario de Linux, para que el `make down` del monitor (que apaga `service nginx`) no lo afecte. Las configuraciones se generan en cada arranque en `~/.local/state/localizador/nginx/`.
+A diferencia del monitor de noticias, este nginx **no es el del sistema**. `make up` arranca su propio proceso con el usuario de Linux, para que el `make down` del monitor (que apaga `service nginx`) no lo afecte. Las configuraciones se generan en cada arranque en `~/.local/state/transcriptor/nginx/`.
 
 | Ruta | Qué sirve |
 |---|---|
 | `/` | El frontend compilado (`frontend/dist`). |
 | `/api/v1/events` | Los avisos en vivo (Server-Sent Events, ADR-0007): sin búfer ni gzip y con 300 s de espera, para que cada aviso llegue al momento. |
-| `/api/` | Reenvía a la API (uvicorn en `127.0.0.1:API_PORT`, 8001 en desarrollo). |
+| `/api/` | Reenvía a la API (uvicorn en `127.0.0.1:API_PORT`, 8002 en desarrollo). |
 | `/tiles/` | Los PMTiles de `geodata/output/`, con soporte de peticiones Range. |
 
 | Plantilla | Qué es |
 |---|---|
 | `nginx.conf.template` | La configuración principal: PID, logs y temporales en carpetas propias. |
-| `localizador.conf.template` | El sitio. Viene del monitor (docs/piezas-del-monitor.md), sin el *mount* `/noticias/` ni las rutas largas de 240 s. |
+| `transcriptor.conf.template` | El sitio. Viene del monitor (docs/piezas-del-monitor.md), sin el *mount* `/noticias/` ni las rutas largas de 240 s. |
 | `proxy-api.conf.template` | Cómo se reenvía cada petición a la API: Host, IP real y encabezados `X-Oraculo-*`. |
 | `encabezados-seguridad.conf.template` | Encabezados de seguridad, incluidos en cada bloque que los necesita. |
 
