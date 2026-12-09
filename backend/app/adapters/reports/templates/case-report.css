@@ -1,0 +1,900 @@
+/*
+ * El PDF de casos y consultas (ADR-0005), rediseñado el 02/12/2026 a partir
+ * del reporte de ejemplo que mandó Benji («quiero algo así»). Del ejemplo
+ * queda el formato (carta, banda, hoja por número, QR, consultas, calor,
+ * coincidencias); desde el 03/12/2026 la identidad es la del sistema, sobria
+ * y formal (Benji: «dale un poquito más de diseño acorde a lo de nosotros
+ * sin perder el formato del ejemplo»):
+ *
+ * - hoja carta blanca; arriba de cada hoja, una barra azul marino de lado a
+ *   lado con el logo de Oráculo, el número en blanco y una línea fina cian;
+ * - azul marino y cian como único acento, discreto: barras finas en los
+ *   títulos de sección, la fila más reciente y el título del mapa grande;
+ *   nada de neón ni de los lilas y mentas del ejemplo;
+ * - rótulos chicos en mayúsculas espaciadas; esquinas rectas (sin píldoras:
+ *   las marcas A1/B1 son rectángulos con esquinas mínimas); tablas limpias
+ *   con líneas horizontales y zebra tenue;
+ * - letras del sistema (las mismas de la interfaz, frontend/src/styles/
+ *   index.css): desde el 03/12/2026 TODO el texto va en Orbitron, como en
+ *   la pantalla (Benji: «el texto del reporte está muy de Arial, muy de
+ *   Word… a TODO el texto en general, no solo a los títulos»). Orbitron
+ *   solo viene en 400 y 700: el texto corrido va en 400, más chico y con
+ *   más interlineado para que se lea en carta, y lo «negrito» es 700 (nunca
+ *   500, que Pango resolvería a 400). Orbitron trae los acentos, la ñ, ¿ y
+ *   ¡; Noto Sans queda de respaldo solo para lo que le falta (·, «, », ©).
+ *   Las etiquetas de los mapas (track_map.py y street_svg.py) también van
+ *   en Orbitron, medidas con su ancho real (map_text.py): el PDF ya no
+ *   lleva Roboto.
+ *
+ * Ya no usa report.css del monitor (portada oscura y fuentes Barlow).
+ *
+ * Ojo con WeasyPrint: no toma string-set dentro de flex, no pinta
+ * radialGradient ni linearGradient en SVG (sí en CSS) y sus cajas de margen
+ * de la hoja no saben de flex: por eso todo va en tablas.
+ */
+
+@font-face {
+  font-family: "Orbitron Reporte";
+  src: url("orbitron-400.woff2") format("woff2");
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Orbitron Reporte";
+  src: url("orbitron-700.woff2") format("woff2");
+  font-weight: 700;
+}
+
+@font-face {
+  font-family: "Noto Sans Reporte";
+  src: url("NotoSans-Regular.ttf");
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Noto Sans Reporte";
+  src: url("NotoSans-Bold.ttf");
+  font-weight: 700;
+}
+
+:root {
+  /* La barra y el texto fuerte. */
+  --navy: #18283e;
+  /* El cian de Oráculo (--hud-cyan del sistema): la línea de la barra. */
+  --cyan: #00d2ff;
+  /* El mismo cian, más oscuro, para que en papel blanco se lea como acento
+     discreto y no como neón (el tono bajo del degradado del logo, #0090bb). */
+  --accent: #0090bb;
+  /* Fondo muy claro del acento: la fila más reciente y el mapa grande. */
+  --accent-soft: #e8f5fa;
+  /* Fondo de los títulos de sección: el azul marino casi blanco. */
+  --navy-soft: #edf1f6;
+  --ink: #2c3440;
+  --label: #3d4654;
+  /* Un poco más oscuro que el gris de antes (#6b7380): Orbitron 400 es
+     delgada y en gris claro se perdía en papel. */
+  --muted: #5a626e;
+  --line: #e3e6eb;
+  --line-strong: #cfd5dd;
+  --row: #f4f5f7;
+  /* La zebra de las tablas: apenas se nota. */
+  --zebra: #f7f9fb;
+  --amber-soft: #fdf1d8;
+  --red-soft: #fbe3e1;
+  --link: #0a6f8f;
+  /* Las esquinas: rectas, con lo mínimo para que no se vean cortadas. */
+  --corner: 1pt;
+  /* Los rótulos chicos en mayúsculas espaciadas. */
+  --caps-spacing: 0.1em;
+  /* Todo el texto en Orbitron, como la interfaz; Noto Sans solo para las
+     letras que Orbitron no trae (·, «, », ©). */
+  --text: "Orbitron Reporte", "Noto Sans Reporte", sans-serif;
+  --title: var(--text);
+  /* La pastilla del logo de la compañía (los mismos valores de
+     frontend/src/styles/operadores.css, commit 1532b53): fondo blanco
+     apenas frío y anillo gris medio al 45 %; la de Telcel, su azul de marca
+     con la palabra en blanco (Benji, 03/12/2026). */
+  --logo-fill: #f5f8fc;
+  --logo-fill-telcel: #0a4a9c;
+  --logo-ring: rgba(148, 163, 184, 0.45);
+  /* Alto de la pastilla: menos que el renglón, para no empujarlo (Benji los
+     pidió un poco más chicos el 03/12/2026). */
+  --logo-height: 1.1em;
+  /* Aire a los lados para que el logo no toque la orilla. */
+  --logo-padding: 0.36em;
+  /* Entre dos pastillas (un número que respondió por las dos compañías). */
+  --logo-gap: 0.3em;
+  /* Alto de cada logo dentro de la pastilla (Altán más, por sus puntos). */
+  --logo-telcel: 0.62em;
+  --logo-altan: 0.78em;
+  /* El nombre transparente encima del logo: del ancho aproximado del logo,
+     para que al seleccionarlo se marque la pastilla y no más. */
+  --logo-name: 0.8em;
+}
+
+/* La barra azul marino de orilla a orilla son las cajas del margen de
+   arriba pintadas (las dos esquinas, la izquierda con el teléfono y la
+   derecha con la marca, con anchos que suman toda la hoja), con la línea
+   cian abajo. El fondo de la hoja no sirve: WeasyPrint lo acomoda desde
+   donde empieza el texto, no desde la orilla. */
+@page {
+  size: letter;
+  margin: 40pt 16pt 26pt;
+
+  @top-left-corner {
+    content: "";
+    background: #18283e;
+    border-bottom: 1.2pt solid #00d2ff;
+  }
+
+  /* La izquierda lleva solo el título (la carpeta o el número). */
+  @top-left {
+    content: string(band, first);
+    width: 72%;
+    background: #18283e;
+    border-bottom: 1.2pt solid #00d2ff;
+    vertical-align: middle;
+    font: 700 9.5pt "Orbitron Reporte", "Noto Sans Reporte", sans-serif;
+    letter-spacing: 0.02em;
+    color: #ffffff;
+  }
+
+  /* La marca a la derecha, con el logo de Oráculo pegado a su lado (Benji,
+     03/12/2026: «debería estar al lado de lo que dice ORÁCULO ·
+     LOCALIZADOR»). El logo es el fondo de esta caja, en la orilla derecha;
+     el relleno de la derecha le deja su lugar más un respiro, así el texto
+     termina justo antes del logo. La imagen la pone la plantilla, que tiene
+     el data:. Mide 18 pt: la figura ocupa poco más de la mitad de su
+     cuadro, así se ve como de dos renglones de la marca; el relleno es el
+     logo más 3 pt de respiro. */
+  @top-right {
+    content: "ORÁCULO · LOCALIZADOR";
+    width: 28%;
+    padding-right: 21pt;
+    background: #18283e no-repeat right center / 18pt 18pt;
+    border-bottom: 1.2pt solid #00d2ff;
+    text-align: right;
+    vertical-align: middle;
+    font: 700 6.8pt "Orbitron Reporte", "Noto Sans Reporte", sans-serif;
+    letter-spacing: 0.12em;
+    color: #c5d3e3;
+  }
+
+  @top-right-corner {
+    content: "";
+    background: #18283e;
+    border-bottom: 1.2pt solid #00d2ff;
+  }
+
+  @bottom-left {
+    font: 400 5.8pt "Orbitron Reporte", "Noto Sans Reporte", sans-serif;
+    color: #8a93a0;
+  }
+
+  @bottom-right {
+    content: "Página " counter(page) " de " counter(pages);
+    font: 400 5.8pt "Orbitron Reporte", "Noto Sans Reporte", sans-serif;
+    color: #8a93a0;
+  }
+}
+
+html {
+  /* Orbitron 400 es delgada y ancha: 7 pt con interlineado amplio se lee
+     en carta. Con 7.5 pt los datos de la carpeta ya se partían en dos
+     renglones y la hoja de cada número quedaba justa. */
+  font: 400 7pt/1.45 var(--text);
+  color: var(--ink);
+}
+
+body {
+  margin: 0;
+}
+
+b,
+strong,
+th {
+  font-weight: 700;
+}
+
+p {
+  margin: 0;
+}
+
+small {
+  font-size: 0.86em;
+  color: var(--muted);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+/* El texto de la barra de arriba: no se ve en la hoja, solo alimenta
+   string(band). */
+.band {
+  string-set: band content();
+  height: 0;
+  overflow: hidden;
+  margin: 0;
+}
+
+/* Cada número empieza en hoja nueva (su hoja y su histórico); el cierre
+   también, si trae el mapa de calor o tablas. */
+.sheet,
+.history,
+.closing-break {
+  break-before: page;
+}
+
+body > section:first-child {
+  break-before: auto;
+}
+
+/* --------------------------------------------------------- Palomita y tache */
+
+.mark {
+  display: inline-block;
+  width: 9pt;
+  height: 9pt;
+  vertical-align: -2pt;
+}
+
+.swatch {
+  display: inline-block;
+  min-width: 9pt;
+  margin-right: 4pt;
+  padding: 0.4pt 2.5pt;
+  border: 0.6pt solid var(--navy);
+  border-radius: var(--corner);
+  font: 700 6.3pt var(--text);
+  text-align: center;
+  color: var(--navy);
+  vertical-align: 0.5pt;
+}
+
+.phone {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.coords {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------- Títulos */
+
+.kicker {
+  margin: 10pt 0 2pt;
+  font: 700 6.5pt var(--title);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.doc-title {
+  margin: 0 0 3pt;
+  font: 700 17pt/1.2 var(--title);
+  color: var(--navy);
+}
+
+.doc-sub {
+  margin: 0 0 9pt;
+  font-size: 8pt;
+  color: var(--muted);
+}
+
+/* Los títulos de página («Consultas», «¿Dónde se registraron más geos?»):
+   centrados y grandes, como el formato del ejemplo, con una raya cian
+   corta debajo. */
+.page-title {
+  margin: 10pt 0 3pt;
+  font: 700 14pt/1.2 var(--title);
+  letter-spacing: 0.04em;
+  text-align: center;
+  color: var(--navy);
+}
+
+.page-title::after {
+  content: "";
+  display: block;
+  width: 28pt;
+  margin: 4pt auto 0;
+  border-bottom: 1.2pt solid var(--accent);
+}
+
+.page-sub {
+  margin: 0 0 8pt;
+  font-size: 7pt;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--muted);
+}
+
+.block-title {
+  margin: 12pt 0 4pt;
+  padding: 2pt 0 2pt 5pt;
+  border-left: 2pt solid var(--accent);
+  border-bottom: 0.6pt solid var(--line-strong);
+  font: 700 7.4pt var(--title);
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
+  color: var(--navy);
+}
+
+.block-sub {
+  margin: 0 0 5pt;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.keep,
+.figure-block {
+  break-inside: avoid;
+}
+
+.notes p {
+  margin: 0 0 4pt;
+  font-size: 7.5pt;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+/* ------------------------------------------------------------ Tablas */
+
+table {
+  border-collapse: collapse;
+}
+
+table.facts {
+  width: 100%;
+  table-layout: fixed;
+}
+
+table.facts th,
+table.facts td {
+  padding: 3pt 5pt;
+  border-bottom: 0.5pt solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+table.facts th {
+  width: 17%;
+  background: var(--navy-soft);
+  color: var(--label);
+  font-size: 5.8pt;
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
+}
+
+
+table.grid {
+  width: 100%;
+}
+
+/* Solo líneas horizontales: la tabla se lee por renglón. */
+table.grid th,
+table.grid td {
+  padding: 3pt 4pt;
+  border: 0;
+  border-bottom: 0.5pt solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+
+table.grid thead th {
+  padding-top: 4pt;
+  padding-bottom: 3.5pt;
+  border-top: 0.6pt solid var(--line-strong);
+  border-bottom: 1pt solid var(--navy);
+  font: 700 5.4pt var(--title);
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
+  color: var(--navy);
+  background: #ffffff;
+}
+
+table.grid tbody tr:nth-child(even) td {
+  background: var(--zebra);
+}
+
+table.grid tr {
+  break-inside: avoid;
+}
+
+table.grid .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+table.grid .center {
+  text-align: center;
+}
+
+/* -------------------------------------------------------- Mapas (figuras) */
+
+svg.map {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.map-figure {
+  margin: 0;
+  border: 0.6pt solid var(--line-strong);
+}
+
+.map-figure figcaption {
+  padding: 3pt 5pt;
+  border-top: 0.6pt solid var(--line-strong);
+  font-size: 6.6pt;
+  color: var(--muted);
+}
+
+.legend-item {
+  display: inline-block;
+  margin-right: 10pt;
+}
+
+/* La ruta de cada número: su color con el borde oscuro del mapa. */
+.legend-item i.line {
+  display: inline-block;
+  width: 14pt;
+  height: 3pt;
+  margin-right: 4pt;
+  border: 0.8pt solid var(--navy);
+  border-radius: 0;
+  vertical-align: 1pt;
+}
+
+.legend-item i.ring {
+  display: inline-block;
+  width: 8pt;
+  height: 8pt;
+  margin-right: 3pt;
+  border: 0.8pt dashed var(--navy);
+  border-radius: 50%;
+  vertical-align: -1.5pt;
+}
+
+/* ------------------------------------------------- Hoja de cada número */
+
+table.sheet-top {
+  width: 100%;
+  table-layout: fixed;
+}
+
+table.sheet-top > tbody > tr > td,
+table.sheet-top > tr > td {
+  padding: 0;
+  vertical-align: top;
+}
+
+td.side {
+  width: 32%;
+  border-right: 0.6pt solid var(--line-strong);
+}
+
+.carrier-row {
+  padding: 5pt 6pt 4pt;
+  border-bottom: 0.6pt solid var(--line-strong);
+}
+
+.carrier-row .mark {
+  width: 15pt;
+  height: 15pt;
+  margin-right: 5pt;
+  vertical-align: -3.5pt;
+}
+
+.carrier {
+  margin-right: 6pt;
+  font: 700 13pt var(--text);
+  color: var(--navy);
+}
+
+/* El logo de la compañía (carrier_logos.py), la misma pastilla de la
+   interfaz (frontend/src/styles/operadores.css): Telcel en blanco sobre su
+   azul #0a4a9c; Altán en rojo sobre #f5f8fc; las dos con anillo gris.
+   WeasyPrint no pinta box-shadow, así que
+   el anillo es un borde fino. Todo mide en em: toma el tamaño de la letra de
+   su celda (6.8 pt en el histórico, 13 pt junto a la palomita) y queda más
+   bajo que el renglón, así que la fila no crece. */
+.carrier-logo {
+  position: relative;
+  display: inline-block;
+  height: var(--logo-height);
+  padding: 0 var(--logo-padding);
+  border: 0.5pt solid var(--logo-ring);
+  border-radius: var(--logo-height);
+  background: var(--logo-fill);
+  line-height: var(--logo-height);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.carrier-logo--fuente_a {
+  background: var(--logo-fill-telcel);
+}
+
+.carrier-logo + .carrier-logo {
+  margin-left: var(--logo-gap);
+}
+
+.carrier-logo img {
+  height: var(--logo-telcel);
+  vertical-align: middle;
+}
+
+/* Altán trae los puntos y el acento arriba: un poco más alto para que sus
+   letras se vean del tamaño de las de Telcel (igual que en la interfaz). */
+.carrier-logo--fuente_b img {
+  height: var(--logo-altan);
+}
+
+/* El nombre, encima del logo y transparente: no se ve, pero queda como
+   texto del PDF (se busca, se selecciona y se copia). Con display: none o
+   como alt de la imagen WeasyPrint no lo escribe en el PDF. */
+.carrier-name {
+  position: absolute;
+  top: 0;
+  left: var(--logo-padding);
+  color: transparent;
+  font-size: var(--logo-name);
+}
+
+table.kv {
+  width: 100%;
+  table-layout: fixed;
+}
+
+table.kv th,
+table.kv td {
+  padding: 1.15pt 6pt;
+  text-align: left;
+  border-bottom: 0.5pt solid #ffffff;
+  word-wrap: break-word;
+}
+
+table.kv tr.k th {
+  padding-top: 1.8pt;
+  background: #ffffff;
+  font-size: 5.4pt;
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+table.kv tr.v td {
+  padding-bottom: 1.8pt;
+  background: #ffffff;
+  border-bottom: 0.5pt solid var(--line);
+  font-size: 7pt;
+  color: var(--ink);
+}
+
+/* Los grupos de la ficha («Ubicación de la antena», «Red», «Dispositivo»). */
+table.kv tr.section th {
+  padding-top: 2.6pt;
+  padding-bottom: 2.4pt;
+  background: var(--navy-soft);
+  border-left: 2pt solid var(--accent);
+  border-bottom: 0.5pt solid var(--line-strong);
+  font: 700 5.8pt var(--title);
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
+  color: var(--navy);
+}
+
+table.kv tr.qr-row td {
+  padding: 5pt 6pt 6pt;
+  text-align: center;
+  border-bottom: 0.5pt solid var(--line);
+}
+
+.qr-box svg {
+  display: block;
+  width: 64pt;
+  height: 64pt;
+  margin: 0 auto 3pt;
+}
+
+.qr-link {
+  display: block;
+  font-size: 5.6pt;
+  line-height: 1.3;
+  color: var(--link);
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.strip {
+  padding: 4pt 8pt;
+  border-left: 2pt solid transparent;
+  font-size: 7.4pt;
+  font-weight: 700;
+}
+
+.strip-ok {
+  background: var(--accent-soft);
+  border-left-color: var(--accent);
+  border-bottom: 0.6pt solid var(--line-strong);
+  color: var(--navy);
+}
+
+.strip-old {
+  background: var(--amber-soft);
+  border-left-color: #d9a441;
+  border-bottom: 0.6pt solid #f0cf8a;
+  color: #6b4a0c;
+}
+
+.strip-none {
+  background: var(--red-soft);
+  border-left-color: #d64541;
+  border-bottom: 0.6pt solid #f0b7b1;
+  color: #7a2620;
+}
+
+.strip-alt {
+  padding: 3pt 8pt 2.6pt;
+  background: var(--navy-soft);
+  border-left-color: var(--accent);
+  border-top: 0.6pt solid var(--line-strong);
+  border-bottom: 0.6pt solid var(--line-strong);
+  font: 700 5.8pt var(--title);
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
+  color: var(--navy);
+}
+
+.map-empty {
+  background: #f1f3f6;
+  color: var(--muted);
+  text-align: center;
+}
+
+.map-empty p {
+  padding: 0 30pt;
+  font-size: 7.5pt;
+}
+
+/* Del alto del mapa grande (track_map.LOCATION_FRAME a ~394 pt de ancho).
+   Sin trayecto, su recuadro ya no se dibuja (Benji, 08/12/2026). */
+.map-empty-main {
+  height: 233pt;
+  padding-top: 80pt;
+}
+
+.map-empty-main .mark {
+  width: 22pt;
+  height: 22pt;
+  margin-bottom: 8pt;
+}
+
+/* El equipo, abajo de la hoja: foto y tabla de cuatro columnas. */
+table.device {
+  width: 100%;
+  margin-top: 0;
+  table-layout: fixed;
+  border-top: 0.6pt solid var(--line-strong);
+  border-bottom: 0.6pt solid var(--line-strong);
+  break-inside: avoid;
+}
+
+table.device td.photo {
+  width: 14%;
+  padding: 5pt;
+  text-align: center;
+  vertical-align: middle;
+  border-right: 0.6pt solid var(--line);
+}
+
+table.device td.photo img {
+  max-width: 100%;
+  max-height: 96pt;
+}
+
+.photo-empty {
+  padding: 30pt 0;
+  background: #f1f3f6;
+  color: var(--muted);
+  font-size: 6.5pt;
+}
+
+table.device td.device-body {
+  padding: 0;
+  vertical-align: top;
+}
+
+.device-title {
+  padding: 3.5pt 6pt 3pt;
+  border-left: 2pt solid var(--accent);
+  font-size: 8pt;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.device-body > p.muted {
+  padding: 0 6pt 6pt;
+}
+
+table.specs {
+  width: 100%;
+  table-layout: fixed;
+}
+
+table.specs th,
+table.specs td {
+  padding: 1.6pt 6pt;
+  border-top: 0.5pt solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  font-size: 6.3pt;
+  overflow-wrap: break-word;
+}
+
+/* Solo los rótulos llevan ancho: WeasyPrint suma el relleno a los
+   porcentajes y, con ancho en todas las celdas, la tabla se salía de la
+   hoja. Los valores se reparten lo que queda. */
+table.specs th {
+  width: 13%;
+  font-size: 5.4pt;
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+table.specs td {
+  color: #4b5462;
+}
+
+table.specs tr:nth-child(odd) th,
+table.specs tr:nth-child(odd) td {
+  background: var(--zebra);
+}
+
+.credit {
+  padding: 2pt 6pt 3pt;
+  border-top: 0.5pt solid var(--line);
+  font-size: 5.6pt;
+  color: var(--muted);
+}
+
+/* ------------------------------------------------ Consultas de cada número */
+
+table.history-table td {
+  font-size: 6.8pt;
+}
+
+table.history-table .col-mark {
+  width: 9%;
+}
+
+table.history-table .col-tag {
+  width: 6%;
+}
+
+table.history-table .col-when {
+  width: 16%;
+}
+
+table.history-table .col-company {
+  width: 9%;
+}
+
+table.history-table .col-radius {
+  width: 8%;
+}
+
+table.history-table .col-leg {
+  width: 9%;
+}
+
+table.history-table td.when {
+  white-space: nowrap;
+}
+
+/* La más reciente: el fondo claro del acento con su raya cian a la izquierda. */
+table.history-table tr.latest td {
+  background: var(--accent-soft);
+  border-bottom: 0.6pt solid var(--line-strong);
+}
+
+table.history-table tr.latest td:first-child {
+  border-left: 2pt solid var(--accent);
+}
+
+table.history-table tr.unlocated td {
+  color: var(--muted);
+}
+
+/* La marca de la consulta («A1»): rectángulo con esquinas mínimas. */
+.tag {
+  display: inline-block;
+  min-width: 12pt;
+  padding: 0.3pt 2pt;
+  border: 0.6pt solid var(--line-strong);
+  border-radius: var(--corner);
+  font-size: 6.2pt;
+  font-weight: 700;
+  text-align: center;
+  color: var(--label);
+  background: #ffffff;
+}
+
+.table-note {
+  margin-top: 5pt;
+  font-size: 6.6pt;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- Cierre */
+
+table.places .rank {
+  display: inline-block;
+  min-width: 10pt;
+  padding: 0.3pt 2pt;
+  border: 1.2pt solid var(--navy);
+  border-radius: var(--corner);
+  font: 700 6.4pt var(--title);
+  text-align: center;
+  color: var(--navy);
+}
+
+table.places,
+table.shared {
+  margin-top: 6pt;
+}
+
+table.shared .visit {
+  margin: 1pt 0;
+}
+
+.howto {
+  margin: 0 0 6pt;
+  padding-left: 12pt;
+  font-size: 7pt;
+  line-height: 1.6;
+}
+
+.howto li {
+  margin-bottom: 2pt;
+}
+
+.confidential {
+  padding: 5pt 7pt;
+  border-left: 2pt solid var(--accent);
+  background: var(--row);
+  font-size: 6.8pt;
+  line-height: 1.55;
+  color: var(--label);
+}
+
+/* «Coincidencias» (03/12/2026): dos números cerca en lugar y hora, con
+   cada consulta en su celda (número, etiqueta, hora, compañía y lugar). */
+table.coincidences {
+  margin-top: 6pt;
+}
+
+table.coincidences td {
+  vertical-align: top;
+}
+
+table.coincidences .coincidence-number,
+table.coincidences .coincidence-stop {
+  margin-bottom: 1pt;
+}
+
+table.coincidences .carrier-logo {
+  margin-left: 2pt;
+  vertical-align: middle;
+}
+
+.no-coincidences {
+  margin: 4pt 0 0;
+  font: 700 7pt var(--title);
+  color: var(--muted);
+}

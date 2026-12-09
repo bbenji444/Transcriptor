@@ -1,0 +1,468 @@
+/*
+ * Estilos globales: carga Tailwind CSS v4, el tema Oráculo y el modo oscuro.
+ *
+ * Tema Oráculo (F12.7a, plan F12 §9.1): homologado con OSINT Oráculo
+ * (app/static/osint/resultados.css del servidor, 26/10/2026): fondo #050505,
+ * cian #00d2ff, texto #e0f7fa, títulos en Orbitron y texto en Roboto. Las
+ * fuentes van autoalojadas (src/assets/fonts): nada se descarga de internet.
+ *
+ * Del 30/10/2026 (Benji: «algo que se vea más moderno pero tampoco tan
+ * exagerado») al 17/11/2026: títulos, botones y etiquetas en Exo 2 y el
+ * texto en Inter. Orbitron quedaba solo en el logo.
+ *
+ * Desde el 17/11/2026 se homologa con Oráculo core (servidor OraculoApp,
+ * docs/design_system.md, «consola HUD»): Orbitron en títulos, botones,
+ * etiquetas y cifras, y Roboto en el texto, como en Oráculo. Benji lo pidió
+ * «para que veamos», con un commit propio para regresar si no le gusta;
+ * por eso Exo 2 e Inter siguen cargadas abajo (ver ADR-0037).
+ *
+ * En lugar de tocar cada componente, se redefinen las escalas `slate` (fondos
+ * y textos) y `sky` (acento) de Tailwind con los tonos de Oráculo: toda la
+ * interfaz cambia de una vez y sigue usando las mismas clases.
+ *
+ * La especificación (14.5) pide modo oscuro por defecto con alternativa
+ * clara; por eso `dark` se activa con la clase .dark en <html> y no con la
+ * preferencia del sistema operativo.
+ */
+@import 'tailwindcss';
+/* En la capa de componentes: las utilidades de Tailwind (p-5, border-rose-…)
+   pueden ajustar cada pieza de la consola táctica. */
+@import './hud.css' layer(components);
+/* El diseño «Centro de mando» (?mando), con las mismas piezas. */
+@import './mando.css' layer(components);
+/* El destello en reposo de los botones principales (todas las pestañas). */
+@import './destello.css' layer(components);
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@font-face {
+  font-family: 'Orbitron';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/orbitron-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Orbitron';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/orbitron-700.woff2') format('woff2');
+}
+/* Exo 2 e Inter: subconjunto latino de @fontsource 5.3.0 (OFL), con su
+   SHA-256 en src/assets/fonts/README.md. Desde el 17/11/2026 no las usa
+   ningún token y el navegador no descarga una letra que no se usa: se
+   quedan mientras Benji decide entre ellas y la letra de Oráculo. */
+@font-face {
+  font-family: 'Exo 2';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/exo-2-latin-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Exo 2';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/exo-2-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Exo 2';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/exo-2-latin-700-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/inter-latin-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/inter-latin-500-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('../assets/fonts/inter-latin-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../assets/fonts/inter-latin-700-normal.woff2') format('woff2');
+}
+/* Iconos de Material Icons (ADR-0108; los usa ui/Icon.tsx). Oráculo los carga
+   de Google; aquí van autoalojados. `block`: mientras llega la letra no se ve
+   el nombre del icono («close») en su lugar. */
+@font-face {
+  font-family: 'Material Icons';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('../assets/fonts/material-icons-v145.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Roboto';
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url('../assets/fonts/roboto-300.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Roboto';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/roboto-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Roboto';
+  font-style: normal;
+  font-weight: 500 700;
+  font-display: swap;
+  src: url('../assets/fonts/roboto-500.woff2') format('woff2');
+}
+
+@theme {
+  /* Texto que se lee o se escribe: Roboto, el --font-body de Oráculo. */
+  --font-sans: 'Roboto', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Títulos, botones, etiquetas y cifras: Orbitron, el --font-head de
+     Oráculo. Solo hay pesos 400 y 700; el 500 y el 600 toman el más cercano. */
+  --font-display: 'Orbitron', 'Roboto', sans-serif;
+  /* La marca de Oráculo (el logo). */
+  --font-brand: 'Orbitron', 'Roboto', sans-serif;
+
+  /* Fondos y textos de Oráculo (--fondo, --papel-solido, --texto, --texto-2,
+     --texto-3), con los pasos intermedios interpolados. */
+  --color-slate-50: #f2fdff;
+  --color-slate-100: #e0f7fa;
+  --color-slate-200: #c4e3e8;
+  --color-slate-300: #a8c5cb;
+  --color-slate-400: #809699;
+  --color-slate-500: #5f7377;
+  --color-slate-600: #3f5256;
+  --color-slate-700: #22343a;
+  --color-slate-800: #122128;
+  --color-slate-900: #0a1218;
+  --color-slate-950: #050505;
+
+  /* Acento cian de Oráculo (--a1 #005f7f, --a2 #0090b8, --a3 #00d2ff). */
+  --color-sky-50: #e6fbff;
+  --color-sky-100: #c7f5ff;
+  --color-sky-200: #9aeeff;
+  --color-sky-300: #7ee9ff;
+  --color-sky-400: #00d2ff;
+  --color-sky-500: #00b4e0;
+  --color-sky-600: #0090b8;
+  --color-sky-700: #00739a;
+  --color-sky-800: #005f7f;
+  --color-sky-900: #004660;
+  --color-sky-950: #002a3a;
+
+  /* Colores de estado de Oráculo core (--jarvis-success, --jarvis-warning y
+     --jarvis-danger de su global.css, 17/11/2026): el tono 400 es el suyo y
+     los demás pasos se mezclan con blanco (50-300) o con negro (500-950).
+     Así los ~200 usos de emerald, amber y rose en los .tsx (con datos, aviso
+     y error) dicen lo mismo que en Oráculo sin tocar cada componente. */
+  --color-emerald-50: #e6fff5;
+  --color-emerald-100: #c7ffe9;
+  --color-emerald-200: #99ffd8;
+  --color-emerald-300: #66ffc4;
+  --color-emerald-400: #00ff9d;
+  --color-emerald-500: #00e08a;
+  --color-emerald-600: #00b26e;
+  --color-emerald-700: #008c56;
+  --color-emerald-800: #007347;
+  --color-emerald-900: #005434;
+  --color-emerald-950: #00331f;
+
+  --color-amber-50: #fff7e9;
+  --color-amber-100: #ffeece;
+  --color-amber-200: #ffdfa6;
+  --color-amber-300: #ffd079;
+  --color-amber-400: #ffb020;
+  --color-amber-500: #e09b1c;
+  --color-amber-600: #b27b16;
+  --color-amber-700: #8c6112;
+  --color-amber-800: #734f0e;
+  --color-amber-900: #543a0b;
+  --color-amber-950: #332306;
+
+  --color-rose-50: #ffebeb;
+  --color-rose-100: #ffd2d2;
+  --color-rose-200: #ffadad;
+  --color-rose-300: #ff8585;
+  --color-rose-400: #ff3333;
+  --color-rose-500: #e02d2d;
+  --color-rose-600: #b22424;
+  --color-rose-700: #8c1c1c;
+  --color-rose-800: #731717;
+  --color-rose-900: #541111;
+  --color-rose-950: #330a0a;
+
+  /* Esquinas casi rectas, como las tarjetas y botones de Oráculo (4px). Los
+     `rounded-md` a `rounded-3xl` sueltos en los .tsx quedan iguales de una
+     vez; `rounded-full` (círculos y píldoras) no cambia. */
+  --radius-md: 4px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+  --radius-2xl: 4px;
+  --radius-3xl: 4px;
+
+  /* Brillos de OSINT (--brillo, --brillo-titulo). */
+  --shadow-glow: 0 0 0 1px rgb(0 210 255 / 0.45), 0 0 18px rgb(0 210 255 / 0.35);
+}
+
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+/* Fondo Oráculo: negro con una aurora cian muy tenue arriba (como OSINT). */
+body {
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgb(0 210 255 / 0.08), transparent 70%), #050505;
+}
+
+/* Menús desplegables oscuros. La lista que abre el navegador salía blanca con
+   el texto cian claro casi ilegible (filtros de la cronología, 27/10/2026): se
+   le dan el fondo y el texto de Oráculo a cada opción. */
+select {
+  color-scheme: dark;
+}
+select option,
+select optgroup {
+  background-color: #0a1218;
+  color: #e0f7fa;
+}
+
+/* Títulos de sección: letra técnica con el espaciado de OSINT. */
+.titulo-oraculo {
+  font-family: var(--font-display);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* Animaciones de Explorar (ADR-0017): fichas y paneles aparecen suavemente y
+   las barras de las gráficas crecen desde abajo. */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* --- Encabezado (ADR-0108) ------------------------------------------------
+   Sin franja (Benji, 17/11/2026: «ese rectángulo feo… no se tiene que ver»).
+   Antes era la franja oscura de Oráculo core con su línea cian abajo; con el
+   menú a la izquierda, arriba solo flotan la marca y la sesión sobre el globo
+   o el fondo. `.encabezado` (App.tsx) ya no lleva estilo propio. */
+:root {
+  /* Alto del encabezado: Explorar dibuja el globo debajo y corre sus paneles.
+     En celular son dos renglones (ExploreGlobe usa estos 6.25rem). */
+  --header-h: 6.25rem;
+  --dock-w: 0px;
+}
+@media (min-width: 640px) {
+  :root {
+    /* El --header-h de Oráculo. */
+    --header-h: 62px;
+    /* Lo que ocupa a la izquierda el menú de secciones (.hud-dock): su ancho
+       de 72px más 14px de margen y 6px de aire. En celular el menú va en el
+       encabezado y no ocupa nada a un lado. */
+    --dock-w: 92px;
+  }
+}
+
+/* La marca: el logo de Oráculo en su círculo y «ORÁCULO» (.oraculo-logo). */
+.oraculo-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 4px;
+  color: var(--color-slate-100);
+  font: 400 1.3rem/1 var(--font-brand);
+  letter-spacing: 4px;
+  text-shadow: 0 0 12px rgb(0 210 255 / 0.35);
+  text-transform: uppercase;
+  white-space: nowrap;
+  user-select: none;
+}
+a.oraculo-logo:focus-visible {
+  outline: 2px solid #00d2ff;
+  outline-offset: 4px;
+}
+.oraculo-icon-box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-right: 2px;
+  border-radius: 50%;
+  background: rgb(0 210 255 / 0.08);
+  box-shadow:
+    0 0 0 1px rgb(0 210 255 / 0.3),
+    0 0 12px rgb(0 210 255 / 0.22);
+  transition: box-shadow 0.25s;
+}
+/* El logo es más grande que su círculo, como en Oráculo. El margen negativo
+   (la mitad de lo que sobra: (40 - 50) / 2) lo centra; sin él se salía solo
+   hacia la derecha y abajo y el monito se veía chueco (Benji, 17/11/2026). */
+.oraculo-icon-box img {
+  width: 50px;
+  height: 50px;
+  margin: -5px;
+  max-width: none;
+  filter: drop-shadow(0 0 4px rgb(0 210 255 / 0.8));
+}
+a.oraculo-logo:hover .oraculo-icon-box {
+  box-shadow:
+    0 0 0 1px rgb(0 210 255 / 0.6),
+    0 0 20px rgb(0 210 255 / 0.4);
+}
+/* En celular «ORÁCULO» se quita para que quepa la sesión en el mismo
+   renglón: quedan el logo y la etiqueta «NOTICIAS». */
+@media (max-width: 639px) {
+  .oraculo-logo-text {
+    display: none;
+  }
+}
+@media (max-width: 639px) {
+  .oraculo-icon-box {
+    width: 32px;
+    height: 32px;
+  }
+  .oraculo-icon-box img {
+    width: 40px;
+    height: 40px;
+    margin: -4px;
+  }
+}
+
+/* Las pestañas se deslizan si no caben, pero sin la barra gris de Windows. */
+.sin-barra {
+  scrollbar-width: none;
+}
+.sin-barra::-webkit-scrollbar {
+  display: none;
+}
+
+/* Las pestañas del encabezado están en hud.css (.hud-tabs, HudTabs). */
+
+/* Fondo de Oráculo fuera de Explorar (body de su global.css): negro, un
+   resplandor cian apenas visible al centro y una cuadrícula de 50 px. Encima
+   va la constelación (Constellation). */
+.fondo-oraculo {
+  background-color: #050505;
+  background-image:
+    radial-gradient(circle at 50% 50%, rgb(0 210 255 / 0.03) 0%, transparent 60%),
+    linear-gradient(rgb(0 255 255 / 0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(0 255 255 / 0.02) 1px, transparent 1px);
+  background-size:
+    100% 100%,
+    50px 50px,
+    50px 50px;
+}
+
+/* Los controles del globo (acercar, alejar, brújula) bajan al hueco del
+   encabezado: el mapa se dibuja también detrás de él. */
+.globo-bajo-encabezado .maplibregl-ctrl-top-right {
+  top: var(--header-h);
+}
+
+/* Velo sobre el universo de la pantalla de entrada: oscurece las
+   estrellas lo justo para leer (más en el centro, donde va el texto) y deja
+   una aurora cian que se mueve muy despacio. Solo se mueven capas con
+   `transform`: lo hace la tarjeta sin volver a dibujar la página. */
+.velo-universo {
+  overflow: hidden;
+  background:
+    /* El centro, un poco más claro desde el 27/10 (Benji): 0.55 y 0.35
+       en lugar de 0.72 y 0.45. */
+    radial-gradient(
+      ellipse 75% 65% at 50% 45%,
+      rgb(5 5 5 / 0.55),
+      rgb(5 5 5 / 0.35) 70%,
+      transparent
+    ),
+    linear-gradient(to bottom, rgb(5 5 5 / 0.35), rgb(5 5 5 / 0.55) 40%, rgb(5 5 5 / 0.75));
+}
+.velo-universo::before,
+.velo-universo::after {
+  content: '';
+  position: absolute;
+  width: 70vmax;
+  height: 70vmax;
+  border-radius: 50%;
+  will-change: transform;
+}
+.velo-universo::before {
+  top: -35vmax;
+  left: -10vmax;
+  /* Auroras más tenues desde el 27/10 (Benji: que resalte el universo). */
+  background: radial-gradient(circle, rgb(0 210 255 / 0.09), transparent 65%);
+  animation: aurora-a 38s ease-in-out infinite alternate;
+}
+.velo-universo::after {
+  bottom: -40vmax;
+  right: -15vmax;
+  background: radial-gradient(circle, rgb(0 95 127 / 0.16), transparent 65%);
+  animation: aurora-b 46s ease-in-out infinite alternate;
+}
+@keyframes aurora-a {
+  to {
+    transform: translate(28vmax, 8vmax) scale(1.15);
+  }
+}
+@keyframes aurora-b {
+  to {
+    transform: translate(-24vmax, -10vmax) scale(1.2);
+  }
+}
+
+/* Capa de los paneles de Explorar, debajo del encabezado. No atrapa clics (el
+   globo de atrás se sigue arrastrando), pero cada panel adentro sí, salvo que
+   diga `pointer-events-none`: `:where` no suma especificidad y la clase gana. */
+.capa-paneles {
+  pointer-events: none;
+}
+:where(.capa-paneles > *) {
+  pointer-events: auto;
+}
+
+/* "Menos movimiento" del sistema: sin animaciones de interfaz. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
