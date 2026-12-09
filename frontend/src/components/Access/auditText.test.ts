@@ -71,38 +71,48 @@ describe('frases de la bitácora', () => {
     ).toBe('Benjamín editó a Pepe López');
   });
 
-  it('casos, conceptos y vínculos usan su nombre', () => {
-    expect(describeAudit(event('case.created', { after: { name: 'Fosa SLP' } }), PEOPLE).text).toBe(
-      'Benjamín creó el caso «Fosa SLP»',
-    );
+  it('casos y diccionario usan su nombre', () => {
+    expect(
+      describeAudit(event('case.created', { after: { name: 'Robo Polanco' } }), PEOPLE),
+    ).toMatchObject({
+      text: 'Benjamín creó el caso «Robo Polanco»',
+      group: 'cases',
+    });
     expect(describeAudit(event('case.viewed'), PEOPLE).text).toBe('Benjamín abrió un caso');
     expect(
-      describeAudit(event('concept.deleted', { before: { name: 'Secuestro' } }), PEOPLE).text,
-    ).toBe('Benjamín borró el concepto «Secuestro»');
-    expect(
-      describeAudit(
-        event('relationship.confirmed', {
-          entity_a: { label: 'FGR' },
-          entity_b: { label: 'Sinaloa' },
-        }),
-        PEOPLE,
-      ).text,
-    ).toBe('Benjamín confirmó un vínculo entre «FGR» y «Sinaloa»');
+      describeAudit(event('keyword.created', { after: { name: 'el pollo' } }), PEOPLE),
+    ).toMatchObject({ text: 'Benjamín creó la palabra «el pollo»', group: 'dictionary' });
+    expect(describeAudit(event('topic.deleted', { before: { name: 'Armas' } }), PEOPLE).text).toBe(
+      'Benjamín borró el tema «Armas»',
+    );
   });
 
-  it('la propuesta de frases dice qué se pidió y cuántas dio', () => {
-    const asked = { descripcion: 'robo de autos en Jalisco', frases: ['roban autos', 'x'] };
-    const ok = describeAudit(event('concept.terms_suggested', asked), PEOPLE);
-    const failed = describeAudit(
-      event('concept.terms_suggested', { ...asked, frases: undefined, error: 'sin frases útiles' }),
-      PEOPLE,
+  it('los créditos dicen a quién, cuántos y de cuánto a cuánto', () => {
+    expect(
+      describeAudit(event('credit.topped_up', { amount: 50, before: 10, after: 60 }), PEOPLE),
+    ).toMatchObject({
+      text: 'Benjamín recargó 50 créditos a Pepe López',
+      extra: 'de 10 a 60',
+      group: 'access',
+    });
+    expect(describeAudit(event('credit.balance_set', { before: 60, after: 0 }), PEOPLE).extra).toBe(
+      'de 60 a 0',
     );
-
-    expect(ok.text).toBe(
-      'Benjamín pidió a la IA las frases de un concepto («robo de autos en Jalisco»)',
+    expect(
+      describeAudit(
+        event('credit.price_changed', { name: 'Minuto de audio', before: 1, after: 2 }),
+        PEOPLE,
+      ),
+    ).toMatchObject({ text: 'Benjamín cambió el precio de «Minuto de audio»', extra: 'de 1 a 2' });
+    expect(
+      describeAudit(event('credit.requested', { amount: 1, note: 'Caso X' }), PEOPLE),
+    ).toMatchObject({ text: 'Benjamín pidió 1 crédito', extra: 'Caso X' });
+    expect(describeAudit(event('credit.approved', { request_id: 4 }), PEOPLE).text).toBe(
+      'Benjamín aprobó una solicitud de créditos',
     );
-    expect([ok.extra, ok.group, ok.alert]).toEqual(['2 frases', 'concepts', false]);
-    expect([failed.extra, failed.alert]).toEqual(['sin frases útiles', true]);
+    expect(describeAudit(event('credit.rejected', { request_id: 4 }), PEOPLE).text).toBe(
+      'Benjamín rechazó una solicitud de créditos',
+    );
   });
 
   it('una acción que no conoce se muestra tal cual, sin romperse', () => {
@@ -116,95 +126,13 @@ describe('frases de la bitácora', () => {
   });
 });
 
-// Lo que registra el localizador (F6 y F7): antes salía «Benjamín:
-// automatic_lookup.deleted» con la etiqueta «Otro», y los casos sin su nombre
-// («creó un caso»), porque el localizador lo guarda en `nombre` (QA, 03/12/2026).
-describe('frases de la bitácora del localizador', () => {
-  const describe_ = (action: string, details: Record<string, unknown> = {}) =>
-    describeAudit(event(action, details), PEOPLE);
-
-  it('las carpetas de casos dicen su nombre', () => {
-    const named = { nombre: 'Robo Polanco', estado: 'open' };
-    expect(describe_('case.created', named).text).toBe('Benjamín creó el caso «Robo Polanco»');
-    expect(
-      describe_('case.updated', { before: named, after: { ...named, nombre: 'Robo' } }).text,
-    ).toBe('Benjamín editó el caso «Robo»');
-    expect(describe_('case.closed', { before: named, after: named }).text).toBe(
-      'Benjamín cerró el caso «Robo Polanco»',
-    );
-    expect(describe_('case.deleted').text).toBe('Benjamín borró un caso');
-  });
-
-  it('los números de un caso, con el número tapado aparte', () => {
-    const added = describe_('case.number_added', { numero: '55 •••• 0004', consulta: 7 });
-    expect(added).toMatchObject({
-      text: 'Benjamín agregó un número a un caso',
-      extra: '55 •••• 0004',
-      group: 'cases',
-    });
-    expect(describe_('case.number_removed', { numero: '55 •••• 0004' }).text).toBe(
-      'Benjamín quitó un número de un caso',
-    );
-    const renamed = describe_('case.number_renamed', {
-      numero: '55 •••• 0004',
-      etiqueta: 'Demo — Galaxy S23',
-    });
-    expect(renamed).toMatchObject({
-      text: 'Benjamín cambió la etiqueta de un número de un caso a «Demo — Galaxy S23»',
-      extra: '55 •••• 0004',
-      group: 'cases',
-    });
-    expect(describe_('case.number_renamed', { numero: '55 •••• 0004', etiqueta: '' }).text).toBe(
-      'Benjamín quitó la etiqueta de un número de un caso',
-    );
-    expect(describe_('case.follow_started', { numero: '55 •••• 0004' }).text).toBe(
-      'Benjamín empezó a seguir un número de un caso con una búsqueda automática',
-    );
-  });
-
-  it('las búsquedas automáticas, en el grupo de búsquedas', () => {
-    const draft = { numero: '55 •••• 6666', fuente: 'fuente_a', activa: true };
-    const created = describe_('automatic_lookup.created', draft);
-    expect(created).toMatchObject({
-      text: 'Benjamín creó una búsqueda automática',
-      extra: '55 •••• 6666',
-      group: 'searches',
-    });
-    const change = { before: draft, after: { ...draft, activa: false } };
-    expect(describe_('automatic_lookup.updated', change).text).toBe(
-      'Benjamín editó una búsqueda automática',
-    );
-    expect(describe_('automatic_lookup.paused', change).text).toBe(
-      'Benjamín pausó una búsqueda automática',
-    );
-    expect(describe_('automatic_lookup.resumed', change).text).toBe(
-      'Benjamín reanudó una búsqueda automática',
-    );
-    expect(describe_('automatic_lookup.paused', change).extra).toBe('55 •••• 6666');
-    expect(describe_('automatic_lookup.deleted').text).toBe(
-      'Benjamín borró una búsqueda automática',
-    );
-  });
-
-  it('las búsquedas del equipo y los reportes', () => {
-    expect(describe_('team_lookups.viewed', { compania: 'fuente_a' })).toMatchObject({
-      text: 'Benjamín revisó las búsquedas del equipo',
-      group: 'searches',
-    });
-    expect(describe_('team_lookups.exported').text).toBe(
-      'Benjamín exportó las búsquedas del equipo',
-    );
-    expect(
-      describe_('report.case_generated', { formato: 'pdf', nombre: 'Robo Polanco', numeros: 2 }),
-    ).toMatchObject({
-      text: 'Benjamín generó el reporte PDF del caso «Robo Polanco»',
-      group: 'reports',
-    });
-    expect(
-      describe_('report.lookup_generated', { formato: 'html', numero: '55 •••• 0004' }),
-    ).toMatchObject({
-      text: 'Benjamín generó el reporte HTML de una consulta',
-      extra: '55 •••• 0004',
-    });
-  });
+it('los grupos del filtro son los del servidor', () => {
+  expect(AUDIT_GROUPS.map((group) => group.value)).toEqual([
+    'all',
+    'access',
+    'audios',
+    'reports',
+    'cases',
+    'dictionary',
+  ]);
 });

@@ -70,7 +70,7 @@ export function TemporaryPasswordNotice({
         )}
       </div>
       <p className="text-xs text-slate-500">
-        Al entrar, el localizador le pedirá cambiarla y conectar Microsoft Authenticator. Entrégala
+        Al entrar, el transcriptor le pedirá cambiarla y conectar Microsoft Authenticator. Entrégala
         en persona o por un canal seguro.
       </p>
     </Modal>

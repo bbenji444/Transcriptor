@@ -12,7 +12,7 @@
  */
 
 /** Evento de `window` cuando la API dice que ya no hay sesión (ADR-0042). */
-export const SESSION_EXPIRED_EVENT = 'localizador:sesion-terminada';
+export const SESSION_EXPIRED_EVENT = 'transcriptor:sesion-terminada';
 
 /**
  * Oráculo cerró la sesión: su gateway redirige a su pantalla de entrada, así

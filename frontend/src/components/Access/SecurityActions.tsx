@@ -85,7 +85,7 @@ export function SecurityActions({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm text-slate-300">
             Borrar a la persona{' '}
-            <span className="text-xs text-slate-500">(sus búsquedas y la bitácora se quedan)</span>
+            <span className="text-xs text-slate-500">(sus audios y la bitácora se quedan)</span>
           </span>
           <ConfirmDelete
             what={`a ${user.display_name}`}

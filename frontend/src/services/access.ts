@@ -209,7 +209,7 @@ export async function newApiKey(userId: number): Promise<IssuedKey> {
 }
 
 /** Grupos de la bitácora (los mismos que entiende el servidor). */
-export type AuditGroup = 'all' | 'access' | 'searches' | 'reports' | 'cases' | 'concepts';
+export type AuditGroup = 'all' | 'access' | 'audios' | 'reports' | 'cases' | 'dictionary';
 
 /** Un registro de la bitácora: quién hizo qué, cuándo y desde dónde. */
 export interface AuditEvent {

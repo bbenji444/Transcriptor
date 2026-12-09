@@ -26,7 +26,7 @@ export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
       {change.isSuccess ? (
         <div className="space-y-3">
           <p className="text-sm text-emerald-300">
-            Listo. Si tenías el localizador abierto en otra computadora, ahí tendrás que volver a
+            Listo. Si tenías el transcriptor abierto en otra computadora, ahí tendrás que volver a
             entrar.
           </p>
           <HudButton size="sm" variant="solid" onClick={onClose}>
