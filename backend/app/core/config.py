@@ -69,6 +69,21 @@ _MAX_TRANSCRIPTION_TIMEOUT_SECONDS = 3600.0
 # la cola en la pantalla. Tope para no dejar un audio de prueba atorado.
 _MAX_FIXTURE_DELAY_SECONDS = 60.0
 
+# Audios (ADR-0004): 90 días de guarda, hasta 100 MB y 30 minutos (Benji:
+# «llamadas cortas»; un WAV de 30 min pesa unos 300 MB, un MP3 unos 30).
+_DEFAULT_AUDIO_RETENTION_DAYS = 90
+_DEFAULT_AUDIO_MAX_MB = 100
+_MAX_AUDIO_MB = 500
+_DEFAULT_AUDIO_MAX_MINUTES = 30
+_MAX_AUDIO_MINUTES = 240
+# El trabajador revisa la cola cada 2 s cuando está vacía: un audio nuevo
+# empieza casi de inmediato sin consultar la base sin parar.
+_DEFAULT_WORKER_POLL_SECONDS = 2.0
+# Revisa los archivos por borrar cada hora (el ADR pide al menos una vez al día).
+_DEFAULT_WORKER_PURGE_MINUTES = 60
+# La llave de los audios mide al menos lo mismo que la pimienta.
+_MIN_AUDIO_KEY_CHARS = 32
+
 # Versión de la API que se reporta en /health y en OpenAPI. Sube con cada fase
 # (CLAUDE.md §4.3: tag v0.<N>.0 al cerrar la fase N).
 APP_VERSION = "0.2.0"
@@ -155,6 +170,17 @@ class Settings(BaseSettings):
     # Hilos de CPU para Whisper; 0 deja que decida CTranslate2.
     whisper_threads: int = Field(default=0, ge=0)
 
+    # --- Audios y trabajador (F3, ADR-0004) ---
+    # Llave de los audios cifrados; sin ella (solo en desarrollo) se usa una
+    # fija que no sirve en el servidor.
+    audio_key: SecretStr | None = None
+    audio_dir: str = "/var/lib/transcriptor/audios"
+    audio_retention_days: int = Field(default=_DEFAULT_AUDIO_RETENTION_DAYS, ge=1)
+    audio_max_mb: int = Field(default=_DEFAULT_AUDIO_MAX_MB, ge=1, le=_MAX_AUDIO_MB)
+    audio_max_minutes: int = Field(default=_DEFAULT_AUDIO_MAX_MINUTES, ge=1, le=_MAX_AUDIO_MINUTES)
+    worker_poll_seconds: float = Field(default=_DEFAULT_WORKER_POLL_SECONDS, gt=0)
+    worker_purge_minutes: int = Field(default=_DEFAULT_WORKER_PURGE_MINUTES, ge=1)
+
     @model_validator(mode="after")
     def _engine_keys(self) -> Self:
         """Un motor en la nube necesita su llave: sin ella, la API no arranca."""
@@ -174,6 +200,18 @@ class Settings(BaseSettings):
         if self.auth_mode == "keys" and len(pepper) < _MIN_PEPPER_CHARS:
             msg = (
                 f"AUTH_MODE=keys necesita AUTH_KEY_PEPPER de al menos {_MIN_PEPPER_CHARS} "
+                "caracteres (ver .env.example)."
+            )
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _audio_key_outside_dev(self) -> Self:
+        """En el servidor exige ``AUDIO_KEY``: sin ella se cifraría con la de desarrollo."""
+        key = self.audio_key.get_secret_value() if self.audio_key else ""
+        if self.app_env == "production" and len(key) < _MIN_AUDIO_KEY_CHARS:
+            msg = (
+                f"APP_ENV=production necesita AUDIO_KEY de al menos {_MIN_AUDIO_KEY_CHARS} "
                 "caracteres (ver .env.example)."
             )
             raise ValueError(msg)

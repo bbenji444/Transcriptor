@@ -7,7 +7,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 - **Origen:** `localizador@1da3622` (rama `main`, la que corre en la VM 111), extraído con `git archive`. Ni la rama ni los archivos del localizador cambiaron.
 - **Archivos:** 307, idénticos byte por byte, cada uno en la misma ruta que tenía en el localizador.
 - **Huellas:** las primeras 12 cifras del SHA-256. «Origen» es el blob en `1da3622` y «Local» es el archivo como entró al commit de la copia. Las adaptaciones posteriores se anotan en la columna «Adaptación».
-- **Estado:** «idéntico» (sin tocar; `make verificar-copia` revisa su huella), «adaptado» (cambió y la columna «Adaptación» dice qué) o «quitado» (ya no está; la columna dice por qué).
+- **Estado:** «idéntico» (sin tocar; `make verificar-copia` revisa su huella), «adaptado» (cambió y la columna «Adaptación» dice qué), «quitado» (ya no está; la columna dice por qué) o «reescrito» (se escribió de nuevo para el transcriptor con la misma forma; la huella ya no aplica).
 - **Después de la copia:** `frontend/src/styles/mando.css` se trajo en la F0 al armar la pantalla nueva (la maqueta usa sus piezas del tablero), idéntico, del mismo commit.
 - **Qué se trajo:** la infraestructura (Makefile, scripts de los procesos propios, nginx), el acceso con llave y el gateway de Oráculo, «Accesos» y su bitácora, los avisos en vivo, los créditos, las carpetas de casos, el kit visual (`components/ui/`, estilos, letras, sello) y la base de los reportes (plantillas CSS y letras).
 
@@ -49,7 +49,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/app/adapters/persistence/access_repository.py` | `24a665b779c8` | `24a665b779c8` | idéntico | |
 | `backend/app/adapters/persistence/access_scope.py` | `4081aaa1279c` | `4081aaa1279c` | adaptado | Docstring: las tablas con seguridad por filas del transcriptor |
 | `backend/app/adapters/persistence/audit_trail_repository.py` | `1f3002d3b739` | `1f3002d3b739` | idéntico | |
-| `backend/app/adapters/persistence/cases_repository.py` | `464ae91e362f` | `464ae91e362f` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
+| `backend/app/adapters/persistence/cases_repository.py` | `464ae91e362f` | `464ae91e362f` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma (dueña, compartir con personas, RLS); no queda nada del trayecto |
 | `backend/app/adapters/persistence/credits_repository.py` | `a6a13c3dd58c` | `a6a13c3dd58c` | adaptado | Un solo precio (minuto de audio): sin agregar ni quitar compañías |
 | `backend/app/adapters/reports/README.md` | `99a48e258e33` | `99a48e258e33` | idéntico | |
 | `backend/app/adapters/reports/cover.py` | `a28bba14b5f4` | `a28bba14b5f4` | idéntico | |
@@ -83,7 +83,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/app/api/v1/access.py` | `bdb1c3946d78` | `bdb1c3946d78` | adaptado | Resumen de OpenAPI: «Cómo se entra al transcriptor» |
 | `backend/app/api/v1/app_config.py` | `0cbbeb66aca0` | `0cbbeb66aca0` | adaptado | Ruta del gateway: /m/transcriptor/ |
 | `backend/app/api/v1/auth.py` | `b73cfd77971e` | `b73cfd77971e` | adaptado | Secciones transcribir, audios, casos, diccionario y accesos; cookie `transcriptor_sesion` |
-| `backend/app/api/v1/cases.py` | `76a8c5bba9c6` | `76a8c5bba9c6` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
+| `backend/app/api/v1/cases.py` | `76a8c5bba9c6` | `76a8c5bba9c6` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma (dueña, compartir con personas, RLS); no queda nada del trayecto |
 | `backend/app/api/v1/credits.py` | `999a6162f3fb` | `999a6162f3fb` | adaptado | Precios: solo listar y cambiar el del minuto de audio |
 | `backend/app/api/v1/events.py` | `494316395589` | `494316395589` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
 | `backend/app/api/v1/health.py` | `de677159ba21` | `de677159ba21` | idéntico | |
@@ -95,14 +95,14 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/app/application/ports/__init__.py` | `15c1b499d4cb` | `15c1b499d4cb` | idéntico | |
 | `backend/app/application/ports/access.py` | `fa308731972e` | `fa308731972e` | idéntico | |
 | `backend/app/application/ports/audit_trail.py` | `79082f75adee` | `79082f75adee` | idéntico | |
-| `backend/app/application/ports/cases.py` | `32e873c8e74a` | `32e873c8e74a` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
+| `backend/app/application/ports/cases.py` | `32e873c8e74a` | `32e873c8e74a` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma (dueña, compartir con personas, RLS); no queda nada del trayecto |
 | `backend/app/application/ports/changes.py` | `9a33d1b9195d` | `9a33d1b9195d` | adaptado | Docstring: quién publica los avisos en el transcriptor |
 | `backend/app/application/ports/credits.py` | `1f476efa7fc2` | `1f476efa7fc2` | adaptado | Precio del minuto de audio (ADR-0005) |
 | `backend/app/application/ports/health.py` | `c152affa2c7f` | `c152affa2c7f` | idéntico | |
 | `backend/app/application/use_cases/__init__.py` | `0d86e5217f89` | `0d86e5217f89` | idéntico | |
 | `backend/app/application/use_cases/access.py` | `2997dbcbdbd3` | `2997dbcbdbd3` | adaptado | Docstring: cookie `transcriptor_sesion` |
 | `backend/app/application/use_cases/audit_trail.py` | `6541b40b7988` | `6541b40b7988` | idéntico | |
-| `backend/app/application/use_cases/cases.py` | `b24df80b67b3` | `b24df80b67b3` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
+| `backend/app/application/use_cases/cases.py` | `b24df80b67b3` | `b24df80b67b3` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma (dueña, compartir con personas, RLS); no queda nada del trayecto |
 | `backend/app/application/use_cases/changes.py` | `45aebb7bf443` | `45aebb7bf443` | idéntico | |
 | `backend/app/application/use_cases/check_health.py` | `d0c222d43f08` | `d0c222d43f08` | idéntico | |
 | `backend/app/application/use_cases/credits.py` | `79931af2af1b` | `79931af2af1b` | adaptado | Cobro por minuto empezado de audio (`quote`, `check`, `charge`; ADR-0005) |
@@ -113,7 +113,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/app/domain/__init__.py` | `16ffd9086831` | `16ffd9086831` | idéntico | |
 | `backend/app/domain/access.py` | `3299e5f9d9ee` | `3299e5f9d9ee` | idéntico | |
 | `backend/app/domain/audit_trail.py` | `dd2e7506c661` | `dd2e7506c661` | adaptado | Grupos de la bitácora: acceso, audios, reportes, carpetas y diccionario |
-| `backend/app/domain/cases.py` | `bd4cdf674143` | `bd4cdf674143` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
+| `backend/app/domain/cases.py` | `bd4cdf674143` | `bd4cdf674143` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma (dueña, compartir con personas, RLS); no queda nada del trayecto |
 | `backend/app/domain/changes.py` | `16c5d5d7e103` | `16c5d5d7e103` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
 | `backend/app/domain/credentials.py` | `06fc2c5ebfe2` | `06fc2c5ebfe2` | adaptado | Emisor TOTP «Oráculo Transcriptor» |
 | `backend/app/domain/credits.py` | `331cce91c8d0` | `331cce91c8d0` | adaptado | Precio del minuto de audio en vez del de cada compañía (ADR-0005) |
@@ -126,7 +126,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/tests/integration/__init__.py` | `28f19ad18d96` | `28f19ad18d96` | idéntico | |
 | `backend/tests/integration/conftest.py` | `f9f99f157001` | `f9f99f157001` | idéntico | |
 | `backend/tests/integration/test_audit_trail_repository.py` | `337569b914b0` | `337569b914b0` | idéntico | |
-| `backend/tests/integration/test_cases_repository.py` | `7af365297b35` | `7af365297b35` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
+| `backend/tests/integration/test_cases_repository.py` | `7af365297b35` | `7af365297b35` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se prueban en `tests/integration/test_audios_repository.py` (F3) |
 | `backend/tests/integration/test_credits_repository.py` | `a7613250f5b4` | `a7613250f5b4` | adaptado | Precio del minuto de audio |
 | `backend/tests/integration/test_health_integration.py` | `feb55f208a4d` | `feb55f208a4d` | idéntico | |
 | `backend/tests/integration/test_migrations.py` | `1a4144539faa` | `1a4144539faa` | adaptado | Migración 0001 propia |
@@ -135,7 +135,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/tests/unit/adapters/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
 | `backend/tests/unit/api/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
 | `backend/tests/unit/api/test_auth_endpoints.py` | `b4a560bb81b2` | `b4a560bb81b2` | adaptado | Secciones y emisor TOTP del transcriptor |
-| `backend/tests/unit/api/test_cases_endpoint.py` | `f32fc7ce725e` | `f32fc7ce725e` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
+| `backend/tests/unit/api/test_cases_endpoint.py` | `f32fc7ce725e` | `f32fc7ce725e` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma (dueña, compartir con personas, RLS); no queda nada del trayecto |
 | `backend/tests/unit/api/test_credits_endpoint.py` | `65a5bbe5eeec` | `65a5bbe5eeec` | adaptado | Precio del minuto de audio |
 | `backend/tests/unit/api/test_dev_user.py` | `73ed8612755b` | `73ed8612755b` | adaptado | Secciones del transcriptor |
 | `backend/tests/unit/api/test_events_endpoint.py` | `9ac3729c005d` | `9ac3729c005d` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
@@ -144,7 +144,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/tests/unit/application/test_access_use_case.py` | `8f9379deb5ce` | `8f9379deb5ce` | idéntico | |
 | `backend/tests/unit/application/test_audit_groups.py` | `fa0235bb5dbf` | `fa0235bb5dbf` | adaptado | Grupos de la bitácora del transcriptor |
 | `backend/tests/unit/application/test_audit_trail_use_case.py` | `32eb790beaf2` | `32eb790beaf2` | idéntico | |
-| `backend/tests/unit/application/test_cases_use_case.py` | `38564fc750cf` | `38564fc750cf` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
+| `backend/tests/unit/application/test_cases_use_case.py` | `38564fc750cf` | `38564fc750cf` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma (dueña, compartir con personas, RLS); no queda nada del trayecto |
 | `backend/tests/unit/application/test_change_hub.py` | `ba06d4aeef43` | `ba06d4aeef43` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
 | `backend/tests/unit/application/test_change_publishing.py` | `7df5727574e5` | `7df5727574e5` | quitado | Probaba los avisos de consultas y automáticas |
 | `backend/tests/unit/application/test_check_health.py` | `1738c90f4c74` | `1738c90f4c74` | idéntico | |

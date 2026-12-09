@@ -133,8 +133,9 @@ cargar_env() {
 # Secretos que .env.example deja vacíos a propósito (nunca se escriben en el
 # repositorio). Si en .env siguen vacíos, se genera un valor al azar y se
 # guarda solo en .env. Cambiar POSTGRES_PASSWORD después obliga a correr
-# `make bootstrap` otra vez para que la base la tome.
-readonly SECRETOS_GENERADOS=(POSTGRES_PASSWORD)
+# `make bootstrap` otra vez para que la base la tome; cambiar AUDIO_KEY deja
+# sin poder escuchar los audios ya guardados (ADR-0004).
+readonly SECRETOS_GENERADOS=(POSTGRES_PASSWORD AUDIO_KEY)
 # 32 bytes al azar en hexadecimal: 256 bits, sin caracteres que haya que
 # escapar en una URL de conexión.
 readonly SECRET_BYTES=32
