@@ -1,0 +1,43 @@
+{
+  "script": "03-paquete",
+  "language": "es",
+  "duration_seconds": 23.97,
+  "segments": [
+    {
+      "speaker": "A",
+      "start": 0.5,
+      "end": 1.74,
+      "text": "¿Ya tienen el paquete?"
+    },
+    {
+      "speaker": "B",
+      "start": 2.21,
+      "end": 7.36,
+      "text": "Sí, lo levantamos saliendo del gimnasio. Está en la casa de seguridad."
+    },
+    {
+      "speaker": "A",
+      "start": 7.97,
+      "end": 9.2,
+      "text": "¿La familia ya sabe?"
+    },
+    {
+      "speaker": "B",
+      "start": 10.07,
+      "end": 16.54,
+      "text": "Todavía no. Mañana les marcamos para pedir el rescate. Dos millones o no lo vuelven a ver."
+    },
+    {
+      "speaker": "A",
+      "start": 17.25,
+      "end": 20.38,
+      "text": "Que no le vean la cara a nadie, y quítenle el celular."
+    },
+    {
+      "speaker": "B",
+      "start": 21.24,
+      "end": 23.47,
+      "text": "Ya se lo quitamos y lo tiramos al canal."
+    }
+  ]
+}

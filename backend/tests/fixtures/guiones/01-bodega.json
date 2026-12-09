@@ -1,0 +1,53 @@
+{
+  "id": "01-bodega",
+  "title": "Entrega en la bodega",
+  "topic": "narcotráfico",
+  "note": "Inventado para las pruebas: ninguna persona, lugar, cuenta ni número es real.",
+  "turns": [
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Bueno, ¿qué onda, Chuy? ¿Ya llegó el pollo?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Laura",
+      "text": "Ya, güey. Llegaron diez kilos a la bodega de la colonia Industrial."
+    },
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Órale. ¿Y la merca viene limpia o la tienen que cortar?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Laura",
+      "text": "Viene pura. El patrón quiere que la repartan mañana temprano, antes de que pasen los verdes."
+    },
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Va. Manda a los halcones a la esquina para que avisen si se acerca una patrulla."
+    },
+    {
+      "speaker": "B",
+      "voice": "Laura",
+      "text": "Sale. Y no hables de esto por aquí, mejor por la otra línea."
+    },
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Ya sé, ya sé. Nos vemos en la bodega a las seis."
+    }
+  ],
+  "keywords": [
+    "el pollo",
+    "kilos",
+    "la merca",
+    "cortar",
+    "los verdes",
+    "halcones",
+    "patrulla",
+    "bodega"
+  ]
+}

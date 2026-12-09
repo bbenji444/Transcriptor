@@ -30,7 +30,8 @@ COVERAGE_MIN := 85
 
 .PHONY: help bootstrap up down status logs migrate \
         test test-backend test-frontend lint lint-backend lint-frontend \
-        format frontend-build verificar-copia db-shell db-dump
+        format frontend-build audios-sinteticos comparar-motores verificar-copia \
+        db-shell db-dump
 
 help: ## Muestra esta ayuda
 	@echo "Uso (desde PowerShell, en la carpeta del proyecto): wsl make <comando>"
@@ -86,6 +87,17 @@ format: ## Aplica el formato de ruff y Prettier
 
 frontend-build: ## Compila el frontend en frontend/dist (lo sirve nginx)
 	$(NPM) run build
+
+audios-sinteticos: ## Genera los audios de prueba con voces de Windows y su transcripción (backend/tests/fixtures/audios/)
+	powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w $(BACKEND_DIR)/scripts/sintetizar_guiones.ps1)"
+	$(UV_RUN) python -m scripts.armar_audios
+
+# Motores que se comparan, hilos de CPU para Whisper (0 = todos) y NUBE=si
+# para permitir los de la nube (salen de la máquina y cuestan: CLAUDE.md §2.6).
+MOTORES ?= fixture,whisper_local,assemblyai,elevenlabs
+HILOS ?= 4,0
+comparar-motores: ## Compara los motores de transcripción con los audios sintéticos (docs/comparacion-motores.md)
+	$(UV_RUN) --extra whisper python -m scripts.comparar_motores --motores $(MOTORES) --hilos $(HILOS) $(if $(filter si,$(NUBE)),--nube)
 
 verificar-copia: ## Compara cada pieza copiada contra su huella del inventario (docs/piezas-del-localizador.md)
 	bash scripts/dev/verificar_copia.sh

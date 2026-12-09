@@ -1,0 +1,193 @@
+"""La transcripción de un audio: segmentos por hablante y cómo se compara.
+
+Un motor (AssemblyAI, ElevenLabs, Whisper…) devuelve el texto en segmentos:
+quién habla, desde qué segundo hasta cuál y qué dijo. Este módulo define esa
+forma, la única que conoce el resto del sistema (especificación §7), y las
+cuentas que no dependen de ningún motor:
+
+- ``normalize_words``: el texto en palabras sin mayúsculas, acentos ni
+  puntuación. La usan la comparación de motores (F2) y la búsqueda de
+  palabras clave (F4), para que «Cocaína», «cocaina» y «COCAÍNA.» cuenten
+  igual.
+- ``word_error_rate``: la tasa de error por palabra (WER) contra el texto
+  real, la medida estándar para comparar motores.
+
+No hace: no llama a ningún motor ni lee archivos.
+"""
+
+import unicodedata
+from dataclasses import dataclass
+
+from app.domain.errors import DomainError, ServiceUnavailableError
+
+# Los hablantes se nombran con letras, como en la maqueta («Hablante A»).
+SPEAKER_LABELS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+class TranscriptionFailedError(DomainError):
+    """El motor recibió el audio pero no pudo transcribirlo (audio dañado, sin voz…)."""
+
+    code = "transcription_failed"
+
+
+class TranscriberUnavailableError(ServiceUnavailableError):
+    """El motor no respondió, rechazó la llave o no está instalado."""
+
+    code = "transcriber_unavailable"
+
+
+@dataclass(frozen=True, slots=True)
+class Segment:
+    """Un tramo del audio dicho por una persona.
+
+    Attributes:
+        speaker: Letra del hablante («A», «B»…), en el orden en que aparece.
+        start: Segundo en que empieza.
+        end: Segundo en que termina.
+        text: Lo que dijo, tal como lo escribió el motor.
+    """
+
+    speaker: str
+    start: float
+    end: float
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
+class Transcript:
+    """El resultado de transcribir un audio.
+
+    Attributes:
+        segments: Los tramos, en orden de tiempo.
+        language: Idioma que detectó o usó el motor («es»).
+        duration_seconds: Lo que dura el audio según el motor.
+        engine: Qué motor y modelo lo hizo («assemblyai/universal»).
+    """
+
+    segments: tuple[Segment, ...]
+    language: str
+    duration_seconds: float
+    engine: str
+
+    @property
+    def text(self) -> str:
+        """Todo el texto, un segmento tras otro."""
+        return " ".join(segment.text.strip() for segment in self.segments if segment.text.strip())
+
+    @property
+    def speakers(self) -> tuple[str, ...]:
+        """Los hablantes distintos, en el orden en que aparecen."""
+        return tuple(dict.fromkeys(segment.speaker for segment in self.segments))
+
+
+def speaker_label(index: int) -> str:
+    """La letra del hablante número ``index`` (0 → «A»); después de la Z, «A2», «B2», etc.
+
+    Args:
+        index: Orden de aparición, desde 0.
+
+    Returns:
+        La etiqueta del hablante.
+    """
+    letter = SPEAKER_LABELS[index % len(SPEAKER_LABELS)]
+    round_ = index // len(SPEAKER_LABELS)
+    return letter if round_ == 0 else f"{letter}{round_ + 1}"
+
+
+def relabel_speakers(raw: list[str]) -> list[str]:
+    """Cambia los nombres del motor («speaker_0», «B») por letras en orden de aparición.
+
+    Así todos los motores se ven igual: el primero que habla es «A».
+
+    Args:
+        raw: El hablante de cada segmento, como lo nombró el motor.
+
+    Returns:
+        La letra de cada segmento, en el mismo orden.
+    """
+    seen: dict[str, str] = {}
+    for name in raw:
+        if name not in seen:
+            seen[name] = speaker_label(len(seen))
+    return [seen[name] for name in raw]
+
+
+def normalize_words(text: str) -> list[str]:
+    """Las palabras del texto en minúsculas, sin acentos ni puntuación.
+
+    La «ñ» se queda (``año`` no es ``ano``); los demás acentos y la diéresis
+    se quitan, porque los motores no siempre los ponen.
+
+    Args:
+        text: Cualquier texto.
+
+    Returns:
+        Las palabras, en orden.
+
+    Example:
+        >>> normalize_words("¿Ya llegó el POLLO, güey?")
+        ['ya', 'llego', 'el', 'pollo', 'guey']
+    """
+    words: list[str] = []
+    current: list[str] = []
+    for char in text.casefold():
+        if char == "ñ":
+            current.append(char)
+            continue
+        base = unicodedata.normalize("NFD", char)[0]
+        if base.isalnum():
+            current.append(base)
+        elif current:
+            words.append("".join(current))
+            current = []
+    if current:
+        words.append("".join(current))
+    return words
+
+
+def word_error_rate(reference: str, hypothesis: str) -> float:
+    """Tasa de error por palabra (WER): cambios, faltantes y sobrantes entre las palabras reales.
+
+    Se compara con ``normalize_words``: la puntuación, las mayúsculas y los
+    acentos no cuentan como error.
+
+    Args:
+        reference: El texto real (el guion del audio).
+        hypothesis: Lo que escribió el motor.
+
+    Returns:
+        De 0 (perfecto) en adelante; puede pasar de 1 si el motor inventa
+        mucho. Con la referencia vacía: 0 si el motor tampoco escribió nada,
+        1 si sí.
+    """
+    ref = normalize_words(reference)
+    hyp = normalize_words(hypothesis)
+    if not ref:
+        return 0.0 if not hyp else 1.0
+    # Distancia de Levenshtein por palabras, guardando solo la fila anterior.
+    previous = list(range(len(hyp) + 1))
+    for i, ref_word in enumerate(ref, start=1):
+        current = [i]
+        for j, hyp_word in enumerate(hyp, start=1):
+            cost = 0 if ref_word == hyp_word else 1
+            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost))
+        previous = current
+    return previous[-1] / len(ref)
+
+
+def phrase_found(phrase: str, text: str) -> bool:
+    """Si la frase aparece completa, palabra por palabra, en el texto (sin acentos ni mayúsculas).
+
+    Args:
+        phrase: La palabra o frase buscada («el pollo»).
+        text: Donde se busca.
+
+    Returns:
+        ``True`` si aparece; una frase vacía nunca aparece.
+    """
+    needle = normalize_words(phrase)
+    haystack = normalize_words(text)
+    if not needle:
+        return False
+    size = len(needle)
+    return any(haystack[i : i + size] == needle for i in range(len(haystack) - size + 1))

@@ -29,3 +29,12 @@ wsl make lint        # ruff, mypy, ESLint, Prettier y tipos de TypeScript
 ```
 
 Los audios de prueba son sintéticos. Nunca se suben audios reales al repositorio.
+
+## Prueba de motores (F2)
+
+```
+wsl make audios-sinteticos   # 7 llamadas inventadas con voces de Windows, limpias y con calidad de teléfono
+wsl make comparar-motores    # las pasa por cada motor y deja la tabla en docs/comparacion-motores.md
+```
+
+Los guiones están en `backend/tests/fixtures/guiones/`; los audios quedan en `backend/tests/fixtures/audios/` y no van a git. Whisper local se instala solo la primera vez (`--extra whisper`) y baja su modelo (unos 1.6 GB) a `WHISPER_DOWNLOAD_DIR`. Los motores en la nube solo se llaman con `NUBE=si` y su llave en `.env`: el resultado y la decisión van en el [ADR-0002](docs/adr/0002-motor-de-transcripcion-y-resumen.md).
