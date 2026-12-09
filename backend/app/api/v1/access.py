@@ -401,7 +401,7 @@ async def revoke_key(
 @router.get(
     "/settings",
     response_model=AuthSettingsOut,
-    summary="Cómo se entra al monitor",
+    summary="Cómo se entra al transcriptor",
 )
 async def auth_settings(admin: Admin, user: SuperUser) -> AuthSettingsOut:
     """Si al entrar se pide el código de 6 dígitos."""

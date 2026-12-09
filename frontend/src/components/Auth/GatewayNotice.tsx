@@ -19,7 +19,7 @@ export function GatewayNotice() {
   return (
     <div className="relative z-10 flex h-full items-center justify-center px-4">
       <HudPanel scan className="w-full max-w-md space-y-3 px-6 py-7">
-        <p className="mando-kicker">Oráculo · Localizador</p>
+        <p className="mando-kicker">Oráculo · Transcriptor</p>
         <h1 className="text-xl font-semibold text-slate-50">Acceso denegado</h1>
         <p role="alert" className="text-sm text-slate-300">
           Sesión inválida. Favor de iniciar sesión en Oráculo.

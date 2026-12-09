@@ -77,12 +77,12 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/app/adapters/security/qr.py` | `7d3539bbc4a2` | `7d3539bbc4a2` | idéntico | |
 | `backend/app/adapters/security/secret_box.py` | `e5f7d28a7ebc` | `e5f7d28a7ebc` | idéntico | |
 | `backend/app/api/__init__.py` | `9bd0e19a0a05` | `9bd0e19a0a05` | idéntico | |
-| `backend/app/api/auth.py` | `87b766667371` | `87b766667371` | idéntico | |
+| `backend/app/api/auth.py` | `87b766667371` | `87b766667371` | adaptado | Cookie `transcriptor_sesion` (no se pisa con la del localizador en la misma máquina) y mensajes que dicen «transcriptor» |
 | `backend/app/api/errors.py` | `cbb1a504c8d0` | `cbb1a504c8d0` | idéntico | |
 | `backend/app/api/v1/__init__.py` | `b8a037a83fc2` | `b8a037a83fc2` | adaptado | Solo salud, configuración, acceso, créditos y avisos; etiquetas de OpenAPI propias |
-| `backend/app/api/v1/access.py` | `bdb1c3946d78` | `bdb1c3946d78` | idéntico | |
-| `backend/app/api/v1/app_config.py` | `0cbbeb66aca0` | `0cbbeb66aca0` | idéntico | |
-| `backend/app/api/v1/auth.py` | `b73cfd77971e` | `b73cfd77971e` | adaptado | Secciones transcribir, audios, casos, diccionario y accesos |
+| `backend/app/api/v1/access.py` | `bdb1c3946d78` | `bdb1c3946d78` | adaptado | Resumen de OpenAPI: «Cómo se entra al transcriptor» |
+| `backend/app/api/v1/app_config.py` | `0cbbeb66aca0` | `0cbbeb66aca0` | adaptado | Ruta del gateway: /m/transcriptor/ |
+| `backend/app/api/v1/auth.py` | `b73cfd77971e` | `b73cfd77971e` | adaptado | Secciones transcribir, audios, casos, diccionario y accesos; cookie `transcriptor_sesion` |
 | `backend/app/api/v1/cases.py` | `76a8c5bba9c6` | `76a8c5bba9c6` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
 | `backend/app/api/v1/credits.py` | `999a6162f3fb` | `999a6162f3fb` | adaptado | Precios: solo listar y cambiar el del minuto de audio |
 | `backend/app/api/v1/events.py` | `494316395589` | `494316395589` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
@@ -100,7 +100,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/app/application/ports/credits.py` | `1f476efa7fc2` | `1f476efa7fc2` | adaptado | Precio del minuto de audio (ADR-0005) |
 | `backend/app/application/ports/health.py` | `c152affa2c7f` | `c152affa2c7f` | idéntico | |
 | `backend/app/application/use_cases/__init__.py` | `0d86e5217f89` | `0d86e5217f89` | idéntico | |
-| `backend/app/application/use_cases/access.py` | `2997dbcbdbd3` | `2997dbcbdbd3` | idéntico | |
+| `backend/app/application/use_cases/access.py` | `2997dbcbdbd3` | `2997dbcbdbd3` | adaptado | Docstring: cookie `transcriptor_sesion` |
 | `backend/app/application/use_cases/audit_trail.py` | `6541b40b7988` | `6541b40b7988` | idéntico | |
 | `backend/app/application/use_cases/cases.py` | `b24df80b67b3` | `b24df80b67b3` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
 | `backend/app/application/use_cases/changes.py` | `45aebb7bf443` | `45aebb7bf443` | idéntico | |
@@ -192,23 +192,23 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/components/Access/AccessPage.tsx` | `e482aa71eaaa` | `e482aa71eaaa` | adaptado | Sin «Búsquedas» del equipo |
 | `frontend/src/components/Access/ApiKeyRow.test.tsx` | `2701ddf137ff` | `2701ddf137ff` | idéntico | |
 | `frontend/src/components/Access/ApiKeyRow.tsx` | `678b4c45e060` | `678b4c45e060` | idéntico | |
-| `frontend/src/components/Access/AuditTrail.tsx` | `647a06188069` | `647a06188069` | idéntico | |
+| `frontend/src/components/Access/AuditTrail.tsx` | `647a06188069` | `647a06188069` | adaptado | Texto: qué registra la bitácora del transcriptor |
 | `frontend/src/components/Access/LoginSettings.tsx` | `2949408d9b2c` | `2949408d9b2c` | idéntico | |
 | `frontend/src/components/Access/NewKeyNotice.tsx` | `2e625e8ea026` | `2e625e8ea026` | idéntico | |
-| `frontend/src/components/Access/SecurityActions.tsx` | `bdd22e1a31bf` | `bdd22e1a31bf` | idéntico | |
+| `frontend/src/components/Access/SecurityActions.tsx` | `bdd22e1a31bf` | `bdd22e1a31bf` | adaptado | «sus audios y la bitácora se quedan» |
 | `frontend/src/components/Access/TeamFilters.tsx` | `f70320f80ebc` | `f70320f80ebc` | quitado | «Búsquedas» del equipo (consultas) |
 | `frontend/src/components/Access/TeamSummary.tsx` | `19f34b4d67e2` | `19f34b4d67e2` | quitado | «Búsquedas» del equipo (consultas) |
-| `frontend/src/components/Access/TemporaryPasswordNotice.tsx` | `11e474a541fe` | `11e474a541fe` | idéntico | |
+| `frontend/src/components/Access/TemporaryPasswordNotice.tsx` | `11e474a541fe` | `11e474a541fe` | adaptado | «el transcriptor le pedirá…» |
 | `frontend/src/components/Access/UserForm.tsx` | `be714cb9a016` | `be714cb9a016` | idéntico | |
-| `frontend/src/components/Access/UserKeys.tsx` | `151d462f080c` | `151d462f080c` | idéntico | |
-| `frontend/src/components/Access/auditText.test.ts` | `ecaa637a5784` | `ecaa637a5784` | idéntico | |
-| `frontend/src/components/Access/auditText.ts` | `c64b9e44a97e` | `c64b9e44a97e` | idéntico | |
+| `frontend/src/components/Access/UserKeys.tsx` | `151d462f080c` | `151d462f080c` | adaptado | «consulten el transcriptor» |
+| `frontend/src/components/Access/auditText.test.ts` | `ecaa637a5784` | `ecaa637a5784` | adaptado | Pruebas de los grupos del transcriptor y de las frases de créditos |
+| `frontend/src/components/Access/auditText.ts` | `c64b9e44a97e` | `c64b9e44a97e` | adaptado | Grupos del transcriptor (audios, diccionario) y frases de créditos |
 | `frontend/src/components/Access/ownKey.ts` | `48da4e6517d9` | `48da4e6517d9` | idéntico | |
-| `frontend/src/components/Auth/ChangePasswordDialog.tsx` | `f1af8b7aed2f` | `f1af8b7aed2f` | idéntico | |
+| `frontend/src/components/Auth/ChangePasswordDialog.tsx` | `f1af8b7aed2f` | `f1af8b7aed2f` | adaptado | «el transcriptor abierto» |
 | `frontend/src/components/Auth/CodeField.tsx` | `4950434b03c3` | `4950434b03c3` | idéntico | |
-| `frontend/src/components/Auth/EnrollStep.tsx` | `600ea4b480a3` | `600ea4b480a3` | idéntico | |
-| `frontend/src/components/Auth/GatewayNotice.tsx` | `30c00eaf500c` | `30c00eaf500c` | idéntico | |
-| `frontend/src/components/Auth/LoginScreen.tsx` | `11e4bcf891ff` | `11e4bcf891ff` | idéntico | |
+| `frontend/src/components/Auth/EnrollStep.tsx` | `600ea4b480a3` | `600ea4b480a3` | adaptado | Código de «Oráculo Transcriptor» |
+| `frontend/src/components/Auth/GatewayNotice.tsx` | `30c00eaf500c` | `30c00eaf500c` | adaptado | «Oráculo · Transcriptor» |
+| `frontend/src/components/Auth/LoginScreen.tsx` | `11e4bcf891ff` | `11e4bcf891ff` | adaptado | «Oráculo · Transcriptor» y su código de Authenticator |
 | `frontend/src/components/Auth/PasswordField.tsx` | `00c51d79ff14` | `00c51d79ff14` | idéntico | |
 | `frontend/src/components/Auth/UserCapsule.tsx` | `4245523f089e` | `4245523f089e` | idéntico | |
 | `frontend/src/components/ConfirmDelete.test.tsx` | `2b5ccf7af026` | `2b5ccf7af026` | idéntico | |
@@ -265,7 +265,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/hooks/useOffline.ts` | `01f697d140b5` | `01f697d140b5` | idéntico | |
 | `frontend/src/main.tsx` | `3fb4d2987885` | `3fb4d2987885` | adaptado | Carga `styles/transcriptor.css` después de las copias |
 | `frontend/src/services/access.test.ts` | `98ae0d7359d1` | `98ae0d7359d1` | idéntico | |
-| `frontend/src/services/access.ts` | `976e459377b5` | `976e459377b5` | idéntico | |
+| `frontend/src/services/access.ts` | `976e459377b5` | `976e459377b5` | adaptado | Grupos de la bitácora del transcriptor |
 | `frontend/src/services/appConfig.test.ts` | `3e65c030eccb` | `3e65c030eccb` | idéntico | |
 | `frontend/src/services/appConfig.ts` | `a52ef88a85ff` | `a52ef88a85ff` | idéntico | |
 | `frontend/src/services/auth.ts` | `719b02e8ab91` | `719b02e8ab91` | adaptado | Secciones del transcriptor |
@@ -275,7 +275,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/services/credits.ts` | `65e6bf383593` | `65e6bf383593` | adaptado | Precio del minuto de audio en vez del de cada compañía |
 | `frontend/src/services/events.ts` | `afda1a6ae982` | `afda1a6ae982` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
 | `frontend/src/services/http.test.ts` | `5380ca4b6463` | `5380ca4b6463` | idéntico | |
-| `frontend/src/services/http.ts` | `d8830cf21fc3` | `d8830cf21fc3` | idéntico | |
+| `frontend/src/services/http.ts` | `d8830cf21fc3` | `d8830cf21fc3` | adaptado | Evento `transcriptor:sesion-terminada` |
 | `frontend/src/services/reports.test.ts` | `401d48a4f98f` | `401d48a4f98f` | quitado | Reportes de consultas; los del transcriptor llegan en F5 |
 | `frontend/src/services/reports.ts` | `50ac9c231e0b` | `50ac9c231e0b` | quitado | Reportes de consultas; los del transcriptor llegan en F5 |
 | `frontend/src/store/access.ts` | `1343a84f2d9b` | `1343a84f2d9b` | adaptado | Sin «Búsquedas» del equipo |

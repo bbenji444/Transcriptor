@@ -234,7 +234,7 @@ class Authenticator:
         """De quién es un token interno (para otros módulos de Oráculo).
 
         Args:
-            token: El valor de la cookie ``monitor_sesion`` que le llegó al módulo.
+            token: El valor de la cookie ``transcriptor_sesion`` que le llegó al módulo.
 
         Returns:
             La persona, o ``None`` si el token no existe, venció o ya no sirve.

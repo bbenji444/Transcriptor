@@ -83,8 +83,8 @@ export function AuditTrail({ people }: { people: readonly AccessUser[] }) {
       <HudPanel className="px-5 py-4">
         <p className="font-medium text-slate-50">Bitácora: quién hizo qué</p>
         <p className="mt-0.5 text-xs text-slate-400">
-          Quién entró al localizador, quién vio o generó cada llave y quién buscó o cambió algo, con
-          la hora y desde dónde. Nada se borra de aquí.
+          Quién entró al transcriptor, quién vio o generó cada llave, quién subió o escuchó un audio
+          y quién cambió algo, con la hora y desde dónde. Nada se borra de aquí.
         </p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <div>

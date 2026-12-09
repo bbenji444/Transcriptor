@@ -50,7 +50,7 @@ export function EnrollStep({ ticket, pending, error, onConfirm }: EnrollStepProp
         <li>
           Toca <strong>+</strong> → <strong>Otra cuenta</strong> y escanea este código.
         </li>
-        <li>Escribe abajo los 6 dígitos que aparecen para «Oráculo Localizador».</li>
+        <li>Escribe abajo los 6 dígitos que aparecen para «Oráculo Transcriptor».</li>
       </ol>
       {enroll.isPending && <p className="text-sm text-slate-400">Generando tu código QR…</p>}
       {enroll.error && (
