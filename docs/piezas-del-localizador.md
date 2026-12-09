@@ -333,5 +333,5 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `scripts/dev/base_datos.sh` | `e2b24d998d0c` | `e2b24d998d0c` | adaptado | Puerto 5434 |
 | `scripts/dev/comun.sh` | `6ed2192bc653` | `6ed2192bc653` | adaptado | Entorno `~/.venvs/transcriptor` y datos en `/var/lib/transcriptor` |
 | `scripts/dev/instalar_wsl.sh` | `74150ae843be` | `74150ae843be` | adaptado | Puerto 5434 |
-| `scripts/dev/servicios.sh` | `0d32c0e5cc5a` | `0d32c0e5cc5a` | adaptado | Puertos propios del transcriptor; no choca con el monitor ni el localizador |
+| `scripts/dev/servicios.sh` | `0d32c0e5cc5a` | `0d32c0e5cc5a` | adaptado | Puertos propios del transcriptor; no choca con el monitor ni el localizador. F3: trabajador de la cola, carpeta de audios y tope de subida de nginx |
 | `scripts/dev/verificar_copia.sh` | `0d7367e8e272` | `0d7367e8e272` | adaptado | Contra el localizador; columna «Estado» con «quitado» |

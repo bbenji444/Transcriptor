@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Arranca, detiene y muestra el estado de los procesos del módulo en WSL:
-# PostgreSQL, Redis, la API (uvicorn) y nginx.
+# PostgreSQL, Redis, la API (uvicorn), el trabajador de la cola y nginx.
 #
 # Diferencia con el monitor de noticias (de donde viene este script): aquí
 # NO se usan los servicios del sistema (`service postgresql|redis-server|nginx`).
@@ -10,7 +10,9 @@
 # - PostgreSQL: directorio de datos PG_DATA_DIR, manejado con pg_ctl;
 # - Redis: redis-server con la configuración que genera este script;
 # - nginx: un proceso maestro propio con su propio nginx.conf y PID;
-# - la API: uvicorn con archivo de PID, igual que en el monitor.
+# - la API: uvicorn con archivo de PID, igual que en el monitor;
+# - el trabajador (python -m app.worker, F3): transcribe los audios de la
+#   cola, también con archivo de PID.
 # Así los dos proyectos corren a la vez y se apagan por separado.
 #
 # Estas variables del .env cambian el comportamiento:
@@ -19,6 +21,8 @@
 #   8001 y 8081).
 # - API_RELOAD=false: la API no se reinicia sola al cambiar el código.
 # - NGINX_SENDFILE=on: nginx manda los archivos sin copiarlos (en WSL, off).
+# - AUDIO_DIR: dónde se guardan los audios cifrados (si no se dice, en la
+#   carpeta de datos del módulo); AUDIO_MAX_MB: el tope de subida de nginx.
 # - ORACULO_GATEWAY_IPS y GATEWAY_ONLY: el gateway de Oráculo, como en el monitor.
 #
 # Quién lo usa: `make up`, `make down`, `make status` y `make logs`.
@@ -43,7 +47,20 @@ readonly REDIS_CONF="${RUN_DIR}/redis.conf"
 # un `wsl --shutdown`.
 readonly APP_READY_TIMEOUT_SECONDS=90
 # Segundos que se espera a que un proceso termine con SIGTERM antes de forzarlo.
+# Si el trabajador estaba a media transcripción, el audio regresa a la cola
+# cuando vuelve a arrancar (app/worker.py).
 readonly STOP_GRACE_SECONDS=10
+# Tope de subida de nginx: AUDIO_MAX_MB (100 si no se dice, el de
+# app/core/config.py) más una holgura para que el mensaje claro lo dé la API.
+readonly AUDIO_MB_DEFECTO=100
+readonly AUDIO_MB_HOLGURA=10
+
+# Los audios cifrados (ADR-0004): en la carpeta de datos del módulo si el .env
+# no dice otra cosa. 700: solo el usuario del módulo entra.
+preparar_audios() {
+  export AUDIO_DIR="${AUDIO_DIR:-${DATA_DIR}/audios}"
+  install -d -m 0700 "${AUDIO_DIR}"
+}
 
 # --- Puertos -------------------------------------------------------------------
 
@@ -57,7 +74,7 @@ puertos() {
   NGINX_PORT="$(awk '{print $1}' <<<"${NGINX_LISTEN}" | sed -E 's/.*:([0-9]+)$/\1/')"
 }
 
-# --- Procesos con archivo de PID (API) -----------------------------------------
+# --- Procesos con archivo de PID (API y trabajador) ----------------------------
 
 pid_vivo() {
   local pid_file="$1"
@@ -208,13 +225,14 @@ generar_nginx() {
   for plantilla in nginx.conf transcriptor.conf proxy-api.conf encabezados-seguridad.conf; do
     LISTEN_LINES="${listen_lines}" GEO_LINES="${geo_lines}" REAL_IP_LINES="${real_ip_lines}" \
       awk -v root="${ROOT_DIR}" -v conf="${NGINX_DIR}" -v run="${RUN_DIR}" \
-        -v api="${API_PORT}" -v sendfile="${NGINX_SENDFILE:-off}" -v only="${GATEWAY_ONLY:-no}" '
+        -v api="${API_PORT}" -v sendfile="${NGINX_SENDFILE:-off}" -v only="${GATEWAY_ONLY:-no}"         -v audio_mb="$(( ${AUDIO_MAX_MB:-${AUDIO_MB_DEFECTO}} + AUDIO_MB_HOLGURA ))" '
       /^[[:space:]]*__LISTEN__[[:space:]]*$/ { printf "%s", ENVIRON["LISTEN_LINES"]; next }
       /^[[:space:]]*__GATEWAY_GEO__[[:space:]]*$/ { printf "%s", ENVIRON["GEO_LINES"]; next }
       /^[[:space:]]*__GATEWAY_REAL_IP__[[:space:]]*$/ { printf "%s", ENVIRON["REAL_IP_LINES"]; next }
       {
         gsub(/__PROJECT_ROOT__/, root); gsub(/__CONF_DIR__/, conf); gsub(/__RUN_DIR__/, run)
         gsub(/__API_PORT__/, api); gsub(/__SENDFILE__/, sendfile); gsub(/__GATEWAY_ONLY__/, only)
+        gsub(/__AUDIO_BODY_MB__/, audio_mb)
         print
       }
     ' "${ROOT_DIR}/nginx/${plantilla}.template" > "${NGINX_DIR}/${plantilla}"
@@ -284,6 +302,7 @@ cmd_up() {
   revisar_candado
   revisar_gateway
   preparar_carpetas
+  preparar_audios
   [[ -x "${UV_BIN}" ]] || fallo "No se encontró uv. Ejecuta primero: wsl make bootstrap"
 
   paso "Base de datos y Redis (procesos propios)"
@@ -305,6 +324,19 @@ cmd_up() {
     curl -fsS -o /dev/null "http://127.0.0.1:${API_PORT}/api/v1/health"
   ok "API respondiendo en el puerto ${API_PORT}"
 
+  paso "Trabajador de la cola de audios"
+  # Sin --reload: si cambia el código, make down y make up. Corre con el
+  # mismo .env que la API (motor, llaves, AUDIO_KEY y AUDIO_DIR). Con Whisper
+  # local, uv instala su extra (faster-whisper) si falta.
+  local extra=()
+  if [[ "${TRANSCRIBER:-fixture}" == "whisper_local" ]]; then
+    extra=(--extra whisper)
+  fi
+  arrancar_proceso worker "${UV_BIN}" run --frozen "${extra[@]}" python -m app.worker
+  LIMITE_ESPERA="${APP_READY_TIMEOUT_SECONDS}" esperar_listo "El trabajador" \
+    grep -q "Trabajador listo" "${RUN_DIR}/worker.log"
+  ok "Trabajador atendiendo la cola (TRANSCRIBER=${TRANSCRIBER:-fixture})"
+
   paso "nginx (proceso propio)"
   if [[ ! -f "${ROOT_DIR}/frontend/dist/index.html" ]]; then
     aviso "No existe frontend/dist: se compila el frontend."
@@ -321,6 +353,7 @@ cmd_down() {
   puertos
   paso "Deteniendo los procesos del módulo (los del monitor no se tocan)"
   detener_proceso api
+  detener_proceso worker
   detener_nginx
   detener_redis
   detener_postgres
@@ -339,6 +372,7 @@ cmd_status() {
   linea_estado "PostgreSQL" "$(pg_ctl_propio status >/dev/null 2>&1 && echo si || echo no)" "(puerto ${POSTGRES_PORT})"
   linea_estado "Redis" "$(redis-cli -p "${REDIS_PORT}" ping >/dev/null 2>&1 && echo si || echo no)" "(puerto ${REDIS_PORT})"
   linea_estado "API" "$(pid_vivo "${RUN_DIR}/api.pid" && echo si || echo no)" "(PID $(cat "${RUN_DIR}/api.pid" 2>/dev/null || echo -), puerto ${API_PORT})"
+  linea_estado "Trabajador" "$(pid_vivo "${RUN_DIR}/worker.pid" && echo si || echo no)" "(PID $(cat "${RUN_DIR}/worker.pid" 2>/dev/null || echo -), TRANSCRIBER=${TRANSCRIBER:-fixture})"
   linea_estado "nginx" "$(pid_vivo "${RUN_DIR}/nginx.pid" && echo si || echo no)" "(PID $(cat "${RUN_DIR}/nginx.pid" 2>/dev/null || echo -), ${NGINX_LISTEN})"
 
   paso "Puertos escuchando"
@@ -360,7 +394,7 @@ cmd_status() {
 
 cmd_logs() {
   preparar_carpetas
-  tail -n 30 -F "${RUN_DIR}"/api.log "${RUN_DIR}"/nginx-error.log "${PG_RUN_DIR}"/postgres.log "${RUN_DIR}"/redis.log
+  tail -n 30 -F "${RUN_DIR}"/api.log "${RUN_DIR}"/worker.log "${RUN_DIR}"/nginx-error.log "${PG_RUN_DIR}"/postgres.log "${RUN_DIR}"/redis.log
 }
 
 case "${1:-}" in
