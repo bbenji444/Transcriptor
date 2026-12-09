@@ -1,0 +1,54 @@
+# Archivos que git no debe guardar.
+
+# Secretos y configuración local: solo se versiona .env.example.
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/coverage/
+*.tsbuildinfo
+
+# Respaldos de la base de datos (`make db-dump`): pesados y con datos.
+backups/
+
+# Geodatos pesados: `make geo-copiar` los trae del monitor.
+geodata/
+
+# Editores y sistema operativo
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Secretos sueltos: llaves, certificados y llaves de API guardadas en archivo
+# (`make crear-llave --archivo`). Solo viven en la máquina que los usa.
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+secrets/
+llaves/
+*.llave
+
+# Respuestas reales de las fuentes, antes de anonimizarlas (CLAUDE.md §7):
+# solo las anonimizadas de tests/fixtures/sources/ van a git.
+backend/tests/fixtures/sources/raw/

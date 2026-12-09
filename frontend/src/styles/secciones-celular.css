@@ -1,0 +1,48 @@
+/* «Automáticas» y «Accesos» en el celular (F7; Benji, 02/12/2026: celular
+   primero).
+
+   En el celular todo lo que se toca mide al menos 44 px (lo cómodo para el
+   dedo, la misma medida que localizador.css): botones, menús, campos, las
+   pestañas «Personas · Bitácora · Búsquedas», la «×» de las ventanas y el
+   interruptor de «Avisarme por correo». Los controles son copias del monitor
+   (hud.css, Modal, HudSwitch…) que no se tocan (ADR-0001); aquí solo se
+   agranda su medida encima, y solo en estas dos secciones.
+
+   Quién lo usa: se importa en localizador.css. Las páginas marcan su raíz con
+   `.seccion-tactil` (AutomaticPage, AccessPage); sus ventanas (Modal) se
+   dibujan aparte, sobre `document.body`, y se alcanzan con
+   `body:has(.seccion-tactil) .mando-modal` mientras la sección está abierta.
+   Los desplegables (calendario, hora y menú) se agrandan para todo el
+   módulo en desplegables.css.
+
+   Qué NO hace: no cambia nada desde 768 px (tableta y computadora), ni la
+   sección «Localizar» ni las carpetas de casos. */
+
+:root {
+  /* Lo mínimo que mide lo que se toca con el dedo. */
+  --seccion-toque: 44px;
+  /* Cuánto crece el área que responde al dedo alrededor del interruptor (que
+     mide 36 × 20 px): 12 px arriba y abajo y 4 a los lados llegan a 44. */
+  --seccion-switch-alto: 12px;
+  --seccion-switch-ancho: 4px;
+}
+
+@media (max-width: 767px) {
+  :is(.seccion-tactil, body:has(.seccion-tactil) .mando-modal)
+    :is(.hud-btn, .hud-select, .hud-input, .hud-seg > button) {
+    min-height: var(--seccion-toque);
+  }
+
+  :is(.seccion-tactil, body:has(.seccion-tactil) .mando-modal) .hud-icon-btn {
+    flex: none;
+    width: var(--seccion-toque);
+    height: var(--seccion-toque);
+  }
+
+  /* El interruptor se ve igual; solo crece el área que se puede tocar. */
+  :is(.seccion-tactil, body:has(.seccion-tactil) .mando-modal) .hud-switch::before {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--seccion-switch-alto)) calc(-1 * var(--seccion-switch-ancho));
+  }
+}

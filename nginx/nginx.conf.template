@@ -1,0 +1,43 @@
+# Configuración principal del nginx propio del módulo.
+#
+# Por qué existe: el monitor de noticias usa el nginx del sistema
+# (`service nginx`), y su `make down` lo apaga. El módulo corre su propio
+# proceso maestro, con el usuario de Linux y sin sudo, para que los dos
+# proyectos se prendan y apaguen por separado (scripts/dev/servicios.sh).
+#
+# Es una plantilla: `make up` reemplaza __RUN_DIR__ y __CONF_DIR__ y la escribe
+# en __CONF_DIR__/nginx.conf junto con el sitio (localizador.conf).
+#
+# Qué NO hace: no define rutas; eso es localizador.conf.template.
+
+# Un solo proceso trabajador alcanza en desarrollo y en una VM de 4 núcleos
+# con pocos analistas; se ajusta en la F5 si se mide lo contrario.
+worker_processes 1;
+pid __RUN_DIR__/nginx.pid;
+error_log __RUN_DIR__/nginx-error.log warn;
+
+events {
+    # Conexiones simultáneas por trabajador. Un analista abre unas cuantas
+    # (página, API y teselas del mapa por Range).
+    worker_connections 512;
+}
+
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+    # Sin la versión de nginx en las respuestas ni en las páginas de error.
+    server_tokens off;
+    # El identificador de una consulta viaja en el cuerpo, nunca en la URL
+    # (CLAUDE.md §8), así que este log no lo guarda.
+    access_log __RUN_DIR__/nginx-access.log;
+
+    # Sin root, nginx no puede escribir en /var/lib/nginx: sus temporales van
+    # en la carpeta propia.
+    client_body_temp_path __CONF_DIR__/tmp/body;
+    proxy_temp_path __CONF_DIR__/tmp/proxy;
+    fastcgi_temp_path __CONF_DIR__/tmp/fastcgi;
+    uwsgi_temp_path __CONF_DIR__/tmp/uwsgi;
+    scgi_temp_path __CONF_DIR__/tmp/scgi;
+
+    include __CONF_DIR__/localizador.conf;
+}

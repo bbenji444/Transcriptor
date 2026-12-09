@@ -1,0 +1,2022 @@
+/*
+ * Estilos del reporte (especificación §15, ADR-0018).
+ *
+ * Sirven para el PDF (WeasyPrint, A4) y para la vista HTML que se imprime
+ * desde el navegador. La fuente Noto Sans viene de ../fonts/ (en el PDF); en
+ * el navegador, si no la encuentra, usa la sans-serif del sistema.
+ *
+ * Paleta: azul marino del encabezado, azul de la región (mismo tono que el
+ * globo), ámbar para lo de fuera y gris para lo sin ubicación. Se lee bien
+ * impreso en blanco y negro.
+ *
+ * Rediseño Oráculo (F12.10, ADR-0033): portada oscura con red de nodos y
+ * banda de confidencialidad, número de expediente en cada página, títulos en
+ * Orbitron, insignias de confianza y marcadores plegables (Estado ▸
+ * Categoría ▸ Nota) en el panel del lector de PDF. Las páginas interiores
+ * siguen en blanco para que se impriman bien.
+ */
+
+@font-face {
+  font-family: "Orbitron Reporte";
+  src: url("orbitron-400.woff2") format("woff2");
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Orbitron Reporte";
+  src: url("orbitron-700.woff2") format("woff2");
+  font-weight: 700;
+}
+
+@font-face {
+  font-family: "Noto Sans Reporte";
+  src: url("NotoSans-Regular.ttf");
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Noto Sans Reporte";
+  src: url("NotoSans-Bold.ttf");
+  font-weight: 700;
+}
+
+/* Barlow (02/11/2026): la familia de los tableros de tránsito y defensa,
+   sobria y técnica. Benji la eligió entre tres muestras («una más pro acorde
+   al sistema»). Subconjunto latino en WOFF2 (@fontsource 5.3.0); si falta
+   una letra, se usa Noto Sans. */
+@font-face {
+  font-family: "Barlow Reporte";
+  src: url("barlow-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Barlow Reporte";
+  src: url("barlow-latin-400-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Barlow Reporte";
+  src: url("barlow-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+}
+
+@font-face {
+  font-family: "Barlow Reporte";
+  src: url("barlow-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+}
+
+@font-face {
+  font-family: "Barlow SC Reporte";
+  src: url("barlow-semi-condensed-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+}
+
+@font-face {
+  font-family: "Barlow SC Reporte";
+  src: url("barlow-semi-condensed-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+}
+
+:root {
+  --navy: #0b1f3a;
+  --ink: #0f172a;
+  --text: #1e293b;
+  --muted: #64748b;
+  --line: #e2e8f0;
+  --soft: #f1f5f9;
+  --inside: #0369a1;
+  --inside-soft: #e0f2fe;
+  --outside: #b45309;
+  --outside-soft: #fef3c7;
+  --unlocated: #64748b;
+  --alert: #be123c;
+  /* Oráculo: fondo, cian y sus tonos para impresión (OSINT --a1/--a2/--a3). */
+  --oraculo-bg: #050505;
+  --oraculo-cyan: #00d2ff;
+  --oraculo-a2: #0090b8;
+  --oraculo-a1: #005f7f;
+  --oraculo-text: #e0f7fa;
+  /* Títulos, cifras e insignias: Noto Sans, formal (28/10/2026). Antes era
+     Orbitron, que se veía de videojuego; ahora solo va en la marca. */
+  --tech: "Barlow SC Reporte", "Barlow Reporte", "Noto Sans Reporte", sans-serif;
+  /* Horas, expediente y numeración: Barlow con cifras del mismo ancho. */
+  --mono: "Barlow Reporte", "Noto Sans Reporte", sans-serif;
+  --brand: "Orbitron Reporte", "Barlow Reporte", "Noto Sans Reporte", sans-serif;
+  /* Texto de lectura: Barlow justificado (antes Noto Serif, IBM Plex e Inter). */
+  --serif: "Barlow Reporte", "Noto Sans Reporte", sans-serif;
+}
+
+/* ---------------------------------------------------------------- Páginas */
+
+@page {
+  size: A4;
+  margin: 22mm 16mm 18mm;
+
+  @top-left {
+    content: string(doccode) " · " string(doctitle) " · " string(docregion);
+    font: 7.5pt "Barlow Reporte", "Noto Sans Reporte", sans-serif;
+    color: #64748b;
+    vertical-align: bottom;
+    padding-bottom: 4mm;
+  }
+
+  @top-right {
+    content: "USO INTERNO · CONFIDENCIAL";
+    letter-spacing: 0.08em;
+    font: 7.5pt "Barlow Reporte", "Noto Sans Reporte", sans-serif;
+    color: #64748b;
+    vertical-align: bottom;
+    padding-bottom: 4mm;
+  }
+
+  @bottom-left {
+    content: string(docdate);
+    font: 7.5pt "Barlow Reporte", "Noto Sans Reporte", sans-serif;
+    color: #64748b;
+  }
+
+  @bottom-right {
+    content: "Página " counter(page) " de " counter(pages);
+    font: 7.5pt "Barlow Reporte", "Noto Sans Reporte", sans-serif;
+    color: #64748b;
+  }
+}
+
+/* La portada Oráculo ocupa la hoja entera, sin márgenes ni encabezados. */
+@page :first {
+  margin: 0;
+  background: #050505;
+
+  @top-left {
+    content: none;
+  }
+
+  @top-right {
+    content: none;
+  }
+
+  @bottom-left {
+    content: none;
+  }
+
+  @bottom-right {
+    content: none;
+  }
+}
+
+html {
+  font: 9.5pt/1.5 "Barlow Reporte", "Noto Sans Reporte", sans-serif;
+  color: var(--text);
+}
+
+body {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  color: var(--ink);
+  line-height: 1.25;
+  margin: 0;
+}
+
+h2 {
+  font-size: 12pt;
+  margin: 16pt 0 6pt;
+  break-after: avoid;
+}
+
+h2.section {
+  font-size: 15pt;
+  margin: 0 0 10pt;
+  padding-bottom: 5pt;
+  border-bottom: 2pt solid var(--navy);
+}
+
+h3 {
+  font-size: 10pt;
+  margin: 0 0 6pt;
+  break-after: avoid;
+}
+
+p {
+  margin: 0 0 6pt;
+}
+
+a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 8pt;
+}
+
+.num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- Portada */
+
+.band {
+  /* Llega a los bordes de la hoja (los márgenes son 16 mm a los lados). */
+  margin: 0 -16mm;
+  padding: 20mm 16mm 9mm;
+  background: var(--navy);
+  color: #ffffff;
+}
+
+.band .kicker {
+  margin: 0 0 8pt;
+  font-size: 7.5pt;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #93c5fd;
+}
+
+.band h1 {
+  font-size: 26pt;
+  color: #ffffff;
+}
+
+.band .region {
+  margin: 4pt 0 12pt;
+  font-size: 13pt;
+  color: #bfdbfe;
+}
+
+.band-meta {
+  /* Sin flex: WeasyPrint no toma string-set de un elemento dentro de flex. */
+  padding-top: 8pt;
+  border-top: 0.5pt solid #33507a;
+  font-size: 8pt;
+  color: #cbd5e1;
+}
+
+.band-meta span {
+  margin-right: 14pt;
+}
+
+.band-meta b {
+  margin-right: 3pt;
+  color: #ffffff;
+}
+
+.kpis {
+  display: flex;
+  gap: 8pt;
+  margin: 12pt 0 4pt;
+}
+
+.kpi {
+  flex: 1;
+  padding: 8pt 10pt;
+  border: 0.75pt solid var(--line);
+  border-top: 3pt solid var(--line);
+  border-radius: 3pt;
+}
+
+.kpi strong {
+  display: block;
+  font-size: 20pt;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.kpi span {
+  font-size: 7.5pt;
+  color: var(--muted);
+}
+
+.kpi-main {
+  border-top-color: var(--navy);
+}
+
+.kpi-inside {
+  border-top-color: var(--inside);
+}
+
+.kpi-outside {
+  border-top-color: var(--outside);
+}
+
+.kpi-unlocated {
+  border-top-color: var(--unlocated);
+}
+
+.summary {
+  padding: 10pt 12pt 4pt;
+  background: var(--soft);
+  border-left: 3pt solid var(--navy);
+  font-size: 10pt;
+  line-height: 1.55;
+}
+
+.summary .tag {
+  font-size: 7pt;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8pt;
+}
+
+.fact {
+  flex: 1 1 28%;
+  padding: 6pt 9pt;
+  border: 0.75pt solid var(--line);
+  border-radius: 3pt;
+}
+
+.fact-label {
+  display: block;
+  font-size: 7pt;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.fact-value {
+  display: block;
+  font-size: 12pt;
+  color: var(--ink);
+}
+
+.fact-note {
+  font-size: 8pt;
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- Análisis */
+
+.analysis {
+  break-before: page;
+}
+
+.geo {
+  display: flex;
+  gap: 12pt;
+  align-items: flex-start;
+}
+
+.map {
+  flex: 0 0 58%;
+  margin: 0;
+}
+
+.map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 125mm;
+  border: 0.75pt solid var(--line);
+}
+
+.map figcaption {
+  margin-top: 4pt;
+  font-size: 7pt;
+  color: var(--muted);
+}
+
+.legend-title {
+  margin-right: 4pt;
+  font-weight: 700;
+}
+
+.legend-item {
+  margin-right: 6pt;
+  white-space: nowrap;
+}
+
+.legend-item i {
+  display: inline-block;
+  width: 7pt;
+  height: 7pt;
+  margin-right: 2pt;
+  vertical-align: -0.5pt;
+  border: 0.5pt solid #94a3b8;
+}
+
+.legend-item i.dot {
+  border-radius: 50%;
+  border-color: #ffffff;
+  background: #e11d48;
+}
+
+.legend-item i.ring {
+  border-radius: 50%;
+  border: 1pt dashed #e11d48;
+}
+
+.ranking {
+  flex: 1;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+table.bars td {
+  padding: 2.5pt 0;
+  font-size: 8.5pt;
+  vertical-align: middle;
+}
+
+table.bars .name {
+  width: 42%;
+  padding-right: 6pt;
+}
+
+table.bars .bar span {
+  display: block;
+  height: 7pt;
+  min-width: 1.5pt;
+  background: var(--inside);
+  border-radius: 1pt;
+}
+
+table.bars .num {
+  width: 18pt;
+  padding-left: 6pt;
+  font-weight: 700;
+}
+
+table.totals {
+  margin-top: 8pt;
+  font-size: 8pt;
+  color: var(--muted);
+}
+
+table.totals td {
+  padding: 2pt 0;
+  border-top: 0.5pt solid var(--line);
+}
+
+table.totals .total td {
+  color: var(--ink);
+  font-weight: 700;
+  border-top: 1pt solid var(--ink);
+}
+
+.charts {
+  display: flex;
+  gap: 14pt;
+  margin-top: 16pt;
+  break-inside: avoid;
+}
+
+.chart {
+  flex: 1;
+}
+
+.chart:first-child {
+  flex: 1.4;
+}
+
+.day-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* ---------------------------------------------------------------- Noticias */
+
+.news {
+  break-before: page;
+}
+
+.group {
+  margin-bottom: 12pt;
+}
+
+.group-title {
+  padding: 4pt 8pt;
+  border-left: 3pt solid var(--inside);
+  background: var(--inside-soft);
+  font-size: 10pt;
+}
+
+.group-title span {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.group-outside .group-title {
+  border-left-color: var(--outside);
+  background: var(--outside-soft);
+}
+
+.group-unlocated .group-title {
+  border-left-color: var(--unlocated);
+  background: var(--soft);
+}
+
+.item {
+  display: flex;
+  gap: 8pt;
+  padding: 7pt 0;
+  border-bottom: 0.5pt solid var(--line);
+  break-inside: avoid;
+}
+
+.number {
+  flex: 0 0 16pt;
+  height: 16pt;
+  line-height: 16pt;
+  text-align: center;
+  font-size: 7.5pt;
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--inside);
+  border-radius: 50%;
+}
+
+.group-outside .number {
+  background: var(--outside);
+}
+
+.group-unlocated .number {
+  background: var(--unlocated);
+}
+
+.body {
+  flex: 1;
+}
+
+.item h5 {
+  margin: 0 0 2pt;
+  font-size: 9.5pt;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.item .meta {
+  margin-bottom: 3pt;
+  font-size: 7.5pt;
+  color: var(--muted);
+}
+
+.item .meta b {
+  color: var(--text);
+}
+
+.item .text {
+  margin-bottom: 2pt;
+  font-size: 8.5pt;
+}
+
+.item .link {
+  margin: 0;
+  font-size: 6.5pt;
+  color: var(--muted);
+  word-break: break-all;
+}
+
+/* El mismo hecho en otros medios: una línea con medio, hora y link (ADR-0026). */
+.item .also {
+  margin: 2pt 0 0;
+  font-size: 7pt;
+  color: var(--muted);
+}
+
+.item .also a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.badge {
+  padding: 0 3pt;
+  border-radius: 2pt;
+  font-size: 6.5pt;
+  background: var(--soft);
+  border: 0.5pt solid var(--line);
+  color: var(--text);
+}
+
+.badge-state,
+.badge-country {
+  border: 0.5pt dashed var(--alert);
+  background: #fff1f2;
+}
+
+.badge-unknown {
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- Anexo */
+
+.annex {
+  break-before: page;
+}
+
+.method {
+  display: flex;
+  gap: 14pt;
+  margin-bottom: 12pt;
+  font-size: 8.5pt;
+}
+
+.method > div {
+  flex: 1;
+}
+
+.method ol,
+.method ul {
+  margin: 0;
+  padding-left: 12pt;
+}
+
+.method li {
+  margin-bottom: 4pt;
+}
+
+ul.precision {
+  list-style: none;
+  padding-left: 0;
+}
+
+table.grid {
+  margin-bottom: 8pt;
+  font-size: 8pt;
+}
+
+table.grid th,
+table.grid td {
+  padding: 3pt 5pt;
+  border-bottom: 0.5pt solid var(--line);
+  text-align: left;
+}
+
+table.grid th {
+  font-size: 7pt;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  border-bottom: 1pt solid var(--ink);
+}
+
+table.grid th.num,
+table.grid td.num {
+  text-align: right;
+}
+
+/* En pantalla (vista previa o "Imprimir"), una hoja centrada. */
+@media screen {
+  body {
+    max-width: 180mm;
+    margin: 0 auto 24px;
+    padding: 0 16px;
+  }
+
+  .band {
+    margin: 0 -16px;
+    padding: 28px 16px 16px;
+  }
+
+  .analysis,
+  .news,
+  .annex {
+    margin-top: 32px;
+  }
+}
+
+/* ================================================================ Oráculo */
+
+/* -------------------------------------------------------------- Portada */
+
+.cover {
+  position: relative;
+  height: 297mm;
+  overflow: hidden;
+  background: var(--oraculo-bg);
+  color: var(--oraculo-text);
+}
+
+.cover-art {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 210mm;
+  height: 150mm;
+}
+
+.cover-art svg {
+  width: 210mm;
+  height: 150mm;
+}
+
+.cover-top {
+  position: absolute;
+  top: 14mm;
+  left: 16mm;
+  right: 16mm;
+}
+
+.cover-brand {
+  font: 700 15pt var(--brand);
+  letter-spacing: 0.3em;
+  color: #ffffff;
+}
+
+.cover-code {
+  float: right;
+  font: 700 8pt var(--tech);
+  letter-spacing: 0.14em;
+  color: var(--oraculo-cyan);
+}
+
+.cover-body {
+  position: absolute;
+  top: 118mm;
+  left: 16mm;
+  right: 16mm;
+}
+
+.cover .kicker {
+  margin: 0 0 6pt;
+  font: 700 7.5pt var(--tech);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--oraculo-cyan);
+}
+
+.cover h1 {
+  font: 700 30pt/1.1 var(--tech);
+  letter-spacing: 0.04em;
+  color: #ffffff;
+}
+
+.cover .region {
+  margin: 6pt 0 14pt;
+  font-size: 13pt;
+  color: #a8c5cb;
+}
+
+.cover-meta {
+  border-collapse: collapse;
+  font-size: 8.5pt;
+}
+
+.cover-meta th {
+  padding: 2pt 12pt 2pt 0;
+  font: 700 6.5pt var(--tech);
+  letter-spacing: 0.16em;
+  text-align: left;
+  text-transform: uppercase;
+  color: #809699;
+}
+
+.cover-meta td {
+  padding: 2pt 0;
+  color: #e0f7fa;
+}
+
+
+.cover-kpis {
+  margin-top: 16pt;
+  border-top: 0.75pt solid rgba(0, 210, 255, 0.35);
+  padding-top: 12pt;
+}
+
+.cover-kpis div {
+  display: inline-block;
+  width: 24%;
+  vertical-align: top;
+}
+
+.cover-kpis strong {
+  display: block;
+  font: 700 24pt/1.05 var(--tech);
+  color: var(--oraculo-cyan);
+}
+
+.cover-kpis span {
+  font-size: 7.5pt;
+  color: #a8c5cb;
+}
+
+.cover-band {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 5mm 16mm;
+  background: var(--oraculo-cyan);
+  font: 700 7pt var(--tech);
+  letter-spacing: 0.2em;
+  color: #021018;
+}
+
+/* ------------------------------------------------------------ Secciones */
+
+h2.section {
+  font-family: var(--tech);
+  font-size: 13pt;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border-bottom-color: var(--oraculo-a2);
+  bookmark-level: 1;
+}
+
+.panorama,
+.chrono,
+.news {
+  break-before: page;
+}
+
+.kpi-main {
+  border-top-color: var(--oraculo-a2);
+}
+
+.kpi strong,
+.fact-value,
+.card-count,
+.peak strong {
+  font-family: var(--tech);
+}
+
+.badge-ai {
+  margin-left: 4pt;
+  padding: 1pt 4pt;
+  border: 0.6pt solid var(--oraculo-a2);
+  border-radius: 2pt;
+  font: 700 5.5pt var(--tech);
+  letter-spacing: 0.12em;
+  vertical-align: middle;
+  color: var(--oraculo-a1);
+}
+
+.summary {
+  border-left-color: var(--oraculo-a2);
+}
+
+/* Tarjetas por categoría: 3 por renglón. */
+.cards {
+  font-size: 0;
+}
+
+.card {
+  box-sizing: border-box;
+  display: inline-block;
+  width: 31.5%;
+  margin: 0 2.5% 6pt 0;
+  padding: 6pt 8pt;
+  border: 0.75pt solid var(--line);
+  border-top: 3pt solid var(--line);
+  border-radius: 3pt;
+  vertical-align: top;
+  font-size: 8pt;
+  break-inside: avoid;
+}
+
+.card:nth-child(3n) {
+  margin-right: 0;
+}
+
+.card-count {
+  display: block;
+  font-size: 15pt;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.card-count small {
+  font-size: 8pt;
+  color: var(--muted);
+}
+
+.card-name {
+  display: block;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.card-note,
+.card-labels {
+  display: block;
+  font-size: 7pt;
+  color: var(--muted);
+}
+
+.pct {
+  font-size: 6.5pt;
+  color: var(--muted);
+}
+
+/* Barras apiladas por categoría. */
+.stack-title {
+  margin-top: 12pt;
+}
+
+table.stacks {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8pt;
+}
+
+table.stacks td {
+  padding: 2pt 0;
+}
+
+table.stacks td.name {
+  width: 28%;
+  padding-right: 6pt;
+}
+
+table.stacks td.stack {
+  font-size: 0;
+}
+
+table.stacks td.stack span {
+  display: inline-block;
+  height: 9pt;
+}
+
+table.stacks td.num {
+  width: 14%;
+}
+
+.stack-legend {
+  margin-top: 4pt;
+  font-size: 7pt;
+  color: var(--muted);
+}
+
+/* Línea del tiempo. */
+.time-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin: 4pt 0 8pt;
+}
+
+.peaks {
+  font-size: 0;
+  margin-bottom: 12pt;
+}
+
+.peak {
+  box-sizing: border-box;
+  display: inline-block;
+  width: 31.5%;
+  margin-right: 2.5%;
+  padding: 6pt 8pt;
+  border: 0.75pt solid var(--line);
+  border-left: 3pt solid var(--oraculo-a2);
+  border-radius: 3pt;
+  vertical-align: top;
+  font-size: 8pt;
+}
+
+.peak:last-child {
+  margin-right: 0;
+}
+
+.peak-rank {
+  display: block;
+  font: 700 6pt var(--tech);
+  letter-spacing: 0.16em;
+  color: var(--oraculo-a2);
+}
+
+.peak strong {
+  display: block;
+  font-size: 9pt;
+  color: var(--ink);
+}
+
+.peak-count,
+.peak-lead {
+  display: block;
+  font-size: 7.5pt;
+  color: var(--muted);
+}
+
+/* Noticias: Estado ▸ Categoría ▸ Nota, con marcadores plegables. */
+.state-title {
+  margin: 12pt 0 6pt;
+  padding: 4pt 8pt;
+  background: var(--oraculo-bg);
+  color: #ffffff;
+  font: 700 10pt var(--tech);
+  letter-spacing: 0.06em;
+  border-radius: 2pt;
+  break-after: avoid;
+  bookmark-level: 2;
+  bookmark-state: closed;
+}
+
+.state-title span {
+  float: right;
+  font: 400 7.5pt "Barlow Reporte", "Noto Sans Reporte", sans-serif;
+  color: #a8c5cb;
+}
+
+.category-title {
+  margin: 6pt 0 4pt;
+  font-size: 9pt;
+  color: var(--ink);
+  break-after: avoid;
+  bookmark-level: 3;
+  bookmark-state: closed;
+}
+
+.category-title i {
+  display: inline-block;
+  width: 7pt;
+  height: 7pt;
+  margin-right: 4pt;
+  border-radius: 1.5pt;
+}
+
+.category-title span {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.item h5 {
+  bookmark-level: 4;
+}
+
+.insignias {
+  margin: 0 0 3pt;
+}
+
+.ins {
+  display: inline-block;
+  margin-right: 3pt;
+  padding: 0.5pt 3pt;
+  border: 0.6pt solid var(--line);
+  border-radius: 2pt;
+  font: 700 5.5pt var(--tech);
+  letter-spacing: 0.1em;
+  color: var(--text);
+}
+
+.ins-authority {
+  border-color: var(--oraculo-a1);
+  color: var(--oraculo-a1);
+}
+
+.ins-confidence {
+  border-color: var(--muted);
+  color: var(--muted);
+}
+
+/* Novedades de una corrida automática frente a la anterior (ADR-0034). */
+.novelty {
+  margin: 8pt 0 4pt;
+  padding: 8pt 10pt;
+  border: 0.75pt solid var(--line);
+  border-left: 3pt solid var(--inside);
+  border-radius: 3pt;
+  background: var(--inside-soft);
+}
+
+.novelty-title {
+  margin: 0 0 2pt;
+  font: 700 7pt var(--tech);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--inside);
+}
+
+.novelty-count {
+  margin: 0 0 3pt;
+  font-size: 10pt;
+  color: var(--ink);
+}
+
+@media screen {
+  .cover {
+    height: auto;
+    min-height: 260mm;
+    margin: 0 -16px;
+  }
+}
+
+/* Datos del encabezado y el pie (string-set), invisibles en la hoja. */
+.doc-strings {
+  height: 0;
+  overflow: hidden;
+  font-size: 1pt;
+  color: transparent;
+}
+
+.s-code {
+  string-set: doccode content();
+}
+
+.s-title {
+  string-set: doctitle content();
+}
+
+.s-region {
+  string-set: docregion content();
+}
+
+.s-date {
+  string-set: docdate content();
+}
+
+/* --- Rediseño del 28/10/2026: menos listado, más gráficas ------------------ */
+
+/* Dona de categorías a la izquierda y su tabla a la derecha. */
+.breakdown {
+  display: table;
+  width: 100%;
+  margin: 2pt 0 6pt;
+  break-inside: avoid;
+}
+
+.breakdown > .donut,
+.breakdown > .cat-table {
+  display: table-cell;
+  vertical-align: middle;
+}
+
+.donut {
+  width: 34mm;
+  height: 34mm;
+  margin-right: 6mm;
+}
+
+table.cat-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8pt;
+}
+
+table.cat-table td {
+  padding: 1.4pt 0;
+  border-bottom: 0.5pt solid var(--line);
+  font-size: 7.5pt;
+}
+
+table.cat-table td.num {
+  width: 13%;
+  padding: 1.4pt 6pt 1.4pt 0;
+  white-space: nowrap;
+}
+
+td.cat-name {
+  width: 40%;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+td.cat-name i {
+  display: inline-block;
+  width: 7pt;
+  height: 7pt;
+  margin-right: 4pt;
+  border-radius: 1.5pt;
+  vertical-align: -0.5pt;
+}
+
+td.cat-bar {
+  width: 20%;
+  padding-right: 6pt;
+}
+
+td.cat-bar span {
+  display: block;
+  height: 5pt;
+  border-radius: 2.5pt;
+}
+
+td.cat-note {
+  width: 27%;
+  padding-left: 4pt;
+  font-size: 7pt;
+  color: var(--muted);
+}
+
+/* Subtítulo de sección dentro de la misma página (con marcador en el PDF). */
+h2.section-sub {
+  margin-top: 14pt;
+  font-family: var(--tech);
+  font-size: 10.5pt;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+  border-bottom: 0.75pt solid var(--oraculo-a2);
+  padding-bottom: 3pt;
+  bookmark-level: 2;
+}
+
+/* Cronología de hechos destacados: una línea vertical con marcas de hora y
+   una tarjeta por hecho, con un nodo y un filo del color de su categoría,
+   como la cronología del monitor. */
+.timeline {
+  margin: 6pt 0 10pt 6pt;
+  padding: 0 0 0 14pt;
+  border-left: 1.4pt solid #bfe9f5;
+}
+
+.tl-hour {
+  margin: 8pt 0 5pt -21pt;
+  break-after: avoid;
+}
+
+.tl-hour span {
+  display: inline-block;
+  padding: 1.5pt 7pt;
+  border-radius: 8pt;
+  background: var(--oraculo-bg);
+  color: #ffffff;
+  font: 700 7pt var(--tech);
+  letter-spacing: 0.08em;
+}
+
+.tl-item {
+  position: relative;
+  margin: 0 0 6pt;
+  break-inside: avoid;
+}
+
+.tl-dot {
+  position: absolute;
+  top: 6pt;
+  left: -19.6pt;
+  width: 8pt;
+  height: 8pt;
+  border: 1.6pt solid #ffffff;
+  border-radius: 50%;
+}
+
+.tl-card {
+  padding: 5pt 8pt 5pt 9pt;
+  border: 0.6pt solid var(--line);
+  border-left: 2.5pt solid var(--line);
+  border-radius: 3pt;
+  background: #fbfdfe;
+}
+
+.tl-when {
+  margin: 0;
+  font-size: 7pt;
+  color: var(--muted);
+}
+
+.tl-when b {
+  color: var(--oraculo-a1);
+}
+
+.tl-outlets {
+  float: right;
+  padding: 0 4pt;
+  border-radius: 6pt;
+  background: #e6f8fd;
+  color: var(--oraculo-a1);
+  font-weight: 700;
+}
+
+.tl-title {
+  margin: 2pt 0 2pt;
+  font-size: 9.5pt;
+  line-height: 1.3;
+  bookmark-level: 3;
+}
+
+.tl-title a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.tl-text {
+  margin: 0 0 3pt;
+  font-size: 8.2pt;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.tl-source {
+  margin: 0;
+  font-size: 7pt;
+  color: var(--muted);
+}
+
+.tl-source a {
+  color: var(--inside);
+  text-decoration: none;
+}
+
+.ins-outlets {
+  border-color: var(--oraculo-a2);
+  background: #e6f8fd;
+  color: var(--oraculo-a1);
+}
+
+/* Índice de noticias: un renglón por hecho. */
+table.index {
+  width: 100%;
+  margin: 0 0 6pt;
+  border-collapse: collapse;
+  font-size: 7.8pt;
+}
+
+table.index tr {
+  break-inside: avoid;
+}
+
+table.index td {
+  padding: 2.4pt 3pt;
+  border-bottom: 0.5pt solid var(--line);
+  vertical-align: top;
+}
+
+table.index tr:nth-child(even) td {
+  background: #f8fafc;
+}
+
+td.ix-num {
+  width: 18pt;
+}
+
+td.ix-num .number {
+  display: inline-block;
+  min-width: 13pt;
+  padding: 0.5pt 2pt;
+  border-radius: 2pt;
+  background: var(--oraculo-bg);
+  color: #ffffff;
+  font: 700 6.5pt var(--tech);
+  text-align: center;
+}
+
+td.ix-time {
+  width: 26pt;
+  color: var(--oraculo-a1);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+td.ix-title a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+td.ix-src {
+  width: 26%;
+  color: var(--muted);
+}
+
+td.ix-src b {
+  color: var(--oraculo-a1);
+}
+
+.omitted {
+  margin-top: 8pt;
+  padding: 6pt 10pt;
+  border-left: 3pt solid var(--oraculo-a2);
+  background: var(--soft);
+  font-size: 8pt;
+  color: var(--text);
+}
+
+/* --- Preguntas del analista (28/10/2026) ----------------------------------- */
+
+/* «¿De qué delitos?» y «¿Qué tan confiable?» siguen en la misma hoja: con
+   salto de página quedaban hojas casi vacías (PDF del 28/10/2026). */
+.what,
+.trust {
+  margin-top: 6pt;
+}
+
+.tl-top {
+  font-style: italic;
+  color: var(--muted);
+}
+
+/* Cada bloque abre con su pregunta, numerada, y su conclusión de una línea. */
+h2.q-title {
+  margin: 14pt 0 2pt;
+  padding: 0;
+  border: 0;
+  font: 700 12.5pt "Barlow Reporte", "Noto Sans Reporte", sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+  break-after: avoid;
+  bookmark-level: 2;
+}
+
+h2.section + h2.q-title {
+  margin-top: 6pt;
+}
+
+.q-num {
+  display: inline-block;
+  min-width: 15pt;
+  margin-right: 6pt;
+  padding: 1pt 4pt;
+  border-radius: 2pt;
+  background: var(--oraculo-a1);
+  color: #ffffff;
+  font: 700 8pt "Barlow Reporte", "Noto Sans Reporte", sans-serif;
+  text-align: center;
+  vertical-align: 1.5pt;
+}
+
+.q-answer {
+  margin: 0 0 8pt;
+  padding-left: 27pt;
+  font-size: 9pt;
+  color: var(--oraculo-a1);
+  break-after: avoid;
+}
+
+h3.sub {
+  margin: 6pt 0 4pt;
+  font-size: 8pt;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ¿Qué es lo más importante? Tres tarjetas grandes. */
+.top-fact {
+  display: table;
+  width: 100%;
+  margin: 0 0 6pt;
+  border: 0.75pt solid var(--line);
+  border-left: 4pt solid var(--line);
+  border-radius: 3pt;
+  break-inside: avoid;
+}
+
+.top-rank,
+.top-body,
+.top-outlets {
+  display: table-cell;
+  vertical-align: top;
+}
+
+.top-rank {
+  width: 26pt;
+  padding: 6pt 0 0;
+  font: 700 22pt/1 "Barlow Reporte", "Noto Sans Reporte", sans-serif;
+  text-align: center;
+}
+
+.top-body {
+  padding: 6pt 8pt 6pt 2pt;
+}
+
+.top-meta {
+  margin: 0;
+  font-size: 7pt;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.top-title {
+  margin: 1pt 0 3pt;
+  font-size: 10.5pt;
+  line-height: 1.3;
+}
+
+.top-title a {
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.top-text {
+  margin: 2pt 0 0;
+  font-size: 8.3pt;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.top-outlets {
+  width: 52pt;
+  padding: 8pt 6pt;
+  background: var(--soft);
+  text-align: center;
+}
+
+.top-outlets strong {
+  display: block;
+  font-size: 18pt;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.top-outlets span {
+  display: block;
+  font-size: 7pt;
+  color: var(--muted);
+}
+
+.top-outlets .dots {
+  margin-top: 4pt;
+  font-size: 0;
+}
+
+.top-outlets .dots i {
+  display: inline-block;
+  width: 4pt;
+  height: 4pt;
+  margin: 0 0.8pt;
+  border-radius: 50%;
+}
+
+/* Barras horizontales con color propio (tipo de actuación). */
+table.hbars {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 8.5pt;
+}
+
+table.hbars td {
+  padding: 2.6pt 0;
+  border-bottom: 0.5pt solid var(--line);
+}
+
+table.hbars td.name {
+  width: 30%;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+table.hbars td.bar {
+  padding-right: 8pt;
+}
+
+table.hbars td.bar span {
+  display: block;
+  height: 8pt;
+  border-radius: 2pt;
+}
+
+table.hbars td.num {
+  width: 13%;
+  white-space: nowrap;
+}
+
+/* ¿Qué pasa en cada estado? Fichas de tres en fondo. */
+.state-cards {
+  font-size: 0;
+}
+
+.state-card {
+  box-sizing: border-box;
+  display: inline-block;
+  width: 32%;
+  margin: 0 2% 6pt 0;
+  padding: 6pt 8pt;
+  border: 0.75pt solid var(--line);
+  border-radius: 3pt;
+  vertical-align: top;
+  font-size: 8pt;
+  break-inside: avoid;
+}
+
+.state-card:nth-child(3n) {
+  margin-right: 0;
+}
+
+.sc-head {
+  margin: 0 0 3pt;
+  color: var(--ink);
+}
+
+.sc-head b {
+  font-size: 9.5pt;
+}
+
+.sc-head span {
+  float: right;
+  color: var(--muted);
+  font-size: 7.5pt;
+}
+
+.sc-bar,
+.state-strip,
+.stackbar {
+  display: flex;
+  overflow: hidden;
+  margin: 0 0 4pt;
+  border-radius: 2pt;
+  background: var(--soft);
+}
+
+.sc-bar {
+  height: 5pt;
+}
+
+.sc-bar span,
+.state-strip span {
+  display: block;
+  height: 100%;
+}
+
+.sc-line {
+  margin: 0;
+  font-size: 7.5pt;
+  color: var(--ink);
+}
+
+.sc-line span {
+  display: inline-block;
+  width: 40pt;
+  color: var(--muted);
+}
+
+.sc-headline {
+  margin: 3pt 0 0;
+  font-size: 7.3pt;
+  font-style: italic;
+  line-height: 1.35;
+  color: var(--text);
+}
+
+/* ¿Qué tan confiable es? Dos barras apiladas lado a lado. */
+.trust-grid {
+  display: table;
+  width: 100%;
+  margin-bottom: 8pt;
+}
+
+.trust-grid > div {
+  display: table-cell;
+  width: 50%;
+  padding-right: 12pt;
+  vertical-align: top;
+}
+
+.stackbar {
+  height: 14pt;
+}
+
+.stackbar span {
+  display: block;
+  height: 100%;
+  color: #ffffff;
+  font-size: 7pt;
+  font-weight: 700;
+  line-height: 14pt;
+  text-align: center;
+}
+
+/* Índice: una franja de colores por estado y el filo de cada renglón. */
+.state-strip {
+  height: 3pt;
+  margin: -4pt 0 6pt;
+}
+
+td.ix-num {
+  border-left: 2pt solid var(--line);
+}
+
+/* --- Tipografía formal y texto justificado (30/10/2026) ---------------------
+   Benji: «texto justificado… y unas tipografías más pro». El texto de
+   lectura va justificado y con división de palabras en español (el
+   documento es lang="es"); las letras de cada parte están en la sección de
+   Barlow, al final. Las listas, tablas y renglones cortos siguen
+   alineados a la izquierda: en un renglón corto, justificar abre huecos. */
+
+.summary p,
+.top-text,
+.tl-text,
+.method p,
+.method li,
+.novelty-count,
+.omitted,
+.annex > p {
+  font-family: var(--serif);
+  text-align: justify;
+  hyphens: auto;
+}
+
+.summary p {
+  font-size: 9.8pt;
+  line-height: 1.6;
+}
+
+.top-text,
+.tl-text {
+  font-size: 8.6pt;
+  line-height: 1.55;
+}
+
+.sc-headline {
+  font-family: var(--serif);
+}
+
+/* Titulares de las notas, como en un periódico. */
+.top-title,
+.tl-title,
+.cover h1.doc-title {
+  font-family: var(--serif);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.cover h1.doc-title {
+  font-size: 28pt;
+  line-height: 1.15;
+}
+
+/* Preguntas y títulos de sección: seminegrita, con aire entre letras. */
+h2.q-title {
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+
+h2.section {
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+
+h3,
+h3.sub,
+.kpi strong,
+.fact-value,
+.top-rank,
+.top-outlets strong {
+  font-weight: 600;
+}
+
+/* Conclusión de cada pregunta: cursiva de la serif, como un subtítulo. */
+.q-answer {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 9.4pt;
+}
+
+
+/* Direcciones web: no se dividen con guion. */
+.nohyphen {
+  hyphens: manual;
+}
+
+/* --- Barlow: jerarquía (02/11/2026) -------------------------------------------
+   Barlow Semi Condensed en títulos, preguntas, titulares y cifras; Barlow en
+   el texto; las horas, el expediente y la numeración en Barlow con cifras
+   tabulares, para que se alineen. */
+.cover h1.doc-title,
+.top-title,
+.tl-title {
+  font-family: var(--tech);
+  font-weight: 700;
+}
+
+.cover h1.doc-title {
+  font-size: 30pt;
+  letter-spacing: 0;
+}
+
+h2.q-title,
+h2.section,
+h3,
+h3.sub,
+.kpi strong,
+.fact-value,
+.top-rank,
+.top-outlets strong,
+.sc-head b,
+.state-title,
+.category-title {
+  font-family: var(--tech);
+}
+
+h2.q-title {
+  font-size: 13.5pt;
+}
+
+.kpi strong,
+.fact-value {
+  font-weight: 700;
+}
+
+.q-num,
+.tl-hour span,
+.tl-when b,
+td.ix-time,
+td.ix-num .number,
+.cover-code,
+.peak-rank,
+.num {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.summary p {
+  font-size: 9.6pt;
+  line-height: 1.62;
+}
+
+.q-answer {
+  font-size: 9.2pt;
+}
+
+/* --- ¿Qué cambió desde la corrida anterior? (02/11/2026) ----------------------- */
+
+/* La sección va entera en una hoja: partida, dejaba renglones sueltos. */
+.change-block {
+  break-inside: avoid;
+}
+
+.change-head {
+  margin: 0 0 8pt;
+  padding: 6pt 10pt;
+  border: 0.75pt solid var(--line);
+  border-radius: 3pt;
+  background: var(--soft);
+  font-size: 8.5pt;
+  color: var(--muted);
+}
+
+.change-head b {
+  margin: 0 8pt 0 3pt;
+  font: 700 13pt var(--tech);
+  color: var(--ink);
+}
+
+.change-head i {
+  margin-right: 8pt;
+  font-style: normal;
+  color: var(--muted);
+}
+
+.change-grid {
+  display: table;
+  width: 100%;
+}
+
+.change-grid > div {
+  display: table-cell;
+  width: 50%;
+  padding-right: 10pt;
+  vertical-align: top;
+}
+
+.change-grid > div + div {
+  padding: 0 0 0 10pt;
+}
+
+table.changes {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 7.8pt;
+}
+
+table.changes td {
+  padding: 2.4pt 0;
+  border-bottom: 0.5pt solid var(--line);
+  vertical-align: middle;
+}
+
+table.changes td.name {
+  width: 40%;
+  padding-right: 4pt;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+table.changes td.name i {
+  display: inline-block;
+  width: 6pt;
+  height: 6pt;
+  margin-right: 4pt;
+  border-radius: 1.5pt;
+}
+
+/* Dos barras por renglón: la de antes, gris y delgada; la de ahora, de color. */
+table.changes td.pair {
+  width: 30%;
+  padding-right: 6pt;
+}
+
+table.changes td.pair span {
+  display: block;
+  border-radius: 2pt;
+}
+
+table.changes td.pair .was {
+  height: 3pt;
+  margin-bottom: 1.5pt;
+  background: #cbd5e1;
+}
+
+table.changes td.pair .now {
+  height: 5pt;
+}
+
+table.changes td.num {
+  width: 14%;
+  color: var(--muted);
+}
+
+td.delta,
+em.delta {
+  font-family: var(--mono);
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.delta.up {
+  color: #be123c;
+}
+
+.delta.down {
+  color: #15803d;
+}
+
+/* Flechas dibujadas con bordes: las fuentes del reporte no traen ↑ ↓ y el
+   PDF las tomaba de una fuente del sistema (DejaVu), que otro servidor podría
+   no tener. */
+.delta.up::before,
+.delta.down::before {
+  content: "";
+  display: inline-block;
+  margin-right: 2.5pt;
+  border-right: 3pt solid transparent;
+  border-left: 3pt solid transparent;
+  vertical-align: 0.5pt;
+}
+
+.delta.up::before {
+  border-bottom: 5pt solid currentColor;
+}
+
+.delta.down::before {
+  border-top: 5pt solid currentColor;
+}
+
+.delta.same {
+  color: var(--muted);
+}
+
+.was-key,
+.now-key {
+  display: inline-block;
+  width: 10pt;
+  height: 4pt;
+  margin-right: 3pt;
+  border-radius: 2pt;
+  vertical-align: 1pt;
+}
+
+.was-key {
+  background: #cbd5e1;
+}
+
+.now-key {
+  background: var(--oraculo-a2);
+}
+
+.change-chips {
+  margin: 0 0 4pt;
+  font-size: 8pt;
+  color: var(--ink);
+}
+
+.chip-more {
+  font-size: 7.5pt;
+  color: var(--muted);
+}
+
+.chip {
+  display: inline-block;
+  margin: 0 3pt 3pt 0;
+  padding: 1pt 6pt;
+  border-radius: 8pt;
+  font-size: 7.5pt;
+  font-weight: 600;
+}
+
+.chip-new {
+  border: 0.6pt solid #be123c;
+  background: #fff1f2;
+  color: #be123c;
+}
+
+.chip-quiet {
+  border: 0.6pt solid #94a3b8;
+  background: #f8fafc;
+  color: #475569;
+}

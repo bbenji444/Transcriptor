@@ -1,0 +1,133 @@
+/* Paneles de vidrio en todo el módulo (F7).
+
+   El 01/12/2026 Benji pidió ver más la Tierra detrás de «Localizar» y del
+   historial; el 02/12/2026, que **todo** se vea así, en la computadora y en
+   el celular: los paneles de todas las secciones, la barra de secciones de
+   la izquierda, la cápsula del usuario, la hoja del celular y las ventanas.
+   «No transparente al 100 %… que sí se pueda ver un poquito de atrás, sin
+   que tampoco el texto se pierda con lo del fondo».
+
+   Cómo: fondo semitransparente, lo de atrás desenfocado y un borde de luz
+   sutil, con una sombra mínima bajo las letras. El panel base (.hud-panel,
+   88 % opaco) es de hud.css, copia del monitor que no se toca (ADR-0001):
+   hud.css va en la capa `components` y este archivo no lleva capa, así que
+   estas reglas ganan sin editar la copia.
+
+   Quién lo usa: se importa al inicio de localizador.css. Aplica a toda caja
+   `.hud-panel` y a las superficies de la lista `VIDRIO` de abajo. La clase
+   `panel-vidrio` que ponen `LocatePanel`, `HistoryDrawer` y `LookupPopup`
+   se queda: dice qué ventana de ficha va sobre el globo (ver fichas.css,
+   donde la que va encima de los paneles sigue firme).
+
+   Ojo: el monitor quitó `backdrop-filter` el 27/10/2026 porque con la
+   tarjeta Intel integrada el globo se redibujaba cada cuadro y se reiniciaba
+   (Explore/ui.ts). Si vuelve a pasar, basta quitar las líneas de
+   `backdrop-filter` (o encender «Reducir transparencia» del sistema, que
+   vuelve todo firme).
+
+   Qué NO hace: no toca los botones chicos ni los chips; tampoco la ventana
+   de ficha que va encima de los paneles (fichas.css). */
+
+:root {
+  /* Cuánto se desenfoca lo de atrás: con 12 px el globo se reconoce (costas,
+     luces de ciudades) y el texto de 12 px del panel se sigue leyendo. */
+  --vidrio-desenfoque: 12px;
+  /* Opacidad del tinte: 0.45 arriba y 0.6 abajo (donde van los renglones
+     chicos). Probado sobre el globo de noche y de día a ~900 px. */
+  --vidrio-tinte-arriba: rgb(0 24 36 / 0.45);
+  --vidrio-tinte-abajo: rgb(0 10 16 / 0.6);
+  --vidrio-fondo: linear-gradient(165deg, var(--vidrio-tinte-arriba), var(--vidrio-tinte-abajo));
+  /* De día el mapa es claro: el vidrio se oscurece como el GLASS del monitor
+     (contraste del texto gris de al menos 4.5 : 1). */
+  --vidrio-fondo-dia: rgb(2 6 23 / 0.8);
+  /* Sin desenfoque o con «Reducir transparencia»: la superficie de siempre. */
+  --vidrio-firme: rgb(0 14 22 / 0.94);
+}
+
+/* VIDRIO: los paneles (.hud-panel), la barra de secciones (desde 640 px es
+   una columna a la izquierda), la cápsula del usuario, el aviso de estado y
+   la hoja de abajo del celular. */
+.hud-panel,
+.user-capsule,
+.hud-status-chip,
+.hoja-localizar {
+  background: var(--vidrio-fondo);
+  -webkit-backdrop-filter: blur(var(--vidrio-desenfoque)) saturate(140%);
+  backdrop-filter: blur(var(--vidrio-desenfoque)) saturate(140%);
+  /* Una sombra mínima bajo las letras: separa el texto de las luces del
+     globo sin que se note. */
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.55);
+}
+@media (min-width: 640px) {
+  .hud-dock {
+    background: var(--vidrio-fondo);
+    -webkit-backdrop-filter: blur(var(--vidrio-desenfoque)) saturate(140%);
+    backdrop-filter: blur(var(--vidrio-desenfoque)) saturate(140%);
+  }
+}
+
+/* Los paneles grandes llevan además el «borde luminoso»: un reflejo arriba,
+   como la orilla de un vidrio, y un resplandor cian hacia dentro y fuera. */
+.hud-panel {
+  border-color: rgb(0 210 255 / 0.3);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.1),
+    inset 0 0 24px rgb(0 210 255 / 0.06),
+    0 0 18px rgb(0 210 255 / 0.12),
+    0 12px 32px rgb(0 0 0 / 0.35);
+}
+/* El panel que se abre (hud-panel--interactive) toma su tinte cian sobre el
+   vidrio, no sobre la superficie firme de hud.css. */
+.hud-panel--interactive:hover {
+  background: linear-gradient(rgb(0 210 255 / 0.06), rgb(0 210 255 / 0.06)), var(--vidrio-fondo);
+}
+
+[data-earth='day'] :is(.hud-panel, .user-capsule, .hud-status-chip, .hoja-localizar) {
+  background: var(--vidrio-fondo-dia);
+}
+@media (min-width: 640px) {
+  [data-earth='day'] .hud-dock {
+    background: var(--vidrio-fondo-dia);
+  }
+}
+
+/* El encabezado de cada día del historial se queda arriba al desplazarse:
+   vidrio también, para que no corte el panel con una franja opaca. Al tener
+   el panel su propio `backdrop-filter`, este solo desenfoca los renglones
+   que pasan por debajo. */
+:is(.hud-panel, .hoja-localizar) .cabecera-dia {
+  background: rgb(4 16 24 / 0.55);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+/* Sin desenfoque (navegador viejo) o con «Reducir transparencia» del
+   sistema: vuelve la superficie firme. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .hud-panel,
+  .user-capsule,
+  .hud-status-chip,
+  .hoja-localizar,
+  .hud-dock {
+    background: var(--vidrio-firme);
+  }
+  :is(.hud-panel, .hoja-localizar) .cabecera-dia {
+    background: rgb(7 20 28 / 0.95);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .hud-panel,
+  .user-capsule,
+  .hud-status-chip,
+  .hoja-localizar,
+  .hud-dock {
+    background: var(--vidrio-firme);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :is(.hud-panel, .hoja-localizar) .cabecera-dia {
+    background: rgb(7 20 28 / 0.95);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

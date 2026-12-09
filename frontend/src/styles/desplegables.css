@@ -1,0 +1,272 @@
+/* Desplegables de la consola: menú (HudSelect), calendario (HudDatePicker) y
+   selector de hora (HudTimePicker), con un mismo trato (F7, 01/12/2026).
+
+   Benji pidió que el selector de hora dejara de ser la lista gris del
+   navegador y que todos los desplegables se vieran igual: letra Orbitron, cian
+   del proyecto, los corchetes de los paneles en las esquinas y una entrada que
+   crece desde el campo (escala y opacidad).
+
+   Quién lo usa: se importa al inicio de localizador.css. Los estilos base del
+   menú y del calendario están en hud.css, copia del monitor que no se toca
+   (ADR-0001): aquí solo se agregan encima. Esta hoja no está en una capa, así
+   que gana a hud.css (capa `components`) sin `!important`.
+
+   Qué NO hace: no cambia el campo de los desplegables (.hud-select) ni el
+   comportamiento; eso está en los componentes. Con «Reducir movimiento» del
+   sistema, nada se anima ni se desliza. */
+
+:root {
+  /* Corchetes de los desplegables: más cortos que los de un panel (20 px en
+     hud.css), porque el menú mide la tercera parte. */
+  --desplegable-esquina: 12px;
+  --desplegable-esquina-grosor: 2px;
+  /* Renglón de cada columna del selector de hora y cuántos se ven a la vez:
+     con 5 se ve la elegida al centro y dos de cada lado. */
+  --hora-renglon: 28px;
+  --hora-visibles: 5;
+}
+
+/* La salida del selector de hora: lo contrario de la entrada, más corta. */
+@keyframes desplegable-sale {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+/* La entrada: crece desde el campo y aparece. hud.css ya pone el punto de
+   origen (arriba o abajo, según hacia dónde abre). */
+@keyframes desplegable-entra {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Los corchetes como fondo y no como ::after: el menú se desplaza por dentro
+   y un ::after se iría con la lista; el fondo se queda fijo en la caja. */
+.hud-menu,
+.hud-calendar,
+.hud-hora {
+  --c: var(--desplegable-esquina);
+  --w: var(--desplegable-esquina-grosor);
+  font-family: var(--font-display);
+  animation-name: desplegable-entra;
+  background-image:
+    linear-gradient(var(--hud-cyan), var(--hud-cyan)),
+    linear-gradient(var(--hud-cyan), var(--hud-cyan)),
+    linear-gradient(var(--hud-cyan), var(--hud-cyan)),
+    linear-gradient(var(--hud-cyan), var(--hud-cyan)),
+    radial-gradient(120% 70% at 50% 0%, rgb(0 210 255 / 0.1), transparent 60%),
+    linear-gradient(180deg, rgb(8 22 30 / 0.98), rgb(3 9 12 / 0.98));
+  background-position:
+    top left,
+    top left,
+    bottom right,
+    bottom right,
+    center,
+    center;
+  background-size:
+    var(--c) var(--w),
+    var(--w) var(--c),
+    var(--c) var(--w),
+    var(--w) var(--c),
+    100% 100%,
+    100% 100%;
+  background-repeat: no-repeat;
+  /* Hasta la orilla del borde: así el corchete lo tapa, como en un panel. */
+  background-origin: border-box;
+}
+.hud-menu[data-above='true'],
+.hud-calendar[data-above='true'],
+.hud-hora[data-above='true'] {
+  animation-name: desplegable-entra;
+}
+
+/* El menú baja suave a la opción del teclado. */
+.hud-menu {
+  scroll-behavior: smooth;
+}
+
+/* ── Selector de hora (HudTimePicker) ─────────────────────────────────────── */
+.hud-hora-campo {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.hud-hora {
+  position: fixed;
+  z-index: 70;
+  display: grid;
+  gap: 0.55rem;
+  border: 1px solid rgb(0 210 255 / 0.35);
+  border-radius: 4px;
+  padding: 0.75rem;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.1),
+    0 0 0 1px rgb(0 0 0 / 0.4),
+    0 0 30px rgb(0 210 255 / 0.2),
+    0 22px 44px -16px rgb(0 0 0 / 0.9);
+  transform-origin: top left;
+  animation: desplegable-entra 0.24s var(--hud-ease) both;
+}
+.hud-hora[data-above='true'] {
+  transform-origin: bottom left;
+}
+/* Al cerrarse se encoge hacia el campo y se apaga (HudTimePicker deja su
+   sombra el tiempo de TIME_PICKER_CLOSE_MS); ya no recibe el mouse. */
+.hud-hora[data-cerrando] {
+  pointer-events: none;
+  animation: desplegable-sale 0.16s ease-in both;
+}
+/* La hora que se arma, grande; la parte en turno brilla en cian. */
+.hud-hora-lectura {
+  display: flex;
+  justify-content: center;
+  gap: 0.2em;
+  color: rgb(196 227 232 / 0.7);
+  font: 600 22px/1 var(--font-display);
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+}
+.hud-hora-lectura [data-turno] {
+  color: #fff;
+  text-shadow: 0 0 12px rgb(0 210 255 / 0.7);
+}
+.hud-hora-dos-puntos {
+  color: var(--hud-cyan);
+  animation: hora-parpadeo 1.2s steps(2, start) infinite;
+}
+@keyframes hora-parpadeo {
+  to {
+    opacity: 0.35;
+  }
+}
+.hud-hora-columnas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+/* La banda de luz del centro: ahí queda la elegida al desplazarse. */
+.hud-hora-pista {
+  position: relative;
+}
+.hud-hora-pista::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  height: var(--hora-renglon);
+  border-block: 1px solid rgb(0 210 255 / 0.35);
+  background: linear-gradient(
+    90deg,
+    rgb(0 210 255 / 0.04),
+    rgb(0 210 255 / 0.16),
+    rgb(0 210 255 / 0.04)
+  );
+  translate: 0 -50%;
+  pointer-events: none;
+  transition: border-color 0.2s var(--hud-ease);
+}
+.hud-hora-pista[data-turno]::before {
+  border-color: rgb(0 210 255 / 0.75);
+  box-shadow: 0 0 14px rgb(0 210 255 / 0.25);
+}
+.hud-hora-columna {
+  height: calc(var(--hora-renglon) * var(--hora-visibles));
+  overflow-y: auto;
+  border: 1px solid rgb(0 210 255 / 0.15);
+  border-radius: 2px;
+  /* Aire arriba y abajo para que la primera y la última lleguen al centro. */
+  padding-block: calc(var(--hora-renglon) * (var(--hora-visibles) - 1) / 2);
+  outline: none;
+  scroll-snap-type: y proximity;
+  scrollbar-width: none;
+  /* Las de las orillas se desvanecen, como un tambor que gira. */
+  mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+  transition:
+    border-color 0.2s var(--hud-ease),
+    box-shadow 0.2s var(--hud-ease);
+}
+.hud-hora-columna::-webkit-scrollbar {
+  display: none;
+}
+.hud-hora-columna:focus-visible {
+  border-color: var(--hud-cyan);
+  box-shadow: 0 0 12px rgb(0 210 255 / 0.35);
+}
+.hud-hora-opcion {
+  display: grid;
+  height: var(--hora-renglon);
+  place-items: center;
+  color: #c4e3e8;
+  font: 500 13px/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  scroll-snap-align: center;
+  cursor: pointer;
+  transition:
+    color 0.2s var(--hud-ease),
+    transform 0.2s var(--hud-ease),
+    text-shadow 0.2s var(--hud-ease);
+}
+.hud-hora-opcion:hover {
+  color: #fff;
+}
+.hud-hora-opcion[aria-selected='true'] {
+  color: #fff;
+  font-weight: 700;
+  text-shadow: 0 0 10px rgb(0 210 255 / 0.8);
+  transform: scale(1.15);
+}
+
+/* ── En el celular, para el dedo (02/12/2026) ─────────────────────────────
+   Cada hora, día, opción y flecha mide al menos 44 px de alto (la medida de
+   localizador.css). El selector de hora centra la elegida con la medida real
+   del renglón (HudTimePicker), así que basta con cambiar la variable. */
+@media (max-width: 767px) {
+  :root {
+    --hora-renglon: 44px;
+  }
+  .hud-hora-opcion {
+    font-size: 15px;
+  }
+  .hud-calendar-day {
+    height: 44px;
+  }
+  .hud-calendar .hud-icon-btn {
+    flex: none;
+    width: 44px;
+    height: 44px;
+  }
+  .hud-calendar-link,
+  .hud-menu-option {
+    min-height: 44px;
+  }
+}
+
+/* Con «Reducir movimiento», nada se anima ni se desliza. Va aquí y no solo en
+   hud.css: esta hoja no tiene capa y le ganaría a aquella. */
+@media (prefers-reduced-motion: reduce) {
+  .hud-menu,
+  .hud-calendar,
+  .hud-hora,
+  .hud-hora-dos-puntos {
+    animation: none;
+  }
+  .hud-menu,
+  .hud-hora-columna {
+    scroll-behavior: auto;
+  }
+  .hud-hora-pista::before,
+  .hud-hora-columna,
+  .hud-hora-opcion {
+    transition: none;
+  }
+}
