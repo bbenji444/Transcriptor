@@ -34,6 +34,10 @@ Los audios de prueba son sintéticos. Nunca se suben audios reales al repositori
 
 En «Transcribir» se suelta el audio; el trabajador de la cola lo pasa al motor de `TRANSCRIBER` (Whisper local de fábrica) y la pantalla avisa en vivo hasta «Listo». Los archivos se guardan cifrados en `AUDIO_DIR` con la llave `AUDIO_KEY` (las dos las arma `make bootstrap`) y se borran a los 90 días; el texto se queda. Si el trabajador se cae, `make up` lo vuelve a levantar y lo que quedó a medias regresa a la cola.
 
+## Análisis (F4)
+
+Al terminar de transcribir, el trabajador busca en el texto las claves del diccionario («Diccionario» en la pantalla; lo del equipo lo cambian los superusuarios, cada quien agrega claves propias), calcula el nivel de interés y arma el resumen con el motor de `SUMMARIZER` (`extractive`, sin IA, de fábrica; ver `.env.example`). «Volver a analizar» repasa los audios ya transcritos con el diccionario de hoy, sin transcribir ni cobrar otra vez. Las reglas de la búsqueda y del nivel están en ADR-0003.
+
 ## Prueba de motores (F2)
 
 ```
