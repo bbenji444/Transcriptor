@@ -50,3 +50,7 @@ wsl make comparar-motores    # las pasa por cada motor y deja la tabla en docs/c
 ```
 
 Los guiones están en `backend/tests/fixtures/guiones/`; los audios quedan en `backend/tests/fixtures/audios/` y no van a git. Whisper local se instala solo la primera vez (`--extra whisper`) y baja su modelo (unos 1.6 GB) a `WHISPER_DOWNLOAD_DIR`. Los motores en la nube solo se llaman con `NUBE=si` y su llave en `.env`: el resultado y la decisión van en el [ADR-0002](docs/adr/0002-motor-de-transcripcion-y-resumen.md).
+
+## Instalar en la VM (F6)
+
+El transcriptor corre en su propia VM de Proxmox, detrás del gateway de Oráculo, con sus procesos propios y un servicio de systemd que los levanta al encender. La guía paso a paso está en [docs/despliegue-vm.md](docs/despliegue-vm.md) y lo que configura el programador del core, en [docs/gateway-oraculo.md](docs/gateway-oraculo.md). **Todavía no se despliega: espera la aprobación de Benji.**

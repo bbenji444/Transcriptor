@@ -1,59 +1,50 @@
 #!/usr/bin/env bash
-# Instala y habilita el servicio de systemd que levanta el monitor al encender
-# el servidor (docs/migracion-proxmox.md, paso 6).
+# Instala y habilita el servicio de systemd que levanta el transcriptor al
+# encender el servidor (docs/despliegue-vm.md, paso 6).
 #
 # Quién lo usa: `make instalar-servicio`, una sola vez en la VM.
-# También deja que nginx (www-data) lea la carpeta del proyecto e instala los
-# permisos mínimos de administrador para que el servicio arranque solo, y el
-# temporizador que actualiza el monitor desde GitHub cada 5 minutos.
+# También instala los permisos mínimos de administrador (solo manejar el
+# servicio) y deja «linger» activado para el usuario: sin él, al cerrar la
+# última sesión SSH systemd-logind borra la memoria compartida del usuario y
+# el PostgreSQL propio se cae («could not open shared memory segment»; le
+# pasó al localizador en su VM del 05 al 07/12/2026).
 #
-# Qué NO hace: no sirve en WSL (no tiene systemd) ni arranca nada por sí solo:
-# el servicio corre al siguiente encendido, o con
-#   sudo systemctl start monitor-noticias
+# Qué NO hace: no sirve en WSL (no tiene systemd), no actualiza el código
+# (scripts/servidor/actualizar.sh) ni arranca nada por sí solo: el servicio
+# corre al siguiente encendido, o con
+#   sudo systemctl start transcriptor
 
 set -euo pipefail
 
 # shellcheck source=scripts/dev/comun.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../dev/comun.sh"
 
-readonly UNIT_PATH="/etc/systemd/system/monitor-noticias.service"
-readonly SUDOERS_PATH="/etc/sudoers.d/monitor-noticias"
+readonly UNIT_PATH="/etc/systemd/system/transcriptor.service"
+readonly SUDOERS_PATH="/etc/sudoers.d/transcriptor"
 
 [[ -d /run/systemd/system ]] || fallo "Este sistema no usa systemd (¿es WSL?): no hace falta el servicio."
-[[ ${EUID} -ne 0 ]] || fallo "Córrelo con el usuario del monitor, no como root."
+[[ ${EUID} -ne 0 ]] || fallo "Córrelo con el usuario del transcriptor, no como root."
 
-paso "Dejando que nginx lea la página y los mapas"
-# En Ubuntu 24.04 las carpetas personales son 750: nginx (www-data) no podía
-# entrar a /home/<usuario> y respondía 403 (visto el 07/11/2026 en la VM).
-# Se agrega www-data al grupo del usuario, que sí puede leer; la carpeta no
-# se abre a nadie más.
-como_root usermod -aG "$(id -gn)" www-data
-como_root systemctl restart nginx
-ok "www-data en el grupo $(id -gn)"
+paso "Dejando vivos los procesos del usuario sin sesión abierta (linger)"
+como_root loginctl enable-linger "$(id -un)"
+ok "linger activado para $(id -un)"
 
-paso "Instalando el servicio monitor-noticias"
+paso "Instalando el servicio transcriptor"
 sed -e "s|__PROJECT_ROOT__|${ROOT_DIR}|g" -e "s|__USER__|$(id -un)|g" \
-  "${ROOT_DIR}/scripts/servidor/monitor-noticias.service.template" \
+  "${ROOT_DIR}/scripts/servidor/transcriptor.service.template" \
   | como_root tee "${UNIT_PATH}" >/dev/null
 como_root systemctl daemon-reload
-como_root systemctl enable monitor-noticias.service >/dev/null 2>&1
+como_root systemctl enable transcriptor.service >/dev/null 2>&1
 ok "Instalado en ${UNIT_PATH} y habilitado al encender"
-ok "Para arrancarlo ya: sudo systemctl start monitor-noticias"
+ok "Para arrancarlo ya: sudo systemctl start transcriptor"
 
-paso "Instalando los permisos mínimos del monitor"
-# El servicio corre `make up`, que necesita sudo para PostgreSQL, Redis y
-# nginx. Estos permisos dejan solo eso, sin contraseña. Se revisan con visudo
-# antes de instalarlos: un archivo con errores bloquearía sudo por completo.
+paso "Instalando los permisos mínimos del transcriptor"
+# actualizar.sh reinicia el servicio con sudo -n. Estos permisos dejan solo
+# eso, sin contraseña. Se revisan con visudo antes de instalarlos: un archivo
+# con errores bloquearía sudo por completo.
 tmp="$(mktemp)"
-sed "s|__USER__|$(id -un)|g" "${ROOT_DIR}/scripts/servidor/sudoers-monitor-noticias.template" > "${tmp}"
+sed "s|__USER__|$(id -un)|g" "${ROOT_DIR}/scripts/servidor/sudoers-transcriptor.template" > "${tmp}"
 como_root visudo -cqf "${tmp}" || { rm -f "${tmp}"; fallo "Los permisos tienen errores; no se instalaron."; }
 como_root install -m 0440 -o root -g root "${tmp}" "${SUDOERS_PATH}"
 rm -f "${tmp}"
 ok "Permisos en ${SUDOERS_PATH}"
-
-paso "Instalando la actualización automática desde GitHub"
-sed -e "s|__PROJECT_ROOT__|${ROOT_DIR}|g" -e "s|__USER__|$(id -un)|g"   "${ROOT_DIR}/scripts/servidor/monitor-noticias-actualizar.service.template"   | como_root tee /etc/systemd/system/monitor-noticias-actualizar.service >/dev/null
-como_root install -m 0644 "${ROOT_DIR}/scripts/servidor/monitor-noticias-actualizar.timer"   /etc/systemd/system/monitor-noticias-actualizar.timer
-como_root systemctl daemon-reload
-como_root systemctl enable --now monitor-noticias-actualizar.timer >/dev/null 2>&1
-ok "Revisa GitHub cada 5 minutos (journalctl -u monitor-noticias-actualizar)"

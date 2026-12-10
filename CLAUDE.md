@@ -194,4 +194,6 @@ make comparar-motores  # compara los motores con esos audios (docs/comparacion-m
 make verificar-copia # compara las piezas copiadas contra el inventario (docs/piezas-del-localizador.md)
 make db-shell        # consola SQL (psql) en la base de desarrollo
 make db-dump         # respaldo de la base en backups/
+make instalar-servicio # solo en la VM: el servicio systemd que lo levanta al encender (docs/despliegue-vm.md)
+make actualizar      # solo en la VM y con el OK de Benji: respalda, baja main, migra y reinicia
 ```

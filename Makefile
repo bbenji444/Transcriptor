@@ -31,7 +31,7 @@ COVERAGE_MIN := 85
 .PHONY: help bootstrap up down status logs migrate \
         test test-backend test-frontend lint lint-backend lint-frontend \
         format frontend-build audios-sinteticos comparar-motores verificar-copia \
-        db-shell db-dump
+        db-shell db-dump instalar-servicio actualizar
 
 help: ## Muestra esta ayuda
 	@echo "Uso (desde PowerShell, en la carpeta del proyecto): wsl make <comando>"
@@ -107,3 +107,9 @@ db-shell: ## Abre una consola SQL (psql) en la base de desarrollo
 
 db-dump: ## Respalda la base de desarrollo en backups/
 	bash scripts/dev/base_datos.sh dump
+
+instalar-servicio: ## Solo en la VM: arranca el transcriptor solo al encender (systemd; docs/despliegue-vm.md)
+	bash scripts/servidor/instalar_servicio.sh
+
+actualizar: ## Solo en la VM y con el OK de Benji: respalda, baja main, migra y reinicia (regresa si /health falla)
+	bash scripts/servidor/actualizar.sh

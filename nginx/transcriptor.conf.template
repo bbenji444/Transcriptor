@@ -13,7 +13,8 @@
 # transcriptor no tiene mapa. Detrás del gateway de Oráculo (ADR-0119 del monitor) confía solo
 # en sus IP: de ahí toma la IP real del analista y los encabezados
 # X-Oraculo-*, y con GATEWAY_ONLY=si no deja entrar a nadie más.
-# Qué NO hace: no termina HTTPS; eso se define en el despliegue (F5).
+# Qué NO hace: no termina HTTPS: el navegador solo habla con Oráculo, que
+# llega a la VM por ZeroTier (docs/gateway-oraculo.md).
 
 # --- Gateway de Oráculo (ADR-0119 del monitor) -----------------------------
 # $realip_remote_addr es quien abrió la conexión, antes de que real_ip la
@@ -56,7 +57,7 @@ map $transcriptor_from_gateway $transcriptor_oraculo_module {
 
 server {
     # En WSL solo localhost: WSL2 lo reenvía a Windows y no queda expuesto a la
-    # red. En el servidor, también sus redes (docs/migracion-proxmox.md).
+    # red. En el servidor, también sus redes (docs/despliegue-vm.md).
     __LISTEN__
     server_name localhost;
 
