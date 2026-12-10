@@ -4,6 +4,18 @@ Todos los cambios importantes del transcriptor se anotan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen la regla `v0.<fase>.0` de `docs/ESPECIFICACION.md`, sección 13.
 Qué hace cada fase está en la especificación; aquí va lo que cambió para quien usa el módulo.
 
+## [0.5.0] - 2026-12-09
+
+### Agregado
+
+- **Reportes (F5, ADR-0006):** «Generar reporte» en un audio ya transcrito y en una carpeta, en PDF (hoja carta para imprimir o anexar) o en HTML (un solo archivo que se abre sin internet). Llevan lo mismo que la pantalla: nivel de interés con su medidor, temas, resumen (con aviso si lo hizo una IA), hallazgos con su minuto y la transcripción por hablante con cada palabra detectada resaltada en el color de su tema. El de una carpeta abre con sus cifras, sus temas y la tabla de audios.
+- **El HTML** trae búsqueda en el texto, botones para apagar el resaltado de un tema y hallazgos que saltan al renglón; no pide nada a internet.
+- **Bitácora:** cada reporte queda anotado (quién, de qué audio o carpeta y en qué formato), en el grupo «Reportes».
+
+### Seguridad
+
+- El reporte se arma cada vez que se pide: no se guarda en el servidor, baja con `no-store` y un nombre neutro (`transcriptor-audio-12-20261209.pdf`), sin datos del caso.
+
 ## [0.4.0] - 2026-12-09
 
 ### Agregado
