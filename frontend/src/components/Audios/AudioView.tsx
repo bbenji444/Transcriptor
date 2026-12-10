@@ -1,0 +1,311 @@
+/**
+ * Un audio abierto (maqueta aprobada el 09/12/2026, «Resultado»): su nombre
+ * con su estado, duración, hablantes, fecha y carpeta; el reproductor con el
+ * texto por hablante (`AudioPlayback`); a un lado sus datos (motor, idioma,
+ * quién lo subió, costo y cuándo se borra el archivo); y lo que se le puede
+ * hacer: renombrar, mover, reintentar y borrar.
+ *
+ * Solo quien lo subió lo cambia o lo borra (`mine`); los demás (una carpeta
+ * compartida) lo leen y lo escuchan, y se dice de quién es.
+ *
+ * Se usa en dos lugares: debajo de «En proceso» en «Transcribir» (con
+ * «Cerrar» y «Abrir en Audios») y como página en `#/audios/<id>`.
+ *
+ * El análisis por temas, el nivel de interés y el resumen llegan en la F4:
+ * aquí solo se avisa.
+ *
+ * No hace: no sube audios ni decide a dónde se va al borrar (`onDeleted`).
+ */
+import { type CSSProperties, useId, useState } from 'react';
+
+import { useAudio, useAudioLimits, useDeleteAudio, useRetryAudio } from '../../hooks/useAudios';
+import { useCases } from '../../hooks/useCases';
+import type { Audio, AudioStatus } from '../../services/audios';
+import { ApiError } from '../../services/http';
+import { useLiveStore } from '../../store/live';
+import {
+  formatDate,
+  formatSeconds,
+  formatSize,
+  isActive,
+  languageName,
+  shownStatus,
+  STATUS_TONE,
+  statusLabel,
+} from '../../ui/audios';
+import { formatMexicoCity } from '../../ui/dates';
+import { audioHref, caseHref } from '../../ui/route';
+import { AUDIO_TEXTS, COMMON_TEXTS, TRANSCRIBE_TEXTS } from '../../ui/texts';
+import { ConfirmDelete } from '../ConfirmDelete';
+import { HudButton } from '../ui/HudButton';
+import { HudChip } from '../ui/HudChip';
+import { Icon } from '../ui/Icon';
+import { MoveDialog, RenameDialog } from './AudioDialogs';
+import { AudioPlayback } from './AudioPlayback';
+
+/** Lo que dice el renglón «Costo» según en qué va el audio. */
+function costText(audio: Audio, status: AudioStatus): string {
+  if (status === 'failed') return AUDIO_TEXTS.costFailed;
+  if (status === 'done') return AUDIO_TEXTS.costDone(audio.cost);
+  return AUDIO_TEXTS.costPending(audio.cost);
+}
+
+/** Un renglón de «Datos» (se omite si no hay valor). */
+function Datum({ label, value }: { label: string; value: string }) {
+  if (value === '') return null;
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}
+
+interface AudioViewProps {
+  id: number;
+  /** En «Transcribir»: cierra el resultado (y se ofrece «Abrir en Audios»). */
+  onClose?: () => void;
+  /** Después de borrarlo. */
+  onDeleted: () => void;
+}
+
+export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
+  const titleId = useId();
+  const detail = useAudio(id);
+  const limits = useAudioLimits();
+  const folders = useCases();
+  const retry = useRetryAudio();
+  const remove = useDeleteAudio();
+  const live = useLiveStore((state) => state.stages[id]);
+  const [dialog, setDialog] = useState<'rename' | 'move' | null>(null);
+
+  const closeButton = onClose && (
+    <button
+      type="button"
+      className="hud-icon-btn"
+      aria-label={AUDIO_TEXTS.closeResult}
+      title={AUDIO_TEXTS.closeResult}
+      onClick={onClose}
+    >
+      <Icon name="close" />
+    </button>
+  );
+
+  if (!detail.data) {
+    const missing =
+      detail.error instanceof ApiError &&
+      (detail.error.status === 404 || detail.error.status === 403);
+    return (
+      <section className="hud-panel tr-result tr-result--aviso" aria-busy={detail.isPending}>
+        <p
+          role={detail.error ? 'alert' : 'status'}
+          className={detail.error ? 'tr-error' : undefined}
+        >
+          {detail.error
+            ? missing
+              ? AUDIO_TEXTS.notFound
+              : detail.error.message
+            : COMMON_TEXTS.loading}
+        </p>
+        {closeButton}
+      </section>
+    );
+  }
+
+  const { audio, segments } = detail.data;
+  const status = shownStatus(audio.status, live);
+  const folder = folders.data?.find((item) => item.id === audio.caseId);
+  const speakerCount = new Set(segments.map((segment) => segment.speaker)).size;
+  const canRetry = audio.mine && status === 'failed' && audio.playable;
+
+  return (
+    <article
+      className="hud-panel tr-result hud-reveal"
+      style={{ '--i': 3 } as CSSProperties}
+      aria-labelledby={titleId}
+    >
+      <span aria-hidden="true" className="hud-scan" />
+      <div className="tr-result-head">
+        <div className="tr-result-title">
+          <p className="hud-kicker">
+            {onClose ? TRANSCRIBE_TEXTS.resultTitle : AUDIO_TEXTS.kicker}
+          </p>
+          <h3 id={titleId}>
+            <b>{audio.name}</b>
+          </h3>
+          <div className="tr-meta">
+            <HudChip tone={STATUS_TONE[status]} live={isActive(status)}>
+              {statusLabel(status)}
+            </HudChip>
+            <HudChip tone="slate" className="tr-chip">
+              <Icon name="schedule" />
+              {formatSeconds(audio.durationSeconds)}
+            </HudChip>
+            {status === 'done' && speakerCount > 0 && (
+              <HudChip tone="slate" className="tr-chip">
+                <Icon name="record_voice_over" />
+                {AUDIO_TEXTS.speakers(speakerCount)}
+              </HudChip>
+            )}
+            <HudChip tone="slate">{formatMexicoCity(audio.createdAt)}</HudChip>
+            {folder && (
+              <a
+                className="hud-chip hud-chip--slate tr-chip tr-chip-enlace"
+                href={caseHref(folder.id)}
+              >
+                <Icon name="folder" />
+                {folder.name}
+              </a>
+            )}
+          </div>
+        </div>
+        <div className="tr-actions caso-acciones">
+          {audio.mine && (
+            <>
+              <HudButton
+                size="sm"
+                variant="ghost"
+                className="tr-btn"
+                onClick={() => {
+                  setDialog('rename');
+                }}
+              >
+                <Icon name="edit" />
+                {AUDIO_TEXTS.rename}
+              </HudButton>
+              <HudButton
+                size="sm"
+                className="tr-btn"
+                onClick={() => {
+                  setDialog('move');
+                }}
+              >
+                <Icon name="folder" />
+                {AUDIO_TEXTS.move}
+              </HudButton>
+              {canRetry && (
+                <HudButton
+                  size="sm"
+                  className="tr-btn"
+                  aria-label={TRANSCRIBE_TEXTS.retryLabel(audio.name)}
+                  disabled={retry.isPending}
+                  onClick={() => {
+                    retry.mutate(audio.id);
+                  }}
+                >
+                  <Icon name="refresh" />
+                  {TRANSCRIBE_TEXTS.retry}
+                </HudButton>
+              )}
+              <ConfirmDelete
+                what={AUDIO_TEXTS.deleteWhat(audio.name)}
+                label={AUDIO_TEXTS.deleteLabel}
+                verb={AUDIO_TEXTS.deleteVerb}
+                busy={remove.isPending}
+                onConfirm={() => {
+                  remove.mutate(audio.id, { onSuccess: onDeleted });
+                }}
+              />
+            </>
+          )}
+          {onClose && (
+            <a className="hud-btn hud-btn--sm hud-btn--ghost tr-btn" href={audioHref(audio.id)}>
+              <span>
+                <Icon name="open_in_new" />
+                {AUDIO_TEXTS.openPage}
+              </span>
+            </a>
+          )}
+          {closeButton}
+        </div>
+      </div>
+
+      {!audio.mine && (
+        <p className="tr-banner">
+          <Icon name="visibility" />
+          <span>{AUDIO_TEXTS.readOnly(audio.ownerName)}</span>
+        </p>
+      )}
+      {status === 'failed' && (
+        <div className="tr-banner tr-banner--falla" role="status">
+          <Icon name="warning" />
+          <div>
+            <b>{AUDIO_TEXTS.failedTitle}</b>
+            {audio.error && <span> · {audio.error}</span>}
+            <span className="tr-banner-nota">{AUDIO_TEXTS.failedNoCharge}</span>
+          </div>
+        </div>
+      )}
+      {(retry.error ?? remove.error) && (
+        <p role="alert" className="tr-banner tr-banner--falla">
+          <Icon name="warning" />
+          <span>{(retry.error ?? remove.error)?.message}</span>
+        </p>
+      )}
+
+      <div className="tr-body">
+        <AudioPlayback
+          audio={audio}
+          segments={segments}
+          status={status}
+          retentionDays={limits.data?.retentionDays}
+        />
+        <aside className="tr-side" aria-label={AUDIO_TEXTS.dataTitle}>
+          <div className="tr-side-block">
+            <p className="hud-kicker">{AUDIO_TEXTS.dataTitle}</p>
+            <dl className="tr-datos">
+              <Datum label={AUDIO_TEXTS.duration} value={formatSeconds(audio.durationSeconds)} />
+              <Datum label={AUDIO_TEXTS.engine} value={audio.engine} />
+              <Datum
+                label={AUDIO_TEXTS.language}
+                value={audio.language ? languageName(audio.language) : ''}
+              />
+              <Datum
+                label={AUDIO_TEXTS.folder}
+                value={folder?.name ?? (audio.caseId === null ? AUDIO_TEXTS.noFolder : '')}
+              />
+              <Datum label={AUDIO_TEXTS.owner} value={audio.ownerName} />
+              <Datum label={AUDIO_TEXTS.uploaded} value={formatMexicoCity(audio.createdAt)} />
+              <Datum
+                label={AUDIO_TEXTS.finished}
+                value={audio.finishedAt ? formatMexicoCity(audio.finishedAt) : ''}
+              />
+              <Datum label={AUDIO_TEXTS.size} value={formatSize(audio.sizeBytes)} />
+              <Datum label={AUDIO_TEXTS.cost} value={costText(audio, status)} />
+              <Datum
+                label={AUDIO_TEXTS.purge}
+                value={
+                  audio.playable
+                    ? AUDIO_TEXTS.purgeOn(formatDate(audio.purgeAt))
+                    : AUDIO_TEXTS.purged
+                }
+              />
+            </dl>
+            {audio.mine && <p className="tr-summary-note">{AUDIO_TEXTS.deleteHint}</p>}
+          </div>
+          <div className="tr-side-block">
+            <p className="hud-kicker">{AUDIO_TEXTS.analysisTitle}</p>
+            <p className="tr-summary-note">{AUDIO_TEXTS.analysisLater}</p>
+          </div>
+        </aside>
+      </div>
+
+      {dialog === 'rename' && (
+        <RenameDialog
+          audio={audio}
+          onClose={() => {
+            setDialog(null);
+          }}
+        />
+      )}
+      {dialog === 'move' && (
+        <MoveDialog
+          audio={audio}
+          onClose={() => {
+            setDialog(null);
+          }}
+        />
+      )}
+    </article>
+  );
+}

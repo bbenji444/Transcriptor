@@ -75,10 +75,10 @@ describe('frases de la bitácora', () => {
     expect(
       describeAudit(event('case.created', { after: { name: 'Robo Polanco' } }), PEOPLE),
     ).toMatchObject({
-      text: 'Benjamín creó el caso «Robo Polanco»',
+      text: 'Benjamín creó la carpeta «Robo Polanco»',
       group: 'cases',
     });
-    expect(describeAudit(event('case.viewed'), PEOPLE).text).toBe('Benjamín abrió un caso');
+    expect(describeAudit(event('case.viewed'), PEOPLE).text).toBe('Benjamín abrió una carpeta');
     expect(
       describeAudit(event('keyword.created', { after: { name: 'el pollo' } }), PEOPLE),
     ).toMatchObject({ text: 'Benjamín creó la palabra «el pollo»', group: 'dictionary' });
@@ -112,6 +112,135 @@ describe('frases de la bitácora', () => {
     );
     expect(describeAudit(event('credit.rejected', { request_id: 4 }), PEOPLE).text).toBe(
       'Benjamín rechazó una solicitud de créditos',
+    );
+  });
+
+  it('subir un audio dice su nombre, duración, costo y si fue a una carpeta', () => {
+    expect(
+      describeAudit(
+        event('audio.uploaded', {
+          name: 'llamada_01.opus',
+          duration_seconds: 222.4,
+          cost: 4,
+          case_id: 3,
+        }),
+        PEOPLE,
+      ),
+    ).toMatchObject({
+      text: 'Benjamín subió el audio «llamada_01.opus»',
+      extra: '3:42 · 4 créditos al terminar · en una carpeta',
+      group: 'audios',
+      alert: false,
+    });
+    expect(
+      describeAudit(
+        event('audio.uploaded', { name: 'nota.ogg', duration_seconds: 7, cost: 1, case_id: null }),
+        PEOPLE,
+      ).extra,
+    ).toBe('0:07 · 1 crédito al terminar');
+  });
+
+  it('escuchar, reintentar y borrar un audio', () => {
+    expect(describeAudit(event('audio.played', {}, { entity_id: '12' }), PEOPLE)).toMatchObject({
+      text: 'Benjamín escuchó un audio',
+      extra: 'audio 12',
+    });
+    expect(describeAudit(event('audio.retried', { name: 'nota.ogg' }), PEOPLE).text).toBe(
+      'Benjamín volvió a intentar el audio «nota.ogg»',
+    );
+    expect(
+      describeAudit(event('audio.deleted', { name: 'nota.ogg', duration_seconds: 65 }), PEOPLE),
+    ).toMatchObject({ text: 'Benjamín borró el audio «nota.ogg»', extra: '1:05' });
+  });
+
+  it('renombrar y mover un audio dicen qué cambió', () => {
+    const rename = event('audio.updated', {
+      before: { name: 'a.opus', case_id: null },
+      after: { name: 'b.opus', case_id: null },
+    });
+    expect(describeAudit(rename, PEOPLE).text).toBe(
+      'Benjamín renombró el audio «a.opus» a «b.opus»',
+    );
+    const move = event('audio.updated', {
+      before: { name: 'a.opus', case_id: null },
+      after: { name: 'a.opus', case_id: 3 },
+    });
+    expect(describeAudit(move, PEOPLE).text).toBe('Benjamín movió el audio «a.opus» a una carpeta');
+    const out = event('audio.updated', {
+      before: { name: 'a.opus', case_id: 3 },
+      after: { name: 'a.opus', case_id: null },
+    });
+    expect(describeAudit(out, PEOPLE).text).toBe(
+      'Benjamín movió el audio «a.opus» fuera de su carpeta',
+    );
+    const both = event('audio.updated', {
+      before: { name: 'a.opus', case_id: null },
+      after: { name: 'b.opus', case_id: 3 },
+    });
+    expect(describeAudit(both, PEOPLE)).toMatchObject({
+      text: 'Benjamín renombró y movió el audio «a.opus»',
+      extra: 'ahora «b.opus», a una carpeta',
+    });
+  });
+
+  it('el borrado por antigüedad lo hace el sistema y el texto se queda', () => {
+    const purged = event(
+      'audio.purged',
+      {},
+      { actor: 'sistema', actor_name: null, entity_id: '9' },
+    );
+    expect(describeAudit(purged, PEOPLE)).toMatchObject({
+      text: 'El sistema borró por antigüedad el archivo de un audio',
+      extra: 'audio 9 · el texto se queda',
+      group: 'audios',
+    });
+  });
+
+  it('editar una carpeta dice si cambió de nombre, se cerró o se reabrió', () => {
+    const rename = event('case.updated', {
+      before: { name: 'Robo', status: 'open' },
+      after: { name: 'Robo Polanco', status: 'open' },
+    });
+    expect(describeAudit(rename, PEOPLE).text).toBe(
+      'Benjamín renombró la carpeta «Robo» a «Robo Polanco»',
+    );
+    const closed = event('case.updated', {
+      before: { name: 'Robo', status: 'open' },
+      after: { name: 'Robo', status: 'closed' },
+    });
+    expect(describeAudit(closed, PEOPLE).text).toBe('Benjamín cerró la carpeta «Robo»');
+    const reopened = event('case.updated', {
+      before: { name: 'Robo', status: 'closed' },
+      after: { name: 'Robo', status: 'open' },
+    });
+    expect(describeAudit(reopened, PEOPLE).text).toBe('Benjamín reabrió la carpeta «Robo»');
+    const notes = event('case.updated', {
+      before: { name: 'Robo', status: 'open' },
+      after: { name: 'Robo', status: 'open' },
+    });
+    expect(describeAudit(notes, PEOPLE).text).toBe('Benjamín editó la carpeta «Robo»');
+  });
+
+  it('compartir una carpeta dice con quién y a quién se le quitó', () => {
+    const added = event('case.shared', { name: 'Robo', before: [], after: [2] });
+    expect(describeAudit(added, PEOPLE).text).toBe(
+      'Benjamín compartió la carpeta «Robo» con Pepe López',
+    );
+    const removed = event('case.shared', { name: 'Robo', before: [2], after: [] });
+    expect(describeAudit(removed, PEOPLE).text).toBe(
+      'Benjamín dejó de compartir la carpeta «Robo» con Pepe López',
+    );
+    const swapped = event('case.shared', { name: 'Robo', before: [2], after: [1, 7] });
+    expect(describeAudit(swapped, PEOPLE)).toMatchObject({
+      text: 'Benjamín cambió con quién se comparte la carpeta «Robo»',
+      extra: 'ahora con Benjamín y una persona · ya no con Pepe López',
+      group: 'cases',
+    });
+  });
+
+  it('borrar una carpeta usa su nombre', () => {
+    expect(describeAudit(event('case.deleted', { name: 'Robo' }), PEOPLE).text).toBe(
+      'Benjamín borró la carpeta «Robo»',
     );
   });
 

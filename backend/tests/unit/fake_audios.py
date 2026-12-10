@@ -1,0 +1,345 @@
+"""Audios, archivos y carpetas en memoria para las pruebas de los casos de uso (F3).
+
+``FakeAudios`` hace de ``AudioStore`` y de ``AudioJobs`` a la vez y aplica
+a mano lo que en la base hace la seguridad por filas: cada quien ve lo suyo,
+lo de carpetas compartidas con él y el superusuario, todo (``viewer``).
+"""
+
+from collections.abc import Sequence
+from dataclasses import replace
+from datetime import UTC, datetime
+
+from app.application.audit import AuditEntry
+from app.application.ports.audios import AudioFile, AudioFilter, ExpiredFile
+from app.domain.audios import (
+    ACTIVE_STATUSES,
+    Audio,
+    AudioDetail,
+    AudioFileGoneError,
+    AudioJob,
+    AudioStatus,
+    NewAudio,
+    UnsupportedAudioError,
+)
+from app.domain.cases import Case, CaseDraft, CaseStatus, Person
+from app.domain.transcription import Segment, Transcript
+
+WHEN = datetime(2026, 12, 9, 18, 0, tzinfo=UTC)
+
+
+class FakeAudios:
+    """``AudioStore`` y ``AudioJobs`` en memoria.
+
+    Args:
+        superusers: Ids de los superusuarios (ven todo).
+        shared: Carpeta → personas con quienes se comparte.
+        cases: Carpeta → dueña.
+    """
+
+    def __init__(
+        self,
+        superusers: Sequence[int] = (),
+        shared: dict[int, set[int]] | None = None,
+        cases: dict[int, int] | None = None,
+    ) -> None:
+        self.audios: dict[int, Audio] = {}
+        self.keys: dict[int, str] = {}
+        self.segments: dict[int, tuple[Segment, ...]] = {}
+        self.audits: list[tuple[int, AuditEntry]] = []
+        self.superusers = set(superusers)
+        self.shared = shared or {}
+        self.cases = cases or {}
+        self.viewer = 0
+        self.fail_add = False
+        self.retry_at: dict[int, datetime] = {}
+
+    # --- AudioStore ------------------------------------------------------------------
+
+    def _sees(self, audio: Audio) -> bool:
+        return (
+            self.viewer in self.superusers
+            or audio.user_id == self.viewer
+            or (audio.case_id is not None and self.viewer in self.shared.get(audio.case_id, set()))
+        )
+
+    async def add(self, new: NewAudio, storage_key: str, audit: AuditEntry) -> Audio:
+        if self.fail_add:
+            msg = "la base no respondió"
+            raise RuntimeError(msg)
+        audio_id = len(self.audios) + 1
+        audio = Audio(
+            id=audio_id,
+            user_id=new.user_id,
+            owner_name=f"Persona {new.user_id}",
+            case_id=new.case_id,
+            name=new.name,
+            mime_type=new.mime_type,
+            size_bytes=new.size_bytes,
+            duration_seconds=new.duration_seconds,
+            status=AudioStatus.QUEUED,
+            cost=new.cost,
+            engine="",
+            language="",
+            speakers=0,
+            error="",
+            attempts=0,
+            created_at=WHEN,
+            finished_at=None,
+            purge_at=new.purge_at,
+            file_deleted_at=None,
+        )
+        self.audios[audio_id] = audio
+        self.keys[audio_id] = storage_key
+        self.audits.append((audio_id, audit))
+        return audio
+
+    async def reserved_costs(self, user_id: int) -> list[int]:
+        return [
+            a.cost
+            for a in self.audios.values()
+            if a.user_id == user_id and a.status in ACTIVE_STATUSES
+        ]
+
+    async def owns_case(self, user_id: int, case_id: int) -> bool:
+        return self.cases.get(case_id) == user_id
+
+    async def find(self, user_id: int, wanted: AudioFilter) -> list[Audio]:
+        found = [
+            a
+            for a in sorted(self.audios.values(), key=lambda a: -a.id)
+            if self._sees(a)
+            and (not wanted.statuses or a.status in wanted.statuses)
+            and (wanted.case_id is None or a.case_id == wanted.case_id)
+            and (not wanted.mine or a.user_id == user_id)
+            and wanted.text.casefold() in a.name.casefold()
+            and (wanted.before_id is None or a.id < wanted.before_id)
+        ]
+        return found[: wanted.limit]
+
+    async def get(self, audio_id: int) -> AudioDetail | None:
+        audio = self.audios.get(audio_id)
+        if audio is None or not self._sees(audio):
+            return None
+        return AudioDetail(audio, self.segments.get(audio_id, ()))
+
+    async def file_of(self, audio_id: int) -> AudioFile | None:
+        detail = await self.get(audio_id)
+        if detail is None:
+            return None
+        audio = detail.audio
+        return AudioFile(self.keys[audio_id], audio.mime_type, audio.file_deleted_at is not None)
+
+    async def log(self, audio_id: int, audit: AuditEntry) -> None:
+        self.audits.append((audio_id, audit))
+
+    async def update(
+        self, audio_id: int, user_id: int, name: str, case_id: int | None, audit: AuditEntry
+    ) -> Audio | None:
+        audio = self.audios.get(audio_id)
+        if audio is None or audio.user_id != user_id:
+            return None
+        self.audios[audio_id] = replace(audio, name=name, case_id=case_id)
+        self.audits.append((audio_id, audit))
+        return self.audios[audio_id]
+
+    async def retry(self, audio_id: int, user_id: int, audit: AuditEntry) -> Audio | None:
+        audio = self.audios.get(audio_id)
+        if audio is None or audio.user_id != user_id or audio.status != AudioStatus.FAILED:
+            return None
+        self.audios[audio_id] = replace(audio, status=AudioStatus.QUEUED, error="", attempts=0)
+        self.audits.append((audio_id, audit))
+        return self.audios[audio_id]
+
+    async def delete(self, audio_id: int, user_id: int, audit: AuditEntry) -> str | None:
+        audio = self.audios.get(audio_id)
+        if audio is None or audio.user_id != user_id:
+            return None
+        del self.audios[audio_id]
+        self.audits.append((audio_id, audit))
+        return self.keys.pop(audio_id)
+
+    # --- AudioJobs -------------------------------------------------------------------
+
+    async def claim(self, now: datetime) -> AudioJob | None:
+        for audio in sorted(self.audios.values(), key=lambda a: a.id):
+            waiting = self.retry_at.get(audio.id)
+            if audio.status == AudioStatus.QUEUED and (waiting is None or waiting <= now):
+                claimed = replace(
+                    audio, status=AudioStatus.TRANSCRIBING, attempts=audio.attempts + 1
+                )
+                self.audios[audio.id] = claimed
+                return AudioJob(
+                    id=audio.id,
+                    user_id=audio.user_id,
+                    is_superuser=audio.user_id in self.superusers,
+                    mime_type=audio.mime_type,
+                    storage_key=self.keys[audio.id],
+                    cost=audio.cost,
+                    attempts=claimed.attempts,
+                )
+        return None
+
+    async def finish(
+        self, audio_id: int, transcript: Transcript, status: AudioStatus = AudioStatus.DONE
+    ) -> None:
+        self.segments[audio_id] = transcript.segments
+        self.audios[audio_id] = replace(
+            self.audios[audio_id],
+            status=status,
+            engine=transcript.engine,
+            language=transcript.language,
+            speakers=len(transcript.speakers),
+            error="",
+            finished_at=WHEN,
+        )
+
+    async def fail(self, audio_id: int, message: str) -> None:
+        self.audios[audio_id] = replace(
+            self.audios[audio_id], status=AudioStatus.FAILED, error=message, finished_at=WHEN
+        )
+
+    async def postpone(self, audio_id: int, retry_at: datetime, message: str) -> None:
+        self.audios[audio_id] = replace(
+            self.audios[audio_id], status=AudioStatus.QUEUED, error=message
+        )
+        self.retry_at[audio_id] = retry_at
+
+    async def release_stale(self, started_before: datetime) -> list[int]:
+        del started_before
+        stale = [a.id for a in self.audios.values() if a.status == AudioStatus.TRANSCRIBING]
+        for audio_id in stale:
+            self.audios[audio_id] = replace(self.audios[audio_id], status=AudioStatus.QUEUED)
+        return stale
+
+    async def expired(self, now: datetime, limit: int) -> list[ExpiredFile]:
+        return [
+            ExpiredFile(a.id, self.keys[a.id])
+            for a in self.audios.values()
+            if a.file_deleted_at is None and a.purge_at <= now
+        ][:limit]
+
+    async def mark_purged(self, audio_id: int, audit: AuditEntry) -> None:
+        self.audios[audio_id] = replace(self.audios[audio_id], file_deleted_at=WHEN)
+        self.audits.append((audio_id, audit))
+
+
+class FakeVault:
+    """``AudioVault`` en memoria."""
+
+    def __init__(self) -> None:
+        self.files: dict[str, bytes] = {}
+        self.deleted: list[str] = []
+
+    async def store(self, content: bytes) -> str:
+        key = f"{len(self.files) + len(self.deleted) + 1:032x}"
+        self.files[key] = content
+        return key
+
+    async def load(self, storage_key: str) -> bytes:
+        if storage_key not in self.files:
+            msg = "El archivo del audio ya no está."
+            raise AudioFileGoneError(msg)
+        return self.files[storage_key]
+
+    async def delete(self, storage_key: str) -> None:
+        self.files.pop(storage_key, None)
+        self.deleted.append(storage_key)
+
+
+class FakeProbe:
+    """``AudioProbe`` que contesta la duración fija (o falla con «roto»)."""
+
+    def __init__(self, seconds: float = 61.0) -> None:
+        self.seconds = seconds
+
+    async def duration_seconds(self, content: bytes) -> float:
+        if content == b"roto":
+            msg = "Ese archivo no se pudo leer como audio."
+            raise UnsupportedAudioError(msg)
+        return self.seconds
+
+
+class FakeCases:
+    """``CaseStore`` en memoria, con la misma regla de quién ve qué."""
+
+    def __init__(self, people: Sequence[Person] = (), superusers: Sequence[int] = ()) -> None:
+        self.cases: dict[int, Case] = {}
+        self.deleted: set[int] = set()
+        self.audits: list[tuple[int, AuditEntry]] = []
+        self.people_list = list(people)
+        self.superusers = set(superusers)
+        self.viewer = 0
+
+    def _sees(self, case: Case) -> bool:
+        return (
+            self.viewer in self.superusers
+            or case.user_id == self.viewer
+            or any(p.id == self.viewer for p in case.shared_with)
+        )
+
+    async def find(self, user_id: int, mine: bool) -> list[Case]:
+        return [
+            c
+            for c in sorted(self.cases.values(), key=lambda c: -c.id)
+            if c.id not in self.deleted and self._sees(c) and (not mine or c.user_id == user_id)
+        ]
+
+    async def get(self, case_id: int) -> Case | None:
+        case = self.cases.get(case_id)
+        if case is None or case_id in self.deleted or not self._sees(case):
+            return None
+        return case
+
+    async def add(self, user_id: int, draft: CaseDraft, audit: AuditEntry) -> Case:
+        case_id = len(self.cases) + 1
+        self.cases[case_id] = Case(
+            id=case_id,
+            user_id=user_id,
+            owner_name=f"Persona {user_id}",
+            name=draft.name,
+            notes=draft.notes,
+            status=draft.status,
+            audio_count=0,
+            shared_with=(),
+            created_at=WHEN,
+            updated_at=WHEN,
+        )
+        self.audits.append((case_id, audit))
+        return self.cases[case_id]
+
+    async def update(
+        self, case_id: int, user_id: int, draft: CaseDraft, audit: AuditEntry
+    ) -> Case | None:
+        case = self.cases.get(case_id)
+        if case is None or case.user_id != user_id or case_id in self.deleted:
+            return None
+        self.cases[case_id] = replace(
+            case, name=draft.name, notes=draft.notes, status=CaseStatus(draft.status)
+        )
+        self.audits.append((case_id, audit))
+        return self.cases[case_id]
+
+    async def delete(self, case_id: int, user_id: int, audit: AuditEntry) -> bool:
+        case = self.cases.get(case_id)
+        if case is None or case.user_id != user_id or case_id in self.deleted:
+            return False
+        self.deleted.add(case_id)
+        self.audits.append((case_id, audit))
+        return True
+
+    async def set_shares(
+        self, case_id: int, user_id: int, share_with: Sequence[int], audit: AuditEntry
+    ) -> Case | None:
+        case = self.cases.get(case_id)
+        if case is None or case.user_id != user_id:
+            return None
+        names = {p.id: p for p in self.people_list}
+        self.cases[case_id] = replace(case, shared_with=tuple(names[uid] for uid in share_with))
+        self.audits.append((case_id, audit))
+        return self.cases[case_id]
+
+    async def people(self) -> list[Person]:
+        return list(self.people_list)
+
+    async def active_ids(self, user_ids: Sequence[int]) -> set[int]:
+        return {p.id for p in self.people_list} & set(user_ids)

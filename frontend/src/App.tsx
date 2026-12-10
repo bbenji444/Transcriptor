@@ -6,8 +6,10 @@
  * texto y análisis), «Audios» (el historial), «Casos» (carpetas de audios),
  * «Diccionario» (temas y claves) y «Accesos» (personas, llaves, créditos y
  * bitácora; solo superusuarios). La pestaña vive en la URL
- * (#/transcribir, #/audios, …) para que se pueda recargar sin perderla. No
- * hace llamadas HTTP.
+ * (#/transcribir, #/audios, …) para que se pueda recargar sin perderla; en
+ * «Audios» y «Casos» puede llevar el id de lo abierto (#/audios/12,
+ * #/casos/3; `ui/route.ts`). Al cambiar de pantalla, la página vuelve
+ * arriba. No hace llamadas HTTP.
  *
  * Sin globo ni estrellas (Benji, 09/12/2026): el fondo es el de Oráculo, la
  * cuadrícula tenue sobre negro, en todas las pantallas.
@@ -23,20 +25,24 @@
  * avisos en vivo por pestaña mantiene al día la cola de audios, las carpetas
  * y el diccionario sin recargar.
  */
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import oraculoIcon from './assets/brand/oraculo-icon.svg';
 import { AccessPage } from './components/Access/AccessPage';
+import { AudiosPage } from './components/Audios/AudiosPage';
+import { CasesPage } from './components/Cases/CasesPage';
 import { GatewayNotice } from './components/Auth/GatewayNotice';
 import { LoginScreen } from './components/Auth/LoginScreen';
 import { UserCapsule } from './components/Auth/UserCapsule';
 import { LiveUpdatesProvider } from './components/LiveUpdatesProvider';
 import { SectionPlaceholder } from './components/Sections/SectionPlaceholder';
+import { TranscribePage } from './components/Transcribe/TranscribePage';
 import { HudDock, type HudDockItem } from './components/ui/HudDock';
 import { useAppConfig } from './hooks/useAppConfig';
 import { useMe } from './hooks/useAuth';
 import { safeOraculoUrl } from './services/appConfig';
 import type { Me, Section } from './services/auth';
+import { parseRoute, type Route } from './ui/route';
 import { SECTION_TEXTS } from './ui/texts';
 
 // Cada sección con su icono y el nombre que cabe debajo de él en el menú.
@@ -53,10 +59,12 @@ function tabsFor(me: Me): HudDockItem<Section>[] {
   return ALL_TABS.filter((t) => me.sections.includes(t.id));
 }
 
-function tabFromHash(allowed: readonly Section[]): Section {
-  const wanted = window.location.hash.replace(/^#\//, '');
-  // Cualquier pestaña que el rol no tenga lleva a «Transcribir».
-  return (allowed as string[]).includes(wanted) ? (wanted as Section) : 'transcribir';
+/** La pantalla del `#`. Cualquier pestaña que el rol no tenga lleva a «Transcribir». */
+function routeFromHash(me: Me): Route {
+  return parseRoute(
+    window.location.hash,
+    tabsFor(me).map((t) => t.id),
+  );
 }
 
 /**
@@ -137,11 +145,15 @@ export function App() {
 function Transcriptor({ me }: { me: Me }) {
   const oraculoUrl = safeOraculoUrl(useAppConfig().data?.oraculo_url);
   const tabs = tabsFor(me);
-  const [tab, setTab] = useState<Section>(() => tabFromHash(tabs.map((t) => t.id)));
+  const [route, setRoute] = useState<Route>(() => routeFromHash(me));
+  const main = useRef<HTMLElement>(null);
+  const tab = route.section;
 
   useEffect(() => {
     const onHashChange = () => {
-      setTab(tabFromHash(tabsFor(me).map((t) => t.id)));
+      setRoute(routeFromHash(me));
+      // Otra pantalla empieza arriba (si no, se quedaba a media página).
+      if (main.current) main.current.scrollTop = 0;
     };
     window.addEventListener('hashchange', onHashChange);
     return () => {
@@ -171,12 +183,13 @@ function Transcriptor({ me }: { me: Me }) {
         </header>
         {/* Debajo del encabezado y a la derecha del menú. */}
         <main
+          ref={main}
           data-seccion={tab}
           className="absolute inset-x-0 top-[var(--header-h)] bottom-0 overflow-auto pb-16 pl-[var(--dock-w)]"
         >
-          {tab === 'transcribir' && <SectionPlaceholder {...SECTION_TEXTS.transcribir} />}
-          {tab === 'audios' && <SectionPlaceholder {...SECTION_TEXTS.audios} />}
-          {tab === 'casos' && <SectionPlaceholder {...SECTION_TEXTS.casos} />}
+          {tab === 'transcribir' && <TranscribePage />}
+          {tab === 'audios' && <AudiosPage audioId={route.id} />}
+          {tab === 'casos' && <CasesPage caseId={route.id} />}
           {tab === 'diccionario' && <SectionPlaceholder {...SECTION_TEXTS.diccionario} />}
           {tab === 'accesos' && <AccessPage />}
         </main>
