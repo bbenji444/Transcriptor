@@ -1,11 +1,17 @@
 /**
  * La tabla de audios (maqueta aprobada el 09/12/2026, «Audios»): nombre,
- * fecha, duración, carpeta, quién lo subió y estado (con el motivo si
- * falló), del más nuevo al más viejo, con «Cargar más» al final.
+ * fecha, duración, carpeta, quién lo subió, los temas que tocó (una cuenta
+ * de color por tema), su nivel de interés («Alto · 82») y su estado (con el
+ * motivo si falló), del más nuevo al más viejo, con «Cargar más» al final.
+ *
+ * En pantallas medianas (tableta) se esconden «Carpeta» y «Subió» (quedan
+ * las columnas de la maqueta); en el celular quedan el nombre, el interés y
+ * el estado (la fecha y lo demás se ven al abrir el audio).
  *
  * Tocar un renglón abre el audio (`#/audios/<id>`); el nombre es el enlace,
  * para llegar con el teclado. La etapa de los que siguen en la cola se
- * adelanta con los avisos en vivo (`shownStatus`).
+ * adelanta con los avisos en vivo (`shownStatus`); uno que se está volviendo
+ * a analizar dice «Analizando…» en su interés.
  *
  * La usan «Audios» (con filtros) y una carpeta de «Casos» (sus audios).
  *
@@ -13,14 +19,58 @@
  */
 import { useAudioList } from '../../hooks/useAudios';
 import { useCases } from '../../hooks/useCases';
-import type { AudioFilters } from '../../services/audios';
+import type { Audio, AudioFilters } from '../../services/audios';
+import type { AudioStage } from '../../services/events';
 import { useLiveStore } from '../../store/live';
+import {
+  beadStyle,
+  INTEREST_TONE,
+  interestChipText,
+  interestLabelFor,
+  isReanalyzing,
+} from '../../ui/analysis';
 import { formatSeconds, isActive, shownStatus, STATUS_TONE, statusLabel } from '../../ui/audios';
 import { formatMexicoCity } from '../../ui/dates';
 import { audioHref, goTo } from '../../ui/route';
-import { AUDIO_TEXTS, AUDIOS_PAGE_TEXTS, COMMON_TEXTS } from '../../ui/texts';
+import { ANALYSIS_TEXTS, AUDIO_TEXTS, AUDIOS_PAGE_TEXTS, COMMON_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
+
+/** Los temas del audio: una cuenta de color por tema, con sus nombres para el lector de pantalla. */
+function TopicBeads({ audio }: { audio: Audio }) {
+  if (audio.topics.length === 0) return <span className="tr-tabla-vacio">—</span>;
+  const names = audio.topics.map((topic) => topic.name);
+  const label = AUDIOS_PAGE_TEXTS.topicsOf(names);
+  return (
+    <span className="tr-cuentas" title={label}>
+      {audio.topics.map((topic) => (
+        <span
+          key={`${String(topic.topicId)}-${topic.name}`}
+          aria-hidden="true"
+          className="color-3d"
+          style={beadStyle(topic.color)}
+        />
+      ))}
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
+/** El nivel de interés: «Alto · 82», «Sin hallazgos», «Analizando…» o una raya. */
+function InterestCell({ audio, live }: { audio: Audio; live: AudioStage | undefined }) {
+  if (isReanalyzing(audio, live)) {
+    return (
+      <HudChip tone="cyan" live>
+        {ANALYSIS_TEXTS.analyzing}
+      </HudChip>
+    );
+  }
+  if (audio.interestLevel === null) return <span className="tr-tabla-vacio">—</span>;
+  const label = audio.interestLabel ?? interestLabelFor(audio.interestLevel);
+  return (
+    <HudChip tone={INTEREST_TONE[label]}>{interestChipText(label, audio.interestLevel)}</HudChip>
+  );
+}
 
 interface AudioTableProps {
   filters: AudioFilters;
@@ -59,20 +109,26 @@ export function AudioTable({ filters, showFolder = true, emptyText }: AudioTable
           <thead>
             <tr>
               <th scope="col">{AUDIOS_PAGE_TEXTS.columns.name}</th>
-              <th scope="col">{AUDIOS_PAGE_TEXTS.columns.date}</th>
+              <th scope="col" className="tr-col-opcional">
+                {AUDIOS_PAGE_TEXTS.columns.date}
+              </th>
               <th scope="col" className="tr-col-opcional">
                 {AUDIOS_PAGE_TEXTS.columns.duration}
               </th>
               {showFolder && (
-                <th scope="col" className="tr-col-opcional">
+                <th scope="col" className="tr-col-opcional tr-col-amplia">
                   {AUDIOS_PAGE_TEXTS.columns.folder}
                 </th>
               )}
               {showOwner && (
-                <th scope="col" className="tr-col-opcional">
+                <th scope="col" className="tr-col-opcional tr-col-amplia">
                   {AUDIOS_PAGE_TEXTS.columns.owner}
                 </th>
               )}
+              <th scope="col" className="tr-col-opcional">
+                {AUDIOS_PAGE_TEXTS.columns.topics}
+              </th>
+              <th scope="col">{AUDIOS_PAGE_TEXTS.columns.interest}</th>
               <th scope="col">{AUDIOS_PAGE_TEXTS.columns.status}</th>
             </tr>
           </thead>
@@ -93,14 +149,26 @@ export function AudioTable({ filters, showFolder = true, emptyText }: AudioTable
                       {audio.name}
                     </a>
                   </td>
-                  <td className="tr-tabla-fecha">{formatMexicoCity(audio.createdAt)}</td>
+                  <td className="tr-col-opcional tr-tabla-fecha">
+                    {formatMexicoCity(audio.createdAt)}
+                  </td>
                   <td className="tr-col-opcional tr-tabla-num">
                     {formatSeconds(audio.durationSeconds)}
                   </td>
                   {showFolder && (
-                    <td className="tr-col-opcional tr-tabla-carpeta">{folderName(audio.caseId)}</td>
+                    <td className="tr-col-opcional tr-col-amplia tr-tabla-carpeta">
+                      {folderName(audio.caseId)}
+                    </td>
                   )}
-                  {showOwner && <td className="tr-col-opcional">{audio.ownerName}</td>}
+                  {showOwner && (
+                    <td className="tr-col-opcional tr-col-amplia">{audio.ownerName}</td>
+                  )}
+                  <td className="tr-col-opcional">
+                    <TopicBeads audio={audio} />
+                  </td>
+                  <td>
+                    <InterestCell audio={audio} live={stages[audio.id]} />
+                  </td>
                   <td>
                     <HudChip tone={STATUS_TONE[status]} live={isActive(status)}>
                       {statusLabel(status)}

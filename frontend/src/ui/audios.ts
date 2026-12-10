@@ -213,9 +213,12 @@ export function segmentAt(segments: readonly Segment[], seconds: number): number
   return seconds <= segment.end + SEGMENT_TAIL_SECONDS ? found : -1;
 }
 
+/** Los pasos de la cola: subir, transcribir y analizar (F4). */
+export const QUEUE_STEP_COUNT = 3;
+
 /**
- * Cuántos pasos de la cola ya se cumplieron (subir y transcribir): sirve
- * para las rayitas de avance de «En proceso».
+ * Cuántos pasos de la cola ya se cumplieron (subir, transcribir y
+ * analizar): sirve para las rayitas de avance de «En proceso».
  *
  * @returns `done` = pasos terminados; `current` = el que va (o -1).
  */
@@ -226,8 +229,9 @@ export function queueSteps(status: AudioStatus): { done: number; current: number
     case 'transcribing':
       return { done: 1, current: 1 };
     case 'analyzing':
+      return { done: 2, current: 2 };
     case 'done':
-      return { done: 2, current: -1 };
+      return { done: QUEUE_STEP_COUNT, current: -1 };
     case 'failed':
       return { done: 1, current: -1 };
   }
