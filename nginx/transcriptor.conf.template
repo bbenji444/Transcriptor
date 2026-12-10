@@ -123,6 +123,14 @@ __GATEWAY_REAL_IP__
         client_body_timeout 300s;
     }
 
+    # Reportes (F5, ADR-0006): el PDF de una carpeta dibuja hasta 100 audios
+    # con su transcripción y puede pasar del minuto (uno de un audio tarda
+    # menos de un segundo). 300 s, el mismo tope que el gateway de Oráculo.
+    location ~ ^/api/v1/(audios|cases)/[0-9]+/report$ {
+        include __CONF_DIR__/proxy-api.conf;
+        proxy_read_timeout 300s;
+    }
+
     location /api/ {
         include __CONF_DIR__/proxy-api.conf;
         # Todo responde en segundos: la transcripción corre en el trabajador

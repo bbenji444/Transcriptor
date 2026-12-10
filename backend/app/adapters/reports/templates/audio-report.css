@@ -1,0 +1,565 @@
+/*
+ * El PDF del reporte de un audio o de una carpeta (F5).
+ *
+ * Toma la base del PDF de «Casos» del localizador (case-report.css, copiado
+ * en la F0): hoja carta blanca con la banda azul marino de orilla a orilla,
+ * el logo de Oráculo junto a la marca, el cian de Oráculo como acento
+ * discreto, rótulos chicos en mayúsculas espaciadas, esquinas rectas y
+ * tablas con zebra tenue.
+ *
+ * Lo que cambia es la letra del texto corrido: el reporte tiene que verse
+ * como la pantalla (especificación §13, F5), y ahí la transcripción, el
+ * resumen y los significados van en Roboto; Orbitron queda para títulos,
+ * rótulos, tiempos y cifras, igual que en «Transcribir».
+ *
+ * Los temas llevan el color de la pantalla, más oscuro para leerse en
+ * papel (view.PALETTE): la palabra detectada va con un tinte de su tema y
+ * una línea debajo, como .tr-mark de la maqueta.
+ *
+ * Ojo con WeasyPrint: sus cajas del margen no saben de flex ni de grid, y
+ * no conoce color-mix(): todo va en tablas y con colores ya resueltos.
+ */
+
+@font-face {
+  font-family: "Orbitron Reporte";
+  src: url("orbitron-400.woff2") format("woff2");
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Orbitron Reporte";
+  src: url("orbitron-700.woff2") format("woff2");
+  font-weight: 700;
+}
+
+@font-face {
+  font-family: "Roboto Reporte";
+  src: url("roboto-400.woff2") format("woff2");
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Roboto Reporte";
+  src: url("roboto-500.woff2") format("woff2");
+  font-weight: 500;
+}
+
+@font-face {
+  font-family: "Noto Sans Reporte";
+  src: url("NotoSans-Regular.ttf");
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Noto Sans Reporte";
+  src: url("NotoSans-Bold.ttf");
+  font-weight: 700;
+}
+
+:root {
+  --navy: #18283e;
+  --cyan: #00d2ff;
+  /* El cian de Oráculo para papel (el tono bajo del degradado del logo). */
+  --accent: #0090bb;
+  --accent-soft: #e8f5fa;
+  --navy-soft: #edf1f6;
+  --ink: #2c3440;
+  --label: #3d4654;
+  --muted: #5a626e;
+  --line: #e3e6eb;
+  --line-strong: #cfd5dd;
+  --zebra: #f7f9fb;
+  --corner: 1pt;
+  --caps-spacing: 0.1em;
+  /* Títulos, rótulos y cifras en Orbitron; el texto corrido en Roboto, como
+     la pantalla. Noto Sans, de respaldo para lo que les falte. */
+  --title: "Orbitron Reporte", "Noto Sans Reporte", sans-serif;
+  --text: "Roboto Reporte", "Noto Sans Reporte", sans-serif;
+}
+
+/* Los colores de los temas en papel (view.PALETTE, columna «paper») y su
+   tinte para el fondo de la palabra (el mismo tono al 14 % sobre blanco). */
+.t-violet { --tema: #5b4bc4; --tema-soft: #ecebf8; }
+.t-amber { --tema: #a05f00; --tema-soft: #fbefd9; }
+.t-red { --tema: #c62828; --tema-soft: #fbe5e5; }
+.t-green { --tema: #00754e; --tema-soft: #dcf3ea; }
+.t-cyan { --tema: #007ea6; --tema-soft: #dff2f8; }
+.t-slate { --tema: #56636a; --tema-soft: #eceff0; }
+
+/* La banda azul marino de orilla a orilla: las cajas del margen de arriba
+   pintadas (el fondo de la hoja empieza donde empieza el texto). */
+@page {
+  size: letter;
+  margin: 40pt 22pt 30pt;
+
+  @top-left-corner {
+    content: "";
+    background: #18283e;
+    border-bottom: 1.2pt solid #00d2ff;
+  }
+
+  /* La izquierda lleva el audio o la carpeta de la hoja. */
+  @top-left {
+    content: string(band, first);
+    width: 70%;
+    background: #18283e;
+    border-bottom: 1.2pt solid #00d2ff;
+    vertical-align: middle;
+    font: 700 9pt "Orbitron Reporte", "Noto Sans Reporte", sans-serif;
+    letter-spacing: 0.02em;
+    color: #ffffff;
+  }
+
+  /* La marca, con el logo de Oráculo a su derecha (la plantilla pone la
+     imagen, que es un data:). */
+  @top-right {
+    content: "ORÁCULO · TRANSCRIPTOR";
+    width: 30%;
+    padding-right: 21pt;
+    background: #18283e no-repeat right center / 18pt 18pt;
+    border-bottom: 1.2pt solid #00d2ff;
+    text-align: right;
+    vertical-align: middle;
+    font: 700 6.8pt "Orbitron Reporte", "Noto Sans Reporte", sans-serif;
+    letter-spacing: 0.12em;
+    color: #c5d3e3;
+  }
+
+  @top-right-corner {
+    content: "";
+    background: #18283e;
+    border-bottom: 1.2pt solid #00d2ff;
+  }
+
+  @bottom-left {
+    content: string(footer, first);
+    font: 400 5.8pt "Orbitron Reporte", "Noto Sans Reporte", sans-serif;
+    color: #8a93a0;
+  }
+
+  @bottom-right {
+    content: "Página " counter(page) " de " counter(pages);
+    font: 400 5.8pt "Orbitron Reporte", "Noto Sans Reporte", sans-serif;
+    color: #8a93a0;
+  }
+}
+
+html {
+  font: 400 8.5pt/1.5 var(--text);
+  color: var(--ink);
+}
+
+body {
+  margin: 0;
+}
+
+b,
+strong,
+th {
+  font-weight: 700;
+}
+
+p {
+  margin: 0;
+}
+
+small {
+  font-size: 0.86em;
+  color: var(--muted);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+/* Lo que alimenta la banda y el pie: no se ve en la hoja. */
+.band {
+  string-set: band content();
+  height: 0;
+  overflow: hidden;
+  margin: 0;
+}
+
+.footer {
+  string-set: footer content();
+  height: 0;
+  overflow: hidden;
+  margin: 0;
+}
+
+/* Cada audio empieza en hoja nueva; el cierre también. */
+.audio,
+.closing {
+  break-before: page;
+}
+
+body > section:first-of-type {
+  break-before: auto;
+}
+
+/* ------------------------------------------------------------- Títulos */
+
+.kicker {
+  margin: 4pt 0 2pt;
+  font: 700 6.5pt var(--title);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.doc-title {
+  margin: 0 0 3pt;
+  font: 700 16pt/1.25 var(--title);
+  color: var(--navy);
+}
+
+.doc-sub {
+  margin: 0 0 8pt;
+  font: 400 7pt/1.5 var(--title);
+  color: var(--muted);
+}
+
+.block-title {
+  margin: 12pt 0 5pt;
+  padding: 2pt 0 2pt 5pt;
+  border-left: 2pt solid var(--accent);
+  border-bottom: 0.6pt solid var(--line-strong);
+  font: 700 7.2pt var(--title);
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
+  color: var(--navy);
+}
+
+.block-sub {
+  margin: -2pt 0 5pt;
+  font-size: 7.5pt;
+  color: var(--muted);
+}
+
+.keep {
+  break-inside: avoid;
+}
+
+.notes p {
+  margin: 0 0 4pt;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+/* ------------------------------------------------------------ Tablas */
+
+table {
+  border-collapse: collapse;
+}
+
+/* Los datos del audio: rótulo arriba, valor abajo, en una fila. */
+table.facts {
+  width: 100%;
+  table-layout: fixed;
+  border-top: 0.6pt solid var(--line-strong);
+  border-bottom: 0.6pt solid var(--line-strong);
+}
+
+table.facts td {
+  padding: 4pt 5pt;
+  vertical-align: top;
+}
+
+table.facts td + td {
+  border-left: 0.5pt solid var(--line);
+}
+
+.fact-label {
+  display: block;
+  font: 700 5.4pt var(--title);
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
+  color: var(--label);
+}
+
+.fact-value {
+  display: block;
+  margin-top: 1.5pt;
+  font: 400 7pt var(--title);
+  color: var(--ink);
+}
+
+table.grid {
+  width: 100%;
+}
+
+table.grid th,
+table.grid td {
+  padding: 3.5pt 4pt;
+  border-bottom: 0.5pt solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+table.grid thead th {
+  padding-top: 4pt;
+  padding-bottom: 3.5pt;
+  border-top: 0.6pt solid var(--line-strong);
+  border-bottom: 1pt solid var(--navy);
+  font: 700 5.4pt var(--title);
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
+  color: var(--navy);
+}
+
+table.grid tbody tr:nth-child(even) td {
+  background: var(--zebra);
+}
+
+table.grid tr {
+  break-inside: avoid;
+}
+
+table.grid .num,
+table.grid .time {
+  font: 400 6.8pt var(--title);
+  white-space: nowrap;
+}
+
+table.grid .num {
+  text-align: right;
+}
+
+table.grid .time {
+  color: var(--accent);
+}
+
+/* ------------------------------------------------------------- Cifras */
+
+table.kpis {
+  width: 100%;
+  table-layout: fixed;
+  margin: 6pt 0 2pt;
+}
+
+table.kpis td {
+  padding: 6pt 8pt;
+  border: 0.6pt solid var(--line-strong);
+  border-left: 2pt solid var(--accent);
+  vertical-align: top;
+}
+
+.kpi-value {
+  display: block;
+  font: 700 14pt/1.1 var(--title);
+  color: var(--navy);
+}
+
+.kpi-label {
+  display: block;
+  margin-top: 2pt;
+  font: 700 5.4pt var(--title);
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
+  color: var(--label);
+}
+
+/* ------------------------------------------------ Nivel de interés y temas */
+
+table.level {
+  width: 100%;
+  table-layout: fixed;
+  margin-top: 8pt;
+  border: 0.6pt solid var(--line-strong);
+}
+
+table.level > tbody > tr > td,
+table.level > tr > td {
+  padding: 8pt 10pt;
+  vertical-align: middle;
+}
+
+td.gauge-cell {
+  width: 62pt;
+}
+
+.gauge {
+  position: relative;
+  width: 52pt;
+  height: 52pt;
+}
+
+.gauge svg {
+  width: 52pt;
+  height: 52pt;
+}
+
+.gauge b {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 52pt;
+  font: 700 13pt/52pt var(--title);
+  text-align: center;
+  color: var(--navy);
+}
+
+td.level-cell {
+  width: 30%;
+  border-right: 0.6pt solid var(--line);
+}
+
+.level-name {
+  display: block;
+  margin-top: 3pt;
+  font: 700 13pt/1.1 var(--title);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tema);
+}
+
+.level-note {
+  display: block;
+  margin-top: 3pt;
+  font: 400 6.6pt var(--title);
+  color: var(--muted);
+}
+
+table.topics {
+  width: 100%;
+}
+
+table.topics td {
+  padding: 2pt 0;
+  vertical-align: middle;
+}
+
+td.topic-name {
+  font-weight: 500;
+}
+
+td.topic-count {
+  width: 34%;
+  font: 400 6pt var(--title);
+  text-align: right;
+  color: var(--muted);
+}
+
+.bar {
+  height: 3pt;
+  margin: 1pt 0 2pt;
+  background: var(--line);
+}
+
+.bar span {
+  display: block;
+  height: 3pt;
+  background: var(--tema);
+}
+
+/* El cuadrito de color del tema, como el .color-3d de la pantalla, plano. */
+.swatch {
+  display: inline-block;
+  width: 6.5pt;
+  height: 6.5pt;
+  margin-right: 4pt;
+  border-radius: var(--corner);
+  background: var(--tema);
+  vertical-align: -0.5pt;
+}
+
+/* El nivel como chip, igual que en la lista de «Audios» (esquinas de 2 px,
+   sin píldora). */
+.chip {
+  display: inline-block;
+  padding: 0.5pt 3pt;
+  border: 0.6pt solid var(--tema);
+  border-radius: var(--corner);
+  font: 700 5.8pt var(--title);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  color: var(--tema);
+}
+
+/* ------------------------------------------------------------- Resumen */
+
+.summary {
+  padding: 6pt 8pt;
+  border-left: 2pt solid var(--accent);
+  background: var(--accent-soft);
+  font-size: 9pt;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+.summary-note {
+  margin-top: 3pt;
+  font: 400 6.4pt var(--title);
+  color: var(--muted);
+}
+
+.empty {
+  padding: 6pt 8pt;
+  border: 0.6pt dashed var(--line-strong);
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------ Transcripción */
+
+table.transcript td {
+  padding: 4pt 4pt;
+}
+
+table.transcript td.time {
+  width: 34pt;
+}
+
+table.transcript td.speaker {
+  width: 62pt;
+  font: 700 5.6pt/1.9 var(--title);
+  letter-spacing: var(--caps-spacing);
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--label);
+}
+
+table.transcript td.said {
+  font-size: 9pt;
+  line-height: 1.55;
+}
+
+/* El renglón con palabras detectadas: la raya del acento a la izquierda,
+   como el renglón elegido de la pantalla (borde: WeasyPrint no pinta
+   box-shadow). */
+table.transcript td:first-child {
+  border-left: 1.5pt solid transparent;
+}
+
+table.transcript tr.marked td:first-child {
+  border-left-color: var(--accent);
+}
+
+/* La palabra detectada: tinte de su tema y una línea debajo (.tr-mark). */
+.mark {
+  /* El margen negativo devuelve lo que ocupa el relleno: sin él, «paquete?»
+     se lee «paquete ?» (revisado en el PDF del audio sintético). */
+  margin: 0 -1pt;
+  padding: 0 1pt;
+  border-bottom: 0.8pt solid var(--tema);
+  border-radius: var(--corner);
+  background: var(--tema-soft);
+  font-weight: 500;
+  color: var(--tema);
+}
+
+td.term {
+  font-weight: 500;
+  color: var(--tema);
+}
+
+/* ------------------------------------------------------------ Cierre */
+
+.closing ul {
+  margin: 0;
+  padding-left: 12pt;
+}
+
+.closing li {
+  margin-bottom: 4pt;
+  line-height: 1.55;
+}

@@ -17,6 +17,9 @@
  * (la dueña o un superusuario, con el audio listo). Tocar un hallazgo lleva
  * el reproductor y el texto a ese momento.
  *
+ * F5: «Generar reporte» junto a «Volver a analizar» (`ReportButton`, PDF o
+ * HTML); se prende con el audio listo y, si no, dice por qué.
+ *
  * No hace: no sube audios ni decide a dónde se va al borrar (`onDeleted`).
  */
 import { type CSSProperties, useCallback, useId, useRef, useState } from 'react';
@@ -46,8 +49,15 @@ import {
 } from '../../ui/audios';
 import { formatMexicoCity } from '../../ui/dates';
 import { audioHref, caseHref } from '../../ui/route';
-import { ANALYSIS_TEXTS, AUDIO_TEXTS, COMMON_TEXTS, TRANSCRIBE_TEXTS } from '../../ui/texts';
+import {
+  ANALYSIS_TEXTS,
+  AUDIO_TEXTS,
+  COMMON_TEXTS,
+  REPORT_TEXTS,
+  TRANSCRIBE_TEXTS,
+} from '../../ui/texts';
 import { ConfirmDelete } from '../ConfirmDelete';
+import { ReportButton } from '../Reports/ReportButton';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { Icon } from '../ui/Icon';
@@ -60,6 +70,12 @@ function costText(audio: Audio, status: AudioStatus): string {
   if (status === 'failed') return AUDIO_TEXTS.costFailed;
   if (status === 'done') return AUDIO_TEXTS.costDone(audio.cost);
   return AUDIO_TEXTS.costPending(audio.cost);
+}
+
+/** Por qué todavía no se puede generar su reporte, o `null` si ya se puede. */
+function reportBlocker(status: AudioStatus): string | null {
+  if (status === 'done') return null;
+  return status === 'failed' ? REPORT_TEXTS.failedAudio : REPORT_TEXTS.waitingAudio;
 }
 
 /** Un renglón de «Datos» (se omite si no hay valor). */
@@ -203,6 +219,11 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
               {reanalyzing ? ANALYSIS_TEXTS.analyzing : ANALYSIS_TEXTS.reanalyze}
             </HudButton>
           )}
+          <ReportButton
+            subject={{ kind: 'audio', audioId: audio.id, name: audio.name }}
+            disabledReason={reportBlocker(status)}
+            className="tr-btn"
+          />
           {audio.mine && (
             <>
               <HudButton

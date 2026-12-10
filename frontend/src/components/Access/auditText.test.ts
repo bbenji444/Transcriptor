@@ -325,6 +325,45 @@ describe('frases de la bitácora', () => {
     });
   });
 
+  it('bajar el reporte de un audio dice el formato y el nombre, en «Reportes»', () => {
+    const line = describeAudit(
+      event(
+        'report.audio_generated',
+        { format: 'pdf', name: 'nota.ogg' },
+        { entity_type: 'audios' },
+      ),
+      PEOPLE,
+    );
+
+    expect(line).toMatchObject({
+      text: 'Benjamín bajó el reporte PDF del audio «nota.ogg»',
+      extra: null,
+      group: 'reports',
+      alert: false,
+    });
+  });
+
+  it('bajar el reporte de una carpeta dice cuántos audios trae', () => {
+    const folder = (audios: unknown) =>
+      describeAudit(
+        event(
+          'report.case_generated',
+          { format: 'html', name: 'Robo', audios },
+          { entity_type: 'cases' },
+        ),
+        PEOPLE,
+      );
+
+    expect(folder(3)).toMatchObject({
+      text: 'Benjamín bajó el reporte HTML de la carpeta «Robo» (3 audios)',
+      group: 'reports',
+    });
+    expect(folder(1).text).toBe('Benjamín bajó el reporte HTML de la carpeta «Robo» (1 audio)');
+    expect(folder(0).text).toBe('Benjamín bajó el reporte HTML de la carpeta «Robo» (sin audios)');
+    // Un registro sin la cifra no se rompe.
+    expect(folder(undefined).text).toBe('Benjamín bajó el reporte HTML de la carpeta «Robo»');
+  });
+
   it('borrar una carpeta usa su nombre', () => {
     expect(describeAudit(event('case.deleted', { name: 'Robo' }), PEOPLE).text).toBe(
       'Benjamín borró la carpeta «Robo»',

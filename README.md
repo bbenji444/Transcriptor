@@ -38,6 +38,10 @@ En «Transcribir» se suelta el audio; el trabajador de la cola lo pasa al motor
 
 Al terminar de transcribir, el trabajador busca en el texto las claves del diccionario («Diccionario» en la pantalla; lo del equipo lo cambian los superusuarios, cada quien agrega claves propias), calcula el nivel de interés y arma el resumen con el motor de `SUMMARIZER` (`extractive`, sin IA, de fábrica; ver `.env.example`). «Volver a analizar» repasa los audios ya transcritos con el diccionario de hoy, sin transcribir ni cobrar otra vez. Las reglas de la búsqueda y del nivel están en ADR-0003.
 
+## Reportes (F5)
+
+En un audio ya transcrito o en una carpeta, «Generar reporte» baja el PDF o el HTML (ADR-0006). Se arman al pedirlos (WeasyPrint para el PDF) y no se guardan; las plantillas están en `backend/app/adapters/reports/`.
+
 ## Prueba de motores (F2)
 
 ```

@@ -9,3 +9,4 @@ Cada decisión que cambia cómo está armado el transcriptor queda aquí, con Co
 | [0003](0003-diccionario-de-temas-y-claves.md) | Diccionario de temas y claves | Aceptado en ausencia de Benji |
 | [0004](0004-audios-cifrados-90-dias.md) | Audios cifrados en disco, borrados a los 90 días | Aceptado |
 | [0005](0005-creditos-por-minuto-de-audio.md) | Créditos por minuto de audio | Aceptado |
+| [0006](0006-reportes-de-audios-y-carpetas.md) | Reportes de audios y carpetas | Aceptado en ausencia de Benji |

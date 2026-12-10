@@ -7,7 +7,7 @@
  *
  * Solo su dueña la cambia, la comparte o la borra; a quien se la comparten
  * la ve en solo lectura. Al borrarla, sus audios no se borran: quedan
- * sueltos.
+ * sueltos. F5: «Generar reporte» (PDF o HTML) lo tienen las dos.
  *
  * No hace: no sube audios (lleva a «Transcribir» con la carpeta elegida).
  */
@@ -23,6 +23,7 @@ import { goTo, sectionHref } from '../../ui/route';
 import { CASE_TEXTS, COMMON_TEXTS } from '../../ui/texts';
 import { AudioTable } from '../Audios/AudioTable';
 import { ConfirmDelete } from '../ConfirmDelete';
+import { ReportButton } from '../Reports/ReportButton';
 import { HudButton } from '../ui/HudButton';
 import { HudPanel } from '../ui/HudPanel';
 import { Icon } from '../ui/Icon';
@@ -81,6 +82,8 @@ export function CaseFolder({ id }: { id: number }) {
 
   const data = folder.data;
   const filters: AudioFilters = { status: null, caseId: data.id, mine: false, q: '' };
+  // Lo baja cualquiera que vea la carpeta: la dueña y a quien se la comparten.
+  const report = <ReportButton subject={{ kind: 'case', caseId: data.id, name: data.name }} />;
 
   return (
     <div className="tr-page seccion-tactil">
@@ -112,6 +115,7 @@ export function CaseFolder({ id }: { id: number }) {
                   {CASE_TEXTS.uploadHere}
                 </HudButton>
               )}
+              {report}
               <HudButton
                 size="sm"
                 onClick={() => {
@@ -145,10 +149,13 @@ export function CaseFolder({ id }: { id: number }) {
               />
             </div>
           ) : (
-            <p className="caso-solo-lectura tr-solo-lectura">
-              <Icon name="visibility" />
-              {CASE_TEXTS.readOnly(data.ownerName)}
-            </p>
+            <>
+              <p className="caso-solo-lectura tr-solo-lectura">
+                <Icon name="visibility" />
+                {CASE_TEXTS.readOnly(data.ownerName)}
+              </p>
+              <div className="caso-acciones">{report}</div>
+            </>
           )}
           {data.notes && (
             <button

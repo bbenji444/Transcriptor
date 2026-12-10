@@ -7,7 +7,8 @@ uvicorn (``make up``): ``uvicorn app.main:app``.
 Sigue la forma de ``app/main.py`` del localizador, con lo que este módulo
 usa: el diagnóstico (``/health``), el acceso con llave (ingreso, sesiones,
 «Accesos» y su bitácora), los créditos por minuto de audio (ADR-0005), los
-audios y las carpetas (F3) y los avisos en vivo a la pantalla. La
+audios y las carpetas (F3), el diccionario y el análisis (F4), los
+reportes en PDF y HTML (F5) y los avisos en vivo a la pantalla. La
 transcripción no corre aquí: la hace el trabajador (``app/worker.py``, desde
 la F3), que toma los audios de la cola.
 
@@ -43,6 +44,8 @@ from app.adapters.persistence.audit_trail_repository import PostgresAuditTrail
 from app.adapters.persistence.cases_repository import PostgresCases
 from app.adapters.persistence.credits_repository import PostgresCredits
 from app.adapters.persistence.dictionary_repository import PostgresDictionary
+from app.adapters.persistence.reports_repository import PostgresReportLog
+from app.adapters.reports.render import ReportRenderer
 from app.adapters.security.qr import SegnoQrRenderer
 from app.adapters.security.secret_box import AesGcmSecretBox
 from app.adapters.storage.audio_vault import build_vault
@@ -61,6 +64,7 @@ from app.application.use_cases.check_health import CheckSystemHealth
 from app.application.use_cases.credits import ManageCredits
 from app.application.use_cases.dictionary import ManageDictionary
 from app.application.use_cases.login import PasswordLogin
+from app.application.use_cases.reports import GenerateReports
 from app.core.config import APP_VERSION, Settings, get_settings
 from app.core.logging import configure_logging
 from app.domain.access import AuthUser
@@ -146,7 +150,7 @@ def _wire_audios(
     credit_gate: ManageCredits,
     changes: ChangePublisherPort,
 ) -> None:
-    """Audios (subir, ver, escuchar), carpetas (F3) y diccionario (F4).
+    """Audios (subir, ver, escuchar), carpetas (F3), diccionario (F4) y reportes (F5).
 
     La transcripción no corre aquí: la API deja el audio en la cola y el
     trabajador (``app/worker.py``) lo toma.
@@ -165,6 +169,13 @@ def _wire_audios(
     )
     app.state.cases = ManageCases(PostgresCases(engine), changes)
     app.state.dictionary = ManageDictionary(PostgresDictionary(engine), changes)
+    app.state.reports = GenerateReports(
+        audios=PostgresAudioStore(engine),
+        cases=PostgresCases(engine),
+        documents=ReportRenderer(),
+        log=PostgresReportLog(engine),
+        clock=_utc_now,
+    )
 
 
 def _close_streams_on_exit(hub: ChangeHub) -> Callable[[], None]:
