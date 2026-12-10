@@ -25,3 +25,40 @@ Cada entrada es una **palabra o frase** con, opcionalmente, su **significado** (
 
 - RLS en `topics` y `keywords`: lo compartido y lo propio.
 - El análisis de un audio usa lo compartido más lo del dueño del audio.
+
+## Cómo quedó (F4, 09/12/2026)
+
+### Búsqueda (`app/domain/analysis.py`)
+
+- Cada segmento se parte en palabras sin mayúsculas, acentos ni puntuación (la «ñ» se respeta), recordando en qué letras del texto original cae cada una, para resaltarla.
+- **Plurales simples:** «-es» tras consonante («cargadores» → «cargador») y «-s» tras vocal («kilos» → «kilo»), solo en palabras de 5 letras o más, para no confundir «es», «mes» o «tres».
+- **Artículo de entrada opcional:** la clave «el pollo» también marca «del pollo» o «pollo».
+- **Sin encimar:** si dos claves caen en las mismas palabras gana la más larga («diez kilos» antes que «kilos»).
+- Una palabra no marca pedazos de otra («pollito» no es «pollo»).
+
+### Nivel de interés
+
+- Por tema: `100 × (1 − e^(−p/2))`, con `p` = claves distintas + 0.5 × repeticiones. Una clave da 39, dos 63, tres 78 y cuatro 86: nunca llega a 100 con una sola.
+- Total: el del tema más alto más 5 por cada tema extra, con tope de 100.
+- Etiqueta: 0 ninguno, 1 a 39 bajo, 40 a 69 medio, 70 o más alto.
+- Son una decisión, no una medición: se ajustan cuando Benji los vea con audios de verdad (constantes al inicio de `analysis.py`).
+
+### Temas y claves de inicio (migración 0003)
+
+Narcotráfico (violeta), Extorsión y secuestro (ámbar), Homicidio y armas (rojo) y Lavado y fraude (verde), con 8 a 12 claves comunes cada uno («el pollo», «la cuota», «fierro», «prestanombres»…). Quien las agregó dice «Sistema». Con ellas, cada guion sintético marca su tema como el más alto y la llamada sin tema no marca nada (`tests/integration/test_dictionary_repository.py`).
+
+### Seguridad por filas
+
+- Leer: lo del equipo, lo propio y, al superusuario o al sistema, todo.
+- Escribir lo del equipo: superusuario o sistema; lo personal: su dueño. Un tema personal solo lleva palabras de su dueño (`WITH CHECK`).
+- Pasar al equipo: el superusuario toma la fila personal y la deja sin dueño.
+- No se repite un nombre de tema ni una palabra en el mismo nivel (índices únicos con `coalesce(owner_id, 0)`).
+- El análisis y los hallazgos se leen si se lee su audio y solo el sistema los escribe.
+
+### Volver a analizar
+
+- `POST /audios/{id}/analyze` (su dueña o un superusuario) y `POST /audios/analyze` (los propios; al superusuario, todos) anotan `audios.analysis_requested_at`.
+- El trabajador atiende esas peticiones cuando no hay audios por transcribir: repasa el texto guardado, sin transcribir ni cobrar.
+- Si el trabajador se cae mientras analiza un audio recién transcrito, al arrancar ese audio queda listo y pedido para analizar (no se transcribe ni se cobra otra vez). Si se cae a medio «Volver a analizar», la petición se pierde y se pide de nuevo.
+- Si el análisis falla (la base no respondió), el audio queda listo sin análisis y se puede volver a pedir.
+- Un análisis guardado copia el nombre y el color de cada tema: si después se borra o cambia el tema, se sigue leyendo igual hasta que se vuelva a analizar.

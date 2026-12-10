@@ -1,18 +1,22 @@
-"""El trabajador (F3): transcribe, cobra al terminar, reintenta, falla sin cobrar y purga."""
+"""El trabajador (F3, F4): transcribe, cobra, analiza, reintenta, falla sin cobrar y purga."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 
+from app.adapters.analysis.extractive import ExtractiveSummarizer
 from app.application.audit import Actor, AuditEntry
 from app.application.ports.transcriber import AudioInput
+from app.application.use_cases.analysis import AnalyzeTranscript
 from app.application.use_cases.audio_worker import (
     ACTION_PURGED,
     TranscribeAudios,
     neutral_filename,
 )
 from app.application.use_cases.credits import ManageCredits
+from app.domain.analysis import InterestLabel
 from app.domain.audios import MAX_ATTEMPTS, AudioStatus, NewAudio
 from app.domain.transcription import (
     Segment,
@@ -23,6 +27,7 @@ from app.domain.transcription import (
 from tests.unit.fake_audios import WHEN, FakeAudios, FakeVault
 from tests.unit.fake_changes import FakeChanges
 from tests.unit.fake_credits import FakeCredits
+from tests.unit.fake_dictionary import FakeDictionary
 
 pytestmark = pytest.mark.anyio
 
@@ -58,12 +63,18 @@ class World:
         self.credits = FakeCredits(balances={ANA: 10})
         self.changes = FakeChanges()
         self.transcriber = FakeTranscriber(error)
+        self.dictionary = FakeDictionary({ANA: "Ana"}, superusers=[JEFA])
+        self.narco = self.dictionary.seed_topic("Narcotráfico", "violet")
+        self.dictionary.seed_keyword(self.narco, "el pollo", "Cocaína")
         self.now = WHEN
         self.worker = TranscribeAudios(
             jobs=self.jobs,
             vault=self.vault,
             transcriber=self.transcriber,
             credit_gate=ManageCredits(self.credits),
+            analyzer=AnalyzeTranscript(
+                self.dictionary, ExtractiveSummarizer(), ExtractiveSummarizer()
+            ),
             changes=self.changes,
             clock=lambda: self.now,
         )
@@ -110,7 +121,14 @@ async def test_transcribe_cobra_y_avisa() -> None:
     )
     assert world.jobs.segments[audio_id] == TRANSCRIPT.segments
     assert world.credits.balances[ANA] == 8
-    assert world.stages() == ["transcribing", "done"]
+    assert world.stages() == ["transcribing", "analyzing", "done"]
+    # Se analizó con el diccionario: «el pollo» salió en el primer renglón.
+    analysis = world.jobs.analyses[audio_id]
+    assert [(f.term, f.segment, f.topic_name) for f in analysis.findings] == [
+        ("el pollo", 0, "Narcotráfico")
+    ]
+    assert (audio.interest_level, audio.interest_label) == (39, InterestLabel.LOW)
+    assert analysis.summary_engine == "extractivo"
     # El motor nunca ve el nombre real del archivo.
     assert world.transcriber.seen[0].filename == f"audio-{audio_id}.mp3"
     assert world.transcriber.seen[0].content == b"audio"
@@ -180,6 +198,54 @@ async def test_recupera_lo_que_quedo_a_medias() -> None:
     assert await world.worker.recover(timedelta(minutes=30)) == [audio_id]
     assert world.jobs.audios[audio_id].status == AudioStatus.QUEUED
     assert await world.worker.recover(timedelta(minutes=30)) == []
+
+
+async def test_lo_que_quedo_analizando_no_se_vuelve_a_transcribir_ni_cobrar() -> None:
+    world = World()
+    audio_id = await world.queue()
+    await world.jobs.claim(WHEN)
+    await world.jobs.finish(audio_id, TRANSCRIPT, AudioStatus.ANALYZING)
+
+    assert await world.worker.recover(timedelta(minutes=30)) == [audio_id]
+    audio = world.jobs.audios[audio_id]
+    assert (audio.status, audio.analysis_requested) == (AudioStatus.DONE, True)
+
+    assert await world.worker.run_once() is True
+    assert world.transcriber.seen == []
+    assert world.credits.charges == []
+    assert world.jobs.analyses[audio_id].level == 39
+
+
+async def test_volver_a_analizar_usa_el_texto_guardado() -> None:
+    world = World()
+    audio_id = await world.queue()
+    await world.worker.run_once()
+    # Alguien agrega una clave y pide volver a analizar.
+    world.dictionary.seed_keyword(world.narco, "ya", "Clave de prueba")
+    world.jobs.audios[audio_id] = replace(world.jobs.audios[audio_id], analysis_requested=True)
+
+    assert await world.worker.run_once() is True
+    assert await world.worker.run_once() is False
+
+    analysis = world.jobs.analyses[audio_id]
+    assert [f.term for f in analysis.findings] == ["ya", "el pollo", "ya"]
+    assert len(world.transcriber.seen) == 1
+    assert world.credits.balances[ANA] == 8
+    assert world.stages()[-2:] == ["analyzing", "done"]
+    assert world.jobs.audios[audio_id].analysis_requested is False
+
+
+async def test_si_el_analisis_falla_el_audio_queda_listo_sin_analisis() -> None:
+    world = World()
+    world.jobs.fail_save_analysis = True
+    audio_id = await world.queue()
+
+    assert await world.worker.run_once() is True
+
+    audio = world.jobs.audios[audio_id]
+    assert (audio.status, audio.interest_level) == (AudioStatus.DONE, None)
+    assert world.credits.balances[ANA] == 8
+    assert world.stages() == ["transcribing", "analyzing", "done"]
 
 
 async def test_borra_los_archivos_viejos_y_deja_el_texto() -> None:

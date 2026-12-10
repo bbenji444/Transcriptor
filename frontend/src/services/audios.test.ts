@@ -1,12 +1,15 @@
 /**
  * El cliente de `/audios` (F3): la forma de lo que llega, la dirección de la
  * lista con sus filtros, y la subida con su avance (el nombre del archivo va
- * en el encabezado `X-Audio-Name`, nunca en la dirección).
+ * en el encabezado `X-Audio-Name`, nunca en la dirección) y, desde la F4,
+ * el análisis, el filtro por interés y «Volver a analizar».
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { apiUrl } from '../config/api';
 import {
+  analyzeAllAudios,
+  analyzeAudio,
   type AudioFilters,
   deleteAudio,
   getAudio,
@@ -14,7 +17,9 @@ import {
   listAudios,
   listUrl,
   MAX_PAGE,
+  parseAnalysis,
   parseAudio,
+  parseFinding,
   retryAudio,
   updateAudio,
   uploadAudio,
@@ -42,6 +47,11 @@ const AUDIO = {
   finishedAt: '2026-12-09T18:00:20Z',
   purgeAt: '2027-03-09T18:00:00Z',
   playable: true,
+  interestLevel: 82,
+  interestLabel: 'high',
+  topics: [{ topicId: 1, name: 'Narcotráfico', color: 'violet', hits: 2, distinct: 1, score: 82 }],
+  findingCount: 2,
+  analysisRequested: false,
 };
 
 const NO_FILTERS: AudioFilters = { status: null, caseId: null, mine: false, q: '' };
@@ -92,6 +102,79 @@ describe('parseAudio', () => {
     const audio = parseAudio({ ...AUDIO, engine: undefined, error: undefined, mine: undefined });
     expect(audio).toMatchObject({ engine: '', error: '', mine: false });
   });
+
+  it('sin análisis (o de un servidor de antes de la F4), el interés queda vacío', () => {
+    const audio = parseAudio({
+      ...AUDIO,
+      interestLevel: null,
+      interestLabel: undefined,
+      topics: undefined,
+      findingCount: undefined,
+      analysisRequested: undefined,
+    });
+    expect(audio).toMatchObject({
+      interestLevel: null,
+      interestLabel: null,
+      topics: [],
+      findingCount: 0,
+      analysisRequested: false,
+    });
+  });
+
+  it('un nivel fuera de 0 a 100 o una etiqueta que no conoce no se muestran', () => {
+    expect(parseAudio({ ...AUDIO, interestLevel: 120, interestLabel: 'enorme' })).toMatchObject({
+      interestLevel: null,
+      interestLabel: null,
+    });
+  });
+});
+
+const FINDING = {
+  segment: 0,
+  start: 4,
+  end: 12,
+  seconds: 1.5,
+  term: 'el pollo',
+  meaning: 'Cocaína',
+  topicId: 1,
+  topicName: 'Narcotráfico',
+  color: 'violet',
+};
+
+const ANALYSIS = {
+  level: 82,
+  label: 'high',
+  summary: 'Hablan de una entrega.',
+  summaryEngine: 'extractivo',
+  topics: AUDIO.topics,
+  findings: [FINDING],
+  analyzedAt: '2026-12-09T18:01:00Z',
+};
+
+describe('parseAnalysis', () => {
+  it('acepta un análisis completo', () => {
+    expect(parseAnalysis(ANALYSIS)).toEqual(ANALYSIS);
+  });
+
+  it('todavía sin análisis es null', () => {
+    expect(parseAnalysis(null)).toBeNull();
+    expect(parseAnalysis(undefined)).toBeNull();
+  });
+
+  it('rechaza un nivel o una etiqueta que no conoce', () => {
+    expect(() => parseAnalysis({ ...ANALYSIS, level: -1 })).toThrow(ApiError);
+    expect(() => parseAnalysis({ ...ANALYSIS, label: 'enorme' })).toThrow(ApiError);
+    expect(() => parseAnalysis({ ...ANALYSIS, findings: 'no' })).toThrow(ApiError);
+  });
+
+  it('un hallazgo de un tema que ya se borró no tiene id; sin significado queda vacío', () => {
+    expect(parseFinding({ ...FINDING, topicId: null, meaning: undefined })).toMatchObject({
+      topicId: null,
+      meaning: '',
+    });
+    expect(() => parseFinding({ ...FINDING, start: -1 })).toThrow(ApiError);
+    expect(() => parseFinding({ ...FINDING, term: 3 })).toThrow(ApiError);
+  });
 });
 
 describe('listUrl', () => {
@@ -112,6 +195,12 @@ describe('listUrl', () => {
       before: '120',
       limit: '20',
     });
+  });
+
+  it('el interés se repite por cada nivel elegido', () => {
+    const url = new URL(listUrl({ ...NO_FILTERS, interest: ['high', 'none'] }, null), 'http://x/');
+    expect(url.searchParams.getAll('interest')).toEqual(['high', 'none']);
+    expect(listUrl({ ...NO_FILTERS, interest: [] }, null)).not.toContain('interest');
   });
 
   it('no pide más de lo que da el servidor', () => {
@@ -146,6 +235,24 @@ describe('llamadas', () => {
     const detail = await getAudio(7);
     expect(sent(spy).url).toBe(apiUrl('audios/7'));
     expect(detail.segments).toEqual([{ speaker: 'A', start: 0, end: 2, text: 'Hola' }]);
+    expect(detail.analysis).toBeNull();
+  });
+
+  it('el audio llega con su análisis', async () => {
+    reply({ audio: AUDIO, segments: [], analysis: ANALYSIS });
+    const detail = await getAudio(7);
+    expect(detail.analysis).toMatchObject({ level: 82, label: 'high', findings: [FINDING] });
+  });
+
+  it('volver a analizar uno o todos se pide con POST', async () => {
+    let spy = reply({ ...AUDIO, analysisRequested: true });
+    await expect(analyzeAudio(7)).resolves.toMatchObject({ analysisRequested: true });
+    expect(sent(spy)).toMatchObject({ url: apiUrl('audios/7/analyze'), method: 'POST' });
+    spy = reply({ count: 3 });
+    await expect(analyzeAllAudios()).resolves.toEqual({ count: 3 });
+    expect(sent(spy)).toMatchObject({ url: apiUrl('audios/analyze'), method: 'POST' });
+    reply({ count: 'muchos' });
+    await expect(analyzeAllAudios()).rejects.toBeInstanceOf(ApiError);
   });
 
   it('renombra o mueve con PATCH y solo lo que cambia', async () => {

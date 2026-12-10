@@ -1,7 +1,8 @@
 /**
  * Frases del transcriptor, juntas para revisarlas de una vez (CLAUDE.md
  * §6.2). Las del localizador que siguen sirviendo (créditos, el selector de
- * hora) vienen de su `ui/texts.ts`; cada fase agrega aquí las de su pantalla.
+ * hora) vienen de su `ui/texts.ts`; cada fase agrega aquí las de su pantalla
+ * (F3: Transcribir, Audios y Casos; F4: el análisis y el Diccionario).
  */
 
 /** Frases del selector de hora (`HudTimePicker`, del localizador). */
@@ -13,42 +14,33 @@ export const TEXTS = {
   timePickerEmpty: '--:--',
 } as const;
 
-/** Una sección del menú: su título, de qué trata y, mientras no llega, qué falta. */
+/** Una sección del menú: su título y de qué trata. */
 interface SectionText {
   title: string;
   description: string;
-  pending: string;
 }
 
-/**
- * Las secciones del menú (docs/ESPECIFICACION.md §4). `pending` lo usa
- * `SectionPlaceholder` mientras la fase de esa pantalla no llega (desde la
- * F3, solo «Diccionario»).
- */
+/** Las secciones del menú (docs/ESPECIFICACION.md §4). */
 export const SECTION_TEXTS: Readonly<
   Record<'transcribir' | 'audios' | 'casos' | 'diccionario', SectionText>
 > = {
   transcribir: {
     title: 'Transcribir',
     description:
-      'Sube una llamada o nota de voz: se transcribe y ves el texto con su tiempo, junto al audio.',
-    pending: 'La carga y transcripción de audios llega en la fase 3.',
+      'Sube una llamada o nota de voz: se transcribe por hablante y se marca lo que toca temas de interés.',
   },
   audios: {
     title: 'Audios',
     description: 'Los audios que se han transcrito, con su estado, su carpeta y su texto.',
-    pending: 'El historial de audios llega en la fase 3.',
   },
   casos: {
     title: 'Casos',
     description: 'Carpetas de audios de una misma investigación, compartidas con quien elijas.',
-    pending: 'Las carpetas de audios llegan en la fase 3.',
   },
   diccionario: {
     title: 'Diccionario',
     description:
-      'Los temas y las palabras clave que se buscan, también las claves que usan los criminales.',
-    pending: 'El diccionario de temas y claves llega en la fase 4.',
+      'Los temas y las palabras que se buscan en cada audio. Agrega las claves que usan («el pollo» = cocaína): se marcan en los audios nuevos y, con «Volver a analizar», en los de antes.',
   },
 };
 
@@ -219,9 +211,9 @@ export const TRANSCRIBE_TEXTS = {
   fileCost: (total: number) => credits(total),
   queueTitle: 'En proceso',
   queueActive: (count: number) => (count === 1 ? '1 activo' : `${String(count)} activos`),
-  queueEmpty: 'Aquí aparecen tus audios mientras se suben y se transcriben.',
+  queueEmpty: 'Aquí aparecen tus audios mientras se suben, se transcriben y se analizan.',
   queueHint: 'La transcripción tarda casi lo mismo que dura el audio. No hace falta recargar.',
-  steps: 'Subir · Transcribir',
+  steps: 'Subir · Transcribir · Analizar',
   waiting: 'Esperando turno para subir',
   uploading: (percent: number) => `Subiendo · ${String(percent)} %`,
   uploadFailed: (reason: string) => `No se subió · ${reason}`,
@@ -277,6 +269,7 @@ export const AUDIO_TEXTS = {
   queuedNote:
     'Está en la cola. El texto aparece aquí en cuanto se transcriba; no hace falta recargar.',
   transcribingNote: 'Se está transcribiendo. El texto aparece aquí en cuanto termine.',
+  analyzingNote: 'Ya se transcribió y se está analizando. El texto aparece aquí en un momento.',
   failedTitle: 'La transcripción falló',
   failedNoCharge: 'No se cobró nada por este intento.',
   copy: 'Copiar texto',
@@ -284,6 +277,7 @@ export const AUDIO_TEXTS = {
   copyFailed: 'No se pudo copiar',
   transcriptLabel: 'Transcripción por hablante',
   dataTitle: 'Datos',
+  sideLabel: 'Análisis y datos del audio',
   duration: 'Duración',
   engine: 'Motor',
   language: 'Idioma',
@@ -302,8 +296,6 @@ export const AUDIO_TEXTS = {
   purgeOn: (date: string) => `El ${date} (el texto se queda)`,
   purged: 'Ya se borró (el texto se queda)',
   languages: { es: 'Español', en: 'Inglés' } as Readonly<Record<string, string>>,
-  analysisTitle: 'Análisis',
-  analysisLater: 'El análisis por temas, el nivel de interés y el resumen llegan en la F4.',
   rename: 'Renombrar',
   renameTitle: 'Renombrar el audio',
   nameLabel: 'Nombre',
@@ -343,8 +335,16 @@ export const AUDIOS_PAGE_TEXTS = {
     duration: 'Duración',
     folder: 'Carpeta',
     owner: 'Subió',
+    topics: 'Temas',
+    interest: 'Interés',
     status: 'Estado',
   },
+  interestLabel: 'Nivel de interés',
+  interestAll: 'Todos',
+  interestHigh: 'Interés alto',
+  interestNone: 'Sin hallazgos',
+  noTopics: 'Sin temas',
+  topicsOf: (names: readonly string[]) => `Temas: ${joinNames(names)}`,
   empty: 'No hay audios con estos filtros.',
   none: 'Todavía no hay audios. Súbelos en «Transcribir».',
 } as const;
@@ -395,4 +395,174 @@ export const CASE_TEXTS = {
   shareLabel: (name: string) => `Compartir con ${name}`,
   noPeople: 'No hay más personas en el transcriptor.',
   tooMany: (max: number) => `Se comparte con hasta ${max.toLocaleString('es-MX')} personas.`,
+} as const;
+
+/** «1 palabra» o «N palabras». */
+function words(count: number): string {
+  return count === 1 ? '1 palabra' : `${count.toLocaleString('es-MX')} palabras`;
+}
+
+/** «1 hallazgo» o «N hallazgos». */
+function findings(count: number): string {
+  return count === 1 ? '1 hallazgo' : `${count.toLocaleString('es-MX')} hallazgos`;
+}
+
+/** «1 tema» o «N temas». */
+function topics(count: number): string {
+  return count === 1 ? '1 tema' : `${count.toLocaleString('es-MX')} temas`;
+}
+
+/** El nivel de interés en palabras (cortes: alto ≥ 70, medio ≥ 40, bajo ≥ 1). */
+const INTEREST_WORDS = {
+  high: 'Alto',
+  medium: 'Medio',
+  low: 'Bajo',
+  none: 'Sin hallazgos',
+} as const;
+
+/**
+ * El análisis de un audio (F4; maqueta aprobada el 09/12/2026): el medidor
+ * del nivel de interés, los temas con su barra, los hallazgos, el resumen y
+ * «Volver a analizar».
+ */
+export const ANALYSIS_TEXTS = {
+  title: 'Análisis',
+  levelLabel: 'Nivel de interés',
+  levels: INTEREST_WORDS,
+  // En la lista: «Alto · 82» (la maqueta), o «Sin hallazgos».
+  chip: (label: keyof typeof INTEREST_WORDS, level: number) =>
+    label === 'none' ? INTEREST_WORDS.none : `${INTEREST_WORDS[label]} · ${String(level)}`,
+  // En el encabezado del audio: «Interés alto» (la maqueta).
+  headChip: (label: keyof typeof INTEREST_WORDS) =>
+    label === 'none' ? INTEREST_WORDS.none : `Interés ${INTEREST_WORDS[label].toLowerCase()}`,
+  gaugeLabel: (level: number, word: string) =>
+    `Nivel de interés: ${String(level)} de 100 (${word})`,
+  counts: (topicCount: number, findingCount: number) =>
+    findingCount === 0
+      ? 'Ninguna palabra del diccionario'
+      : `${topics(topicCount)} · ${findings(findingCount)}`,
+  topicsTitle: 'Temas',
+  topicCount: (hits: number, score: number) => `${String(hits)} · ${String(score)} %`,
+  topicDetail: (name: string, hits: number, distinct: number, score: number) =>
+    `${name}: ${findings(hits)} (${distinct === 1 ? '1 palabra distinta' : `${String(distinct)} palabras distintas`}), nivel ${String(score)} de 100`,
+  findingsTitle: 'Hallazgos',
+  findingsLabel: 'Hallazgos (toca uno para ir a ese momento)',
+  findingGo: (term: string, time: string) => `Ir a «${term}» en ${time}`,
+  markTitle: (term: string, meaning: string, topic: string) =>
+    meaning ? `${term} = ${meaning} · ${topic}` : `${term} · ${topic}`,
+  summaryTitle: 'Resumen',
+  summaryAi: 'Resumen hecho por IA. Revísalo contra el audio.',
+  summaryExtractive: 'Resumen extractivo: las frases con más hallazgos.',
+  engine: (name: string) => `Motor: ${name}`,
+  summaryEmpty: 'Sin resumen.',
+  reanalyze: 'Volver a analizar',
+  reanalyzeLabel: (name: string) => `Volver a analizar «${name}»`,
+  reanalyzeHint: 'Con el diccionario de hoy. No se vuelve a transcribir ni cobra créditos.',
+  analyzing: 'Analizando…',
+  analyzingNote: 'Se está analizando con el diccionario de hoy. No hace falta recargar.',
+  notAnalyzed: 'Este audio todavía no se analiza.',
+  waiting: 'El análisis aparece aquí cuando termine de transcribirse.',
+  failed: 'No hay análisis: la transcripción falló.',
+  analyzedAt: (date: string) => `Analizado el ${date}`,
+} as const;
+
+/**
+ * «Diccionario» (F4; maqueta aprobada el 09/12/2026): los temas a la
+ * izquierda y, del elegido, sus palabras con el formulario para agregar.
+ */
+export const DICTIONARY_TEXTS = {
+  newTopic: 'Nuevo tema',
+  topicsTitle: 'Temas',
+  groups: {
+    shared: 'Del equipo',
+    mine: 'Mis temas',
+    others: 'De otras personas',
+  },
+  topicWords: words,
+  empty: 'Todavía no hay temas. Crea uno con «Nuevo tema».',
+  topicShared: 'Tema del equipo',
+  topicMine: 'Tema personal',
+  topicOf: (owner: string) => `Tema personal de ${owner}`,
+  sharedReadOnly:
+    'Las palabras del equipo solo las cambia un superusuario. Las que agregues aquí son tuyas.',
+  othersReadOnly: (owner: string) =>
+    `Es un tema personal de ${owner}: solo esa persona le agrega palabras.`,
+  filterLabel: 'Qué palabras',
+  filterAll: 'Todas',
+  filterShared: 'Del equipo',
+  filterMine: 'Mis claves',
+  filterPersonal: 'Personales',
+  noKeywords: 'Este tema todavía no tiene palabras.',
+  noKeywordsFiltered: 'No hay palabras con este filtro.',
+  addTitle: 'Agregar una palabra',
+  termLabel: 'Palabra, frase o clave',
+  termPlaceholder: 'Ej. «la blanca»',
+  meaningLabel: 'Qué significa',
+  meaningPlaceholder: 'Ej. cocaína',
+  kindLabel: 'Tipo',
+  kinds: { code: 'Clave', word: 'Palabra', phrase: 'Frase' },
+  add: 'Agregar',
+  adding: 'Agregando…',
+  forTeam: 'Para todo el equipo',
+  personalHint: 'Lo que agregas solo lo ves tú y solo se busca en tus audios.',
+  teamHint: 'Encendido, la ven todos y se busca en los audios de todos.',
+  termRequired: 'Escribe la palabra, frase o clave.',
+  chars: (count: number, max: number) =>
+    `${count.toLocaleString('es-MX')} / ${max.toLocaleString('es-MX')}`,
+  columns: {
+    term: 'Palabra o clave',
+    meaning: 'Significa',
+    kind: 'Tipo',
+    addedBy: 'Agregó',
+    actions: 'Acciones',
+  },
+  addedBy: (name: string, date: string) => `${name} · ${date}`,
+  system: 'Sistema',
+  personal: 'Personal',
+  edit: 'Editar',
+  editLabel: (term: string) => `Editar «${term}»`,
+  share: 'Pasar al equipo',
+  shareLabel: (term: string) => `Pasar «${term}» al equipo`,
+  deleteLabel: 'Borrar',
+  deleteVerb: 'borrar',
+  deleteWhat: (term: string) => `la palabra «${term}»`,
+  editKeywordTitle: 'Editar palabra',
+  createTopicTitle: 'Nuevo tema',
+  editTopicTitle: 'Editar tema',
+  topicName: 'Nombre del tema',
+  topicNamePlaceholder: 'Ej. Robo de vehículos',
+  nameRequired: 'Escribe el nombre del tema.',
+  colorLabel: 'Color',
+  colors: {
+    violet: 'Violeta',
+    amber: 'Ámbar',
+    red: 'Rojo',
+    green: 'Verde',
+    cyan: 'Cian',
+    slate: 'Gris',
+  } as Readonly<Record<string, string>>,
+  topicForTeam: 'Tema del equipo',
+  topicForTeamHint: 'Encendido, lo ven y lo usan todos. Apagado, es solo tuyo.',
+  createTopic: 'Crear tema',
+  editTopic: 'Editar tema',
+  deleteTopicLabel: 'Borrar tema',
+  deleteTopicWhat: (name: string, count: number) => `el tema «${name}» y sus ${words(count)}`,
+  deleteTopicHint:
+    'Los audios ya analizados conservan lo que se encontró hasta que se vuelvan a analizar.',
+  added: (term: string, topic: string) =>
+    `Listo: «${term}» se agregó a «${topic}». Se marca en los audios nuevos.`,
+  updated: (term: string) => `Listo: se guardó «${term}».`,
+  deleted: (term: string) => `Listo: «${term}» se borró del diccionario.`,
+  sharedDone: (term: string) => `Listo: «${term}» ya es del equipo.`,
+  topicSaved: (name: string) => `Listo: se guardó el tema «${name}».`,
+  topicDeleted: (name: string) => `Listo: se borró el tema «${name}».`,
+  reanalyzeOffer: 'Para que el cambio también se vea en los audios de antes:',
+  reanalyzeMine: 'Volver a analizar mis audios',
+  reanalyzeAll: 'Volver a analizar todos los audios',
+  reanalyzing: 'Pidiendo…',
+  reanalyzeDone: (count: number) =>
+    count === 0
+      ? 'No hay audios listos para volver a analizar.'
+      : `Se pidió volver a analizar ${audios(count)}. Las marcas nuevas aparecen en unos minutos; no hace falta recargar.`,
+  dismiss: 'Cerrar el aviso',
 } as const;

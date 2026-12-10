@@ -15,25 +15,41 @@
  *   audio no cuenta como escucharlo en la bitácora (`audio.played`).
  * - Si el archivo ya se borró por antigüedad (`playable` falso), el texto
  *   sigue aquí y se dice por qué no se puede escuchar.
+ * - F4: las palabras del diccionario que se dijeron van resaltadas con el
+ *   color de su tema y, al pasar el ratón, dicen qué significan («el pollo
+ *   = Cocaína · Narcotráfico»); en la onda, una cuenta de color marca el
+ *   segundo de cada hallazgo. Tocar un hallazgo del análisis
+ *   (`PlaybackHandle.jumpTo`) lleva el audio a ese segundo y el texto a su
+ *   renglón, que destella.
  *
  * Whisper no separa hablantes: todo sale como «Hablante A». No se promete
  * separarlos.
  *
- * No hace: no pide el texto (lo recibe) ni cambia el audio.
+ * No hace: no pide el texto ni el análisis (los recibe) ni cambia el audio.
  */
 import {
   type CSSProperties,
+  forwardRef,
+  Fragment,
   type KeyboardEvent,
   memo,
   type MouseEvent,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
 } from 'react';
 
-import { type Audio, type AudioStatus, audioFileUrl, type Segment } from '../../services/audios';
+import {
+  type Audio,
+  type AudioStatus,
+  audioFileUrl,
+  type Finding,
+  type Segment,
+} from '../../services/audios';
+import { findingsBySegment, highlightParts, markTitle, topicStyle } from '../../ui/analysis';
 import {
   formatSeconds,
   segmentAt,
@@ -66,8 +82,61 @@ const FOLLOW_OFFSET = 1 / 3;
 const COPIED_MS = 2000;
 const PERCENT = 100;
 
+/** Sin hallazgos en un renglón (la misma lista siempre, para que `memo` no redibuje). */
+const NO_FINDINGS: readonly Finding[] = [];
+
+/** El texto de un renglón con sus hallazgos resaltados del color de su tema. */
+function SegmentText({ text, findings }: { text: string; findings: readonly Finding[] }) {
+  if (findings.length === 0) return <>{text}</>;
+  return (
+    <>
+      {highlightParts(text, findings).map((part, index) =>
+        part.finding ? (
+          <mark
+            // Los pedazos no cambian de orden: su posición es su llave.
+            key={index}
+            className="tr-mark"
+            style={topicStyle(part.finding.color)}
+            data-clave={markTitle(part.finding)}
+          >
+            {part.text}
+          </mark>
+        ) : (
+          <Fragment key={index}>{part.text}</Fragment>
+        ),
+      )}
+    </>
+  );
+}
+
+/** Lo que se le puede pedir al reproductor desde afuera (el panel del análisis). */
+export interface PlaybackHandle {
+  /**
+   * Lleva el audio a ese segundo (sin reproducir) y el texto a su renglón,
+   * que destella.
+   */
+  jumpTo: (segment: number, seconds: number) => void;
+}
+
+/** Hace destellar un renglón (vuelve a empezar si ya destellaba). */
+function flash(row: HTMLElement): void {
+  row.classList.remove('flash');
+  // Medirlo obliga al navegador a aplicar el cambio: sin esto, la animación
+  // no vuelve a empezar al tocar dos veces el mismo hallazgo.
+  row.getBoundingClientRect();
+  row.classList.add('flash');
+  row.addEventListener(
+    'animationend',
+    () => {
+      row.classList.remove('flash');
+    },
+    { once: true },
+  );
+}
+
 interface SegmentRowProps {
   segment: Segment;
+  findings: readonly Finding[];
   active: boolean;
   playable: boolean;
   onListen: (seconds: number) => void;
@@ -76,6 +145,7 @@ interface SegmentRowProps {
 /** Un renglón del texto. Memo: mientras suena solo se redibujan los que cambian de marca. */
 const SegmentRow = memo(function SegmentRow({
   segment,
+  findings,
   active,
   playable,
   onListen,
@@ -117,7 +187,9 @@ const SegmentRow = memo(function SegmentRow({
         />
         {AUDIO_TEXTS.speaker(segment.speaker)}
       </span>
-      <p>{segment.text}</p>
+      <p>
+        <SegmentText text={segment.text} findings={findings} />
+      </p>
     </li>
   );
 });
@@ -157,7 +229,9 @@ function CopyButton({ segments }: { segments: readonly Segment[] }) {
 /** Lo que va donde iría el texto mientras no lo hay. */
 function waitingNote(status: AudioStatus): string | null {
   if (status === 'queued') return AUDIO_TEXTS.queuedNote;
-  if (status === 'transcribing' || status === 'analyzing') return AUDIO_TEXTS.transcribingNote;
+  if (status === 'transcribing') return AUDIO_TEXTS.transcribingNote;
+  // Ya transcrito: el texto llega con la siguiente vuelta de la lista.
+  if (status === 'analyzing') return AUDIO_TEXTS.analyzingNote;
   return null;
 }
 
@@ -168,9 +242,14 @@ interface AudioPlaybackProps {
   status: AudioStatus;
   /** Días que se guarda el archivo (`audios/limits`), para explicar por qué ya no está. */
   retentionDays: number | undefined;
+  /** Las palabras del diccionario que se dijeron (vacío si no hay análisis). */
+  findings?: readonly Finding[];
 }
 
-export function AudioPlayback({ audio, segments, status, retentionDays }: AudioPlaybackProps) {
+export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(function AudioPlayback(
+  { audio, segments, status, retentionDays, findings = NO_FINDINGS },
+  ref,
+) {
   const media = useRef<HTMLAudioElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const movedByHand = useRef(0);
@@ -180,6 +259,7 @@ export function AudioPlayback({ audio, segments, status, retentionDays }: AudioP
   const total = audio.durationSeconds;
   const playable = audio.playable && !fileError;
   const currentIndex = useMemo(() => segmentAt(segments, current), [segments, current]);
+  const bySegment = useMemo(() => findingsBySegment(findings), [findings]);
   const heights = useMemo(
     () => waveHeights(segments, total, WAVE_BARS, audio.id),
     [segments, total, audio.id],
@@ -259,6 +339,28 @@ export function AudioPlayback({ audio, segments, status, retentionDays }: AudioP
     [seek, start],
   );
 
+  useImperativeHandle(
+    ref,
+    () => ({
+      jumpTo: (segment, seconds) => {
+        seek(seconds);
+        const row = list.current?.children[segment];
+        if (!(row instanceof HTMLElement)) return;
+        // `nearest` mueve lo justo: la caja del texto y, en el celular (el
+        // análisis va debajo), también la página hasta el renglón. jsdom
+        // (las pruebas) no tiene `scrollIntoView`.
+        if (typeof row.scrollIntoView === 'function') {
+          row.scrollIntoView({
+            block: 'nearest',
+            behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+          });
+        }
+        flash(row);
+      },
+    }),
+    [seek],
+  );
+
   const onWaveClick = (event: MouseEvent<HTMLDivElement>) => {
     if (!playable || total <= 0) return;
     const box = event.currentTarget.getBoundingClientRect();
@@ -286,8 +388,11 @@ export function AudioPlayback({ audio, segments, status, retentionDays }: AudioP
 
   const progress = total > 0 ? Math.min(1, current / total) : 0;
   const reached = Math.round(progress * WAVE_BARS);
-  const note = status === 'done' ? null : waitingNote(status);
-  const showText = status === 'done' && segments.length > 0;
+  // Mientras se analiza, el texto ya está transcrito: se muestra (sin marcas
+  // todavía). Sin texto aún, se avisa en qué va.
+  const textReady = status === 'done' || status === 'analyzing';
+  const showText = textReady && segments.length > 0;
+  const note = status === 'done' || showText ? null : waitingNote(status);
 
   return (
     <div className="tr-playback">
@@ -357,6 +462,19 @@ export function AudioPlayback({ audio, segments, status, retentionDays }: AudioP
             aria-hidden="true"
             style={{ left: `${String(progress * PERCENT)}%` }}
           />
+          {total > 0 &&
+            findings.map((finding, index) => (
+              <span
+                // Los hallazgos no cambian de orden: su posición es su llave.
+                key={index}
+                aria-hidden="true"
+                className="color-3d tr-pin"
+                style={{
+                  ...topicStyle(finding.color),
+                  left: `${String(Math.min(1, finding.seconds / total) * PERCENT)}%`,
+                }}
+              />
+            ))}
         </div>
         <div className="tr-time">
           {formatSeconds(current)} <small>/ {formatSeconds(total)}</small>
@@ -408,6 +526,7 @@ export function AudioPlayback({ audio, segments, status, retentionDays }: AudioP
               // Los renglones no cambian de orden: su posición es su llave.
               key={index}
               segment={segment}
+              findings={bySegment.get(index) ?? NO_FINDINGS}
               active={index === currentIndex}
               playable={playable}
               onListen={listen}
@@ -421,4 +540,4 @@ export function AudioPlayback({ audio, segments, status, retentionDays }: AudioP
       {note && <p className="tr-transcript-nota">{note}</p>}
     </div>
   );
-}
+});

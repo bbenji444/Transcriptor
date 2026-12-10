@@ -43,7 +43,9 @@ GROUP_PREFIXES: Mapping[AuditGroup, tuple[str, ...]] = {
     AuditGroup.AUDIOS: ("audio", "transcript", "analysis"),
     AuditGroup.REPORTS: ("report",),
     AuditGroup.CASES: ("case",),
-    AuditGroup.DICTIONARY: ("topic", "keyword"),
+    # Las acciones del diccionario (F4) son «dictionary.topic_created»,
+    # «dictionary.keyword_added»…: un solo prefijo.
+    AuditGroup.DICTIONARY: ("dictionary",),
 }
 
 

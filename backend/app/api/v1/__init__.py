@@ -14,6 +14,7 @@ from app.api.v1.audios import router as audios_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.cases import router as cases_router
 from app.api.v1.credits import router as credits_router
+from app.api.v1.dictionary import router as dictionary_router
 from app.api.v1.events import router as events_router
 from app.api.v1.health import router as health_router
 
@@ -25,6 +26,7 @@ api_router.include_router(access_router)
 api_router.include_router(credits_router)
 api_router.include_router(audios_router)
 api_router.include_router(cases_router)
+api_router.include_router(dictionary_router)
 api_router.include_router(events_router)
 
 # Etiquetas de OpenAPI, en el orden en que se muestran en /api/v1/docs.
@@ -50,7 +52,8 @@ OPENAPI_TAGS = [
         "description": (
             "Subir un audio (el archivo tal cual, con su nombre en X-Audio-Name), verlo con "
             "su transcripción por hablante, escucharlo, cambiarlo de carpeta, volver a "
-            "intentarlo y borrarlo. Se guardan cifrados 90 días (ADR-0004)."
+            "intentarlo, volver a analizarlo y borrarlo. Se guardan cifrados 90 días "
+            "(ADR-0004)."
         ),
     },
     {
@@ -58,6 +61,14 @@ OPENAPI_TAGS = [
         "description": (
             "Carpetas de casos: juntan audios de una investigación y se comparten con "
             "personas del equipo. Solo la dueña las cambia."
+        ),
+    },
+    {
+        "name": "diccionario",
+        "description": (
+            "Los temas y las palabras, frases y claves que se buscan en cada audio. Lo "
+            "del equipo lo cambian los superusuarios; cada quien agrega claves propias "
+            "(ADR-0003)."
         ),
     },
     {

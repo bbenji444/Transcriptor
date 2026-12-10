@@ -1,4 +1,4 @@
-"""El trabajador: toma audios de la cola, los transcribe, cobra y avisa (F3).
+"""El trabajador: toma audios de la cola, los transcribe, cobra, analiza y avisa (F3, F4).
 
 ``TranscribeAudios.run_once`` hace un audio:
 
@@ -7,7 +7,15 @@
 2. lee el archivo cifrado y se lo pasa al motor (``Transcriber``), con un
    nombre neutro: el nombre real del archivo no sale de la máquina;
 3. guarda la transcripción, cobra los créditos (ADR-0005: solo si salió
-   bien) y avisa «listo».
+   bien) y avisa «analizando»;
+4. busca las claves del diccionario, calcula el nivel de interés y hace el
+   resumen (``AnalyzeTranscript``, F4), lo guarda y avisa «listo».
+
+Si la cola está vacía, atiende un «Volver a analizar» pendiente: repasa el
+texto guardado con el diccionario de hoy, sin transcribir ni cobrar.
+
+Si el análisis falla (la base no respondió), el audio queda listo sin
+análisis y se puede volver a pedir: lo transcrito y cobrado no se pierde.
 
 Si el motor no respondió (caído, sin red, llave rechazada) se reintenta con
 espera creciente hasta ``MAX_ATTEMPTS``; si el motor no pudo con el audio,
@@ -21,7 +29,7 @@ No hace: no corre el ciclo ni duerme (``app/worker.py``).
 """
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 
 from app.application.audit import Actor, AuditEntry
@@ -29,6 +37,7 @@ from app.application.ports.audios import AudioJobs, AudioVault
 from app.application.ports.changes import ChangePublisherPort
 from app.application.ports.credits import CreditGatePort
 from app.application.ports.transcriber import AudioInput, Transcriber
+from app.application.use_cases.analysis import AnalyzeTranscript
 from app.domain.audios import (
     AUDIO_TYPES,
     MAX_ATTEMPTS,
@@ -38,7 +47,11 @@ from app.domain.audios import (
     retry_delay,
 )
 from app.domain.changes import Change, ChangeKind
-from app.domain.transcription import TranscriberUnavailableError, TranscriptionFailedError
+from app.domain.transcription import (
+    Segment,
+    TranscriberUnavailableError,
+    TranscriptionFailedError,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +84,7 @@ class TranscribeAudios:
         vault: Los archivos cifrados.
         transcriber: El motor (``TRANSCRIBER``).
         credits: La puerta de créditos (cobra al terminar).
+        analyzer: El análisis (claves, nivel y resumen).
         changes: Dónde se dejan los avisos en vivo.
         clock: La hora actual (UTC).
     """
@@ -82,6 +96,7 @@ class TranscribeAudios:
         vault: AudioVault,
         transcriber: Transcriber,
         credit_gate: CreditGatePort,
+        analyzer: AnalyzeTranscript,
         changes: ChangePublisherPort,
         clock: Callable[[], datetime],
     ) -> None:
@@ -89,6 +104,7 @@ class TranscribeAudios:
         self._vault = vault
         self._transcriber = transcriber
         self._credits = credit_gate
+        self._analyzer = analyzer
         self._changes = changes
         self._clock = clock
 
@@ -96,11 +112,11 @@ class TranscribeAudios:
         """Hace el siguiente audio de la cola.
 
         Returns:
-            ``True`` si había uno (bien o mal); ``False`` si la cola está vacía.
+            ``True`` si había algo que hacer (bien o mal); ``False`` si no.
         """
         job = await self._jobs.claim(self._clock())
         if job is None:
-            return False
+            return await self._reanalyze_one()
         await self._notify(job, AudioStatus.TRANSCRIBING)
         logger.info(
             "Transcribiendo",
@@ -117,7 +133,7 @@ class TranscribeAudios:
         except (TranscriptionFailedError, AudioFileGoneError) as error:
             await self._fail(job, error.message, error.code)
             return True
-        await self._jobs.finish(job.id, transcript)
+        await self._jobs.finish(job.id, transcript, AudioStatus.ANALYZING)
         await self._credits.charge(job.user_id, job.is_superuser, job.cost)
         logger.info(
             "Audio transcrito",
@@ -128,8 +144,45 @@ class TranscribeAudios:
                 "cost": job.cost,
             },
         )
+        await self._notify(job, AudioStatus.ANALYZING)
+        await self._analyze(job.id, job.user_id, transcript.segments, transcript.language)
         await self._notify(job, AudioStatus.DONE)
         return True
+
+    async def _reanalyze_one(self) -> bool:
+        pending = await self._jobs.claim_analysis()
+        if pending is None:
+            return False
+        segments = await self._jobs.segments_of(pending.id)
+        await self._changes.publish(
+            Change(ChangeKind.AUDIO, pending.id, pending.user_id, str(AudioStatus.ANALYZING))
+        )
+        await self._analyze(pending.id, pending.user_id, segments, pending.language)
+        await self._changes.publish(
+            Change(ChangeKind.AUDIO, pending.id, pending.user_id, str(AudioStatus.DONE))
+        )
+        return True
+
+    async def _analyze(
+        self, audio_id: int, owner_id: int, segments: Sequence[Segment], language: str
+    ) -> None:
+        try:
+            analysis = await self._analyzer.analyze(audio_id, owner_id, segments, language)
+            await self._jobs.save_analysis(audio_id, analysis)
+        except Exception:
+            # Lo transcrito y cobrado se queda; el análisis se puede volver a pedir.
+            logger.exception("El análisis falló", extra={"audio_id": audio_id})
+            await self._jobs.skip_analysis(audio_id)
+            return
+        logger.info(
+            "Audio analizado",
+            extra={
+                "audio_id": audio_id,
+                "level": analysis.level,
+                "findings": len(analysis.findings),
+                "summary_engine": analysis.summary_engine,
+            },
+        )
 
     async def recover(self, stale_after: timedelta) -> list[int]:
         """Regresa a la cola los audios que quedaron a medias.

@@ -31,11 +31,11 @@ import oraculoIcon from './assets/brand/oraculo-icon.svg';
 import { AccessPage } from './components/Access/AccessPage';
 import { AudiosPage } from './components/Audios/AudiosPage';
 import { CasesPage } from './components/Cases/CasesPage';
+import { DictionaryPage } from './components/Dictionary/DictionaryPage';
 import { GatewayNotice } from './components/Auth/GatewayNotice';
 import { LoginScreen } from './components/Auth/LoginScreen';
 import { UserCapsule } from './components/Auth/UserCapsule';
 import { LiveUpdatesProvider } from './components/LiveUpdatesProvider';
-import { SectionPlaceholder } from './components/Sections/SectionPlaceholder';
 import { TranscribePage } from './components/Transcribe/TranscribePage';
 import { HudDock, type HudDockItem } from './components/ui/HudDock';
 import { useAppConfig } from './hooks/useAppConfig';
@@ -43,7 +43,6 @@ import { useMe } from './hooks/useAuth';
 import { safeOraculoUrl } from './services/appConfig';
 import type { Me, Section } from './services/auth';
 import { parseRoute, type Route } from './ui/route';
-import { SECTION_TEXTS } from './ui/texts';
 
 // Cada sección con su icono y el nombre que cabe debajo de él en el menú.
 const ALL_TABS: HudDockItem<Section>[] = [
@@ -190,7 +189,7 @@ function Transcriptor({ me }: { me: Me }) {
           {tab === 'transcribir' && <TranscribePage />}
           {tab === 'audios' && <AudiosPage audioId={route.id} />}
           {tab === 'casos' && <CasesPage caseId={route.id} />}
-          {tab === 'diccionario' && <SectionPlaceholder {...SECTION_TEXTS.diccionario} />}
+          {tab === 'diccionario' && <DictionaryPage />}
           {tab === 'accesos' && <AccessPage />}
         </main>
       </div>

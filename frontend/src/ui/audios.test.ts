@@ -14,6 +14,7 @@ import {
   formatDate,
   formatSize,
   languageName,
+  QUEUE_STEP_COUNT,
   queueSteps,
   SEGMENT_TAIL_SECONDS,
   segmentAt,
@@ -148,7 +149,10 @@ describe('cola', () => {
   it('cuántos pasos lleva', () => {
     expect(queueSteps('queued')).toEqual({ done: 1, current: -1 });
     expect(queueSteps('transcribing')).toEqual({ done: 1, current: 1 });
-    expect(queueSteps('done')).toEqual({ done: 2, current: -1 });
+    // F4: «Analizando» va entre «Transcribiendo» y «Listo».
+    expect(queueSteps('analyzing')).toEqual({ done: 2, current: 2 });
+    expect(queueSteps('done')).toEqual({ done: QUEUE_STEP_COUNT, current: -1 });
+    expect(queueSteps('failed')).toEqual({ done: 1, current: -1 });
   });
 
   it('el aviso en vivo solo adelanta dentro de la cola', () => {

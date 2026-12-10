@@ -1,6 +1,6 @@
 # ADR-0002: Motor de transcripción y resumen
 
-- **Estado:** aceptado en parte (09/12/2026). La transcripción arranca con Whisper local; la comparación con la nube y el resumen quedan pendientes (ver «Pendiente»).
+- **Estado:** aceptado en parte (09/12/2026). La transcripción arranca con Whisper local y el resumen sin IA; la comparación con la nube y la medición del resumen con IA quedan pendientes (ver «Pendiente»).
 - **Fase:** F2.
 
 ## Contexto
@@ -52,7 +52,14 @@ Opciones medidas en el plan (`docs/PLAN-PROPUESTO.md`, sección 2):
   - Si la nube separa bien a los hablantes, la recomendación es AssemblyAI. La VM baja entonces a 2 núcleos y 4 GB.
   - Los precios de `comparar_motores.py` están marcados `VERIFICAR`.
 - **Separar hablantes con Whisper local.** Necesitaría pyannote (PyTorch, más de 2 GB y una llave de Hugging Face). Solo se hace si la nube queda descartada.
-- **El resumen** (F4).
+- **Medir el resumen con IA.** Claude y Ollama ya tienen su adaptador, probado con respuestas inventadas, pero nadie los ha llamado: Claude necesita `ANTHROPIC_API_KEY` y la aprobación de Benji; Ollama, instalarlo en la VM y elegir el modelo (`OLLAMA_MODEL` está marcado `VERIFICAR`).
+
+## El resumen (F4, 09/12/2026)
+
+- **Arranca sin IA** (`SUMMARIZER=extractive`): arma el resumen con los temas que salieron, sus palabras y los tres renglones con más hallazgos, citados con su hablante y su segundo. No inventa nada ni sale de la máquina.
+- **Con IA se cambia en el `.env`:** `SUMMARIZER=claude` (`ANTHROPIC_API_KEY`, `CLAUDE_MODEL`, por omisión `claude-sonnet-5-5`) u `ollama` (`OLLAMA_URL`, `OLLAMA_MODEL`). Los dos usan la misma instrucción (`adapters/analysis/prompt.py`): de 2 a 4 oraciones, solo con lo que dice el texto, y se cortan las llamadas de más de 24 000 caracteres.
+- **El resumen nunca tumba el análisis:** si el motor con IA no responde, rechaza la llave o responde vacío, se usa el resumen sin IA y se anota «(sin IA: el motor no respondió)» junto al motor. Se espera a lo más `SUMMARY_TIMEOUT_SECONDS` (120 s).
+- La pantalla y el reporte dicen quién hizo el resumen y avisan que hay que revisarlo contra el audio.
 
 ## Alternativas consideradas
 

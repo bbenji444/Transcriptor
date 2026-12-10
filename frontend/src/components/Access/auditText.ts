@@ -9,7 +9,7 @@
  * `app/domain/audit_trail.py`): entradas y llaves (con los créditos), audios,
  * reportes, casos y diccionario. Cada fase agrega las frases de lo suyo (F3:
  * subir, escuchar, renombrar, mover, reintentar y borrar audios, el borrado
- * por antigüedad, y las carpetas).
+ * por antigüedad, y las carpetas; F4: el diccionario y «Volver a analizar»).
  *
  * No hace: no pide datos al servidor ni decide qué se ve (solo superusuarios).
  */
@@ -76,8 +76,9 @@ const GROUP_OF_PREFIX: Record<string, Exclude<AuditGroup, 'all'>> = {
   analysis: 'audios',
   report: 'reports',
   case: 'cases',
-  topic: 'dictionary',
-  keyword: 'dictionary',
+  // F4: todo el diccionario va con un solo prefijo (dictionary.topic_created,
+  // dictionary.keyword_added…).
+  dictionary: 'dictionary',
 };
 
 // Quienes no son personas: comandos, la carga inicial, el modo desarrollo.
@@ -105,8 +106,6 @@ const VERBS: Record<string, string> = {
 // pantalla, los casos son carpetas de audios).
 const NOUNS: Record<string, [string, string]> = {
   case: ['la carpeta', 'una carpeta'],
-  topic: ['el tema', 'un tema'],
-  keyword: ['la palabra', 'una palabra'],
 };
 
 function text(value: unknown): string | null {
@@ -202,6 +201,59 @@ function caseUpdated(
   }
   if (status) return line(`${who} ${statusVerb} ${folder}`);
   return line(`${who} editó ${folder}`);
+}
+
+/** «con 1 palabra» o «con N palabras», si es un número. */
+function words(value: unknown): string | null {
+  if (typeof value !== 'number') return null;
+  return value === 1 ? 'con 1 palabra' : `con ${value.toLocaleString('es-MX')} palabras`;
+}
+
+/**
+ * `dictionary.topic_updated`: renombrar un tema, cambiarle el color o las
+ * dos cosas (guarda el nombre y el color de antes y de después).
+ */
+function topicUpdated(
+  who: string,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  line: Line,
+): AuditLine {
+  const oldName = text(before.name);
+  const newName = text(after.name);
+  const renamed = oldName !== null && newName !== null && oldName !== newName;
+  const recolored = before.color !== after.color;
+  if (renamed) {
+    return line(
+      `${who} renombró el tema ${quoted(oldName)} a ${quoted(newName)}`,
+      recolored ? 'y le cambió el color' : null,
+    );
+  }
+  const name = quoted(newName ?? oldName) || 'sin nombre';
+  if (recolored) return line(`${who} cambió el color del tema ${name}`);
+  return line(`${who} editó el tema ${name}`);
+}
+
+/**
+ * `dictionary.keyword_updated`: cambiar una palabra o lo que significa
+ * (guarda los dos de antes y de después, y el tema).
+ */
+function keywordUpdated(
+  who: string,
+  topic: string | null,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  line: Line,
+): AuditLine {
+  const oldTerm = text(before.term);
+  const newTerm = text(after.term);
+  const where = topic ? ` en ${quoted(topic)}` : '';
+  const meaning = text(after.meaning);
+  const newMeaning = before.meaning !== after.meaning && meaning ? `ahora = ${meaning}` : null;
+  if (oldTerm !== null && newTerm !== null && oldTerm !== newTerm) {
+    return line(`${who} cambió ${quoted(oldTerm)} por ${quoted(newTerm)}${where}`, newMeaning);
+  }
+  return line(`${who} editó ${quoted(newTerm ?? oldTerm) || 'una palabra'}${where}`, newMeaning);
 }
 
 /** Arma la frase de un registro. */
@@ -318,6 +370,49 @@ export function describeAudit(event: AuditEvent, people: readonly AuditPerson[])
         `${who} borró por antigüedad el archivo de un audio`,
         joined([event.entity_id ? `audio ${event.entity_id}` : null, 'el texto se queda']),
       );
+    // F4: uno (guarda su nombre) o todos los de quien pide («scope»).
+    case 'audio.reanalysis_requested': {
+      const name = text(d.name);
+      if (name) return line(`${who} pidió volver a analizar el audio ${quoted(name)}`);
+      return line(
+        d.scope === 'all'
+          ? `${who} pidió volver a analizar todos los audios`
+          : `${who} pidió volver a analizar sus audios`,
+      );
+    }
+    // Diccionario (F4).
+    case 'dictionary.topic_created':
+      return line(
+        `${who} creó el tema ${quoted(text(d.name)) || 'sin nombre'}`,
+        d.shared === true ? 'del equipo' : 'personal',
+      );
+    case 'dictionary.topic_updated':
+      return topicUpdated(who, record(d.before), record(d.after), line);
+    case 'dictionary.topic_deleted':
+      return line(
+        `${who} borró el tema ${quoted(text(d.name)) || 'sin nombre'}`,
+        words(d.keywords),
+      );
+    case 'dictionary.keyword_added': {
+      const meaning = text(d.meaning);
+      return line(
+        `${who} agregó ${quoted(text(d.term)) || 'una palabra'} a ${quoted(text(d.topic)) || 'un tema'}`,
+        joined([meaning ? `= ${meaning}` : null, d.shared === true ? 'del equipo' : 'personal']),
+      );
+    }
+    case 'dictionary.keyword_updated':
+      return keywordUpdated(who, text(d.topic), record(d.before), record(d.after), line);
+    case 'dictionary.keyword_deleted':
+      return line(`${who} borró ${quoted(text(d.term)) || 'una palabra'} del diccionario`);
+    case 'dictionary.keyword_shared': {
+      const topic = text(d.topic);
+      const ownerName =
+        typeof d.owner_id === 'number' ? (byId.get(String(d.owner_id)) ?? null) : null;
+      return line(
+        `${who} pasó ${quoted(text(d.term)) || 'una palabra'} al equipo`,
+        joined([topic ? `en ${quoted(topic)}` : null, ownerName ? `era de ${ownerName}` : null]),
+      );
+    }
     // Carpetas (F3).
     case 'case.updated':
       return caseUpdated(who, record(d.before), record(d.after), line);

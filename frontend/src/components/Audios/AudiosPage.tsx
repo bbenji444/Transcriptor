@@ -1,7 +1,9 @@
 /**
  * «Audios» (maqueta aprobada el 09/12/2026): el historial con sus filtros
- * (estado, carpeta, «Solo míos» y buscar por nombre) y, en `#/audios/<id>`,
- * un audio abierto con las migas para regresar a la lista.
+ * (estado, carpeta, «Solo míos», buscar por nombre y, desde la F4, el nivel
+ * de interés: «Todos / Interés alto / Sin hallazgos», arriba a la derecha
+ * como en la maqueta) y, en `#/audios/<id>`, un audio abierto con las migas
+ * para regresar a la lista.
  *
  * Lo buscado espera a que se deje de escribir (`useDebouncedValue`) para no
  * pedir una página con cada tecla.
@@ -15,7 +17,7 @@ import { useAudioLimits } from '../../hooks/useAudios';
 import { useCases } from '../../hooks/useCases';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import type { AudioFilters } from '../../services/audios';
-import { type StatusChoice, useAudioFiltersStore } from '../../store/audios';
+import { type InterestChoice, type StatusChoice, useAudioFiltersStore } from '../../store/audios';
 import { goTo, sectionHref } from '../../ui/route';
 import {
   AUDIO_TEXTS,
@@ -45,6 +47,12 @@ const STATUS_OPTIONS: readonly { value: StatusChoice; label: string }[] = [
   { value: 'failed', label: AUDIOS_PAGE_TEXTS.statusFailed },
 ];
 
+const INTEREST_OPTIONS: readonly { value: InterestChoice; label: string }[] = [
+  { value: 'all', label: AUDIOS_PAGE_TEXTS.interestAll },
+  { value: 'high', label: AUDIOS_PAGE_TEXTS.interestHigh },
+  { value: 'none', label: AUDIOS_PAGE_TEXTS.interestNone },
+];
+
 function AudioHistory() {
   const limits = useAudioLimits();
   const folders = useCases();
@@ -52,10 +60,12 @@ function AudioHistory() {
   const caseId = useAudioFiltersStore((state) => state.caseId);
   const mine = useAudioFiltersStore((state) => state.mine);
   const q = useAudioFiltersStore((state) => state.q);
+  const interest = useAudioFiltersStore((state) => state.interest);
   const setStatus = useAudioFiltersStore((state) => state.setStatus);
   const setCaseId = useAudioFiltersStore((state) => state.setCaseId);
   const setMine = useAudioFiltersStore((state) => state.setMine);
   const setQ = useAudioFiltersStore((state) => state.setQ);
+  const setInterest = useAudioFiltersStore((state) => state.setInterest);
   const search = useDebouncedValue(q.trim(), SEARCH_WAIT_MS);
   // Una carpeta que ya no está (se borró o dejaron de compartirla) vuelve a «Todas».
   const folderGone =
@@ -65,8 +75,14 @@ function AudioHistory() {
     caseId: folderGone ? null : caseId,
     mine,
     q: search,
+    interest: interest === 'all' ? [] : [interest],
   };
-  const filtered = filters.status !== null || filters.caseId !== null || mine || search !== '';
+  const filtered =
+    filters.status !== null ||
+    filters.caseId !== null ||
+    mine ||
+    search !== '' ||
+    interest !== 'all';
   const folderOptions = [
     { value: ALL_FOLDERS, label: AUDIOS_PAGE_TEXTS.allFolders },
     ...(folders.data ?? []).map((folder) => ({ value: folder.id, label: folder.name })),
@@ -82,6 +98,16 @@ function AudioHistory() {
             limits.data
               ? AUDIOS_PAGE_TEXTS.description(limits.data.retentionDays)
               : SECTION_TEXTS.audios.description
+          }
+          actions={
+            <div className="tr-filtro-interes">
+              <HudSegmented
+                label={AUDIOS_PAGE_TEXTS.interestLabel}
+                options={INTEREST_OPTIONS}
+                value={interest}
+                onChange={setInterest}
+              />
+            </div>
           }
         />
       </div>
