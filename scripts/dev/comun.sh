@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Utilidades compartidas por los scripts de desarrollo en WSL y del servidor
-# (la futura VM de Proxmox, F5): mensajes, ejecución como root,
+# (la VM de Proxmox, F6): mensajes, ejecución como root,
 # espera de servicios, el npm que toca, carga de .env y las carpetas de los
 # procesos propios del módulo (PostgreSQL, Redis y nginx, ver servicios.sh).
 #

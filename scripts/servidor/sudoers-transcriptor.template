@@ -1,0 +1,11 @@
+# Permisos de administrador mínimos para el usuario del transcriptor en la VM.
+#
+# Es una plantilla: `make instalar-servicio` reemplaza __USER__ y la instala
+# en /etc/sudoers.d/transcriptor (revisada con visudo antes de dejarla).
+#
+# Qué permite, sin contraseña: solo arrancar, detener, reiniciar y ver el
+# servicio transcriptor (lo usa scripts/servidor/actualizar.sh). Los procesos
+# del módulo son del usuario (servicios.sh no usa sudo en la VM), así que no
+# hace falta nada más; instalar programas o tocar otra cosa de la VM sigue
+# pidiendo contraseña, igual que el localizador en su VM.
+__USER__ ALL=(root) NOPASSWD: /usr/bin/systemctl start transcriptor, /usr/bin/systemctl stop transcriptor, /usr/bin/systemctl restart transcriptor, /usr/bin/systemctl status transcriptor
