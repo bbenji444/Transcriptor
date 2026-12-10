@@ -1,4 +1,4 @@
-"""Endpoints ``/api/v1/audios``: subir, listar, ver, escuchar, mover, reintentar y borrar (F3).
+"""Endpoints ``/api/v1/audios``: subir, listar, ver, escuchar, mover, reintentar, analizar y borrar.
 
 - ``GET    /audios/limits``: lo que se acepta (formatos, MB y minutos) y los
   días de guarda, para la zona de «Transcribir»;
@@ -8,13 +8,20 @@
   encabezado ``X-Audio-Name`` (codificado como URL), nunca en la dirección:
   las direcciones quedan en los registros de nginx y del gateway. La
   carpeta, si se eligió, va como ``?caseId=``;
-- ``GET    /audios``: la lista, con filtros y cursor (``before``);
-- ``GET    /audios/{id}``: un audio con su transcripción;
+- ``GET    /audios``: la lista, con filtros y cursor (``before``); cada audio
+  trae su nivel de interés y sus temas (F4); ``?interest=high`` o
+  ``?interest=none`` filtran por nivel;
+- ``GET    /audios/{id}``: un audio con su transcripción y su análisis
+  (hallazgos con sus letras y su segundo, temas, nivel y resumen);
 - ``GET    /audios/{id}/file``: el archivo para el reproductor; acepta
   ``Range`` (el reproductor salta a un segundo pidiendo un pedazo) y solo
   el primer pedazo queda en la bitácora;
 - ``PATCH  /audios/{id}``: cambiar el nombre o la carpeta;
 - ``POST   /audios/{id}/retry``: volver a intentar uno que falló;
+- ``POST   /audios/{id}/analyze``: volver a analizarlo con el diccionario de
+  hoy (no se transcribe ni se cobra otra vez);
+- ``POST   /audios/analyze``: lo mismo con todos los transcritos (los propios;
+  al superusuario, los de todos);
 - ``DELETE /audios/{id}``: borrar uno propio.
 
 Los nombres van en camelCase, como espera ``frontend/src/services/audios.ts``.
@@ -35,6 +42,7 @@ from app.api.auth import CurrentUser, client_ip
 from app.api.errors import error_responses
 from app.application.ports.audios import AudioFilter
 from app.application.use_cases.audios import MAX_PAGE, ManageAudios
+from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
 from app.domain.audios import (
     ACTIVE_STATUSES,
     AUDIO_TYPES,
@@ -76,6 +84,29 @@ class _CamelModel(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
 
+class TopicOut(_CamelModel):
+    """Un tema que salió en el audio (nombre y color copiados al analizar)."""
+
+    topic_id: int | None
+    name: str
+    color: str
+    hits: int
+    distinct: int
+    score: int
+
+    @classmethod
+    def of(cls, topic: TopicResult) -> "TopicOut":
+        """Del dominio a la respuesta."""
+        return cls(
+            topic_id=topic.topic_id,
+            name=topic.name,
+            color=topic.color,
+            hits=topic.hits,
+            distinct=topic.distinct,
+            score=topic.score,
+        )
+
+
 class AudioOut(_CamelModel):
     """Un audio de la lista."""
 
@@ -99,6 +130,11 @@ class AudioOut(_CamelModel):
     finished_at: datetime | None
     purge_at: datetime
     playable: bool
+    interest_level: int | None
+    interest_label: InterestLabel | None
+    topics: list[TopicOut]
+    finding_count: int
+    analysis_requested: bool
 
     @classmethod
     def of(cls, audio: Audio, user_id: int) -> "AudioOut":
@@ -124,6 +160,11 @@ class AudioOut(_CamelModel):
             finished_at=audio.finished_at,
             purge_at=audio.purge_at,
             playable=audio.playable,
+            interest_level=audio.interest_level,
+            interest_label=audio.interest_label,
+            topics=[TopicOut.of(t) for t in audio.topics],
+            finding_count=audio.finding_count,
+            analysis_requested=audio.analysis_requested,
         )
 
 
@@ -136,11 +177,70 @@ class SegmentOut(_CamelModel):
     text: str
 
 
+class FindingOut(_CamelModel):
+    """Una palabra del diccionario dicha en el audio.
+
+    ``start`` y ``end`` son letras del texto de su segmento (para
+    resaltarla); ``seconds``, el segundo en que empieza el segmento.
+    """
+
+    segment: int
+    start: int
+    end: int
+    seconds: float
+    term: str
+    meaning: str
+    topic_id: int | None
+    topic_name: str
+    color: str
+
+    @classmethod
+    def of(cls, finding: FindingView) -> "FindingOut":
+        """Del dominio a la respuesta."""
+        return cls(
+            segment=finding.segment,
+            start=finding.start,
+            end=finding.end,
+            seconds=finding.seconds,
+            term=finding.term,
+            meaning=finding.meaning,
+            topic_id=finding.topic_id,
+            topic_name=finding.topic_name,
+            color=finding.color,
+        )
+
+
+class AnalysisOut(_CamelModel):
+    """El análisis de un audio."""
+
+    level: int
+    label: InterestLabel
+    summary: str
+    summary_engine: str
+    topics: list[TopicOut]
+    findings: list[FindingOut]
+    analyzed_at: datetime | None
+
+    @classmethod
+    def of(cls, analysis: AudioAnalysis) -> "AnalysisOut":
+        """Del dominio a la respuesta."""
+        return cls(
+            level=analysis.level,
+            label=analysis.label,
+            summary=analysis.summary,
+            summary_engine=analysis.summary_engine,
+            topics=[TopicOut.of(t) for t in analysis.topics],
+            findings=[FindingOut.of(f) for f in analysis.findings],
+            analyzed_at=analysis.analyzed_at,
+        )
+
+
 class AudioDetailOut(_CamelModel):
-    """Un audio con su transcripción."""
+    """Un audio con su transcripción y su análisis (``null`` si aún no se analiza)."""
 
     audio: AudioOut
     segments: list[SegmentOut]
+    analysis: AnalysisOut | None
 
     @classmethod
     def of(cls, detail: AudioDetail, user_id: int) -> "AudioDetailOut":
@@ -151,6 +251,7 @@ class AudioDetailOut(_CamelModel):
                 SegmentOut(speaker=s.speaker, start=s.start, end=s.end, text=s.text)
                 for s in detail.segments
             ],
+            analysis=AnalysisOut.of(detail.analysis) if detail.analysis else None,
         )
 
 
@@ -159,6 +260,12 @@ class AudioPageOut(_CamelModel):
 
     items: list[AudioOut]
     next_before: int | None = Field(description="Para pedir la siguiente página (before=…).")
+
+
+class AnalyzeAllOut(_CamelModel):
+    """Cuántos audios quedaron pedidos para volver a analizar."""
+
+    count: int
 
 
 class AudioLimitsOut(_CamelModel):
@@ -255,6 +362,7 @@ async def list_audios(  # noqa: PLR0913 - filtros de la lista
     case_id: Annotated[int | None, Query(alias="caseId", ge=1, le=_MAX_ID)] = None,
     mine: bool = False,
     q: Annotated[str, Query(max_length=_MAX_QUERY_CHARS)] = "",
+    interest: Annotated[list[InterestLabel] | None, Query()] = None,
     before: Annotated[int | None, Query(ge=1, le=_MAX_ID)] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = 50,
 ) -> AudioPageOut:
@@ -264,6 +372,7 @@ async def list_audios(  # noqa: PLR0913 - filtros de la lista
         case_id=case_id,
         mine=mine,
         text=q,
+        interest=frozenset(interest or ()),
         before_id=before,
         limit=limit,
     )
@@ -363,6 +472,34 @@ async def retry_audio(
 ) -> AudioOut:
     """Lo regresa a la cola (409 si no falló o si ya no alcanzan los créditos)."""
     return AudioOut.of(await manage.retry(user, audio_id, client_ip(request)), user.user_id)
+
+
+@router.post(
+    "/analyze",
+    response_model=AnalyzeAllOut,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Volver a analizar todos los audios",
+)
+async def analyze_all(request: Request, user: CurrentUser, manage: Manage) -> AnalyzeAllOut:
+    """Los transcritos propios (superusuario: los de todos) con el diccionario de hoy."""
+    return AnalyzeAllOut(count=await manage.request_analysis_all(user, client_ip(request)))
+
+
+@router.post(
+    "/{audio_id}/analyze",
+    response_model=AudioOut,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Volver a analizar un audio",
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT
+    ),
+)
+async def analyze_audio(
+    audio_id: AudioId, request: Request, user: CurrentUser, manage: Manage
+) -> AudioOut:
+    """Con el diccionario de hoy, sin transcribir ni cobrar (409 si aún no está transcrito)."""
+    audio = await manage.request_analysis(user, audio_id, client_ip(request))
+    return AudioOut.of(audio, user.user_id)
 
 
 @router.delete(

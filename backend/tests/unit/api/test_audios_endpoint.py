@@ -1,4 +1,4 @@
-"""``/api/v1/audios`` con los audios en memoria (F3).
+"""``/api/v1/audios`` con los audios en memoria (F3; el análisis, F4).
 
 Sin ``lifespan`` (sin PostgreSQL): el caso de uso se arma con ``FakeAudios``,
 ``FakeVault`` y ``FakeProbe``. Que la base no deje a una persona ver lo de
@@ -18,7 +18,9 @@ from app.application.use_cases.audios import AudioSettings, ManageAudios
 from app.application.use_cases.credits import ManageCredits
 from app.core.config import Settings
 from app.domain.access import AuthUser, Role
-from app.domain.audios import AudioLimits
+from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
+from app.domain.audios import AudioLimits, AudioStatus
+from app.domain.transcription import Segment, Transcript
 from app.main import create_app
 from tests.unit.fake_audios import WHEN, FakeAudios, FakeProbe, FakeVault
 from tests.unit.fake_changes import FakeChanges
@@ -31,6 +33,20 @@ ANA = AuthUser(2, "ana", "Ana", Role.USER)
 PEPE = AuthUser(3, "pepe", "Pepe", Role.USER)
 SETTINGS = AudioSettings(AudioLimits.of(max_mb=1, max_minutes=5), retention_days=90)
 CONTENT = bytes(range(256)) * 4
+TRANSCRIPT = Transcript(
+    segments=(Segment("A", 0, 2, "¿Ya llegó el pollo?"),),
+    language="es",
+    duration_seconds=2,
+    engine="fixture",
+)
+ANALYSIS = AudioAnalysis(
+    level=78,
+    label=InterestLabel.HIGH,
+    summary="Hablan de una entrega.",
+    summary_engine="extractivo",
+    topics=(TopicResult(10, "Narcotráfico", "violet", 3, 3, 78),),
+    findings=(FindingView(0, 8, 16, 0.0, "el pollo", "Cocaína", 10, "Narcotráfico", "violet"),),
+)
 
 
 class World:
@@ -240,3 +256,78 @@ async def test_mover_renombrar_reintentar_y_borrar(
     assert others.status_code == 404
     assert deleted.status_code == 204
     assert (await as_ana.get(url)).status_code == 404
+
+
+async def _analyzed(world: World, audio_id: int) -> None:
+    """Deja el audio transcrito y analizado como lo haría el trabajador."""
+    await world.store.finish(audio_id, TRANSCRIPT, AudioStatus.ANALYZING)
+    await world.store.save_analysis(audio_id, ANALYSIS)
+
+
+async def test_lista_y_detalle_con_su_analisis(as_ana: httpx2.AsyncClient, world: World) -> None:
+    analyzed = (await _upload(as_ana, name="uno.wav")).json()
+    await _upload(as_ana, name="dos.wav")
+    await _analyzed(world, analyzed["id"])
+
+    listed = (await as_ana.get(BASE)).json()["items"]
+    high = (await as_ana.get(BASE, params={"interest": "high"})).json()["items"]
+    none_or_low = await as_ana.get(BASE, params=[("interest", "none"), ("interest", "low")])
+    detail = (await as_ana.get(f"{BASE}/{analyzed['id']}")).json()
+    pending = (await as_ana.get(f"{BASE}/{analyzed['id'] + 1}")).json()
+
+    assert [(a["name"], a["interestLevel"], a["interestLabel"]) for a in listed] == [
+        ("dos.wav", None, None),
+        ("uno.wav", 78, "high"),
+    ]
+    assert listed[1]["topics"] == [
+        {
+            "topicId": 10,
+            "name": "Narcotráfico",
+            "color": "violet",
+            "hits": 3,
+            "distinct": 3,
+            "score": 78,
+        }
+    ]
+    assert listed[1]["findingCount"] == 1
+    assert [a["name"] for a in high] == ["uno.wav"]
+    assert none_or_low.json()["items"] == []
+    assert detail["analysis"]["summary"] == "Hablan de una entrega."
+    assert detail["analysis"]["findings"] == [
+        {
+            "segment": 0,
+            "start": 8,
+            "end": 16,
+            "seconds": 0.0,
+            "term": "el pollo",
+            "meaning": "Cocaína",
+            "topicId": 10,
+            "topicName": "Narcotráfico",
+            "color": "violet",
+        }
+    ]
+    assert pending["analysis"] is None
+    assert (await as_ana.get(BASE, params={"interest": "alto"})).status_code == 422
+
+
+async def test_volver_a_analizar(
+    as_ana: httpx2.AsyncClient, as_pepe: httpx2.AsyncClient, world: World
+) -> None:
+    done = (await _upload(as_ana, name="uno.wav", case_id=7)).json()
+    queued = (await _upload(as_ana, name="dos.wav")).json()
+    await _analyzed(world, done["id"])
+
+    not_yet = await as_ana.post(f"{BASE}/{queued['id']}/analyze")
+    others = await as_pepe.post(f"{BASE}/{done['id']}/analyze")
+    asked = await as_ana.post(f"{BASE}/{done['id']}/analyze")
+    everything = await as_ana.post(f"{BASE}/analyze")
+    pepe_all = await as_pepe.post(f"{BASE}/analyze")
+
+    assert not_yet.status_code == 409
+    assert not_yet.json()["error"]["code"] == "audio_not_analyzable"
+    # Pepe ve el audio (carpeta compartida), pero no es suyo.
+    assert others.status_code == 403
+    assert asked.status_code == 202
+    assert asked.json()["analysisRequested"] is True
+    assert (everything.status_code, everything.json()) == (202, {"count": 1})
+    assert pepe_all.json() == {"count": 0}

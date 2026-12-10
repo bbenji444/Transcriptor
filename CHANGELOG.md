@@ -4,6 +4,21 @@ Todos los cambios importantes del transcriptor se anotan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen la regla `v0.<fase>.0` de `docs/ESPECIFICACION.md`, sección 13.
 Qué hace cada fase está en la especificación; aquí va lo que cambió para quien usa el módulo.
 
+## [0.4.0] - 2026-12-09
+
+### Agregado
+
+- **Análisis (F4):** al terminar de transcribir, el trabajador busca en el texto las palabras, frases y claves del diccionario, sin importar mayúsculas, acentos ni plurales simples, y le da al audio un nivel de interés de 0 a 100 (alto desde 70, medio desde 40). En «Transcribir» se ven el medidor, los temas con sus veces, los hallazgos (palabra, significado y minuto; tocarlos lleva el audio a ese punto) y el resumen, y en la transcripción cada palabra detectada va resaltada con el color de su tema.
+- **Diccionario:** los cuatro temas de inicio (narcotráfico, extorsión y secuestro, homicidio y armas, lavado y fraude) con sus claves comunes («el pollo», «la cuota», «fierro»…). Lo del equipo lo cambian los superusuarios; cada analista agrega claves propias, con su significado, que solo se buscan en sus audios. Un superusuario puede pasar una clave personal al equipo (ADR-0003). Después de un cambio, la pantalla ofrece «Volver a analizar» los audios.
+- **Volver a analizar:** un audio o todos los propios (al superusuario, todos) se repasan con el diccionario de hoy sin volver a transcribir ni gastar créditos; así las claves nuevas se resaltan también en audios viejos.
+- **Resumen:** de fábrica sin IA (`SUMMARIZER=extractive`): los temas y las frases con más hallazgos, con su hablante y minuto. Con `SUMMARIZER=claude` u `ollama` lo hace una IA; si no responde se usa el de sin IA y se anota. La pantalla dice siempre quién hizo el resumen (ADR-0002).
+- **Audios:** columnas «Temas» e «Interés» y filtro por nivel de interés; la etapa «Analizando» en la cola y en la lista.
+- **Bitácora:** frases del diccionario (temas y claves creados, cambiados, borrados y pasados al equipo) y de «Volver a analizar».
+
+### Corregido
+
+- En pantallas angostas (375 px) la onda del reproductor se salía de su panel.
+
 ## [0.3.0] - 2026-12-09
 
 ### Agregado

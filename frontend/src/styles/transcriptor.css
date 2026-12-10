@@ -1205,14 +1205,18 @@ textarea.tr-notas {
   border-top: 1px solid rgb(0 210 255 / 0.08);
 }
 
-/* Celular: la tabla deja nombre, fecha y estado (lo demás está al abrir el
-   audio), y los paneles, un poco menos de aire a los lados. */
+/* Celular: la tabla deja nombre, interés y estado (desde la F4; lo demás
+   está al abrir el audio), y los paneles, un poco menos de aire a los lados. */
 @media (max-width: 639px) {
   .tr-col-opcional {
     display: none;
   }
   .tr-tabla-nombre {
     max-width: 11rem;
+  }
+  /* Con el interés, las tres columnas caben en 375 px con menos relleno. */
+  .tr-tabla :is(th, td) {
+    padding-inline: 10px;
   }
   .tr-staged-foot,
   .tr-queue-pie {
@@ -1234,5 +1238,306 @@ textarea.tr-notas {
   .tr-q-row,
   .tr-seg {
     transition: none;
+  }
+}
+
+/* ── Pantallas de la F4: análisis, interés y diccionario ────────────────── */
+/* Lo que la maqueta dibujó con estilos sueltos (el nivel en palabras, los
+   rótulos de cada bloque) y lo que no dibujó (avisos, el diccionario
+   editable, las ventanas), con las mismas piezas: el color de cada tema en
+   su cuenta y su barra, cian para lo que se toca y sin brillos. */
+
+/* El análisis a un lado del texto. */
+.tr-level-word {
+  margin-top: 6px;
+  font-size: 1.4rem;
+  text-shadow: none;
+  text-transform: uppercase;
+}
+.tr-level-word[data-label='none'] {
+  font-size: 1rem;
+}
+.tr-level-counts {
+  margin-top: 4px;
+  color: var(--hud-muted);
+  font-size: 0.78rem;
+}
+.tr-side-kicker {
+  margin-bottom: 6px;
+}
+.tr-side-block--lista {
+  padding-inline: 8px;
+}
+.tr-side-block--lista > .tr-side-kicker {
+  margin-inline: 12px;
+}
+.tr-topics,
+.tr-finds {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* Cada hallazgo es un botón (lleva el audio y el texto a ese momento). */
+button.tr-find {
+  width: 100%;
+  border: 0;
+  background-color: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+button.tr-find:focus-visible,
+button.tr-dict-topic:focus-visible {
+  outline: 1px solid var(--hud-cyan);
+  outline-offset: -1px;
+}
+.tr-analizando {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  color: #cbd5e1;
+  font-size: 0.82rem;
+}
+.tr-side-block > .tr-analizando:only-child,
+.hud-kicker + .tr-analizando {
+  margin: 8px 0 0;
+}
+.tr-analisis-pide {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  margin-top: 12px;
+}
+.tr-summary-motor {
+  font-variant-numeric: tabular-nums;
+}
+.tr-summary-motor:empty {
+  display: none;
+}
+
+/* «Audios»: los temas como cuentas de color y el nivel de interés. */
+.tr-cuentas {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.tr-tabla-vacio {
+  color: var(--hud-muted);
+}
+.tr-filtro-interes {
+  min-width: min(22rem, 100%);
+}
+
+/* En tableta (como el panel de Benji, ~900 px) la tabla deja las columnas
+   de la maqueta: «Carpeta» y «Subió» se ven al abrir el audio. */
+@media (max-width: 1099px) {
+  .tr-col-amplia {
+    display: none;
+  }
+}
+
+/* Diccionario: la lista de temas por grupo. */
+.tr-dict-temas {
+  align-self: start;
+}
+.tr-dict-lista {
+  padding: 8px;
+}
+.tr-dict-grupo + .tr-dict-grupo {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgb(0 210 255 / 0.08);
+}
+.tr-dict-grupo-titulo {
+  margin: 4px 10px 4px;
+}
+.tr-dict-grupo ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tr-dict-grupo li + li {
+  margin-top: 2px;
+}
+button.tr-dict-topic {
+  width: 100%;
+  border: 0;
+  background-color: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.tr-dict-topic {
+  gap: 10px;
+  padding: 0.7rem 0.8rem 0.7rem 1rem;
+}
+.tr-dict-topic b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tr-dict-detalle {
+  min-width: 0;
+  scroll-margin-top: 12px;
+}
+
+/* Diccionario: el tema elegido. */
+.tr-dict-panel {
+  overflow: hidden;
+}
+.tr-dict-titulo {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.tr-dict-titulo .color-3d {
+  --color-3d: var(--tema);
+  --color-3d-lado: 12px;
+}
+.tr-dict-titulo .hud-section-title {
+  overflow-wrap: anywhere;
+}
+.tr-dict-head .hud-seg {
+  min-width: min(20rem, 100%);
+}
+.tr-dict-banner {
+  margin: 12px 20px 0;
+}
+.tr-add-boton {
+  display: flex;
+  flex-direction: column;
+}
+.tr-add-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+  grid-column: 1 / -1;
+}
+.tr-add-pie > .tr-campo-nota {
+  margin-top: 0;
+}
+@media (min-width: 800px) {
+  /* Rótulo, campo y nota de cada columna en tres renglones compartidos
+     (subgrid): si un rótulo ocupa dos líneas o sale un error debajo de un
+     campo, los campos y el botón siguen a la misma altura. */
+  .tr-add {
+    grid-template-rows: auto auto auto;
+    align-items: start;
+    row-gap: 0;
+  }
+  .tr-add > div:not(.tr-add-pie) {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+  }
+  .tr-add > div > .hud-label {
+    align-self: end;
+  }
+  .tr-add-pie {
+    margin-top: 10px;
+  }
+}
+@media (max-width: 799px) {
+  .tr-add-boton > .hud-label {
+    display: none;
+  }
+}
+.tr-claves td {
+  vertical-align: middle;
+}
+.tr-claves .tr-term {
+  overflow-wrap: anywhere;
+}
+.tr-clave-personal {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+.tr-clave-significa {
+  color: #cbd5e1;
+  overflow-wrap: anywhere;
+}
+.tr-clave-quien {
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Lo más angosto posible; al confirmar el borrado, «¿Borrar? · Sí, borrar ·
+   Cancelar» se acomoda en renglones dentro de la celda. */
+.tr-clave-acciones {
+  width: 1%;
+}
+.tr-clave-botones {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.tr-clave-botones > [role='group'] {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 6px;
+}
+
+/* El aviso después de cambiar el diccionario, con «Volver a analizar». */
+.tr-dict-aviso {
+  align-items: center;
+}
+.tr-dict-aviso > .hud-icon:first-child {
+  color: var(--hud-green);
+}
+.tr-dict-aviso.tr-banner--falla > .hud-icon:first-child {
+  color: var(--hud-amber);
+}
+.tr-dict-aviso-texto {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+}
+.tr-dict-aviso-oferta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--hud-muted);
+}
+
+/* Las ventanas del diccionario: los colores como cuentas y borrar el tema. */
+.tr-colores .hud-seg > button {
+  display: grid;
+  place-items: center;
+}
+.tr-colores .color-3d {
+  --color-3d-lado: 14px;
+}
+.tr-colores .hud-seg > button[aria-pressed='true'] .color-3d {
+  outline: 1px solid var(--hud-cyan);
+  outline-offset: 2px;
+}
+.tr-dialogo-borrar {
+  margin-right: auto;
+}
+
+@media (max-width: 639px) {
+  .tr-dict-banner {
+    margin-inline: 14px;
+  }
+  .tr-add {
+    padding-inline: 14px;
+  }
+  .tr-filtro-interes {
+    min-width: 0;
+    width: 100%;
+  }
+  /* Las 96 rayitas de la onda no cabían en 375 px (se salían por debajo del
+     tiempo): más juntas y, si aun así sobra una, se recorta. */
+  .tr-wave-bars {
+    gap: 1px;
+    overflow: hidden;
   }
 }

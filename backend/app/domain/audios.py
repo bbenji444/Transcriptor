@@ -11,7 +11,8 @@ Aquí viven las reglas que no dependen de la base, del disco ni de HTTP:
 - los límites de tamaño y duración (ADR-0004);
 - cuándo se borra el archivo (90 días) y cuándo se reintenta un motor que no
   respondió (con espera creciente, CLAUDE.md §6.1);
-- la forma de un audio y de su transcripción como los ve la pantalla.
+- la forma de un audio, su transcripción y su análisis como los ve la
+  pantalla (el análisis se calcula en ``domain/analysis.py``, F4).
 
 No hace: no guarda, no cifra ni transcribe (repositorio, ``AudioVault`` y el
 trabajador).
@@ -22,6 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 
+from app.domain.analysis import AudioAnalysis, InterestLabel, TopicResult
 from app.domain.errors import ConflictError, ForbiddenError, InvalidRequestError, NotFoundError
 from app.domain.transcription import Segment
 
@@ -113,6 +115,12 @@ class AudioFileGoneError(ConflictError):
     """El archivo ya se borró (pasaron los días de guarda) o nunca se guardó."""
 
     code = "audio_file_gone"
+
+
+class AudioNotAnalyzableError(ConflictError):
+    """Solo se vuelve a analizar un audio ya transcrito (F4)."""
+
+    code = "audio_not_analyzable"
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,6 +275,11 @@ class Audio:
         finished_at: Cuándo terminó (bien o mal).
         purge_at: Cuándo se borra el archivo.
         file_deleted_at: Cuándo se borró el archivo (ya no se puede escuchar).
+        interest_level: Nivel de interés de 0 a 100 (``None``: sin analizar).
+        interest_label: El nivel en palabras (``None``: sin analizar).
+        topics: Los temas que salieron, del más alto al más bajo.
+        finding_count: Cuántas palabras del diccionario salieron.
+        analysis_requested: Si alguien pidió «Volver a analizar» y aún no se hace.
     """
 
     id: int
@@ -288,6 +301,11 @@ class Audio:
     finished_at: datetime | None
     purge_at: datetime
     file_deleted_at: datetime | None
+    interest_level: int | None = None
+    interest_label: InterestLabel | None = None
+    topics: tuple[TopicResult, ...] = ()
+    finding_count: int = 0
+    analysis_requested: bool = False
 
     @property
     def playable(self) -> bool:
@@ -297,10 +315,11 @@ class Audio:
 
 @dataclass(frozen=True, slots=True)
 class AudioDetail:
-    """Un audio con su transcripción."""
+    """Un audio con su transcripción y, si ya se analizó, su análisis."""
 
     audio: Audio
     segments: tuple[Segment, ...]
+    analysis: AudioAnalysis | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -351,3 +370,18 @@ class AudioJob:
     storage_key: str
     cost: int
     attempts: int
+
+
+@dataclass(frozen=True, slots=True)
+class AnalysisJob:
+    """Un audio ya transcrito que alguien pidió volver a analizar (F4).
+
+    Attributes:
+        id: El audio.
+        user_id: Su dueño (sus claves personales cuentan).
+        language: Idioma del texto.
+    """
+
+    id: int
+    user_id: int
+    language: str

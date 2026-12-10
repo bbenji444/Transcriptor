@@ -1,8 +1,9 @@
 /**
  * «En proceso» (maqueta aprobada el 09/12/2026): lo que se está subiendo y
- * lo que sigue en la cola, con su etapa en vivo y el tiempo que lleva; lo
- * que terminó o falló hace poco se queda un rato («Listo · hace 2 min»,
- * «Falló · motivo» con «Reintentar»).
+ * lo que sigue en la cola, con su etapa en vivo (en cola, transcribiendo y,
+ * desde la F4, analizando: tres rayitas, «Subir · Transcribir · Analizar»)
+ * y el tiempo que lleva; lo que terminó o falló hace poco se queda un rato
+ * («Listo · hace 2 min», «Falló · motivo» con «Reintentar»).
  *
  * Tocar un audio abre su resultado debajo. Cuando termina uno que subió esta
  * pestaña, su resultado se abre solo (una vez).
@@ -21,7 +22,14 @@ import { uploadQueue } from '../../hooks/uploadQueue';
 import type { Audio, AudioStatus } from '../../services/audios';
 import { useLiveStore } from '../../store/live';
 import { type UploadItem, useUploadsStore } from '../../store/uploads';
-import { ago, formatSeconds, isActive, queueSteps, shownStatus } from '../../ui/audios';
+import {
+  ago,
+  formatSeconds,
+  isActive,
+  QUEUE_STEP_COUNT,
+  queueSteps,
+  shownStatus,
+} from '../../ui/audios';
 import { formatElapsed } from '../../ui/elapsed';
 import { sectionHref } from '../../ui/route';
 import { COMMON_TEXTS, TRANSCRIBE_TEXTS } from '../../ui/texts';
@@ -32,8 +40,6 @@ import { Icon } from '../ui/Icon';
 
 /** Cada cuánto avanza el cronómetro de lo que está en la cola. */
 const ELAPSED_TICK_MS = 1000;
-/** Pasos de la cola en la F3: subir y transcribir (el análisis llega en la F4). */
-const STEP_COUNT = 2;
 const PERCENT = 100;
 
 function UploadRow({ item }: { item: UploadItem }) {
@@ -103,7 +109,7 @@ function Steps({ status }: { status: AudioStatus }) {
   const { done, current } = queueSteps(status);
   return (
     <div className="tr-stages" title={TRANSCRIBE_TEXTS.steps} aria-hidden="true">
-      {Array.from({ length: STEP_COUNT }, (_, step) => (
+      {Array.from({ length: QUEUE_STEP_COUNT }, (_, step) => (
         <span
           key={step}
           className={step < done ? 'ok' : step === current ? 'now hud-progress' : undefined}

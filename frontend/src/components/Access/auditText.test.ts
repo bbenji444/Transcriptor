@@ -71,7 +71,7 @@ describe('frases de la bitácora', () => {
     ).toBe('Benjamín editó a Pepe López');
   });
 
-  it('casos y diccionario usan su nombre', () => {
+  it('las carpetas usan su nombre', () => {
     expect(
       describeAudit(event('case.created', { after: { name: 'Robo Polanco' } }), PEOPLE),
     ).toMatchObject({
@@ -79,11 +79,98 @@ describe('frases de la bitácora', () => {
       group: 'cases',
     });
     expect(describeAudit(event('case.viewed'), PEOPLE).text).toBe('Benjamín abrió una carpeta');
+  });
+
+  it('los temas del diccionario: crear, renombrar, cambiar el color y borrar', () => {
     expect(
-      describeAudit(event('keyword.created', { after: { name: 'el pollo' } }), PEOPLE),
-    ).toMatchObject({ text: 'Benjamín creó la palabra «el pollo»', group: 'dictionary' });
-    expect(describeAudit(event('topic.deleted', { before: { name: 'Armas' } }), PEOPLE).text).toBe(
-      'Benjamín borró el tema «Armas»',
+      describeAudit(event('dictionary.topic_created', { name: 'Robo', shared: true }), PEOPLE),
+    ).toMatchObject({
+      text: 'Benjamín creó el tema «Robo»',
+      extra: 'del equipo',
+      group: 'dictionary',
+    });
+    expect(
+      describeAudit(event('dictionary.topic_created', { name: 'Mío', shared: false }), PEOPLE)
+        .extra,
+    ).toBe('personal');
+    const renamed = event('dictionary.topic_updated', {
+      before: { name: 'Armas', color: 'red' },
+      after: { name: 'Armas de fuego', color: 'amber' },
+    });
+    expect(describeAudit(renamed, PEOPLE)).toMatchObject({
+      text: 'Benjamín renombró el tema «Armas» a «Armas de fuego»',
+      extra: 'y le cambió el color',
+    });
+    const recolored = event('dictionary.topic_updated', {
+      before: { name: 'Armas', color: 'red' },
+      after: { name: 'Armas', color: 'amber' },
+    });
+    expect(describeAudit(recolored, PEOPLE).text).toBe('Benjamín cambió el color del tema «Armas»');
+    expect(
+      describeAudit(event('dictionary.topic_deleted', { name: 'Armas', keywords: 5 }), PEOPLE),
+    ).toMatchObject({ text: 'Benjamín borró el tema «Armas»', extra: 'con 5 palabras' });
+    expect(
+      describeAudit(event('dictionary.topic_deleted', { name: 'Vacío', keywords: 1 }), PEOPLE)
+        .extra,
+    ).toBe('con 1 palabra');
+  });
+
+  it('las palabras del diccionario: agregar, editar, borrar y pasar al equipo', () => {
+    const added = event('dictionary.keyword_added', {
+      topic: 'Narcotráfico',
+      term: 'el pollo',
+      meaning: 'Cocaína',
+      shared: false,
+    });
+    expect(describeAudit(added, PEOPLE)).toMatchObject({
+      text: 'Benjamín agregó «el pollo» a «Narcotráfico»',
+      extra: '= Cocaína · personal',
+      group: 'dictionary',
+    });
+    const changed = event('dictionary.keyword_updated', {
+      topic: 'Narcotráfico',
+      before: { term: 'el polo', meaning: 'Cocaína' },
+      after: { term: 'el pollo', meaning: 'Cocaína' },
+    });
+    expect(describeAudit(changed, PEOPLE)).toMatchObject({
+      text: 'Benjamín cambió «el polo» por «el pollo» en «Narcotráfico»',
+      extra: null,
+    });
+    const meaning = event('dictionary.keyword_updated', {
+      topic: 'Narcotráfico',
+      before: { term: 'el pollo', meaning: '' },
+      after: { term: 'el pollo', meaning: 'Cocaína' },
+    });
+    expect(describeAudit(meaning, PEOPLE)).toMatchObject({
+      text: 'Benjamín editó «el pollo» en «Narcotráfico»',
+      extra: 'ahora = Cocaína',
+    });
+    expect(
+      describeAudit(event('dictionary.keyword_deleted', { term: 'el pollo' }), PEOPLE).text,
+    ).toBe('Benjamín borró «el pollo» del diccionario');
+    const shared = event('dictionary.keyword_shared', {
+      topic: 'Narcotráfico',
+      term: 'el pollo',
+      owner_id: 2,
+    });
+    expect(describeAudit(shared, PEOPLE)).toMatchObject({
+      text: 'Benjamín pasó «el pollo» al equipo',
+      extra: 'en «Narcotráfico» · era de Pepe López',
+    });
+  });
+
+  it('volver a analizar: un audio, los suyos o todos', () => {
+    expect(
+      describeAudit(event('audio.reanalysis_requested', { name: 'nota.ogg' }), PEOPLE),
+    ).toMatchObject({
+      text: 'Benjamín pidió volver a analizar el audio «nota.ogg»',
+      group: 'audios',
+    });
+    expect(describeAudit(event('audio.reanalysis_requested', { scope: 'mine' }), PEOPLE).text).toBe(
+      'Benjamín pidió volver a analizar sus audios',
+    );
+    expect(describeAudit(event('audio.reanalysis_requested', { scope: 'all' }), PEOPLE).text).toBe(
+      'Benjamín pidió volver a analizar todos los audios',
     );
   });
 

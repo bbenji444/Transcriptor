@@ -32,8 +32,10 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from app.adapters.persistence.access_scope import as_system
 from app.application.audit import AuditEntry
 from app.application.ports.audios import AudioFile, AudioFilter, ExpiredFile
+from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
 from app.domain.audios import (
     ACTIVE_STATUSES,
+    AnalysisJob,
     Audio,
     AudioDetail,
     AudioJob,
@@ -52,11 +54,16 @@ _AUDIT = text(
     "CAST(:ip AS inet))"
 )
 
+# El análisis (F4) se une a cada audio: la lista muestra su nivel y sus temas.
+# La política de analyses deja leerlo si se ve su audio.
 _COLUMNS = """
     a.id, a.user_id, a.case_id, a.name, a.mime_type, a.size_bytes, a.duration_seconds,
     a.status, a.cost, a.engine, a.language, a.speakers, a.error, a.attempts,
-    a.created_at, a.finished_at, a.purge_at, a.file_deleted_at
+    a.created_at, a.finished_at, a.purge_at, a.file_deleted_at, a.analysis_requested_at,
+    an.level AS interest_level, an.label AS interest_label, an.topics AS interest_topics,
+    coalesce(an.finding_count, 0) AS finding_count
 """
+_FROM = "audios a LEFT JOIN analyses an ON an.audio_id = a.id"
 
 _INSERT = text(
     """
@@ -68,7 +75,7 @@ _INSERT = text(
     """
 )
 
-_ONE = text(f"SELECT {_COLUMNS} FROM audios a WHERE a.id = :id")  # noqa: S608 — _COLUMNS es texto fijo
+_ONE = text(f"SELECT {_COLUMNS} FROM {_FROM} WHERE a.id = :id")  # noqa: S608 — texto fijo
 
 _RESERVED = text("SELECT cost FROM audios WHERE user_id = :user_id AND status = ANY(:statuses)")
 
@@ -81,15 +88,50 @@ _OWNS_CASE = text(
 _LIST = text(
     f"""
     SELECT {_COLUMNS}
-    FROM audios a
+    FROM {_FROM}
     WHERE (cardinality(CAST(:statuses AS text[])) = 0 OR a.status = ANY(:statuses))
       AND (CAST(:case_id AS bigint) IS NULL OR a.case_id = :case_id)
       AND (NOT :mine OR a.user_id = :user_id)
       AND (CAST(:pattern AS text) IS NULL OR a.name ILIKE :pattern ESCAPE '\\')
+      AND (cardinality(CAST(:interest AS text[])) = 0 OR an.label = ANY(:interest))
       AND (CAST(:before_id AS bigint) IS NULL OR a.id < :before_id)
     ORDER BY a.id DESC
     LIMIT :n
-    """  # noqa: S608 — _COLUMNS es texto fijo de este módulo
+    """  # noqa: S608 — _COLUMNS y _FROM son texto fijo de este módulo
+)
+
+_ANALYSIS = text(
+    """
+    SELECT level, label, summary, summary_engine, topics, analyzed_at
+    FROM analyses WHERE audio_id = :id
+    """
+)
+
+_FINDINGS = text(
+    """
+    SELECT segment, start_char, end_char, seconds, term, meaning, topic_id, topic_name,
+           topic_color
+    FROM findings WHERE audio_id = :id
+    ORDER BY position
+    """
+)
+
+# Solo los ya transcritos; la seguridad por filas deja pedirlo a su dueño y al
+# superusuario.
+_REQUEST_ANALYSIS = text(
+    """
+    UPDATE audios SET analysis_requested_at = now()
+    WHERE id = :id AND status = 'done'
+    RETURNING id
+    """
+)
+
+_REQUEST_ANALYSIS_ALL = text(
+    """
+    UPDATE audios SET analysis_requested_at = now()
+    WHERE status = 'done' AND (CAST(:owner_id AS bigint) IS NULL OR user_id = :owner_id)
+    RETURNING id
+    """
 )
 
 _SEGMENTS = text(
@@ -178,13 +220,67 @@ _POSTPONE = text(
     """
 )
 
+# Lo que se transcribía regresa a la cola; lo que ya estaba transcrito (y
+# cobrado) queda listo y pedido para volver a analizar: no se transcribe ni se
+# cobra dos veces. A la derecha del SET, «status» es el valor de antes.
 _RELEASE = text(
     """
-    UPDATE audios SET status = 'queued', started_at = NULL
+    UPDATE audios
+    SET status = CASE WHEN status = 'analyzing' THEN 'done' ELSE 'queued' END,
+        analysis_requested_at = CASE WHEN status = 'analyzing' THEN now()
+                                     ELSE analysis_requested_at END,
+        started_at = CASE WHEN status = 'analyzing' THEN started_at END
     WHERE status IN ('transcribing', 'analyzing') AND started_at < :before
     RETURNING id
     """
 )
+
+# --- análisis (F4) ------------------------------------------------------------------------
+
+# SKIP LOCKED, igual que la cola. La petición se borra al tomarla: si el
+# trabajador se cae a medias, la persona la vuelve a pedir.
+_CLAIM_ANALYSIS = text(
+    """
+    UPDATE audios a SET analysis_requested_at = NULL
+    WHERE a.id = (
+        SELECT id FROM audios
+        WHERE analysis_requested_at IS NOT NULL AND status = 'done'
+        ORDER BY analysis_requested_at, id
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED
+    )
+    RETURNING a.id, a.user_id, a.language
+    """
+)
+
+_CLEAR_FINDINGS = text("DELETE FROM findings WHERE audio_id = :id")
+
+_SAVE_ANALYSIS = text(
+    """
+    INSERT INTO analyses (audio_id, level, label, summary, summary_engine, topics,
+                          finding_count, analyzed_at)
+    VALUES (:id, :level, :label, :summary, :summary_engine, CAST(:topics AS jsonb),
+            :finding_count, now())
+    ON CONFLICT (audio_id) DO UPDATE
+    SET level = EXCLUDED.level, label = EXCLUDED.label, summary = EXCLUDED.summary,
+        summary_engine = EXCLUDED.summary_engine, topics = EXCLUDED.topics,
+        finding_count = EXCLUDED.finding_count, analyzed_at = EXCLUDED.analyzed_at
+    """
+)
+
+# Si el tema se borró mientras tanto, el hallazgo queda sin tema (con su
+# nombre y color copiados), igual que al borrarlo después.
+_ADD_FINDING = text(
+    """
+    INSERT INTO findings (audio_id, position, segment, start_char, end_char, seconds,
+                          topic_id, topic_name, topic_color, term, meaning)
+    VALUES (:audio_id, :position, :segment, :start, :end, :seconds,
+            (SELECT t.id FROM topics t WHERE t.id = CAST(:topic_id AS bigint)),
+            :topic_name, :topic_color, :term, :meaning)
+    """
+)
+
+_ANALYZED = text("UPDATE audios SET status = 'done' WHERE id = :id AND status = 'analyzing'")
 
 _EXPIRED = text(
     """
@@ -198,7 +294,7 @@ _EXPIRED = text(
 _PURGED = text("UPDATE audios SET file_deleted_at = now() WHERE id = :id")
 
 
-async def _audit(conn: AsyncConnection, audit: AuditEntry, entity_id: int) -> None:
+async def _audit(conn: AsyncConnection, audit: AuditEntry, entity_id: int | str) -> None:
     await conn.execute(
         _AUDIT,
         {
@@ -233,6 +329,75 @@ def _audio(row: RowMapping, names: dict[int, str]) -> Audio:
         finished_at=row["finished_at"],
         purge_at=row["purge_at"],
         file_deleted_at=row["file_deleted_at"],
+        interest_level=row["interest_level"],
+        interest_label=InterestLabel(label) if (label := row["interest_label"]) else None,
+        topics=_topics(row["interest_topics"]),
+        finding_count=row["finding_count"],
+        analysis_requested=row["analysis_requested_at"] is not None,
+    )
+
+
+def _topics(raw: object) -> tuple[TopicResult, ...]:
+    # psycopg ya entrega el jsonb como lista de diccionarios.
+    if not isinstance(raw, list):
+        return ()
+    return tuple(
+        TopicResult(
+            topic_id=item.get("topic_id"),
+            name=str(item.get("name", "")),
+            color=str(item.get("color", "")),
+            hits=int(item.get("hits", 0)),
+            distinct=int(item.get("distinct", 0)),
+            score=int(item.get("score", 0)),
+        )
+        for item in raw
+        if isinstance(item, dict)
+    )
+
+
+def _topics_json(topics: Sequence[TopicResult]) -> str:
+    return json.dumps(
+        [
+            {
+                "topic_id": t.topic_id,
+                "name": t.name,
+                "color": t.color,
+                "hits": t.hits,
+                "distinct": t.distinct,
+                "score": t.score,
+            }
+            for t in topics
+        ],
+        ensure_ascii=False,
+    )
+
+
+async def _analysis_of(conn: AsyncConnection, audio_id: int) -> AudioAnalysis | None:
+    row = (await conn.execute(_ANALYSIS, {"id": audio_id})).mappings().one_or_none()
+    if row is None:
+        return None
+    findings = tuple(
+        FindingView(
+            segment=f["segment"],
+            start=f["start_char"],
+            end=f["end_char"],
+            seconds=f["seconds"],
+            term=f["term"],
+            meaning=f["meaning"],
+            topic_id=f["topic_id"],
+            topic_name=f["topic_name"],
+            color=f["topic_color"],
+        )
+        for f in (await conn.execute(_FINDINGS, {"id": audio_id})).mappings()
+    )
+    return AudioAnalysis(
+        level=row["level"],
+        label=InterestLabel(row["label"]),
+        summary=row["summary"],
+        summary_engine=row["summary_engine"],
+        topics=_topics(row["topics"]),
+        findings=findings,
+        analyzed_at=row["analyzed_at"],
     )
 
 
@@ -304,6 +469,7 @@ class PostgresAudioStore:
         text_filter = wanted.text.strip()
         params: dict[str, Any] = {
             "statuses": sorted(str(status) for status in wanted.statuses),
+            "interest": sorted(str(label) for label in wanted.interest),
             "case_id": wanted.case_id,
             "mine": wanted.mine,
             "user_id": user_id,
@@ -322,12 +488,10 @@ class PostgresAudioStore:
             row = (await conn.execute(_ONE, {"id": audio_id})).mappings().one_or_none()
             if row is None:
                 return None
-            segments = tuple(
-                Segment(s["speaker"], s["start_seconds"], s["end_seconds"], s["text"])
-                for s in (await conn.execute(_SEGMENTS, {"id": audio_id})).mappings()
-            )
+            segments = await _segments_of(conn, audio_id)
+            analysis = await _analysis_of(conn, audio_id)
         names = await display_names(self._engine, [row["user_id"]])
-        return AudioDetail(_audio(row, names), segments)
+        return AudioDetail(_audio(row, names), segments, analysis)
 
     async def file_of(self, audio_id: int) -> AudioFile | None:
         """El archivo de un audio, si la persona lo ve."""
@@ -378,6 +542,23 @@ class PostgresAudioStore:
                 return None
             await _audit(conn, audit, audio_id)
         return str(row["storage_key"])
+
+    async def request_analysis(self, audio_id: int, audit: AuditEntry) -> bool:
+        """Pide volver a analizar un audio ya transcrito."""
+        async with self._engine.begin() as conn:
+            if await conn.scalar(_REQUEST_ANALYSIS, {"id": audio_id}) is None:
+                return False
+            await _audit(conn, audit, audio_id)
+        return True
+
+    async def request_analysis_all(self, owner_id: int | None, audit: AuditEntry) -> int:
+        """Pide volver a analizar los transcritos de ``owner_id`` (``None``: todos los que ve)."""
+        async with self._engine.begin() as conn:
+            result = await conn.execute(_REQUEST_ANALYSIS_ALL, {"owner_id": owner_id})
+            count = len(result.scalars().all())
+            # Un solo registro para todos: «todos» en lugar del id.
+            await _audit(conn, audit, "todos")
+        return count
 
 
 class PostgresAudioJobs:
@@ -434,6 +615,48 @@ class PostgresAudioJobs:
             async with self._engine.begin() as conn:
                 await conn.execute(_FAIL, {"id": audio_id, "error": message})
 
+    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> None:
+        """Guarda el análisis (reemplaza el de antes) y deja el audio listo."""
+        with as_system():
+            async with self._engine.begin() as conn:
+                await conn.execute(_CLEAR_FINDINGS, {"id": audio_id})
+                await conn.execute(
+                    _SAVE_ANALYSIS,
+                    {
+                        "id": audio_id,
+                        "level": analysis.level,
+                        "label": str(analysis.label),
+                        "summary": analysis.summary,
+                        "summary_engine": analysis.summary_engine,
+                        "topics": _topics_json(analysis.topics),
+                        "finding_count": len(analysis.findings),
+                    },
+                )
+                if analysis.findings:
+                    await conn.execute(_ADD_FINDING, _finding_rows(audio_id, analysis.findings))
+                await conn.execute(_ANALYZED, {"id": audio_id})
+
+    async def skip_analysis(self, audio_id: int) -> None:
+        """Deja el audio listo sin análisis."""
+        with as_system():
+            async with self._engine.begin() as conn:
+                await conn.execute(_ANALYZED, {"id": audio_id})
+
+    async def claim_analysis(self) -> AnalysisJob | None:
+        """Toma el siguiente audio que alguien pidió volver a analizar."""
+        with as_system():
+            async with self._engine.begin() as conn:
+                row = (await conn.execute(_CLAIM_ANALYSIS)).mappings().one_or_none()
+        if row is None:
+            return None
+        return AnalysisJob(id=row["id"], user_id=row["user_id"], language=row["language"])
+
+    async def segments_of(self, audio_id: int) -> tuple[Segment, ...]:
+        """La transcripción guardada de un audio."""
+        with as_system():
+            async with self._engine.begin() as conn:
+                return await _segments_of(conn, audio_id)
+
     async def postpone(self, audio_id: int, retry_at: datetime, message: str) -> None:
         """Lo regresa a la cola para reintentar después."""
         with as_system():
@@ -462,6 +685,32 @@ class PostgresAudioJobs:
             async with self._engine.begin() as conn:
                 await conn.execute(_PURGED, {"id": audio_id})
                 await _audit(conn, audit, audio_id)
+
+
+async def _segments_of(conn: AsyncConnection, audio_id: int) -> tuple[Segment, ...]:
+    return tuple(
+        Segment(s["speaker"], s["start_seconds"], s["end_seconds"], s["text"])
+        for s in (await conn.execute(_SEGMENTS, {"id": audio_id})).mappings()
+    )
+
+
+def _finding_rows(audio_id: int, findings: Sequence[FindingView]) -> list[dict[str, object]]:
+    return [
+        {
+            "audio_id": audio_id,
+            "position": position,
+            "segment": f.segment,
+            "start": f.start,
+            "end": f.end,
+            "seconds": f.seconds,
+            "topic_id": f.topic_id,
+            "topic_name": f.topic_name,
+            "topic_color": f.color,
+            "term": f.term,
+            "meaning": f.meaning,
+        }
+        for position, f in enumerate(findings)
+    ]
 
 
 def _segment_rows(audio_id: int, segments: Sequence[Segment]) -> list[dict[str, object]]:

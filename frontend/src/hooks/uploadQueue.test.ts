@@ -43,6 +43,11 @@ function audio(id: number): Audio {
     finishedAt: null,
     purgeAt: '2027-03-09T18:00:00Z',
     playable: true,
+    interestLevel: null,
+    interestLabel: null,
+    topics: [],
+    findingCount: 0,
+    analysisRequested: false,
   };
 }
 

@@ -11,18 +11,29 @@
  * Se usa en dos lugares: debajo de «En proceso» en «Transcribir» (con
  * «Cerrar» y «Abrir en Audios») y como página en `#/audios/<id>`.
  *
- * El análisis por temas, el nivel de interés y el resumen llegan en la F4:
- * aquí solo se avisa.
+ * F4: a un lado, el análisis (`AnalysisPanel`: nivel de interés, temas,
+ * hallazgos y resumen) antes de los datos; en el texto, las palabras
+ * halladas resaltadas; arriba, el chip del interés y «Volver a analizar»
+ * (la dueña o un superusuario, con el audio listo). Tocar un hallazgo lleva
+ * el reproductor y el texto a ese momento.
  *
  * No hace: no sube audios ni decide a dónde se va al borrar (`onDeleted`).
  */
-import { type CSSProperties, useId, useState } from 'react';
+import { type CSSProperties, useCallback, useId, useRef, useState } from 'react';
 
-import { useAudio, useAudioLimits, useDeleteAudio, useRetryAudio } from '../../hooks/useAudios';
+import {
+  useAnalyzeAudio,
+  useAudio,
+  useAudioLimits,
+  useDeleteAudio,
+  useIsSuperuser,
+  useRetryAudio,
+} from '../../hooks/useAudios';
 import { useCases } from '../../hooks/useCases';
-import type { Audio, AudioStatus } from '../../services/audios';
+import type { Audio, AudioStatus, Finding } from '../../services/audios';
 import { ApiError } from '../../services/http';
 import { useLiveStore } from '../../store/live';
+import { INTEREST_TONE, isReanalyzing } from '../../ui/analysis';
 import {
   formatDate,
   formatSeconds,
@@ -35,13 +46,14 @@ import {
 } from '../../ui/audios';
 import { formatMexicoCity } from '../../ui/dates';
 import { audioHref, caseHref } from '../../ui/route';
-import { AUDIO_TEXTS, COMMON_TEXTS, TRANSCRIBE_TEXTS } from '../../ui/texts';
+import { ANALYSIS_TEXTS, AUDIO_TEXTS, COMMON_TEXTS, TRANSCRIBE_TEXTS } from '../../ui/texts';
 import { ConfirmDelete } from '../ConfirmDelete';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { Icon } from '../ui/Icon';
+import { AnalysisPanel } from './AnalysisPanel';
 import { MoveDialog, RenameDialog } from './AudioDialogs';
-import { AudioPlayback } from './AudioPlayback';
+import { AudioPlayback, type PlaybackHandle } from './AudioPlayback';
 
 /** Lo que dice el renglón «Costo» según en qué va el audio. */
 function costText(audio: Audio, status: AudioStatus): string {
@@ -76,8 +88,14 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
   const folders = useCases();
   const retry = useRetryAudio();
   const remove = useDeleteAudio();
+  const analyze = useAnalyzeAudio();
+  const superuser = useIsSuperuser();
   const live = useLiveStore((state) => state.stages[id]);
   const [dialog, setDialog] = useState<'rename' | 'move' | null>(null);
+  const playback = useRef<PlaybackHandle>(null);
+  const jump = useCallback((finding: Finding) => {
+    playback.current?.jumpTo(finding.segment, finding.seconds);
+  }, []);
 
   const closeButton = onClose && (
     <button
@@ -112,11 +130,17 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
     );
   }
 
-  const { audio, segments } = detail.data;
+  const { audio, segments, analysis } = detail.data;
   const status = shownStatus(audio.status, live);
   const folder = folders.data?.find((item) => item.id === audio.caseId);
   const speakerCount = new Set(segments.map((segment) => segment.speaker)).size;
   const canRetry = audio.mine && status === 'failed' && audio.playable;
+  const reanalyzing = isReanalyzing(audio, live);
+  const canReanalyze = status === 'done' && (audio.mine || superuser);
+  const reanalyze = () => {
+    analyze.mutate(audio.id);
+  };
+  const actionError = retry.error ?? remove.error ?? analyze.error;
 
   return (
     <article
@@ -147,6 +171,11 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
                 {AUDIO_TEXTS.speakers(speakerCount)}
               </HudChip>
             )}
+            {analysis && !reanalyzing && (
+              <HudChip tone={INTEREST_TONE[analysis.label]} dot>
+                {ANALYSIS_TEXTS.headChip(analysis.label)}
+              </HudChip>
+            )}
             <HudChip tone="slate">{formatMexicoCity(audio.createdAt)}</HudChip>
             {folder && (
               <a
@@ -160,6 +189,20 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
           </div>
         </div>
         <div className="tr-actions caso-acciones">
+          {canReanalyze && (
+            <HudButton
+              size="sm"
+              variant="ghost"
+              className="tr-btn"
+              aria-label={reanalyzing ? undefined : ANALYSIS_TEXTS.reanalyzeLabel(audio.name)}
+              title={ANALYSIS_TEXTS.reanalyzeHint}
+              disabled={reanalyzing || analyze.isPending}
+              onClick={reanalyze}
+            >
+              <Icon name="refresh" />
+              {reanalyzing ? ANALYSIS_TEXTS.analyzing : ANALYSIS_TEXTS.reanalyze}
+            </HudButton>
+          )}
           {audio.mine && (
             <>
               <HudButton
@@ -236,21 +279,33 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
           </div>
         </div>
       )}
-      {(retry.error ?? remove.error) && (
+      {actionError && (
         <p role="alert" className="tr-banner tr-banner--falla">
           <Icon name="warning" />
-          <span>{(retry.error ?? remove.error)?.message}</span>
+          <span>{actionError.message}</span>
         </p>
       )}
 
       <div className="tr-body">
         <AudioPlayback
+          ref={playback}
           audio={audio}
           segments={segments}
           status={status}
           retentionDays={limits.data?.retentionDays}
+          findings={analysis?.findings}
         />
-        <aside className="tr-side" aria-label={AUDIO_TEXTS.dataTitle}>
+        <aside className="tr-side" aria-label={AUDIO_TEXTS.sideLabel}>
+          <AnalysisPanel
+            analysis={analysis}
+            segments={segments}
+            status={status}
+            reanalyzing={reanalyzing}
+            canReanalyze={canReanalyze}
+            requesting={analyze.isPending}
+            onReanalyze={reanalyze}
+            onJump={jump}
+          />
           <div className="tr-side-block">
             <p className="hud-kicker">{AUDIO_TEXTS.dataTitle}</p>
             <dl className="tr-datos">
@@ -282,10 +337,6 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
               />
             </dl>
             {audio.mine && <p className="tr-summary-note">{AUDIO_TEXTS.deleteHint}</p>}
-          </div>
-          <div className="tr-side-block">
-            <p className="hud-kicker">{AUDIO_TEXTS.analysisTitle}</p>
-            <p className="tr-summary-note">{AUDIO_TEXTS.analysisLater}</p>
           </div>
         </aside>
       </div>

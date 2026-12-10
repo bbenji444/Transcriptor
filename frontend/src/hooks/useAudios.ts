@@ -1,7 +1,8 @@
 /**
  * Los audios con TanStack Query (F3): los límites de subida, la lista por
  * páginas, la cola «En proceso», un audio con su texto, y renombrar, mover,
- * reintentar, borrar y subir.
+ * reintentar, borrar y subir. F4: su análisis y «Volver a analizar» (uno o
+ * todos).
  *
  * Las llaves empiezan con `AUDIOS_KEY` (`liveKeys.ts`): cada aviso en vivo
  * de un audio las vuelve a pedir, así la cola avanza sola. Quien ve una
@@ -24,6 +25,8 @@ import {
 import { useCallback } from 'react';
 
 import {
+  analyzeAllAudios,
+  analyzeAudio,
   type Audio,
   type AudioFilters,
   type AudioPatch,
@@ -35,10 +38,12 @@ import {
   retryAudio,
   updateAudio,
 } from '../services/audios';
+import type { Me } from '../services/auth';
 import { ApiError } from '../services/http';
 import { isActive } from '../ui/audios';
 import { useUploadsStore } from '../store/uploads';
 import { AUDIOS_KEY, CASES_KEY } from './liveKeys';
+import { ME_KEY } from './useAuth';
 import { uploadQueue } from './uploadQueue';
 
 /** La llave de los límites de subida (fuera de `AUDIOS_KEY`: no cambian con los avisos). */
@@ -122,15 +127,19 @@ export function useQueue(now: number) {
   };
 }
 
-/** Un audio con su texto. Mientras siga en la cola, se vuelve a pedir cada minuto de respaldo. */
+/**
+ * Un audio con su texto y su análisis. Mientras siga en la cola o espere a
+ * que lo vuelvan a analizar, se vuelve a pedir cada minuto de respaldo.
+ */
 export function useAudio(id: number) {
   return useQuery({
     queryKey: [AUDIOS_KEY, 'detail', id],
     queryFn: ({ signal }) => getAudio(id, signal),
     retry: retryUnlessMissing,
     refetchInterval: (query) => {
-      const status = query.state.data?.audio.status;
-      return status && isActive(status) ? FALLBACK_REFRESH_MS : false;
+      const audio = query.state.data?.audio;
+      if (!audio) return false;
+      return isActive(audio.status) || audio.analysisRequested ? FALLBACK_REFRESH_MS : false;
     },
   });
 }
@@ -157,6 +166,33 @@ export function useRetryAudio() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => retryAudio(id),
+    onSuccess: () => refreshAudios(client),
+  });
+}
+
+/**
+ * Si quien usa la pantalla es superusuario, leído de lo ya cargado (sin
+ * pedirlo): puede volver a analizar los audios de todos. Al cambiar de
+ * persona se monta todo de nuevo (`App.tsx`).
+ */
+export function useIsSuperuser(): boolean {
+  return useQueryClient().getQueryData<Me>(ME_KEY)?.role === 'superuser';
+}
+
+/** Pide volver a analizar un audio listo con el diccionario de hoy. */
+export function useAnalyzeAudio() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => analyzeAudio(id),
+    onSuccess: () => refreshAudios(client),
+  });
+}
+
+/** Pide volver a analizar todos los audios listos (los míos; al superusuario, los de todos). */
+export function useAnalyzeAll() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => analyzeAllAudios(),
     onSuccess: () => refreshAudios(client),
   });
 }
