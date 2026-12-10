@@ -15,7 +15,8 @@ Cobrar es del trabajador, al terminar (``TranscribeAudios``).
 
 Ver lo decide la seguridad por filas; cambiar, reintentar y borrar solo la
 dueña del audio (aunque un superusuario o una persona con la carpeta
-compartida lo vean: ``AudioForbiddenError``).
+compartida lo vean: ``AudioForbiddenError``). «Volver a analizar» (F4) lo
+pide la dueña o un superusuario.
 
 Nunca se escribe el nombre del archivo ni su texto en los logs: solo ids y
 números (CLAUDE.md §6.1). En la bitácora sí va el nombre (§8).
@@ -26,7 +27,7 @@ No hace: no transcribe ni cobra (``TranscribeAudios``) ni habla HTTP.
 import hashlib
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 from app.application.audit import Actor, AuditEntry
@@ -40,6 +41,7 @@ from app.domain.audios import (
     AudioFileGoneError,
     AudioForbiddenError,
     AudioLimits,
+    AudioNotAnalyzableError,
     AudioNotFoundError,
     AudioNotRetryableError,
     AudioStatus,
@@ -58,12 +60,14 @@ ACTION_PLAYED = "audio.played"
 ACTION_UPDATED = "audio.updated"
 ACTION_RETRIED = "audio.retried"
 ACTION_DELETED = "audio.deleted"
+ACTION_REANALYSIS = "audio.reanalysis_requested"
 # Una página de la lista: lo que cabe en pantalla con holgura.
 MAX_PAGE = 100
 _SECONDS_DECIMALS = 1
 _NOT_FOUND = "Ese audio no existe o no lo puedes ver."
 _NOT_YOURS = "Solo quien subió el audio puede cambiarlo, volver a intentarlo o borrarlo."
 _CASE_NOT_FOUND = "Esa carpeta no existe o no es tuya."
+_NOT_YOURS_ANALYSIS = "Solo quien subió el audio o un superusuario lo vuelve a analizar."
 
 
 @dataclass(frozen=True, slots=True)
@@ -217,17 +221,7 @@ class ManageAudios:
             Del más nuevo al más viejo.
         """
         limit = max(1, min(wanted.limit, MAX_PAGE))
-        return await self._store.find(
-            user.user_id,
-            AudioFilter(
-                statuses=wanted.statuses,
-                case_id=wanted.case_id,
-                mine=wanted.mine,
-                text=wanted.text,
-                before_id=wanted.before_id,
-                limit=limit,
-            ),
-        )
+        return await self._store.find(user.user_id, replace(wanted, limit=limit))
 
     async def get(self, user: AuthUser, audio_id: int) -> AudioDetail:
         """Un audio con su transcripción.
@@ -373,6 +367,64 @@ class ManageAudios:
             raise AudioNotFoundError(_NOT_FOUND)
         await self._vault.delete(storage_key)
         await self._changes.publish(Change(ChangeKind.AUDIO, audio_id, user.user_id, "deleted"))
+
+    async def request_analysis(self, user: AuthUser, audio_id: int, ip: str | None) -> Audio:
+        """Pide volver a analizar un audio ya transcrito, con el diccionario de hoy (F4).
+
+        No se vuelve a transcribir ni se cobra: el trabajador repasa el texto
+        guardado cuando no tiene audios por transcribir.
+
+        Args:
+            user: Quién pide (la dueña o un superusuario).
+            audio_id: El audio.
+            ip: IP de la petición.
+
+        Returns:
+            El audio, con la petición anotada.
+
+        Raises:
+            AudioNotFoundError: Si no existe o no lo ve.
+            AudioForbiddenError: Si no es suyo y no es superusuario.
+            AudioNotAnalyzableError: Si todavía no está transcrito o falló.
+        """
+        detail = await self._store.get(audio_id)
+        if detail is None:
+            raise AudioNotFoundError(_NOT_FOUND)
+        current = detail.audio
+        if current.user_id != user.user_id and not user.is_superuser:
+            raise AudioForbiddenError(_NOT_YOURS_ANALYSIS)
+        if current.status != AudioStatus.DONE:
+            msg = "Solo se vuelve a analizar un audio ya transcrito."
+            raise AudioNotAnalyzableError(msg)
+        audit = AuditEntry(Actor(user.username, ip), ACTION_REANALYSIS, {"name": current.name})
+        if not await self._store.request_analysis(audio_id, audit):
+            raise AudioNotAnalyzableError("Solo se vuelve a analizar un audio ya transcrito.")
+        await self._publish(current)
+        refreshed = await self._store.get(audio_id)
+        return refreshed.audio if refreshed else current
+
+    async def request_analysis_all(self, user: AuthUser, ip: str | None) -> int:
+        """Pide volver a analizar todos los audios transcritos (F4).
+
+        A una persona, los suyos; a un superusuario, los de todos (por
+        ejemplo, después de cambiar las claves del equipo).
+
+        Args:
+            user: Quién pide.
+            ip: IP de la petición.
+
+        Returns:
+            Cuántos audios quedaron pedidos.
+        """
+        owner_id = None if user.is_superuser else user.user_id
+        audit = AuditEntry(
+            Actor(user.username, ip),
+            ACTION_REANALYSIS,
+            {"scope": "all" if owner_id is None else "mine"},
+        )
+        count = await self._store.request_analysis_all(owner_id, audit)
+        logger.info("Audios pedidos para volver a analizar", extra={"count": count})
+        return count
 
     async def _own(self, user: AuthUser, audio_id: int) -> Audio:
         detail = await self._store.get(audio_id)

@@ -1,4 +1,4 @@
-"""Audios, archivos y carpetas en memoria para las pruebas de los casos de uso (F3).
+"""Audios, archivos y carpetas en memoria para las pruebas de los casos de uso (F3, F4).
 
 ``FakeAudios`` hace de ``AudioStore`` y de ``AudioJobs`` a la vez y aplica
 a mano lo que en la base hace la seguridad por filas: cada quien ve lo suyo,
@@ -11,8 +11,10 @@ from datetime import UTC, datetime
 
 from app.application.audit import AuditEntry
 from app.application.ports.audios import AudioFile, AudioFilter, ExpiredFile
+from app.domain.analysis import AudioAnalysis
 from app.domain.audios import (
     ACTIVE_STATUSES,
+    AnalysisJob,
     Audio,
     AudioDetail,
     AudioFileGoneError,
@@ -52,6 +54,8 @@ class FakeAudios:
         self.viewer = 0
         self.fail_add = False
         self.retry_at: dict[int, datetime] = {}
+        self.analyses: dict[int, AudioAnalysis] = {}
+        self.fail_save_analysis = False
 
     # --- AudioStore ------------------------------------------------------------------
 
@@ -112,6 +116,7 @@ class FakeAudios:
             and (wanted.case_id is None or a.case_id == wanted.case_id)
             and (not wanted.mine or a.user_id == user_id)
             and wanted.text.casefold() in a.name.casefold()
+            and (not wanted.interest or a.interest_label in wanted.interest)
             and (wanted.before_id is None or a.id < wanted.before_id)
         ]
         return found[: wanted.limit]
@@ -120,7 +125,7 @@ class FakeAudios:
         audio = self.audios.get(audio_id)
         if audio is None or not self._sees(audio):
             return None
-        return AudioDetail(audio, self.segments.get(audio_id, ()))
+        return AudioDetail(audio, self.segments.get(audio_id, ()), self.analyses.get(audio_id))
 
     async def file_of(self, audio_id: int) -> AudioFile | None:
         detail = await self.get(audio_id)
@@ -157,6 +162,28 @@ class FakeAudios:
         del self.audios[audio_id]
         self.audits.append((audio_id, audit))
         return self.keys.pop(audio_id)
+
+    async def request_analysis(self, audio_id: int, audit: AuditEntry) -> bool:
+        audio = self.audios.get(audio_id)
+        writable = audio is not None and (
+            audio.user_id == self.viewer or self.viewer in self.superusers
+        )
+        if audio is None or not writable or audio.status != AudioStatus.DONE:
+            return False
+        self.audios[audio_id] = replace(audio, analysis_requested=True)
+        self.audits.append((audio_id, audit))
+        return True
+
+    async def request_analysis_all(self, owner_id: int | None, audit: AuditEntry) -> int:
+        chosen = [
+            a.id
+            for a in self.audios.values()
+            if a.status == AudioStatus.DONE and owner_id in {None, a.user_id}
+        ]
+        for audio_id in chosen:
+            self.audios[audio_id] = replace(self.audios[audio_id], analysis_requested=True)
+        self.audits.append((0, audit))
+        return len(chosen)
 
     # --- AudioJobs -------------------------------------------------------------------
 
@@ -204,11 +231,52 @@ class FakeAudios:
         )
         self.retry_at[audio_id] = retry_at
 
+    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> None:
+        if self.fail_save_analysis:
+            msg = "la base no respondió"
+            raise RuntimeError(msg)
+        self.analyses[audio_id] = analysis
+        audio = self.audios[audio_id]
+        self.audios[audio_id] = replace(
+            audio,
+            status=AudioStatus.DONE if audio.status == AudioStatus.ANALYZING else audio.status,
+            interest_level=analysis.level,
+            interest_label=analysis.label,
+            topics=analysis.topics,
+            finding_count=len(analysis.findings),
+        )
+
+    async def skip_analysis(self, audio_id: int) -> None:
+        audio = self.audios[audio_id]
+        if audio.status == AudioStatus.ANALYZING:
+            self.audios[audio_id] = replace(audio, status=AudioStatus.DONE)
+
+    async def claim_analysis(self) -> AnalysisJob | None:
+        for audio in sorted(self.audios.values(), key=lambda a: a.id):
+            if audio.analysis_requested and audio.status == AudioStatus.DONE:
+                self.audios[audio.id] = replace(audio, analysis_requested=False)
+                return AnalysisJob(audio.id, audio.user_id, audio.language)
+        return None
+
+    async def segments_of(self, audio_id: int) -> tuple[Segment, ...]:
+        return self.segments.get(audio_id, ())
+
     async def release_stale(self, started_before: datetime) -> list[int]:
         del started_before
-        stale = [a.id for a in self.audios.values() if a.status == AudioStatus.TRANSCRIBING]
+        stale = [
+            a.id
+            for a in self.audios.values()
+            if a.status in {AudioStatus.TRANSCRIBING, AudioStatus.ANALYZING}
+        ]
         for audio_id in stale:
-            self.audios[audio_id] = replace(self.audios[audio_id], status=AudioStatus.QUEUED)
+            audio = self.audios[audio_id]
+            if audio.status == AudioStatus.ANALYZING:
+                # Ya transcrito y cobrado: solo se vuelve a analizar.
+                self.audios[audio_id] = replace(
+                    audio, status=AudioStatus.DONE, analysis_requested=True
+                )
+            else:
+                self.audios[audio_id] = replace(audio, status=AudioStatus.QUEUED)
         return stale
 
     async def expired(self, now: datetime, limit: int) -> list[ExpiredFile]:

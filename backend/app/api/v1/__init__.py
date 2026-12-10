@@ -52,7 +52,8 @@ OPENAPI_TAGS = [
         "description": (
             "Subir un audio (el archivo tal cual, con su nombre en X-Audio-Name), verlo con "
             "su transcripción por hablante, escucharlo, cambiarlo de carpeta, volver a "
-            "intentarlo y borrarlo. Se guardan cifrados 90 días (ADR-0004)."
+            "intentarlo, volver a analizarlo y borrarlo. Se guardan cifrados 90 días "
+            "(ADR-0004)."
         ),
     },
     {

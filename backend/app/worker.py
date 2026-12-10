@@ -1,16 +1,17 @@
-"""El trabajador de la cola de audios (F3): ``python -m app.worker``.
+"""El trabajador de la cola de audios (F3, F4): ``python -m app.worker``.
 
 Un proceso aparte de la API (especificación §5): la API solo deja el audio
-en la cola; aquí se transcribe con el motor de ``TRANSCRIBER``, se cobra y
-se avisa a la pantalla. Así una transcripción larga (Whisper en CPU tarda
+en la cola; aquí se transcribe con el motor de ``TRANSCRIBER``, se cobra, se
+analiza con el diccionario y el resumen de ``SUMMARIZER`` y se avisa a la
+pantalla. Así una transcripción larga (Whisper en CPU tarda
 minutos) nunca frena a la API.
 
 El ciclo:
 
 - al arrancar, regresa a la cola lo que quedó a medias (si se cayó o lo
   detuvieron a media transcripción);
-- toma un audio tras otro mientras haya; con la cola vacía revisa cada
-  ``WORKER_POLL_SECONDS``;
+- toma un audio tras otro mientras haya; con la cola vacía atiende los
+  «Volver a analizar» pendientes y luego revisa cada ``WORKER_POLL_SECONDS``;
 - cada ``WORKER_PURGE_MINUTES`` borra los archivos que cumplieron sus días
   de guarda (ADR-0004);
 - con SIGTERM o SIGINT (``make down``, systemd) termina el audio en curso
@@ -33,11 +34,15 @@ import httpx2
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from app.adapters.analysis import build_summarizer
+from app.adapters.analysis.extractive import ExtractiveSummarizer
 from app.adapters.cache.redis_changes import RedisChangeBus
 from app.adapters.persistence.audios_repository import PostgresAudioJobs
 from app.adapters.persistence.credits_repository import PostgresCredits
+from app.adapters.persistence.dictionary_repository import PostgresDictionary
 from app.adapters.storage.audio_vault import build_vault
 from app.adapters.transcription import build_transcriber
+from app.application.use_cases.analysis import AnalyzeTranscript
 from app.application.use_cases.audio_worker import TranscribeAudios
 from app.application.use_cases.credits import ManageCredits
 from app.core.config import Settings, get_settings
@@ -85,10 +90,18 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
                 vault=build_vault(settings),
                 transcriber=build_transcriber(settings, client),
                 credit_gate=ManageCredits(PostgresCredits(engine)),
+                analyzer=AnalyzeTranscript(
+                    PostgresDictionary(engine),
+                    build_summarizer(settings, client),
+                    ExtractiveSummarizer(),
+                ),
                 changes=RedisChangeBus(redis),
                 clock=_utc_now,
             )
-            logger.info("Trabajador listo", extra={"engine": settings.transcriber})
+            logger.info(
+                "Trabajador listo",
+                extra={"engine": settings.transcriber, "summarizer": settings.summarizer},
+            )
             await worker.recover(_STALE_AT_START)
             await _loop(worker, settings, stop)
     finally:

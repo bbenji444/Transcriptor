@@ -3,7 +3,8 @@
 - ``AudioStore``: la base (audios y su transcripción), con la bitácora en la
   misma transacción. La seguridad por filas decide qué ve cada quien.
 - ``AudioJobs``: lo que usa el trabajador para tomar audios de la cola y
-  dejar el resultado; corre como el sistema (ve todos).
+  dejar el resultado (la transcripción y, desde la F4, su análisis); corre
+  como el sistema (ve todos).
 - ``AudioVault``: el archivo cifrado en disco (ADR-0004).
 - ``AudioProbe``: lee el archivo para saber si es audio y cuánto dura (la
   duración la mide el servidor, ADR-0005).
@@ -16,8 +17,9 @@ from datetime import datetime
 from typing import Protocol
 
 from app.application.audit import AuditEntry
-from app.domain.audios import Audio, AudioDetail, AudioJob, AudioStatus, NewAudio
-from app.domain.transcription import Transcript
+from app.domain.analysis import AudioAnalysis, InterestLabel
+from app.domain.audios import AnalysisJob, Audio, AudioDetail, AudioJob, AudioStatus, NewAudio
+from app.domain.transcription import Segment, Transcript
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,6 +31,7 @@ class AudioFilter:
         case_id: Solo los de esta carpeta.
         mine: Solo los propios (un superusuario ve los de todos si no).
         text: Parte del nombre del archivo.
+        interest: Solo los de estos niveles de interés (vacío: todos).
         before_id: Cursor: los de id menor a este.
         limit: Cuántos.
     """
@@ -37,6 +40,7 @@ class AudioFilter:
     case_id: int | None = None
     mine: bool = False
     text: str = ""
+    interest: frozenset[InterestLabel] = frozenset()
     before_id: int | None = None
     limit: int = 50
 
@@ -109,6 +113,18 @@ class AudioStore(Protocol):
         """Borra un audio de ``user_id`` y su texto; devuelve el archivo a borrar."""
         ...
 
+    async def request_analysis(self, audio_id: int, audit: AuditEntry) -> bool:
+        """Pide volver a analizar un audio ya transcrito (``False`` si no se pudo)."""
+        ...
+
+    async def request_analysis_all(self, owner_id: int | None, audit: AuditEntry) -> int:
+        """Pide volver a analizar los audios transcritos de ``owner_id`` (``None``: todos).
+
+        Returns:
+            Cuántos quedaron pedidos.
+        """
+        ...
+
 
 class AudioJobs(Protocol):
     """La cola de audios, para el trabajador."""
@@ -127,12 +143,32 @@ class AudioJobs(Protocol):
         """Marca el audio como fallido, con el motivo en español."""
         ...
 
+    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> None:
+        """Guarda el análisis (reemplaza el de antes) y deja el audio listo."""
+        ...
+
+    async def skip_analysis(self, audio_id: int) -> None:
+        """Deja el audio listo sin análisis (el análisis falló; se puede volver a pedir)."""
+        ...
+
+    async def claim_analysis(self) -> AnalysisJob | None:
+        """Toma el siguiente audio que alguien pidió volver a analizar."""
+        ...
+
+    async def segments_of(self, audio_id: int) -> tuple[Segment, ...]:
+        """La transcripción guardada de un audio."""
+        ...
+
     async def postpone(self, audio_id: int, retry_at: datetime, message: str) -> None:
         """Lo regresa a la cola para reintentar a partir de ``retry_at``."""
         ...
 
     async def release_stale(self, started_before: datetime) -> list[int]:
-        """Regresa a la cola los que quedaron a medias (trabajador caído)."""
+        """Recupera los que quedaron a medias (trabajador caído).
+
+        Los que se transcribían regresan a la cola; los que ya estaban
+        transcritos y cobrados solo se vuelven a analizar.
+        """
         ...
 
     async def expired(self, now: datetime, limit: int) -> list[ExpiredFile]:

@@ -1,0 +1,275 @@
+"""El análisis guardado de cada audio, contra el PostgreSQL de pruebas (migración 0003).
+
+- guardar el análisis lo deja en la lista y en el detalle (nivel, temas,
+  hallazgos y resumen) y lo reemplaza al volver a analizar;
+- quien no ve el audio tampoco ve su análisis;
+- «Volver a analizar»: solo los transcritos, su dueña o el superusuario, y
+  el trabajador los toma una vez;
+- lo que quedó «analizando» no se vuelve a transcribir: queda pedido;
+- si se borra el tema, el hallazgo se queda con su nombre y color copiados.
+"""
+
+from collections.abc import AsyncIterator, Iterator
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.adapters.persistence.access_scope import as_user, create_api_engine
+from app.adapters.persistence.audios_repository import PostgresAudioJobs, PostgresAudioStore
+from app.application.audit import Actor, AuditEntry
+from app.application.ports.audios import AudioFilter
+from app.core.config import Settings
+from app.domain.access import AuthUser, Role
+from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
+from app.domain.audios import AudioStatus, NewAudio
+from app.domain.transcription import Segment, Transcript
+
+pytestmark = [pytest.mark.integration, pytest.mark.anyio]
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+ANA = "prueba-anal-ana"
+PEPE = "prueba-anal-pepe"
+JEFA = "prueba-anal-jefa"
+NAMES = {"a": ANA, "p": PEPE, "j": JEFA}
+_THEIRS = "(SELECT id FROM users WHERE username IN (:a, :p, :j))"
+_TEST_TOPIC = "Prueba anal%"
+NOW = datetime.now(UTC)
+TRANSCRIPT = Transcript(
+    segments=(Segment("A", 0, 1.5, "¿Ya llegó el pollo?"), Segment("B", 1.6, 3, "Ya.")),
+    language="es",
+    duration_seconds=3,
+    engine="fixture",
+)
+
+
+def _empty(engine: Engine) -> None:
+    # Sin app.role la base trata la conexión como el sistema (puede borrar).
+    with engine.begin() as conn:
+        params = {**NAMES, "test": _TEST_TOPIC}
+        conn.execute(text(f"DELETE FROM audios WHERE user_id IN {_THEIRS}"), params)  # noqa: S608 — texto fijo
+        conn.execute(text("DELETE FROM topics WHERE name LIKE :test"), params)
+        conn.execute(text("DELETE FROM audit_log WHERE user_id IN (:a, :p, :j)"), params)
+        conn.execute(text("DELETE FROM users WHERE username IN (:a, :p, :j)"), params)
+
+
+@pytest.fixture
+def sync_engine(settings: Settings) -> Iterator[Engine]:
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("ALEMBIC_TARGET", "test")
+        command.upgrade(Config(str(BACKEND_DIR / "alembic.ini")), "head")
+    engine = create_engine(settings.database_url(test=True))
+    _empty(engine)
+    yield engine
+    _empty(engine)
+    engine.dispose()
+
+
+def _person(engine: Engine, username: str, name: str, role: Role) -> AuthUser:
+    with engine.begin() as conn:
+        user_id = conn.execute(
+            text(
+                "INSERT INTO users (username, display_name, role, created_by) "
+                "VALUES (:u, :n, :r, 'prueba') RETURNING id"
+            ),
+            {"u": username, "n": name, "r": role.value},
+        ).scalar_one()
+    return AuthUser(int(user_id), username, name, role)
+
+
+@pytest.fixture
+def people(sync_engine: Engine) -> tuple[AuthUser, AuthUser, AuthUser]:
+    return (
+        _person(sync_engine, ANA, "Ana Análisis", Role.USER),
+        _person(sync_engine, PEPE, "Pepe Análisis", Role.USER),
+        _person(sync_engine, JEFA, "Jefa Análisis", Role.SUPERUSER),
+    )
+
+
+@pytest.fixture
+async def engine(settings: Settings, sync_engine: Engine) -> AsyncIterator[AsyncEngine]:
+    async_engine = create_api_engine(settings.database_url(test=True))
+    yield async_engine
+    await async_engine.dispose()
+
+
+def _audit(user: AuthUser, action: str) -> AuditEntry:
+    return AuditEntry(Actor(user.username, "198.51.100.7"), action, {})
+
+
+def _topic(engine: Engine, name: str) -> int:
+    with engine.begin() as conn:
+        return int(
+            conn.execute(
+                text("INSERT INTO topics (name, color) VALUES (:n, 'red') RETURNING id"),
+                {"n": name},
+            ).scalar_one()
+        )
+
+
+def _analysis(
+    topic_id: int, level: int = 78, summary: str = "Hablan de una entrega."
+) -> AudioAnalysis:
+    return AudioAnalysis(
+        level=level,
+        label=InterestLabel.HIGH if level >= 70 else InterestLabel.LOW,
+        summary=summary,
+        summary_engine="extractivo",
+        topics=(TopicResult(topic_id, "Prueba anal", "red", 1, 1, level),),
+        findings=(
+            FindingView(0, 8, 16, 0.0, "el pollo", "Cocaína", topic_id, "Prueba anal", "red"),
+        ),
+    )
+
+
+async def _done(engine: AsyncEngine, user: AuthUser, n: int) -> int:
+    """Un audio de ``user`` ya transcrito y «analizando», como lo deja el trabajador."""
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    with as_user(user):
+        audio = await store.add(
+            NewAudio(
+                user_id=user.user_id,
+                case_id=None,
+                name=f"analisis-{n}.mp3",
+                mime_type="audio/mpeg",
+                size_bytes=1024,
+                duration_seconds=61,
+                sha256="0" * 64,
+                cost=2,
+                purge_at=NOW + timedelta(days=90),
+            ),
+            f"{n:032x}",
+            _audit(user, "audio.uploaded"),
+        )
+    job = await jobs.claim(NOW)
+    assert job is not None
+    await jobs.finish(job.id, TRANSCRIPT, AudioStatus.ANALYZING)
+    return audio.id
+
+
+async def test_guardar_y_reemplazar_el_analisis(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana, pepe, jefa = people
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    topic_id = _topic(sync_engine, "Prueba anal")
+    audio_id = await _done(engine, ana, 1)
+
+    await jobs.save_analysis(audio_id, _analysis(topic_id))
+    with as_user(ana):
+        listed = await store.find(ana.user_id, AudioFilter(mine=True))
+        high = await store.find(ana.user_id, AudioFilter(interest=frozenset({InterestLabel.HIGH})))
+        low = await store.find(ana.user_id, AudioFilter(interest=frozenset({InterestLabel.LOW})))
+        detail = await store.get(audio_id)
+    with as_user(pepe):
+        hidden = await store.get(audio_id)
+    await jobs.save_analysis(audio_id, _analysis(topic_id, 39, "Otra vez."))
+    with as_user(jefa):
+        again = await store.get(audio_id)
+
+    assert [(a.status, a.interest_level, a.interest_label, a.finding_count) for a in listed] == [
+        (AudioStatus.DONE, 78, InterestLabel.HIGH, 1)
+    ]
+    assert listed[0].topics == (TopicResult(topic_id, "Prueba anal", "red", 1, 1, 78),)
+    assert ([a.id for a in high], low) == ([audio_id], [])
+    assert detail is not None
+    assert detail.analysis is not None
+    assert detail.analysis.summary == "Hablan de una entrega."
+    assert detail.analysis.analyzed_at is not None
+    assert detail.analysis.findings == _analysis(topic_id).findings
+    assert hidden is None
+    assert again is not None
+    assert again.analysis is not None
+    assert (again.analysis.level, again.analysis.summary) == (39, "Otra vez.")
+    assert len(again.analysis.findings) == 1
+    with sync_engine.connect() as conn:
+        # Un usuario normal no ve el análisis de un audio ajeno ni leyendo la tabla.
+        conn.execute(text("SELECT set_config('app.role', 'user', true)"))
+        conn.execute(text("SELECT set_config('app.username', :u, true)"), {"u": PEPE})
+        seen = conn.execute(
+            text("SELECT count(*) FROM analyses WHERE audio_id = :id"), {"id": audio_id}
+        )
+        assert seen.scalar_one() == 0
+
+
+async def test_volver_a_analizar(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser]
+) -> None:
+    ana, pepe, jefa = people
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    first = await _done(engine, ana, 1)
+    second = await _done(engine, ana, 2)
+    await jobs.skip_analysis(first)
+
+    with as_user(pepe):
+        by_pepe = await store.request_analysis(first, _audit(pepe, "audio.reanalysis_requested"))
+    with as_user(ana):
+        # El segundo sigue «analizando»: todavía no se puede pedir.
+        too_soon = await store.request_analysis(second, _audit(ana, "audio.reanalysis_requested"))
+        mine = await store.request_analysis(first, _audit(ana, "audio.reanalysis_requested"))
+    await jobs.skip_analysis(second)
+    with as_user(jefa):
+        everything = await store.request_analysis_all(
+            None, _audit(jefa, "audio.reanalysis_requested")
+        )
+    taken = [await jobs.claim_analysis(), await jobs.claim_analysis(), await jobs.claim_analysis()]
+
+    assert (by_pepe, too_soon, mine) == (False, False, True)
+    assert everything >= 2
+    claimed = [job for job in taken if job is not None and job.user_id == ana.user_id]
+    assert sorted(job.id for job in claimed) == [first, second]
+    assert {job.language for job in claimed} == {"es"}
+    assert [s.text for s in await jobs.segments_of(first)] == ["¿Ya llegó el pollo?", "Ya."]
+
+
+async def test_lo_que_quedo_analizando_queda_pedido(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser]
+) -> None:
+    ana = people[0]
+    jobs = PostgresAudioJobs(engine)
+    audio_id = await _done(engine, ana, 1)
+
+    released = await jobs.release_stale(datetime.now(UTC) + timedelta(seconds=1))
+    pending = await jobs.claim_analysis()
+
+    assert audio_id in released
+    assert pending is not None
+    assert pending.id == audio_id
+    with as_user(ana):
+        audio = await PostgresAudioStore(engine).get(audio_id)
+    assert audio is not None
+    assert (audio.audio.status, audio.audio.attempts, audio.audio.analysis_requested) == (
+        AudioStatus.DONE,
+        1,
+        False,
+    )
+
+
+async def test_un_tema_borrado_deja_su_nombre_en_el_hallazgo(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana = people[0]
+    jobs = PostgresAudioJobs(engine)
+    topic_id = _topic(sync_engine, "Prueba anal borrado")
+    audio_id = await _done(engine, ana, 1)
+    await jobs.save_analysis(audio_id, _analysis(topic_id))
+
+    with sync_engine.begin() as conn:
+        conn.execute(text("DELETE FROM topics WHERE id = :id"), {"id": topic_id})
+    # Y uno que se borró antes de guardar: el hallazgo entra sin tema.
+    other = await _done(engine, ana, 2)
+    await jobs.save_analysis(other, _analysis(topic_id))
+    with as_user(ana):
+        detail = await PostgresAudioStore(engine).get(audio_id)
+        late = await PostgresAudioStore(engine).get(other)
+
+    for found in (detail, late):
+        assert found is not None
+        assert found.analysis is not None
+        assert [(f.topic_id, f.topic_name, f.color) for f in found.analysis.findings] == [
+            (None, "Prueba anal", "red")
+        ]
