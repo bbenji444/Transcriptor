@@ -4,6 +4,16 @@ Todos los cambios importantes del transcriptor se anotan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen la regla `v0.<fase>.0` de `docs/ESPECIFICACION.md`, sección 13.
 Qué hace cada fase está en la especificación; aquí va lo que cambió para quien usa el módulo.
 
+## [0.6.0] - 2026-12-09
+
+Todavía no se despliega: la VM espera la aprobación de Benji.
+
+### Agregado
+
+- **Servicio de la VM (F6):** `make instalar-servicio` deja el transcriptor como servicio de systemd (`transcriptor`) que levanta PostgreSQL, Redis, la API, el trabajador de la cola y nginx al encender la VM, y una regla de sudo que solo permite arrancarlo, pararlo, reiniciarlo y ver su estado. Copiado del monitor de noticias y adaptado.
+- **Actualizar:** `make actualizar` trae lo nuevo de `main` sin perder nada: no corre si hay audios transcribiéndose o analizándose, respalda la base antes, aplica las migraciones, reinicia el servicio y, si la API no contesta, regresa a la versión anterior.
+- **Guías:** [docs/despliegue-vm.md](docs/despliegue-vm.md) (la VM paso a paso, del `.env` de producción a la prueba de aceptación y los respaldos) y [docs/gateway-oraculo.md](docs/gateway-oraculo.md) (lo que configura el programador del core: el slug `transcriptor`, la llave por persona, el tamaño máximo de un audio y los tiempos de espera).
+
 ## [0.5.0] - 2026-12-09
 
 ### Agregado
