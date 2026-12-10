@@ -201,8 +201,8 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/components/Access/TemporaryPasswordNotice.tsx` | `11e474a541fe` | `11e474a541fe` | adaptado | «el transcriptor le pedirá…» |
 | `frontend/src/components/Access/UserForm.tsx` | `be714cb9a016` | `be714cb9a016` | idéntico | |
 | `frontend/src/components/Access/UserKeys.tsx` | `151d462f080c` | `151d462f080c` | adaptado | «consulten el transcriptor» |
-| `frontend/src/components/Access/auditText.test.ts` | `ecaa637a5784` | `ecaa637a5784` | adaptado | Pruebas de los grupos del transcriptor y de las frases de créditos; F3: de audios y de carpetas («el caso» pasa a «la carpeta»); F4: del diccionario (`dictionary.*`) y de «Volver a analizar» |
-| `frontend/src/components/Access/auditText.ts` | `c64b9e44a97e` | `c64b9e44a97e` | adaptado | Grupos del transcriptor (audios, diccionario) y frases de créditos; F3: frases de audios (subir, escuchar, renombrar, mover, reintentar, borrar, borrado por antigüedad) y de carpetas; F4: el diccionario va con el prefijo `dictionary` (en lugar de `topic` y `keyword`) y sus frases (temas y palabras: crear, editar, borrar, pasar al equipo), y «Volver a analizar» (`audio.reanalysis_requested`) |
+| `frontend/src/components/Access/auditText.test.ts` | `ecaa637a5784` | `ecaa637a5784` | adaptado | Pruebas de los grupos del transcriptor y de las frases de créditos; F3: de audios y de carpetas («el caso» pasa a «la carpeta»); F4: del diccionario (`dictionary.*`) y de «Volver a analizar»; F5: de los reportes (`report.audio_generated`, `report.case_generated`) |
+| `frontend/src/components/Access/auditText.ts` | `c64b9e44a97e` | `c64b9e44a97e` | adaptado | Grupos del transcriptor (audios, diccionario) y frases de créditos; F3: frases de audios (subir, escuchar, renombrar, mover, reintentar, borrar, borrado por antigüedad) y de carpetas; F4: el diccionario va con el prefijo `dictionary` (en lugar de `topic` y `keyword`) y sus frases (temas y palabras: crear, editar, borrar, pasar al equipo), y «Volver a analizar» (`audio.reanalysis_requested`); F5: los reportes de un audio y de una carpeta (`report.audio_generated`, `report.case_generated`), con el formato y cuántos audios |
 | `frontend/src/components/Access/ownKey.ts` | `48da4e6517d9` | `48da4e6517d9` | idéntico | |
 | `frontend/src/components/Auth/ChangePasswordDialog.tsx` | `f1af8b7aed2f` | `f1af8b7aed2f` | adaptado | «el transcriptor abierto» |
 | `frontend/src/components/Auth/CodeField.tsx` | `4950434b03c3` | `4950434b03c3` | idéntico | |
@@ -221,8 +221,8 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/components/Deliveries/Modal.tsx` | `d2547642c176` | `d2547642c176` | adaptado | Sin el vidrio del globo (`GLASS`) |
 | `frontend/src/components/LiveUpdatesProvider.test.tsx` | `f036ac16c0ca` | `f036ac16c0ca` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
 | `frontend/src/components/LiveUpdatesProvider.tsx` | `5b0a2577d7c9` | `5b0a2577d7c9` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
-| `frontend/src/components/Reports/ReportButton.test.tsx` | `39a32726c75a` | `39a32726c75a` | quitado | Reportes de consultas; los del transcriptor llegan en F5 |
-| `frontend/src/components/Reports/ReportButton.tsx` | `041e5e46eb2f` | `041e5e46eb2f` | quitado | Reportes de consultas; los del transcriptor llegan en F5 |
+| `frontend/src/components/Reports/ReportButton.test.tsx` | `39a32726c75a` | `39a32726c75a` | reescrito | F5: las pruebas del botón de un audio y de una carpeta (descarga, «Generando…», «Listo», 409, 404 y apagado con su motivo), con la misma forma |
+| `frontend/src/components/Reports/ReportButton.tsx` | `041e5e46eb2f` | `041e5e46eb2f` | reescrito | F5: «Generar reporte» de un audio o de una carpeta con la misma ventana de dos formatos (PDF y HTML); sin periodo, mapa, colores ni coincidencias, y el de un audio apagado con su motivo si no está listo |
 | `frontend/src/components/UndoToast.tsx` | `1e7c27365514` | `1e7c27365514` | idéntico | |
 | `frontend/src/components/ui/CountUp.tsx` | `ac5045635a92` | `ac5045635a92` | idéntico | |
 | `frontend/src/components/ui/DecodeText.test.tsx` | `592aa3950340` | `592aa3950340` | idéntico | |
@@ -258,8 +258,8 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/hooks/useCases.ts` | `5a6489ea7285` | `5a6489ea7285` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma; no queda nada del trayecto |
 | `frontend/src/hooks/useCredits.ts` | `6a81afcd9d4b` | `6a81afcd9d4b` | adaptado | Costo de un audio; sin agregar ni quitar compañías |
 | `frontend/src/hooks/useDebouncedValue.ts` | `435077338083` | `435077338083` | idéntico | |
-| `frontend/src/hooks/useDownloads.test.ts` | `b5641b078a50` | `b5641b078a50` | quitado | Descargas de reportes de consultas |
-| `frontend/src/hooks/useDownloads.ts` | `426fac0cc18d` | `426fac0cc18d` | quitado | Descargas de reportes de consultas |
+| `frontend/src/hooks/useDownloads.test.ts` | `b5641b078a50` | `b5641b078a50` | reescrito | F5: prueba `saveFile` (nombre de la API o de respaldo) y la frase de cada error en lugar de la pestaña del HTML |
+| `frontend/src/hooks/useDownloads.ts` | `426fac0cc18d` | `426fac0cc18d` | reescrito | F5: `saveFile` igual y `useReportDownload` de un audio o de una carpeta; el HTML se descarga como el PDF (no abre pestaña) y los errores 409 y 404 tienen frase propia |
 | `frontend/src/hooks/useMediaQuery.test.ts` | `1e11d59a0417` | `1e11d59a0417` | idéntico | |
 | `frontend/src/hooks/useMediaQuery.ts` | `31661f7db28a` | `31661f7db28a` | idéntico | |
 | `frontend/src/hooks/useOffline.ts` | `01f697d140b5` | `01f697d140b5` | idéntico | |
@@ -276,8 +276,8 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/services/events.ts` | `afda1a6ae982` | `afda1a6ae982` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
 | `frontend/src/services/http.test.ts` | `5380ca4b6463` | `5380ca4b6463` | idéntico | |
 | `frontend/src/services/http.ts` | `d8830cf21fc3` | `d8830cf21fc3` | adaptado | Evento `transcriptor:sesion-terminada`; F3: `sendFile`, la subida de un archivo con su avance (XMLHttpRequest) |
-| `frontend/src/services/reports.test.ts` | `401d48a4f98f` | `401d48a4f98f` | quitado | Reportes de consultas; los del transcriptor llegan en F5 |
-| `frontend/src/services/reports.ts` | `50ac9c231e0b` | `50ac9c231e0b` | quitado | Reportes de consultas; los del transcriptor llegan en F5 |
+| `frontend/src/services/reports.test.ts` | `401d48a4f98f` | `401d48a4f98f` | reescrito | F5: las pruebas de los dos GET (ruta, formato, nombre del archivo, 409 y 404), con la misma forma |
+| `frontend/src/services/reports.ts` | `50ac9c231e0b` | `50ac9c231e0b` | reescrito | F5: `fetchAudioReport` y `fetchCaseReport` por GET (`audios/{id}/report` y `cases/{id}/report` con `format`) en lugar de los POST de carpetas y consultas con periodo, radio y colores |
 | `frontend/src/store/access.ts` | `1343a84f2d9b` | `1343a84f2d9b` | adaptado | Sin «Búsquedas» del equipo |
 | `frontend/src/store/cases.test.ts` | `9e990e95d762` | `9e990e95d762` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
 | `frontend/src/store/cases.ts` | `fc91a3ff9907` | `fc91a3ff9907` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
@@ -317,7 +317,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/ui/notify.ts` | `ba8aba3956c0` | `ba8aba3956c0` | quitado | Avisos de consultas en curso |
 | `frontend/src/ui/select.test.ts` | `8244b48e96fb` | `8244b48e96fb` | idéntico | |
 | `frontend/src/ui/select.ts` | `ee8ce2cf5468` | `ee8ce2cf5468` | idéntico | |
-| `frontend/src/ui/texts.ts` | `db56dd6f14d7` | `db56dd6f14d7` | adaptado | Solo el selector de hora, las secciones y los créditos por minuto; cada fase agrega sus frases (F3: Transcribir, Audios y Casos; F4: el análisis, el diccionario y el interés en «Audios», y se quitan los avisos «llega en la F4») |
+| `frontend/src/ui/texts.ts` | `db56dd6f14d7` | `db56dd6f14d7` | adaptado | Solo el selector de hora, las secciones y los créditos por minuto; cada fase agrega sus frases (F3: Transcribir, Audios y Casos; F4: el análisis, el diccionario y el interés en «Audios», y se quitan los avisos «llega en la F4»; F5: «Generar reporte») |
 | `frontend/src/ui/timePicker.test.ts` | `acc79a680abe` | `acc79a680abe` | idéntico | |
 | `frontend/src/ui/timePicker.ts` | `0ccaf49a1fcd` | `0ccaf49a1fcd` | idéntico | |
 | `frontend/src/ui/waiting.ts` | `7bedc3f14631` | `7bedc3f14631` | quitado | Espera de consultas en curso |

@@ -2,7 +2,8 @@
  * Frases del transcriptor, juntas para revisarlas de una vez (CLAUDE.md
  * §6.2). Las del localizador que siguen sirviendo (créditos, el selector de
  * hora) vienen de su `ui/texts.ts`; cada fase agrega aquí las de su pantalla
- * (F3: Transcribir, Audios y Casos; F4: el análisis y el Diccionario).
+ * (F3: Transcribir, Audios y Casos; F4: el análisis y el Diccionario; F5: los
+ * reportes).
  */
 
 /** Frases del selector de hora (`HudTimePicker`, del localizador). */
@@ -565,4 +566,32 @@ export const DICTIONARY_TEXTS = {
       ? 'No hay audios listos para volver a analizar.'
       : `Se pidió volver a analizar ${audios(count)}. Las marcas nuevas aparecen en unos minutos; no hace falta recargar.`,
   dismiss: 'Cerrar el aviso',
+} as const;
+
+/**
+ * «Generar reporte» (F5, ADR-0006): el botón de un audio y de una carpeta, y
+ * la ventana con los dos formatos. Con la forma de las del localizador.
+ */
+export const REPORT_TEXTS = {
+  generate: 'Generar reporte',
+  generateHint: 'El reporte en PDF o en HTML; se descarga a tu computadora.',
+  audioTitle: 'Reporte del audio',
+  caseTitle: 'Reporte de la carpeta',
+  audioIntro: (name: string) =>
+    `Trae «${name}» con su nivel de interés, sus temas, el resumen, los hallazgos y la transcripción por hablante con las palabras del diccionario resaltadas.`,
+  caseIntro: (name: string) =>
+    `Trae «${name}» con sus cifras, sus temas y la tabla de sus audios, y el texto de los que ya están transcritos.`,
+  pdf: 'PDF',
+  pdfHint: 'Para imprimir o anexar.',
+  html: 'HTML',
+  htmlHint: 'Un solo archivo que se abre sin internet, con búsqueda y temas.',
+  generating: 'Generando…',
+  done: 'Listo: revisa tus descargas.',
+  notReady: 'El audio todavía no tiene texto.',
+  notFound: 'Ya no existe o no lo puedes ver.',
+  // Por qué está apagado el botón de un audio.
+  waitingAudio: 'El reporte se puede generar cuando el audio termine de transcribirse.',
+  failedAudio: 'La transcripción falló: no hay texto para el reporte.',
+  audit: 'Cada reporte queda en la bitácora: quién, de qué y en qué formato.',
+  confidential: 'Es confidencial: no lo reenvíes fuera del área.',
 } as const;
