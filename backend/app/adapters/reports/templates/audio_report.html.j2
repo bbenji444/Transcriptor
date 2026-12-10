@@ -1,0 +1,187 @@
+{#
+  El PDF del reporte de un audio o de una carpeta (F5). Lo llena
+  render.ReportRenderer.pdf_markup; el estilo está en audio-report.css.
+  Todo el texto entra escapado; solo los medidores (SVG con cifras,
+  view.gauge_svg) pasan por el filtro «svg».
+#}
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>{{ data.title }}</title>
+<style>
+@page { @top-right { background-image: url("{{ oraculo_icon }}"); } }
+</style>
+</head>
+<body>
+<p class="footer">Generado el {{ generated }} por {{ data.generated_by }} · Confidencial: uso exclusivo de la investigación</p>
+{% if is_case %}
+<section class="cover">
+  <p class="band">{{ data.title }}</p>
+  <p class="kicker">Reporte de carpeta</p>
+  <h1 class="doc-title">{{ data.title }}</h1>
+  <p class="doc-sub">De {{ data.case.owner_name }} · {{ case_status }} · Creada el {{ data.case.created_at | mx_datetime }}</p>
+  {% if notes %}
+  <div class="notes keep">{% for paragraph in notes %}<p>{{ paragraph }}</p>{% endfor %}</div>
+  {% endif %}
+
+  <table class="kpis keep">
+    <tr>
+      <td><span class="kpi-value">{{ data.total_audios }}</span><span class="kpi-label">Audios</span></td>
+      <td><span class="kpi-value">{{ totals.duration }}</span><span class="kpi-label">Duración total</span></td>
+      <td><span class="kpi-value">{{ totals.high }}</span><span class="kpi-label">Interés alto</span></td>
+      <td><span class="kpi-value">{{ totals.findings }}</span><span class="kpi-label">Hallazgos</span></td>
+    </tr>
+  </table>
+
+  <h2 class="block-title">Temas de la carpeta</h2>
+  {% if case_topics %}
+  <table class="grid keep">
+    <thead><tr><th>Tema</th><th class="num">Audios</th><th class="num">Veces</th><th class="num">Nivel más alto</th></tr></thead>
+    <tbody>
+    {% for topic in case_topics %}
+      <tr class="t-{{ topic.color }}">
+        <td><span class="swatch"></span>{{ topic.name }}</td>
+        <td class="num">{{ topic.audios }}</td>
+        <td class="num">{{ topic.hits }}</td>
+        <td class="num">{{ topic.top }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">Ningún audio de la carpeta tocó temas del diccionario.</p>
+  {% endif %}
+
+  <h2 class="block-title">Audios de la carpeta</h2>
+  {% if views %}
+  <table class="grid">
+    <thead><tr><th class="num">#</th><th>Audio</th><th>Subido</th><th class="num">Duración</th><th>Temas</th><th>Interés</th><th>Estado</th></tr></thead>
+    <tbody>
+    {% for view in views %}
+      <tr>
+        <td class="num">{{ loop.index }}</td>
+        <td>{{ view.detail.audio.name }}<br><small>{{ view.detail.audio.owner_name }}</small></td>
+        <td class="time">{{ view.detail.audio.created_at | mx_datetime }}</td>
+        <td class="num">{{ view.detail.audio.duration_seconds | clock }}</td>
+        <td>{% for topic in view.topics %}<span class="t-{{ topic.color | topic_color }}"><span class="swatch"></span></span>{% else %}<span class="muted">—</span>{% endfor %}</td>
+        <td><span class="chip t-{{ view.level_color }}">{{ view.level_text }}</span></td>
+        <td>{{ view.status }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if truncated %}
+  <p class="block-sub">El reporte trae los primeros {{ views | length }} de {{ data.total_audios }} audios de la carpeta.</p>
+  {% endif %}
+  {% else %}
+  <p class="empty">La carpeta todavía no tiene audios.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% for view in views if view.detail.segments or not is_case %}
+{% set audio = view.detail.audio %}
+<section class="audio">
+  <p class="band">{{ audio.name }}</p>
+  <p class="kicker">{% if is_case %}Audio de la carpeta{% else %}Reporte de audio{% endif %}</p>
+  <h1 class="doc-title">{{ audio.name }}</h1>
+  <p class="doc-sub">{% if data.case %}Carpeta «{{ data.case.name }}» · {% endif %}{{ view.status }}{% if view.detail.analysis and view.detail.analysis.analyzed_at %} · Analizado el {{ view.detail.analysis.analyzed_at | mx_datetime }}{% endif %}</p>
+
+  <table class="facts keep">
+    <tr>
+    {% for label, value in view.meta %}
+      <td><span class="fact-label">{{ label }}</span><span class="fact-value">{{ value }}</span></td>
+    {% endfor %}
+    </tr>
+  </table>
+
+  <table class="level keep">
+    <tr>
+      <td class="gauge-cell"><div class="gauge">{{ view.gauge_paper | svg }}<b>{{ view.level if view.level is not none else "—" }}</b></div></td>
+      <td class="level-cell t-{{ view.level_color }}">
+        <span class="fact-label">Nivel de interés</span>
+        <span class="level-name">{{ view.level_text.split(" · ")[0] }}</span>
+        <span class="level-note">{{ view.level_note }}</span>
+      </td>
+      <td>
+        <span class="fact-label">Temas</span>
+        {% if view.topics %}
+        <table class="topics">
+        {% for topic in view.topics %}
+          <tr class="t-{{ topic.color | topic_color }}">
+            <td class="topic-name"><span class="swatch"></span>{{ topic.name }}</td>
+            <td class="topic-count">{{ topic.hits | count("vez", "veces") }} · {{ topic.score }}</td>
+          </tr>
+          <tr class="t-{{ topic.color | topic_color }}"><td colspan="2"><div class="bar"><span style="width: {{ topic.score }}%"></span></div></td></tr>
+        {% endfor %}
+        </table>
+        {% else %}
+        <p class="muted">Sin temas del diccionario.</p>
+        {% endif %}
+      </td>
+    </tr>
+  </table>
+
+  <h2 class="block-title">Resumen</h2>
+  {% if view.detail.analysis and view.detail.analysis.summary %}
+  <div class="keep">
+    <p class="summary">{{ view.detail.analysis.summary }}</p>
+    <p class="summary-note">{% if view.summary_ai %}Resumen hecho por IA. Revísalo contra el audio. · {% endif %}Motor del resumen: {{ view.summary_engine }}</p>
+  </div>
+  {% else %}
+  <p class="empty">Este audio no tiene resumen{% if not view.detail.analysis %}: todavía no se analiza{% endif %}.</p>
+  {% endif %}
+
+  <h2 class="block-title">Hallazgos</h2>
+  {% if view.findings %}
+  <table class="grid">
+    <thead><tr><th>Minuto</th><th>Hablante</th><th>Palabra</th><th>Significado</th><th>Tema</th></tr></thead>
+    <tbody>
+    {% for row in view.findings %}
+      <tr class="t-{{ row.finding.color | topic_color }}">
+        <td class="time">{{ row.time }}</td>
+        <td>{{ row.speaker }}</td>
+        <td class="term">{{ row.finding.term }}</td>
+        <td>{{ row.finding.meaning or "—" }}</td>
+        <td><span class="swatch"></span>{{ row.finding.topic_name }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No se encontraron palabras ni claves del diccionario.</p>
+  {% endif %}
+
+  <h2 class="block-title">Transcripción por hablante</h2>
+  {% if view.lines %}
+  <table class="grid transcript">
+    <tbody>
+    {% for line in view.lines %}
+      <tr{% if line.marked %} class="marked"{% endif %}>
+        <td class="time">{{ line.time }}</td>
+        <td class="speaker">{{ line.speaker }}</td>
+        <td class="said">{% for piece in line.pieces %}{% if piece.finding %}<span class="mark t-{{ piece.finding.color | topic_color }}">{{ piece.text }}</span>{% else %}{{ piece.text }}{% endif %}{% endfor %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">El motor no encontró habla en este audio.</p>
+  {% endif %}
+</section>
+{% endfor %}
+
+<section class="closing">
+  <p class="band">Cómo leer este reporte</p>
+  <h2 class="block-title">Cómo leer este reporte</h2>
+  <ul>
+    <li>La transcripción la hizo un motor automático; los nombres, cifras y palabras dudosas se confirman escuchando el audio. Cada renglón dice en qué minuto empieza y quién habla («Hablante A», «Hablante B», en el orden en que aparecen).</li>
+    <li>Las palabras resaltadas son las del diccionario de temas y claves del equipo, con el color de su tema. Se buscan sin acentos y con sus plurales; el significado de cada clave está en «Hallazgos».</li>
+    <li>El nivel de interés va de 0 a 100: sube con cada palabra distinta del diccionario y un poco menos con las que se repiten. Alto desde 70, medio desde 40.</li>
+    <li>El resumen extractivo junta las frases con más hallazgos; el que hace una IA se revisa contra el audio antes de usarlo.</li>
+    <li>El audio se guarda 90 días; el texto, el análisis y este reporte se pueden volver a generar después.</li>
+  </ul>
+</section>
+</body>
+</html>

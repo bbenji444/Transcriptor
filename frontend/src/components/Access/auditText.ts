@@ -9,7 +9,8 @@
  * `app/domain/audit_trail.py`): entradas y llaves (con los créditos), audios,
  * reportes, casos y diccionario. Cada fase agrega las frases de lo suyo (F3:
  * subir, escuchar, renombrar, mover, reintentar y borrar audios, el borrado
- * por antigüedad, y las carpetas; F4: el diccionario y «Volver a analizar»).
+ * por antigüedad, y las carpetas; F4: el diccionario y «Volver a analizar»;
+ * F5: los reportes de un audio y de una carpeta).
  *
  * No hace: no pide datos al servidor ni decide qué se ve (solo superusuarios).
  */
@@ -207,6 +208,19 @@ function caseUpdated(
 function words(value: unknown): string | null {
   if (typeof value !== 'number') return null;
   return value === 1 ? 'con 1 palabra' : `con ${value.toLocaleString('es-MX')} palabras`;
+}
+
+/** «el reporte PDF» o «el reporte HTML» (o solo «el reporte»). */
+function reportOf(format: unknown): string {
+  const name = text(format);
+  return name ? `el reporte ${name.toUpperCase()}` : 'el reporte';
+}
+
+/** «1 audio», «3 audios» o «sin audios», si es un número. */
+function audioCount(value: unknown): string | null {
+  if (typeof value !== 'number') return null;
+  if (value === 0) return 'sin audios';
+  return value === 1 ? '1 audio' : `${value.toLocaleString('es-MX')} audios`;
 }
 
 /**
@@ -411,6 +425,18 @@ export function describeAudit(event: AuditEvent, people: readonly AuditPerson[])
       return line(
         `${who} pasó ${quoted(text(d.term)) || 'una palabra'} al equipo`,
         joined([topic ? `en ${quoted(topic)}` : null, ownerName ? `era de ${ownerName}` : null]),
+      );
+    }
+    // Reportes (F5): guardan el formato, el nombre y, el de una carpeta,
+    // cuántos audios trae.
+    case 'report.audio_generated':
+      return line(
+        `${who} bajó ${reportOf(d.format)} del audio ${quoted(text(d.name)) || 'sin nombre'}`,
+      );
+    case 'report.case_generated': {
+      const count = audioCount(d.audios);
+      return line(
+        `${who} bajó ${reportOf(d.format)} de la carpeta ${quoted(text(d.name)) || 'sin nombre'}${count ? ` (${count})` : ''}`,
       );
     }
     // Carpetas (F3).

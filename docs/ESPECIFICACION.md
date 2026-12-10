@@ -93,7 +93,7 @@ La F2 los compara con audios sintéticos y el resultado queda en ADR-0002.
 | `/audios/*` | Subir, listar, ver, escuchar, volver a analizar, borrar | F3–F4 |
 | `/cases/*` | Carpetas de audios | F3 |
 | `/dictionary/*` | Temas, palabras y claves | F4 |
-| `/audios/{id}/report` | Reporte PDF o HTML | F5 |
+| `/audios/{id}/report`, `/cases/{id}/report` | Reporte PDF o HTML de un audio o de una carpeta (ADR-0006) | F5 |
 
 ## 9. Frontend
 
@@ -140,6 +140,7 @@ Cada fase cierra con el tag `v0.<N>.0`.
 | 0003 | Diccionario de temas y claves: compartido y personal |
 | 0004 | Audios cifrados, borrados a los 90 días |
 | 0005 | Créditos por minuto de audio |
+| 0006 | Reportes de audios y carpetas: se arman al pedirlos, PDF y HTML sin internet |
 
 ## 15. Riesgos y preguntas abiertas
 
