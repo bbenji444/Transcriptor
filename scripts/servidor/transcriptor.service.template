@@ -1,0 +1,35 @@
+# Servicio de systemd del transcriptor en el servidor (la VM de Proxmox).
+#
+# Es una plantilla: `make instalar-servicio` reemplaza __PROJECT_ROOT__ y
+# __USER__ y la instala en /etc/systemd/system/transcriptor.service.
+#
+# Qué hace: al encender la VM, corre `make up` (scripts/dev/servicios.sh up)
+# cuando ya hay red y ZeroTier; al apagarla, `make down`. PostgreSQL, Redis,
+# la API, el trabajador de la cola y nginx son procesos propios del usuario
+# (no los servicios del sistema), igual que el localizador en su VM.
+# Qué NO hace: no instala ni actualiza el código (eso es
+# scripts/servidor/actualizar.sh, a mano).
+
+[Unit]
+Description=Transcriptor de audios de Oráculo (PostgreSQL, Redis, API, trabajador y nginx propios)
+Wants=network-online.target
+After=network-online.target zerotier-one.service
+
+[Service]
+# servicios.sh deja los procesos corriendo en segundo plano y termina: el
+# servicio queda «activo» mientras esos procesos viven.
+Type=oneshot
+RemainAfterExit=yes
+User=__USER__
+WorkingDirectory=__PROJECT_ROOT__
+ExecStart=/usr/bin/bash __PROJECT_ROOT__/scripts/dev/servicios.sh up
+ExecStop=/usr/bin/bash __PROJECT_ROOT__/scripts/dev/servicios.sh down
+# Tras encender, la API y el trabajador tardan en cargar (servicios.sh espera
+# hasta 90 s a cada uno; el trabajador carga el modelo de Whisper).
+TimeoutStartSec=300
+# Al bajar, servicios.sh da 10 s a cada proceso; si el trabajador estaba a
+# media transcripción, el audio regresa a la cola al volver a arrancar.
+TimeoutStopSec=90
+
+[Install]
+WantedBy=multi-user.target

@@ -28,11 +28,11 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | Archivo | Origen | Local | Estado | Adaptación |
 |---|---|---|---|---|
 | `.editorconfig` | `58788ae2561a` | `58788ae2561a` | idéntico | |
-| `.env.example` | `426aa601b4d5` | `426aa601b4d5` | adaptado | Puertos propios (5434, 6381, 8002, 8082), base y usuario `transcriptor`; sin fuentes, consultas, automáticas, IMEI ni calles |
+| `.env.example` | `426aa601b4d5` | `426aa601b4d5` | adaptado | Puertos propios (5434, 6381, 8002, 8082), base y usuario `transcriptor`; sin fuentes, consultas, automáticas, IMEI ni calles; F6: la VM se configura con `docs/despliegue-vm.md` |
 | `.gitattributes` | `a447828ca80a` | `a447828ca80a` | idéntico | |
 | `.gitignore` | `c42bd99ba1a4` | `c42bd99ba1a4` | adaptado | Sin geodatos; ningún audio va a git; respuestas crudas de los motores |
 | `.pre-commit-config.yaml` | `bc3a6ad0fc2b` | `bc3a6ad0fc2b` | idéntico | |
-| `Makefile` | `3ff684f01691` | `3ff684f01691` | adaptado | Sin geodatos, demos ni presentaciones; nombres y puertos del transcriptor |
+| `Makefile` | `3ff684f01691` | `3ff684f01691` | adaptado | Sin geodatos, demos ni presentaciones; nombres y puertos del transcriptor; F6: `instalar-servicio` y `actualizar` |
 | `backend/alembic.ini` | `f202f0afde74` | `f202f0afde74` | idéntico | |
 | `backend/alembic/env.py` | `caec4568c342` | `caec4568c342` | idéntico | |
 | `backend/alembic/script.py.mako` | `d1e3a8f77af5` | `d1e3a8f77af5` | idéntico | |
@@ -330,8 +330,20 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `nginx/localizador.conf.template` | `17f7e7605204` | `17f7e7605204` | quitado | Renombrado a `nginx/transcriptor.conf.template`, sin /tiles/ ni el worker de MapLibre |
 | `nginx/nginx.conf.template` | `4d7c6e30f37d` | `4d7c6e30f37d` | adaptado | Incluye `transcriptor.conf`; F3: su log va sin lo que sigue al «?» (la búsqueda de «Audios» puede traer parte de un nombre) |
 | `nginx/proxy-api.conf.template` | `8c0b6204604a` | `8c0b6204604a` | adaptado | Puertos del transcriptor |
-| `scripts/dev/base_datos.sh` | `e2b24d998d0c` | `e2b24d998d0c` | adaptado | Puerto 5434 |
-| `scripts/dev/comun.sh` | `6ed2192bc653` | `6ed2192bc653` | adaptado | Entorno `~/.venvs/transcriptor` y datos en `/var/lib/transcriptor` |
-| `scripts/dev/instalar_wsl.sh` | `74150ae843be` | `74150ae843be` | adaptado | Puerto 5434 |
+| `scripts/dev/base_datos.sh` | `e2b24d998d0c` | `e2b24d998d0c` | adaptado | Puerto 5434; F6: el comentario del respaldo habla de la VM |
+| `scripts/dev/comun.sh` | `6ed2192bc653` | `6ed2192bc653` | adaptado | Entorno `~/.venvs/transcriptor` y datos en `/var/lib/transcriptor`; F6: la VM es de esta fase |
+| `scripts/dev/instalar_wsl.sh` | `74150ae843be` | `74150ae843be` | adaptado | Puerto 5434; F6: Pango es del reporte (ADR-0006) y la VM, de la F6 |
 | `scripts/dev/servicios.sh` | `0d32c0e5cc5a` | `0d32c0e5cc5a` | adaptado | Puertos propios del transcriptor; no choca con el monitor ni el localizador. F3: trabajador de la cola, carpeta de audios y tope de subida de nginx |
 | `scripts/dev/verificar_copia.sh` | `0d7367e8e272` | `0d7367e8e272` | adaptado | Contra el localizador; columna «Estado» con «quitado» |
+
+## Del monitor de noticias (F6, 09/12/2026)
+
+El localizador no tiene scripts de servidor en su repositorio (su VM se armó a mano), así que estas piezas vienen del monitor (`monitor-noticias@7d2d1a6`, commit de copia `8d5d35c`, sin cambios) y se adaptaron en el commit siguiente. `make verificar-copia` no las revisa: compara contra el localizador.
+
+- `scripts/servidor/README.md`: describe los archivos del transcriptor y lleva a `docs/despliegue-vm.md`.
+- `scripts/servidor/monitor-noticias.service.template` → `transcriptor.service.template`: `servicios.sh up/down` como el localizador en su VM, sin depender de los PostgreSQL, Redis y nginx del sistema.
+- `scripts/servidor/sudoers-monitor-noticias.template` → `sudoers-transcriptor.template`: solo manejar el servicio; los procesos son del usuario.
+- `scripts/servidor/instalar_servicio.sh`: instala el servicio y los permisos, y activa «linger» (lo que tiró al PostgreSQL del localizador del 05 al 07/12/2026); sin temporizador ni `www-data`.
+- `scripts/servidor/actualizar.sh`: rama `main`, a mano y con el OK de Benji; respalda la base antes de migrar y no corre si hay audios transcribiéndose.
+- `docs/gateway-oraculo.md`: reescrito con la misma forma (no se copió tal cual porque trae IP internas del monitor); slug `transcriptor`, puerto 8082, subida de audios, SSE y reportes.
+- No se trajeron `monitor-noticias-actualizar.service.template` ni `.timer`: en el transcriptor no hay actualización automática.

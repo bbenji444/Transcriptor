@@ -33,8 +33,8 @@ readonly PYTHON_VERSION=3.12
 # Paquetes de Ubuntu que se necesitan. postgresql-16 trae initdb y pg_ctl en
 # PG_BIN_DIR; no se instala PostGIS porque el módulo no hace consultas
 # espaciales (especificación, sección 5.4). Pango y HarfBuzz: WeasyPrint 70
-# dibuja con ellos el texto del reporte PDF (ADR-0005; Pango >= 1.44), los
-# mismos paquetes que instala el monitor. La VM (F5) los necesita igual.
+# dibuja con ellos el texto del reporte PDF (ADR-0006; Pango >= 1.44), los
+# mismos paquetes que instala el monitor. La VM (F6) los necesita igual.
 readonly PAQUETES=(curl ca-certificates make "postgresql-16" redis-server nginx
   libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz0b libharfbuzz-subset0)
 

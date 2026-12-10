@@ -36,7 +36,7 @@ cmd_dump() {
   paso "Respaldando ${POSTGRES_DB} (formato personalizado de pg_dump, comprimido)"
   # Formato -Fc: comprimido y restaurable por partes con pg_restore. Incluye
   # tablas, índices y el esquema de Alembic. --no-owner: en el servidor
-  # general de Oráculo el dueño será otro usuario (F5).
+  # de la VM el dueño puede ser otro usuario (docs/despliegue-vm.md).
   #
   # Como superusuario del clúster (el dueño del PostgreSQL propio, por el
   # socket de PG_RUN_DIR y sin contraseña) y no con el usuario de la
