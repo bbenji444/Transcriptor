@@ -6,9 +6,10 @@ uvicorn (``make up``): ``uvicorn app.main:app``.
 
 Sigue la forma de ``app/main.py`` del localizador, con lo que este módulo
 usa: el diagnóstico (``/health``), el acceso con llave (ingreso, sesiones,
-«Accesos» y su bitácora), los créditos por minuto de audio (ADR-0005) y los
-avisos en vivo a la pantalla. La transcripción no corre aquí: la hace el
-trabajador (``app/worker.py``, desde la F3), que toma los audios de la cola.
+«Accesos» y su bitácora), los créditos por minuto de audio (ADR-0005), los
+audios y las carpetas (F3) y los avisos en vivo a la pantalla. La
+transcripción no corre aquí: la hace el trabajador (``app/worker.py``, desde
+la F3), que toma los audios de la cola.
 
 No hace: no tiene lógica de negocio; solo conecta piezas.
 """
@@ -34,19 +35,26 @@ from app.adapters.cache.redis_sessions import (
 from app.adapters.health.app_probe import AppHealthProbe
 from app.adapters.health.postgres_probe import PostgresHealthProbe
 from app.adapters.health.redis_probe import RedisHealthProbe
+from app.adapters.media.pyav_probe import PyAvProbe
 from app.adapters.persistence.access_repository import PostgresAccessStore
 from app.adapters.persistence.access_scope import create_api_engine
+from app.adapters.persistence.audios_repository import PostgresAudioStore
 from app.adapters.persistence.audit_trail_repository import PostgresAuditTrail
+from app.adapters.persistence.cases_repository import PostgresCases
 from app.adapters.persistence.credits_repository import PostgresCredits
 from app.adapters.security.qr import SegnoQrRenderer
 from app.adapters.security.secret_box import AesGcmSecretBox
+from app.adapters.storage.audio_vault import build_vault
 from app.api.auth import dev_user, install_auth, resolve_dev_user
 from app.api.errors import register_error_handlers
 from app.api.v1 import OPENAPI_TAGS, api_router
 from app.api.v1.app_config import AppConfigOut
 from app.api.v1.events import EventsTiming
+from app.application.ports.changes import ChangePublisherPort
 from app.application.use_cases.access import AccessAdmin, Authenticator, SessionPolicy
+from app.application.use_cases.audios import AudioSettings, ManageAudios
 from app.application.use_cases.audit_trail import ReadAuditTrail
+from app.application.use_cases.cases import ManageCases
 from app.application.use_cases.changes import ChangeHub
 from app.application.use_cases.check_health import CheckSystemHealth
 from app.application.use_cases.credits import ManageCredits
@@ -54,6 +62,7 @@ from app.application.use_cases.login import PasswordLogin
 from app.core.config import APP_VERSION, Settings, get_settings
 from app.core.logging import configure_logging
 from app.domain.access import AuthUser
+from app.domain.audios import AudioLimits
 
 API_PREFIX = "/api/v1"
 
@@ -126,6 +135,33 @@ def _wire_access(app: FastAPI, settings: Settings, engine: AsyncEngine, redis: R
             policy=policy,
             clock=_utc_now,
         )
+
+
+def _wire_audios(
+    app: FastAPI,
+    settings: Settings,
+    engine: AsyncEngine,
+    credit_gate: ManageCredits,
+    changes: ChangePublisherPort,
+) -> None:
+    """Audios (subir, ver, escuchar) y carpetas (F3).
+
+    La transcripción no corre aquí: la API deja el audio en la cola y el
+    trabajador (``app/worker.py``) lo toma.
+    """
+    app.state.audios = ManageAudios(
+        store=PostgresAudioStore(engine),
+        vault=build_vault(settings),
+        probe=PyAvProbe(),
+        credit_gate=credit_gate,
+        changes=changes,
+        settings=AudioSettings(
+            limits=AudioLimits.of(settings.audio_max_mb, settings.audio_max_minutes),
+            retention_days=settings.audio_retention_days,
+        ),
+        clock=_utc_now,
+    )
+    app.state.cases = ManageCases(PostgresCases(engine), changes)
 
 
 def _close_streams_on_exit(hub: ChangeHub) -> Callable[[], None]:
@@ -246,8 +282,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.dev_auth_user = await resolve_dev_user(
                 settings.dev_user, _user_finder(PostgresAccessStore(engine))
             )
-        _changes, stop_live_updates = _start_live_updates(app, settings, redis_client)
-        app.state.credits = ManageCredits(PostgresCredits(engine))
+        changes, stop_live_updates = _start_live_updates(app, settings, redis_client)
+        credit_gate = ManageCredits(PostgresCredits(engine))
+        app.state.credits = credit_gate
+        _wire_audios(app, settings, engine, credit_gate, changes)
         try:
             yield
         finally:

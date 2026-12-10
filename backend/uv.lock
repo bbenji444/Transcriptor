@@ -1092,10 +1092,11 @@ wheels = [
 
 [[package]]
 name = "transcriptor-backend"
-version = "0.0.0"
+version = "0.3.0"
 source = { virtual = "." }
 dependencies = [
     { name = "alembic" },
+    { name = "av" },
     { name = "cryptography" },
     { name = "fastapi" },
     { name = "httpx2" },
@@ -1128,6 +1129,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "alembic", specifier = ">=1.20.0" },
+    { name = "av", specifier = ">=19.0" },
     { name = "cryptography", specifier = ">=44" },
     { name = "fastapi", specifier = ">=0.143.2" },
     { name = "faster-whisper", marker = "extra == 'whisper'", specifier = ">=1.1" },

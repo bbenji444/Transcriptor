@@ -4,6 +4,23 @@ Todos los cambios importantes del transcriptor se anotan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen la regla `v0.<fase>.0` de `docs/ESPECIFICACION.md`, sección 13.
 Qué hace cada fase está en la especificación; aquí va lo que cambió para quien usa el módulo.
 
+## [0.3.0] - 2026-12-09
+
+### Agregado
+
+- **Subir y transcribir (F3):** en «Transcribir» se arrastra o se elige una llamada o nota de voz (wav, mp3, m4a, aac, ogg, opus, flac, webm, amr y 3gp, hasta los MB y minutos del `.env`). Antes de subirla se ve cuánto cuesta en créditos; se sube con barra de avance y entra a la cola «En proceso», que avisa en vivo «En cola», «Transcribiendo» y «Listo», o «Falló» con el motivo.
+- **El audio:** reproductor con la transcripción por hablante que sigue a la frase que suena; tocar la hora de una frase lleva el audio a ese punto. Se puede renombrar, mover a una carpeta, reintentar si falló y borrar. Abrir un audio no lo descarga: el archivo se pide hasta que se da «play», y solo entonces queda en la bitácora.
+- **Audios:** la lista de todo lo subido, del más nuevo al más viejo, con filtros por etapa, carpeta y nombre, y paginación por cursor.
+- **Casos:** carpetas de audios propias, compartidas con quien se elija del equipo. Solo la dueña las cambia o las borra.
+- **El trabajador de la cola:** `make up` lo arranca junto a la API. Toma un audio a la vez, le manda al motor un nombre neutro (nunca el original), guarda el texto y cobra al terminar; si el motor no responde reintenta con espera creciente, y si no puede con el audio no se cobra.
+- **Guarda:** los audios se guardan cifrados (AES-256-GCM) y se borran a los 90 días; el texto se queda (ADR-0004).
+- **Bitácora:** frases de audios (subir, escuchar, renombrar, mover, reintentar, borrar y borrado por antigüedad) y de carpetas.
+
+### Seguridad
+
+- El nombre del archivo viaja en un encabezado, nunca en la dirección ni en los logs. El log de nginx ya no guarda lo que va después del «?» (la búsqueda de «Audios» puede traer parte de un nombre).
+- La política de contenido deja leer el audio elegido dentro del navegador (`media-src blob:`) para medir su duración antes de subirlo; no sale de la máquina.
+
 ## [0.2.0] - 2026-12-09
 
 ### Agregado
