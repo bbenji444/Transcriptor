@@ -10,7 +10,10 @@
    - el diseño nuevo de la maqueta aprobada por Benji el 09/12/2026
      (docs/maqueta/maqueta.html): zona para soltar, cola, reproductor con la
      onda, texto por hablante, palabras marcadas, medidor de interés, temas y
-     diccionario. Solo usa las variables de hud.css.
+     diccionario. Solo usa las variables de hud.css;
+   - lo de la F3 que la maqueta no dibujó: lo elegido antes de subir, los
+     avisos del resultado, sus datos, los filtros y la tabla de «Audios» y
+     la carpeta abierta de «Casos» (al final).
 
    Sin globo ni estrellas (Benji, 09/12/2026): el fondo es el negro de
    Oráculo con la cuadrícula tenue (.fondo-oraculo de index.css).
@@ -687,5 +690,549 @@
   }
   .tr-level-gauge .fill {
     stroke-dashoffset: var(--gauge-offset, 18);
+  }
+}
+
+/* ── Pantallas de la F3: Transcribir, Audios y Casos ────────────────────── */
+/* Lo que la maqueta no dibujó (lo elegido antes de subir, avisos, datos del
+   audio, filtros y tabla del historial, ventanas), con las mismas piezas:
+   cian como único acento, grises para lo secundario, esquinas de 2 a 4 px y
+   sin brillos. */
+
+/* El ícono y el texto juntos dentro de un botón de la HUD. */
+.tr-btn > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+a.hud-btn {
+  text-decoration: none;
+}
+.tr-col {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+.tr-error {
+  color: #fda4af;
+  font-size: 0.8rem;
+}
+.tr-nota,
+.tr-campo-nota {
+  margin: 0;
+  color: var(--hud-muted);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+.tr-campo-nota {
+  margin-top: 6px;
+}
+.tr-campo-nota--fila {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.tr-nota {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.tr-nota-icono {
+  margin-top: 1px;
+  color: var(--hud-green);
+  font-size: 15px;
+}
+.tr-enlace {
+  color: var(--hud-cyan);
+  font-size: 0.78rem;
+  text-decoration: underline;
+  text-decoration-color: rgb(0 210 255 / 0.35);
+  text-underline-offset: 3px;
+}
+.tr-enlace:hover {
+  text-decoration-color: var(--hud-cyan);
+}
+:is(.tr-enlace, .tr-q-open, .tr-seg-time, .tr-tabla-nombre a, .tr-chip-enlace):focus-visible,
+.tr-wave:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 2px;
+}
+
+/* Lo elegido, antes de subirlo. */
+.tr-staged-list {
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+}
+.tr-staged-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 4px;
+}
+.tr-staged-row + .tr-staged-row {
+  border-top: 1px solid rgb(0 210 255 / 0.06);
+}
+.tr-staged-icon {
+  color: var(--hud-cyan);
+  font-size: 20px;
+}
+.tr-staged-row[data-error] .tr-staged-icon {
+  color: var(--hud-amber);
+}
+.tr-staged-row .tr-error {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.75rem;
+}
+.tr-staged-foot {
+  display: grid;
+  gap: 12px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid rgb(0 210 255 / 0.1);
+}
+.tr-staged-folder {
+  max-width: 22rem;
+}
+.tr-staged-folder .hud-label {
+  margin-bottom: 6px;
+  font-size: 0.72rem;
+}
+.tr-staged-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+/* Sin créditos: el aviso ámbar de las carpetas (casos.css, .caso-aviso). */
+.tr-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 6px 10px;
+  border-left: 2px solid var(--hud-amber);
+  background: rgb(255 176 32 / 0.06);
+  color: #fde68a;
+  font-size: 0.8rem;
+}
+
+/* «En proceso»: cada renglón con su indicador; el nombre abre el resultado
+   (su botón cubre todo el renglón). */
+.tr-q-row {
+  gap: 12px;
+  padding: 10px 12px 10px 14px;
+}
+.tr-q-row--fija {
+  cursor: default;
+}
+.tr-q-row--fija:hover {
+  background: none;
+  transform: none;
+}
+.tr-q-row--fija:hover::before {
+  transform: scaleY(0);
+}
+.tr-q-icono {
+  width: 24px;
+  color: var(--hud-cyan);
+  font-size: 22px;
+  text-align: center;
+}
+.tr-q-icono--listo {
+  color: var(--hud-green);
+}
+.tr-q-icono--falla {
+  color: var(--hud-amber);
+}
+.tr-q-dot {
+  --chip: var(--hud-muted);
+  margin: 0 8px;
+}
+.tr-q-radar {
+  width: 24px;
+  height: 24px;
+}
+.tr-q-open {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tr-q-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+/* Lo que se toca aparte (Reintentar, cancelar) queda encima del renglón. */
+.tr-q-accion {
+  position: relative;
+  z-index: 1;
+  flex: none;
+}
+.tr-q-name small {
+  display: block;
+}
+.tr-queue-nota {
+  margin: 0;
+  padding: 16px 20px;
+  color: var(--hud-muted);
+  font-size: 0.85rem;
+}
+.tr-queue-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 10px 20px 14px;
+  border-top: 1px solid rgb(0 210 255 / 0.1);
+}
+.tr-queue-pie p {
+  margin: 0;
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+}
+
+/* El resultado. */
+.tr-result-zona {
+  margin-top: 16px;
+  scroll-margin-top: 12px;
+}
+.tr-result-zona > .tr-result {
+  margin-top: 0;
+}
+.tr-result-vacio {
+  text-align: center;
+}
+.tr-result--aviso {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+}
+.tr-result--aviso p {
+  margin: 0;
+  color: var(--hud-muted);
+}
+.tr-result-title h3 {
+  min-width: 0;
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+.tr-chip .hud-icon {
+  font-size: 1.1em;
+}
+.tr-chip-enlace {
+  text-decoration: none;
+}
+.tr-chip-enlace:hover {
+  --chip: var(--hud-cyan);
+}
+/* Avisos dentro del resultado: borde a la izquierda, como .caso-aviso. */
+.tr-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 20px 0;
+  padding: 8px 12px;
+  border-left: 2px solid rgb(0 210 255 / 0.45);
+  background: rgb(0 210 255 / 0.04);
+  color: #cbd5e1;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+.tr-banner > .hud-icon {
+  margin-top: 1px;
+  color: var(--hud-cyan);
+  font-size: 17px;
+}
+.tr-banner--falla {
+  border-left-color: var(--hud-amber);
+  background: rgb(255 176 32 / 0.06);
+  color: #fde68a;
+}
+.tr-banner--falla > .hud-icon {
+  color: var(--hud-amber);
+}
+.tr-banner b {
+  font-weight: 500;
+}
+.tr-banner-nota {
+  display: block;
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+}
+.tr-page > .tr-banner {
+  margin: 0 0 12px;
+}
+.tr-playback {
+  min-width: 0;
+}
+.tr-playback > .tr-banner {
+  margin-bottom: 4px;
+}
+.tr-wave[aria-disabled='true'] {
+  cursor: default;
+}
+.tr-play:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.tr-transcript-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 20px 0;
+}
+.tr-speakers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* La caja del texto es la referencia para seguir el renglón que suena
+   (`offsetTop` de cada renglón). */
+.tr-transcript {
+  position: relative;
+  margin: 0;
+  list-style: none;
+  scrollbar-color: rgb(0 210 255 / 0.3) transparent;
+  scrollbar-width: thin;
+}
+.tr-seg {
+  cursor: default;
+}
+.tr-seg[data-playable] {
+  cursor: pointer;
+}
+.tr-seg-time {
+  justify-self: start;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+button.tr-seg-time {
+  cursor: pointer;
+}
+button.tr-seg-time:hover,
+.tr-seg[aria-current='true'] .tr-seg-time {
+  color: var(--hud-cyan);
+}
+.tr-transcript-nota {
+  margin: 0;
+  padding: 20px;
+  color: var(--hud-muted);
+  font-size: 0.88rem;
+}
+/* «Datos» del audio: etiqueta gris y valor, un renglón cada uno. */
+.tr-datos {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+.tr-datos > div {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: 12px;
+}
+.tr-datos dt {
+  color: var(--hud-muted);
+  font-size: 0.78rem;
+}
+.tr-datos dd {
+  margin: 0;
+  color: var(--hud-ink);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+.tr-extension {
+  color: var(--hud-muted);
+  font-size: 0.9rem;
+}
+textarea.tr-notas {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+/* «Audios»: filtros y tabla. */
+.tr-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-bottom: 12px;
+}
+.tr-filtros .hud-seg {
+  min-width: min(100%, 24rem);
+}
+.tr-buscar {
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
+.tr-buscar > .hud-icon {
+  color: var(--hud-muted);
+}
+.tr-buscar > input {
+  padding-block: 0.55rem;
+}
+/* El selector de la HUD mide todo el ancho: aquí, lo de un filtro. */
+.tr-filtros .tr-filtro-carpeta {
+  width: auto;
+  flex: 0 1 16rem;
+  min-width: 12rem;
+}
+.tr-interruptor {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #cbd5e1;
+  font-size: 0.82rem;
+}
+.tr-lista {
+  overflow: hidden;
+}
+.tr-tabla td {
+  font-size: 0.85rem;
+  vertical-align: top;
+}
+.tr-tabla-nombre {
+  max-width: 22rem;
+}
+.tr-tabla-nombre a {
+  display: block;
+  overflow: hidden;
+  color: var(--hud-ink);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hud-trow:hover .tr-tabla-nombre a {
+  color: var(--hud-cyan);
+}
+.tr-tabla-fecha,
+.tr-tabla-num {
+  color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tr-tabla-carpeta {
+  max-width: 14rem;
+  overflow: hidden;
+  color: #cbd5e1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tr-tabla-motivo {
+  display: block;
+  max-width: 18rem;
+  margin-top: 4px;
+  color: #fda4af;
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+.tr-tabla-nota {
+  margin: 0;
+  padding: 20px;
+  color: var(--hud-muted);
+  font-size: 0.88rem;
+}
+.tr-mas {
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+  border-top: 1px solid rgb(0 210 255 / 0.08);
+}
+.tr-migas {
+  margin-bottom: 12px;
+}
+
+/* «Casos»: la carpeta abierta. */
+.tr-solo-lectura {
+  margin: 0;
+  font-size: 0.8rem;
+}
+.tr-compartida {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 4px;
+  color: #cbd5e1;
+  font-size: 0.82rem;
+}
+.tr-compartida > .hud-icon {
+  color: var(--hud-muted);
+  font-size: 17px;
+}
+.tr-compartida ~ .tr-lista {
+  margin-top: 12px;
+}
+/* «Compartir»: una persona por renglón con su interruptor. */
+.tr-personas {
+  display: grid;
+  max-height: 18rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.tr-personas li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 4px;
+  color: var(--hud-ink);
+  font-size: 0.88rem;
+}
+.tr-personas li + li {
+  border-top: 1px solid rgb(0 210 255 / 0.08);
+}
+
+/* Celular: la tabla deja nombre, fecha y estado (lo demás está al abrir el
+   audio), y los paneles, un poco menos de aire a los lados. */
+@media (max-width: 639px) {
+  .tr-col-opcional {
+    display: none;
+  }
+  .tr-tabla-nombre {
+    max-width: 11rem;
+  }
+  .tr-staged-foot,
+  .tr-queue-pie {
+    padding-inline: 14px;
+  }
+  .tr-banner {
+    margin-inline: 14px;
+  }
+  .tr-datos > div {
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+  }
+  .tr-player {
+    gap: 10px;
+    padding: 12px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-q-row,
+  .tr-seg {
+    transition: none;
   }
 }

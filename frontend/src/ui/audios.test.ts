@@ -1,0 +1,161 @@
+/**
+ * Reglas de presentación de los audios: revisar un archivo antes de subirlo,
+ * el renglón que suena, el color de cada hablante, la onda, el texto para
+ * copiar y las etapas de la cola.
+ */
+import { describe, expect, it } from 'vitest';
+
+import type { AudioLimits, Segment } from '../services/audios';
+import {
+  ago,
+  checkAudioFile,
+  checkDuration,
+  extensionOf,
+  formatDate,
+  formatSize,
+  languageName,
+  queueSteps,
+  SEGMENT_TAIL_SECONDS,
+  segmentAt,
+  shownStatus,
+  SPEAKER_COLORS,
+  speakerColor,
+  splitName,
+  transcriptText,
+  waveHeights,
+} from './audios';
+
+const LIMITS: AudioLimits = { maxMb: 25, maxMinutes: 30, retentionDays: 90, extensions: ['opus'] };
+const MB = 1024 * 1024;
+
+const SEGMENTS: Segment[] = [
+  { speaker: 'A', start: 0, end: 2, text: 'Bueno.' },
+  { speaker: 'B', start: 2.5, end: 6, text: '¿Ya está?' },
+  { speaker: 'A', start: 20, end: 25, text: 'El jueves.' },
+];
+
+describe('nombres de archivo', () => {
+  it('la extensión, en minúsculas y sin punto', () => {
+    expect(extensionOf('Llamada 3.OPUS')).toBe('opus');
+    expect(extensionOf('sin_extension')).toBe('');
+    expect(extensionOf('.oculto')).toBe('');
+    expect(extensionOf('termina.')).toBe('');
+  });
+
+  it('al renombrar, la extensión se separa para conservarla', () => {
+    expect(splitName('llamada 3.opus')).toEqual({ stem: 'llamada 3', extension: 'opus' });
+    expect(splitName('a.b.mp3')).toEqual({ stem: 'a.b', extension: 'mp3' });
+    expect(splitName('sin')).toEqual({ stem: 'sin', extension: '' });
+  });
+});
+
+describe('revisión antes de subir', () => {
+  it('acepta un archivo con formato y tamaño válidos', () => {
+    expect(checkAudioFile({ name: 'a.OPUS', size: 10 }, LIMITS)).toBeNull();
+  });
+
+  it('dice por qué no se puede subir', () => {
+    expect(checkAudioFile({ name: 'a', size: 10 }, LIMITS)).toBe(
+      'El archivo no tiene extensión de audio.',
+    );
+    expect(checkAudioFile({ name: 'a.mp4', size: 10 }, LIMITS)).toBe(
+      'No se acepta «.mp4». Se aceptan: OPUS.',
+    );
+    expect(checkAudioFile({ name: 'a.opus', size: 0 }, LIMITS)).toBe('El archivo está vacío.');
+    expect(checkAudioFile({ name: 'a.opus', size: 25 * MB + 1 }, LIMITS)).toBe(
+      'Pesa más de 25 MB. Recórtalo o conviértelo a MP3 u OPUS.',
+    );
+  });
+
+  it('la duración tope es la del servidor', () => {
+    expect(checkDuration(30 * 60, LIMITS)).toBeNull();
+    expect(checkDuration(30 * 60 + 1, LIMITS)).toBe('Dura más de 30 minutos. Córtalo en partes.');
+  });
+});
+
+describe('formatos cortos', () => {
+  it('tamaños en KB o MB', () => {
+    expect(formatSize(500)).toBe('1 KB');
+    expect(formatSize(850 * 1024)).toBe('850 KB');
+    expect(formatSize(3.44 * MB)).toBe('3.4 MB');
+  });
+
+  it('hace cuánto', () => {
+    const now = Date.parse('2026-12-09T18:00:00Z');
+    expect(ago('2026-12-09T17:59:30Z', now)).toBe('hace un momento');
+    expect(ago('2026-12-09T17:55:00Z', now)).toBe('hace 5 min');
+    expect(ago('2026-12-09T15:00:00Z', now)).toBe('hace 3 h');
+    expect(ago('2026-12-07T18:00:00Z', now)).toBe('07/12/2026, 12:00');
+  });
+
+  it('solo la fecha, en la Ciudad de México', () => {
+    expect(formatDate('2027-03-09T04:00:00Z')).toBe('08/03/2027');
+  });
+
+  it('el nombre del idioma', () => {
+    expect(languageName('es')).toBe('Español');
+    expect(languageName('fr')).toBe('FR');
+  });
+});
+
+describe('hablantes', () => {
+  it('A y B toman los dos primeros colores; lo demás, uno fijo', () => {
+    expect(speakerColor('A')).toBe(SPEAKER_COLORS[0]);
+    expect(speakerColor('b')).toBe(SPEAKER_COLORS[1]);
+    expect(speakerColor('Hablante 9')).toBe(speakerColor('Hablante 9'));
+    expect(SPEAKER_COLORS).toContain(speakerColor('Z'));
+  });
+});
+
+describe('segmentAt', () => {
+  it('el último renglón que ya empezó', () => {
+    expect(segmentAt(SEGMENTS, 0)).toBe(0);
+    expect(segmentAt(SEGMENTS, 2.2)).toBe(0);
+    expect(segmentAt(SEGMENTS, 3)).toBe(1);
+    expect(segmentAt(SEGMENTS, 21)).toBe(2);
+  });
+
+  it('en un silencio largo no marca ninguno', () => {
+    expect(segmentAt(SEGMENTS, 6 + SEGMENT_TAIL_SECONDS)).toBe(1);
+    expect(segmentAt(SEGMENTS, 10)).toBe(-1);
+    expect(segmentAt([], 3)).toBe(-1);
+  });
+});
+
+describe('waveHeights', () => {
+  it('sube donde hay habla y queda baja en el silencio', () => {
+    const heights = waveHeights(SEGMENTS, 30, 10, 7);
+    expect(heights).toHaveLength(10);
+    // Rayitas de 3 s: 0–3 y 3–6 hablan; 6–18 callan; 18–27 hablan; 27–30 calla.
+    const speech = heights.map((height) => height > 0.2);
+    expect(speech).toEqual([true, true, false, false, false, false, true, true, true, false]);
+    // El mismo audio se dibuja igual cada vez.
+    expect(waveHeights(SEGMENTS, 30, 10, 7)).toEqual(heights);
+  });
+
+  it('sin texto, toda la onda queda baja', () => {
+    expect(new Set(waveHeights([], 30, 5, 1)).size).toBe(1);
+  });
+});
+
+it('el texto para copiar lleva tiempo y hablante', () => {
+  expect(transcriptText(SEGMENTS.slice(0, 2))).toBe(
+    '[0:00] Hablante A: Bueno.\n[0:02] Hablante B: ¿Ya está?',
+  );
+});
+
+describe('cola', () => {
+  it('cuántos pasos lleva', () => {
+    expect(queueSteps('queued')).toEqual({ done: 1, current: -1 });
+    expect(queueSteps('transcribing')).toEqual({ done: 1, current: 1 });
+    expect(queueSteps('done')).toEqual({ done: 2, current: -1 });
+  });
+
+  it('el aviso en vivo solo adelanta dentro de la cola', () => {
+    expect(shownStatus('queued', 'transcribing')).toBe('transcribing');
+    expect(shownStatus('transcribing', 'queued')).toBe('transcribing');
+    expect(shownStatus('queued', 'done')).toBe('queued');
+    expect(shownStatus('done', 'queued')).toBe('done');
+    expect(shownStatus('queued', undefined)).toBe('queued');
+  });
+});

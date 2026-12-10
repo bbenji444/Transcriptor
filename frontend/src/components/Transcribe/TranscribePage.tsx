@@ -1,0 +1,106 @@
+/**
+ * «Transcribir» (maqueta aprobada el 09/12/2026): arriba, la zona para
+ * soltar o elegir audios con lo que está por subir (`StagedFiles`) y, a un
+ * lado, «En proceso» (`QueuePanel`); abajo, el resultado abierto
+ * (`AudioView`).
+ *
+ * Un archivo soltado fuera de la zona no se abre en el navegador (eso
+ * saldría de la página y cortaría las subidas): toda la página lo ignora.
+ *
+ * Lo elegido, lo que se sube y el resultado abierto viven en
+ * `store/uploads.ts`: cambiar de sección y regresar no los pierde.
+ *
+ * No hace: no revisa ni sube archivos (`hooks/uploadQueue.ts`).
+ */
+import { useCallback, useEffect, useRef } from 'react';
+
+import { useAudioLimits } from '../../hooks/useAudios';
+import { stageAudios } from '../../hooks/uploadQueue';
+import { useUploadsStore } from '../../store/uploads';
+import { prefersReducedMotion } from '../../ui/motion';
+import { COMMON_TEXTS, SECTION_TEXTS, TRANSCRIBE_TEXTS } from '../../ui/texts';
+import { AudioView } from '../Audios/AudioView';
+import { SectionHeading } from '../ui/SectionHeading';
+import { DropZone } from './DropZone';
+import { QueuePanel } from './QueuePanel';
+import { StagedFiles } from './StagedFiles';
+
+/** Si lo que se arrastra son archivos (no texto ni un enlace). */
+function draggingFiles(event: DragEvent): boolean {
+  return event.dataTransfer?.types.includes('Files') === true;
+}
+
+export function TranscribePage() {
+  const limits = useAudioLimits();
+  const staged = useUploadsStore((state) => state.staged);
+  const selectedId = useUploadsStore((state) => state.selectedId);
+  const select = useUploadsStore((state) => state.select);
+  const result = useRef<HTMLElement>(null);
+
+  // Soltar un archivo fuera de la zona no lo abre en la pestaña.
+  useEffect(() => {
+    const ignore = (event: DragEvent) => {
+      if (draggingFiles(event)) event.preventDefault();
+    };
+    window.addEventListener('dragover', ignore);
+    window.addEventListener('drop', ignore);
+    return () => {
+      window.removeEventListener('dragover', ignore);
+      window.removeEventListener('drop', ignore);
+    };
+  }, []);
+
+  // Al tocar un audio de la cola, su resultado se abre y la página baja a él.
+  const open = useCallback(
+    (id: number) => {
+      select(id);
+      window.requestAnimationFrame(() => {
+        result.current?.scrollIntoView({
+          block: 'start',
+          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        });
+      });
+    },
+    [select],
+  );
+
+  const close = useCallback(() => {
+    select(null);
+  }, [select]);
+
+  return (
+    <div className="tr-page seccion-tactil">
+      <div className="tr-head hud-reveal">
+        <SectionHeading
+          kicker={COMMON_TEXTS.kicker}
+          title={SECTION_TEXTS.transcribir.title}
+          description={SECTION_TEXTS.transcribir.description}
+        />
+      </div>
+      {limits.error && (
+        <p role="alert" className="tr-banner tr-banner--falla">
+          {limits.error.message}
+        </p>
+      )}
+      <div className="tr-top">
+        <div className="tr-col">
+          <DropZone
+            limits={limits.data}
+            onFiles={(files) => {
+              if (limits.data) void stageAudios(files, limits.data);
+            }}
+          />
+          {staged.length > 0 && <StagedFiles />}
+        </div>
+        <QueuePanel selectedId={selectedId} onSelect={open} onFinished={select} />
+      </div>
+      <section ref={result} aria-label={TRANSCRIBE_TEXTS.resultTitle} className="tr-result-zona">
+        {selectedId === null ? (
+          <p className="hud-empty tr-result-vacio">{TRANSCRIBE_TEXTS.resultEmpty}</p>
+        ) : (
+          <AudioView key={selectedId} id={selectedId} onClose={close} onDeleted={close} />
+        )}
+      </section>
+    </div>
+  );
+}

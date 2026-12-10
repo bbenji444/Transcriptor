@@ -7,11 +7,15 @@
  *
  * Viene del localizador, con los grupos del transcriptor (los mismos que
  * `app/domain/audit_trail.py`): entradas y llaves (con los créditos), audios,
- * reportes, casos y diccionario. Cada fase agrega las frases de lo suyo.
+ * reportes, casos y diccionario. Cada fase agrega las frases de lo suyo (F3:
+ * subir, escuchar, renombrar, mover, reintentar y borrar audios, el borrado
+ * por antigüedad, y las carpetas).
  *
  * No hace: no pide datos al servidor ni decide qué se ve (solo superusuarios).
  */
 import type { AuditEvent, AuditGroup } from '../../services/access';
+import { formatSeconds } from '../../ui/audios';
+import { joinNames } from '../../ui/texts';
 import type { ChipTone } from '../ui/HudChip';
 
 /** Una persona, para poner su nombre en lugar de su usuario. */
@@ -83,6 +87,8 @@ const NOT_PEOPLE: Record<string, string> = {
   anonimo: 'Alguien sin cuenta',
   desarrollo: 'Modo desarrollo',
   trabajador: 'El trabajador',
+  // Lo que hace el servidor solo, como borrar los archivos viejos (audio.purged).
+  sistema: 'El sistema',
 };
 
 const VERBS: Record<string, string> = {
@@ -95,9 +101,10 @@ const VERBS: Record<string, string> = {
   shared: 'compartió',
 };
 
-// [con nombre, sin nombre]: «el caso «X»» o «un caso».
+// [con nombre, sin nombre]: «la carpeta «X»» o «una carpeta» (en la
+// pantalla, los casos son carpetas de audios).
 const NOUNS: Record<string, [string, string]> = {
-  case: ['el caso', 'un caso'],
+  case: ['la carpeta', 'una carpeta'],
   topic: ['el tema', 'un tema'],
   keyword: ['la palabra', 'una palabra'],
 };
@@ -120,12 +127,81 @@ function credits(value: unknown): string | null {
   return value === 1 ? '1 crédito' : `${value.toLocaleString('es-MX')} créditos`;
 }
 
+/** «3:42», si es un número de segundos. */
+function duration(value: unknown): string | null {
+  return typeof value === 'number' && value >= 0 ? formatSeconds(value) : null;
+}
+
+/** Los ids de una lista (`case.shared` guarda las personas antes y después). */
+function ids(value: unknown): string[] {
+  return Array.isArray(value) ? value.map(String) : [];
+}
+
+/** Junta los datos cortos que haya («3:42 · 4 créditos»), o null. */
+function joined(parts: readonly (string | null)[]): string | null {
+  const present = parts.filter((part): part is string => part !== null);
+  return present.length > 0 ? present.join(' · ') : null;
+}
+
 /** «de 2 a 5», si el registro trae antes y después. */
 function change(details: Record<string, unknown>): string | null {
   const { before, after } = details;
   return typeof before === 'number' && typeof after === 'number'
     ? `de ${before.toLocaleString('es-MX')} a ${after.toLocaleString('es-MX')}`
     : null;
+}
+
+type Line = (sentence: string, extra?: string | null, alert?: boolean) => AuditLine;
+
+/**
+ * `audio.updated`: renombrar, mover o las dos cosas (guarda el nombre y la
+ * carpeta de antes y de después).
+ */
+function audioUpdated(
+  who: string,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  line: Line,
+): AuditLine {
+  const oldName = text(before.name);
+  const newName = text(after.name);
+  const renamed = oldName !== null && newName !== null && oldName !== newName;
+  const moved = before.case_id !== after.case_id;
+  const audio = `el audio ${quoted(oldName ?? newName) || 'sin nombre'}`;
+  const where = typeof after.case_id === 'number' ? 'a una carpeta' : 'fuera de su carpeta';
+  if (renamed && moved) {
+    return line(`${who} renombró y movió ${audio}`, `ahora ${quoted(newName)}, ${where}`);
+  }
+  if (renamed) return line(`${who} renombró ${audio} a ${quoted(newName)}`);
+  if (moved) return line(`${who} movió ${audio} ${where}`);
+  return line(`${who} editó ${audio}`);
+}
+
+/**
+ * `case.updated`: renombrar, cerrar o reabrir una carpeta (guarda el nombre
+ * y el estado de antes y de después; si solo cambiaron las notas, no hay
+ * diferencia y se dice «editó»).
+ */
+function caseUpdated(
+  who: string,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+  line: Line,
+): AuditLine {
+  const oldName = text(before.name);
+  const newName = text(after.name);
+  const renamed = oldName !== null && newName !== null && oldName !== newName;
+  const status = after.status !== before.status ? text(after.status) : null;
+  const folder = `la carpeta ${quoted(newName ?? oldName) || 'sin nombre'}`;
+  const statusVerb = status === 'closed' ? 'cerró' : 'reabrió';
+  if (renamed && status) {
+    return line(`${who} renombró y ${statusVerb} ${folder}`, `antes ${quoted(oldName)}`);
+  }
+  if (renamed) {
+    return line(`${who} renombró la carpeta ${quoted(oldName)} a ${quoted(newName)}`);
+  }
+  if (status) return line(`${who} ${statusVerb} ${folder}`);
+  return line(`${who} editó ${folder}`);
 }
 
 /** Arma la frase de un registro. */
@@ -141,7 +217,7 @@ export function describeAudit(event: AuditEvent, people: readonly AuditPerson[])
   const [prefix = '', verb = ''] = event.action.split('.');
   const group = GROUP_OF_PREFIX[prefix] ?? 'other';
   const d = event.details;
-  const line = (sentence: string, extra: string | null = null, alert = false): AuditLine => ({
+  const line: Line = (sentence, extra = null, alert = false) => ({
     text: sentence,
     extra,
     group,
@@ -212,6 +288,61 @@ export function describeAudit(event: AuditEvent, people: readonly AuditPerson[])
         `${who} cambió el precio ${text(d.name) ? `de ${quoted(text(d.name))}` : 'del minuto de audio'}`,
         change(d),
       );
+    // Audios (F3). El nombre del audio solo vive aquí y en la base, nunca en
+    // los logs (CLAUDE.md §6.1).
+    case 'audio.uploaded': {
+      const cost = credits(d.cost);
+      return line(
+        `${who} subió el audio ${quoted(text(d.name)) || 'sin nombre'}`,
+        joined([
+          duration(d.duration_seconds),
+          cost === null ? null : `${cost} al terminar`,
+          typeof d.case_id === 'number' ? 'en una carpeta' : null,
+        ]),
+      );
+    }
+    case 'audio.played':
+      // Se registra al empezar a escucharlo; el registro no lleva el nombre.
+      return line(`${who} escuchó un audio`, event.entity_id ? `audio ${event.entity_id}` : null);
+    case 'audio.updated':
+      return audioUpdated(who, record(d.before), record(d.after), line);
+    case 'audio.retried':
+      return line(`${who} volvió a intentar el audio ${quoted(text(d.name)) || 'sin nombre'}`);
+    case 'audio.deleted':
+      return line(
+        `${who} borró el audio ${quoted(text(d.name)) || 'sin nombre'}`,
+        duration(d.duration_seconds),
+      );
+    case 'audio.purged':
+      return line(
+        `${who} borró por antigüedad el archivo de un audio`,
+        joined([event.entity_id ? `audio ${event.entity_id}` : null, 'el texto se queda']),
+      );
+    // Carpetas (F3).
+    case 'case.updated':
+      return caseUpdated(who, record(d.before), record(d.after), line);
+    case 'case.shared': {
+      const before = ids(d.before);
+      const after = ids(d.after);
+      const names = (list: readonly string[]) =>
+        joinNames(list.map((id) => byId.get(id) ?? 'una persona'));
+      const added = after.filter((id) => !before.includes(id));
+      const removed = before.filter((id) => !after.includes(id));
+      const folder = `la carpeta ${quoted(text(d.name)) || 'sin nombre'}`;
+      if (added.length > 0 && removed.length === 0) {
+        return line(`${who} compartió ${folder} con ${names(added)}`);
+      }
+      if (removed.length > 0 && added.length === 0) {
+        return line(`${who} dejó de compartir ${folder} con ${names(removed)}`);
+      }
+      return line(
+        `${who} cambió con quién se comparte ${folder}`,
+        joined([
+          added.length > 0 ? `ahora con ${names(added)}` : null,
+          removed.length > 0 ? `ya no con ${names(removed)}` : null,
+        ]),
+      );
+    }
     default:
       break;
   }

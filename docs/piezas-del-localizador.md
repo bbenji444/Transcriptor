@@ -201,8 +201,8 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/components/Access/TemporaryPasswordNotice.tsx` | `11e474a541fe` | `11e474a541fe` | adaptado | «el transcriptor le pedirá…» |
 | `frontend/src/components/Access/UserForm.tsx` | `be714cb9a016` | `be714cb9a016` | idéntico | |
 | `frontend/src/components/Access/UserKeys.tsx` | `151d462f080c` | `151d462f080c` | adaptado | «consulten el transcriptor» |
-| `frontend/src/components/Access/auditText.test.ts` | `ecaa637a5784` | `ecaa637a5784` | adaptado | Pruebas de los grupos del transcriptor y de las frases de créditos |
-| `frontend/src/components/Access/auditText.ts` | `c64b9e44a97e` | `c64b9e44a97e` | adaptado | Grupos del transcriptor (audios, diccionario) y frases de créditos |
+| `frontend/src/components/Access/auditText.test.ts` | `ecaa637a5784` | `ecaa637a5784` | adaptado | Pruebas de los grupos del transcriptor y de las frases de créditos; F3: de audios y de carpetas («el caso» pasa a «la carpeta») |
+| `frontend/src/components/Access/auditText.ts` | `c64b9e44a97e` | `c64b9e44a97e` | adaptado | Grupos del transcriptor (audios, diccionario) y frases de créditos; F3: frases de audios (subir, escuchar, renombrar, mover, reintentar, borrar, borrado por antigüedad) y de carpetas |
 | `frontend/src/components/Access/ownKey.ts` | `48da4e6517d9` | `48da4e6517d9` | idéntico | |
 | `frontend/src/components/Auth/ChangePasswordDialog.tsx` | `f1af8b7aed2f` | `f1af8b7aed2f` | adaptado | «el transcriptor abierto» |
 | `frontend/src/components/Auth/CodeField.tsx` | `4950434b03c3` | `4950434b03c3` | idéntico | |
@@ -255,7 +255,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/hooks/useAppConfig.ts` | `3047ebee4e81` | `3047ebee4e81` | idéntico | |
 | `frontend/src/hooks/useAuth.test.tsx` | `0f575dc72d4a` | `0f575dc72d4a` | adaptado | Al salir solo limpia el almacén de avisos |
 | `frontend/src/hooks/useAuth.ts` | `7a2109d75679` | `7a2109d75679` | adaptado | Al salir solo limpia el almacén de avisos |
-| `frontend/src/hooks/useCases.ts` | `5a6489ea7285` | `5a6489ea7285` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
+| `frontend/src/hooks/useCases.ts` | `5a6489ea7285` | `5a6489ea7285` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma; no queda nada del trayecto |
 | `frontend/src/hooks/useCredits.ts` | `6a81afcd9d4b` | `6a81afcd9d4b` | adaptado | Costo de un audio; sin agregar ni quitar compañías |
 | `frontend/src/hooks/useDebouncedValue.ts` | `435077338083` | `435077338083` | idéntico | |
 | `frontend/src/hooks/useDownloads.test.ts` | `b5641b078a50` | `b5641b078a50` | quitado | Descargas de reportes de consultas |
@@ -269,13 +269,13 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/services/appConfig.test.ts` | `3e65c030eccb` | `3e65c030eccb` | idéntico | |
 | `frontend/src/services/appConfig.ts` | `a52ef88a85ff` | `a52ef88a85ff` | idéntico | |
 | `frontend/src/services/auth.ts` | `719b02e8ab91` | `719b02e8ab91` | adaptado | Secciones del transcriptor |
-| `frontend/src/services/cases.test.ts` | `f3bbae1be310` | `f3bbae1be310` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
-| `frontend/src/services/cases.ts` | `2d70651dac9d` | `2d70651dac9d` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
+| `frontend/src/services/cases.test.ts` | `f3bbae1be310` | `f3bbae1be310` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma; no queda nada del trayecto |
+| `frontend/src/services/cases.ts` | `2d70651dac9d` | `2d70651dac9d` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma; no queda nada del trayecto |
 | `frontend/src/services/credits.test.ts` | `6295bb95b6a2` | `6295bb95b6a2` | idéntico | |
 | `frontend/src/services/credits.ts` | `65e6bf383593` | `65e6bf383593` | adaptado | Precio del minuto de audio en vez del de cada compañía |
 | `frontend/src/services/events.ts` | `afda1a6ae982` | `afda1a6ae982` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
 | `frontend/src/services/http.test.ts` | `5380ca4b6463` | `5380ca4b6463` | idéntico | |
-| `frontend/src/services/http.ts` | `d8830cf21fc3` | `d8830cf21fc3` | adaptado | Evento `transcriptor:sesion-terminada` |
+| `frontend/src/services/http.ts` | `d8830cf21fc3` | `d8830cf21fc3` | adaptado | Evento `transcriptor:sesion-terminada`; F3: `sendFile`, la subida de un archivo con su avance (XMLHttpRequest) |
 | `frontend/src/services/reports.test.ts` | `401d48a4f98f` | `401d48a4f98f` | quitado | Reportes de consultas; los del transcriptor llegan en F5 |
 | `frontend/src/services/reports.ts` | `50ac9c231e0b` | `50ac9c231e0b` | quitado | Reportes de consultas; los del transcriptor llegan en F5 |
 | `frontend/src/store/access.ts` | `1343a84f2d9b` | `1343a84f2d9b` | adaptado | Sin «Búsquedas» del equipo |
@@ -300,8 +300,8 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/ui/calendar.ts` | `fd658eb83d8b` | `fd658eb83d8b` | idéntico | |
 | `frontend/src/ui/casePeriod.test.ts` | `bcc8f67a82c4` | `bcc8f67a82c4` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
 | `frontend/src/ui/casePeriod.ts` | `8c4cfb729190` | `8c4cfb729190` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
-| `frontend/src/ui/cases.test.ts` | `818b10e94824` | `818b10e94824` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
-| `frontend/src/ui/cases.ts` | `fab1092f82fa` | `fab1092f82fa` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
+| `frontend/src/ui/cases.test.ts` | `818b10e94824` | `818b10e94824` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma; no queda nada del trayecto |
+| `frontend/src/ui/cases.ts` | `fab1092f82fa` | `fab1092f82fa` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma; no queda nada del trayecto |
 | `frontend/src/ui/copyText.test.ts` | `6addf4da2031` | `6addf4da2031` | idéntico | |
 | `frontend/src/ui/copyText.ts` | `2c745c457794` | `2c745c457794` | idéntico | |
 | `frontend/src/ui/credits.ts` | `674cb31918a1` | `674cb31918a1` | adaptado | Minutos cobrables y costo de un audio |
@@ -317,7 +317,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/ui/notify.ts` | `ba8aba3956c0` | `ba8aba3956c0` | quitado | Avisos de consultas en curso |
 | `frontend/src/ui/select.test.ts` | `8244b48e96fb` | `8244b48e96fb` | idéntico | |
 | `frontend/src/ui/select.ts` | `ee8ce2cf5468` | `ee8ce2cf5468` | idéntico | |
-| `frontend/src/ui/texts.ts` | `db56dd6f14d7` | `db56dd6f14d7` | adaptado | Solo el selector de hora, las secciones y los créditos por minuto; cada fase agrega sus frases |
+| `frontend/src/ui/texts.ts` | `db56dd6f14d7` | `db56dd6f14d7` | adaptado | Solo el selector de hora, las secciones y los créditos por minuto; cada fase agrega sus frases (F3: Transcribir, Audios y Casos) |
 | `frontend/src/ui/timePicker.test.ts` | `acc79a680abe` | `acc79a680abe` | idéntico | |
 | `frontend/src/ui/timePicker.ts` | `0ccaf49a1fcd` | `0ccaf49a1fcd` | idéntico | |
 | `frontend/src/ui/waiting.ts` | `7bedc3f14631` | `7bedc3f14631` | quitado | Espera de consultas en curso |
@@ -326,9 +326,9 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/tsconfig.node.json` | `6c362831a268` | `6c362831a268` | idéntico | |
 | `frontend/vite.config.ts` | `f83b3d7a02c8` | `f83b3d7a02c8` | adaptado | Puerto 5175 y API 8002; sin /tiles |
 | `nginx/README.md` | `1f7a33a69a76` | `1f7a33a69a76` | adaptado | Puerto 8082 y sitio `transcriptor.conf` |
-| `nginx/encabezados-seguridad.conf.template` | `dc2f32caa5e4` | `dc2f32caa5e4` | idéntico | |
+| `nginx/encabezados-seguridad.conf.template` | `dc2f32caa5e4` | `dc2f32caa5e4` | adaptado | F3: `media-src 'self' blob:` para medir la duración del audio antes de subirlo; sin la nota del worker de MapLibre |
 | `nginx/localizador.conf.template` | `17f7e7605204` | `17f7e7605204` | quitado | Renombrado a `nginx/transcriptor.conf.template`, sin /tiles/ ni el worker de MapLibre |
-| `nginx/nginx.conf.template` | `4d7c6e30f37d` | `4d7c6e30f37d` | adaptado | Incluye `transcriptor.conf` |
+| `nginx/nginx.conf.template` | `4d7c6e30f37d` | `4d7c6e30f37d` | adaptado | Incluye `transcriptor.conf`; F3: su log va sin lo que sigue al «?» (la búsqueda de «Audios» puede traer parte de un nombre) |
 | `nginx/proxy-api.conf.template` | `8c0b6204604a` | `8c0b6204604a` | adaptado | Puertos del transcriptor |
 | `scripts/dev/base_datos.sh` | `e2b24d998d0c` | `e2b24d998d0c` | adaptado | Puerto 5434 |
 | `scripts/dev/comun.sh` | `6ed2192bc653` | `6ed2192bc653` | adaptado | Entorno `~/.venvs/transcriptor` y datos en `/var/lib/transcriptor` |

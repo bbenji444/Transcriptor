@@ -9,6 +9,11 @@
  * Si la API responde 401 (la sesión terminó o se revocó la llave), avisa con
  * el evento `SESSION_EXPIRED_EVENT` para que la pantalla vuelva a «Entrar».
  * Las cookies de sesión viajan solas: `fetch` las manda al mismo servidor.
+ *
+ * `sendFile` (F3) sube un archivo con `XMLHttpRequest` en lugar de `fetch`:
+ * es la única forma de saber cuánto lleva subido (para la barra de avance de
+ * «Transcribir»). Trata los errores, el 401 y la salida de Oráculo igual que
+ * `requestJson`.
  */
 
 /** Evento de `window` cuando la API dice que ya no hay sesión (ADR-0042). */
@@ -200,4 +205,92 @@ export async function requestFile(
   const disposition = response.headers.get('Content-Disposition') ?? '';
   const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? null;
   return { blob: await response.blob(), filename };
+}
+
+/** Lo que se necesita para subir un archivo (ver `sendFile`). */
+export interface SendFileOptions {
+  /** El archivo tal cual: va como cuerpo crudo, no como formulario. */
+  body: Blob;
+  /** Encabezados extra (el tipo del archivo, su nombre codificado…). */
+  headers?: Record<string, string>;
+  /** Avisa cuánto lleva subido, de 0 a 1. */
+  onProgress?: (fraction: number) => void;
+  /** Para cancelar la subida. */
+  signal?: AbortSignal;
+}
+
+/** Si la respuesta de una subida es la página de entrada de Oráculo (ver `leftOraculo`). */
+function xhrLeftOraculo(xhr: XMLHttpRequest, url: string): boolean {
+  const type = xhr.getResponseHeader('Content-Type') ?? '';
+  if (xhr.responseURL === '' || !type.includes('text/html')) return false;
+  // XMLHttpRequest sigue la redirección solo: se nota porque la dirección
+  // final ya no es la que se pidió.
+  return xhr.responseURL !== new URL(url, document.baseURI).href;
+}
+
+function parseText(text: string): unknown {
+  if (text === '') return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Sube un archivo con POST y avisa el avance.
+ *
+ * @param url URL relativa de la API (ver `apiUrl`).
+ * @param options El archivo, sus encabezados, el aviso de avance y la señal.
+ * @returns El cuerpo JSON de la respuesta, sin validar su forma.
+ * @throws {ApiError} `network_error` si no hay conexión, o el error de la API.
+ * @throws {DOMException} `AbortError` si se canceló con `signal`.
+ */
+export function sendFile(url: string, options: SendFileOptions): Promise<unknown> {
+  const { body, headers = {}, onProgress, signal } = options;
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Se canceló la subida.', 'AbortError'));
+      return;
+    }
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    xhr.setRequestHeader('Accept', 'application/json');
+    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
+    const onAbort = () => {
+      xhr.abort();
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    const done = () => {
+      signal?.removeEventListener('abort', onAbort);
+    };
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) onProgress?.(event.loaded / event.total);
+    };
+    xhr.onabort = () => {
+      done();
+      reject(new DOMException('Se canceló la subida.', 'AbortError'));
+    };
+    xhr.onerror = () => {
+      done();
+      reject(new ApiError('No se pudo contactar a la API.', 'network_error'));
+    };
+    xhr.onload = () => {
+      done();
+      try {
+        if (xhrLeftOraculo(xhr, url)) leaveToOraculo();
+      } catch (error) {
+        reject(error instanceof Error ? error : new Error(String(error)));
+        return;
+      }
+      const payload = parseText(xhr.responseText);
+      if (xhr.status < 200 || xhr.status >= 300) {
+        notifyIfLoggedOut(xhr.status);
+        reject(errorFrom(xhr.status, payload));
+        return;
+      }
+      resolve(payload);
+    };
+    xhr.send(body);
+  });
 }
