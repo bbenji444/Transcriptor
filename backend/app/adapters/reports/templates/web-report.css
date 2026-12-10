@@ -1,0 +1,726 @@
+/*
+ * El reporte HTML del transcriptor (F5): oscuro, igual que la pantalla.
+ *
+ * Las piezas son las de la maqueta aprobada (docs/maqueta/maqueta.html, que
+ * las copió de hud.css y colores3d.css del localizador): panel con
+ * corchetes cian, rótulos en Orbitron, chips con esquinas de 2 px (sin
+ * píldoras), títulos sin brillo de neón, renglones de la transcripción con
+ * su hora y su hablante, la palabra detectada con el tinte de su tema y el
+ * medidor del nivel. Sin animaciones de entrada: es un documento.
+ *
+ * render.embed_fonts cambia cada url("…woff2") por un data: con la letra:
+ * el archivo se abre sin internet.
+ */
+
+@font-face {
+  font-family: "Orbitron";
+  src: url("orbitron-400.woff2") format("woff2");
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Orbitron";
+  src: url("orbitron-700.woff2") format("woff2");
+  font-weight: 700;
+}
+
+@font-face {
+  font-family: "Roboto";
+  src: url("roboto-400.woff2") format("woff2");
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Roboto";
+  src: url("roboto-500.woff2") format("woff2");
+  font-weight: 500;
+}
+
+:root {
+  --font-sans: "Roboto", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Orbitron", "Roboto", sans-serif;
+  --hud-cyan: #00d2ff;
+  --hud-ink: #e0f7fa;
+  --hud-muted: #809699;
+  --hud-green: #00ff9d;
+  --hud-amber: #ffb020;
+  --hud-rose: #ff3333;
+  --hud-violet: #9b8cff;
+  --hud-panel: rgb(0 14 22 / 0.88);
+  --hud-corner: 20px;
+  --hud-corner-width: 2px;
+  --line: rgb(0 210 255 / 0.1);
+}
+
+/* Los temas: un color por tema, de la paleta de estados de Oráculo
+   (view.PALETTE, columna «screen»). */
+.t-violet { --tema: var(--hud-violet); }
+.t-amber { --tema: var(--hud-amber); }
+.t-red { --tema: var(--hud-rose); }
+.t-green { --tema: var(--hud-green); }
+.t-cyan { --tema: var(--hud-cyan); }
+.t-slate { --tema: var(--hud-muted); }
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgb(0 210 255 / 0.08), transparent 70%),
+    #050505;
+  color: var(--hud-ink);
+  font: 400 15px/1.5 var(--font-sans);
+}
+
+button,
+input {
+  font: inherit;
+}
+
+/* ------------------------------------------------------------ Piezas HUD */
+
+.hud-panel {
+  position: relative;
+  isolation: isolate;
+  border: 1px solid rgb(0 210 255 / 0.16);
+  border-radius: 4px;
+  background: var(--hud-panel);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+}
+
+.hud-panel::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: 2;
+  pointer-events: none;
+  --c: var(--hud-corner);
+  --w: var(--hud-corner-width);
+  background:
+    linear-gradient(var(--hud-cyan), var(--hud-cyan)) top left / var(--c) var(--w),
+    linear-gradient(var(--hud-cyan), var(--hud-cyan)) top left / var(--w) var(--c),
+    linear-gradient(var(--hud-cyan), var(--hud-cyan)) bottom right / var(--c) var(--w),
+    linear-gradient(var(--hud-cyan), var(--hud-cyan)) bottom right / var(--w) var(--c);
+  background-repeat: no-repeat;
+}
+
+.hud-kicker {
+  color: var(--hud-muted);
+  font: 400 0.58rem/1.6 var(--font-display);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+/* Sin brillo de neón (regla de Benji), como «Casos». */
+.hud-title {
+  margin: 0;
+  color: var(--hud-cyan);
+  font: 400 1.5rem/1.3 var(--font-display);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.hud-title-sub {
+  max-width: 80ch;
+  margin: 0.4rem 0 0;
+  color: var(--hud-muted);
+  font-size: 0.88rem;
+}
+
+.hud-chip {
+  --chip: var(--hud-cyan);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 2px;
+  padding: 0.2rem 0.5rem;
+  background: color-mix(in srgb, var(--chip) 14%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--chip) 35%, transparent);
+  color: var(--chip);
+  font: 400 0.6rem/1.6 var(--font-display);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.hud-chip.t-violet,
+.hud-chip.t-amber,
+.hud-chip.t-red,
+.hud-chip.t-green,
+.hud-chip.t-cyan,
+.hud-chip.t-slate {
+  --chip: var(--tema);
+}
+
+.hud-kpi-value {
+  color: var(--hud-ink);
+  font: 700 1.6rem/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-kpi-label {
+  margin-top: 6px;
+  color: var(--hud-muted);
+  font: 400 9.5px/1.2 var(--font-display);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+.hud-section-head {
+  padding: 0.85rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.hud-section-title {
+  color: var(--hud-cyan);
+  font: 400 11px/1.2 var(--font-display);
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+
+.hud-input {
+  width: 100%;
+  border: 1px solid rgb(0 210 255 / 0.3);
+  border-radius: 2px;
+  padding: 0.55rem 0.8rem;
+  background: rgb(0 0 0 / 0.3);
+  color: var(--hud-ink);
+  font-size: 0.9rem;
+  outline: none;
+}
+
+.hud-input:focus {
+  border-color: var(--hud-cyan);
+  background: rgb(0 210 255 / 0.1);
+}
+
+.hud-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.hud-table th {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid rgb(0 210 255 / 0.35);
+  color: color-mix(in srgb, var(--hud-cyan) 65%, #fff);
+  font: 500 0.58rem/1.6 var(--font-display);
+  letter-spacing: 2px;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.hud-table td {
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--hud-cyan) 8%, transparent);
+  font-size: 0.88rem;
+  vertical-align: top;
+}
+
+.hud-table a {
+  color: var(--hud-ink);
+  text-decoration: none;
+}
+
+.hud-table a:hover {
+  color: var(--hud-cyan);
+}
+
+/* La cuenta de color mate (colores3d.css). */
+.color-3d {
+  display: inline-block;
+  flex: none;
+  width: var(--color-3d-lado, 10px);
+  height: var(--color-3d-lado, 10px);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.5) 0, rgb(255 255 255 / 0.14) 24%, transparent 48%),
+    radial-gradient(circle at 50% 45%, transparent 56%, rgb(0 0 0 / 0.26) 100%),
+    linear-gradient(to bottom, transparent 50%, rgb(0 0 0 / 0.16)),
+    var(--tema, #4a90b8);
+  box-shadow: inset 0 0 0 1px rgb(2 6 23 / 0.35), 0 1px 1.5px rgb(0 0 0 / 0.45);
+  vertical-align: middle;
+}
+
+.muted {
+  color: var(--hud-muted);
+}
+
+.empty {
+  margin: 0;
+  border: 1px dashed rgb(0 210 255 / 0.25);
+  border-radius: 4px;
+  padding: 1rem 1.25rem;
+  background: rgb(0 210 255 / 0.02);
+  color: var(--hud-muted);
+  font-size: 0.88rem;
+}
+
+/* ------------------------------------------------------------ Página */
+
+.tr-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 70px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: rgb(5 5 5 / 0.92);
+}
+
+.tr-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tr-brand img {
+  width: 34px;
+  height: 34px;
+}
+
+.tr-brand b {
+  display: block;
+  font: 400 0.95rem/1.1 var(--font-display);
+  letter-spacing: 4px;
+}
+
+.tr-stamp {
+  color: var(--hud-muted);
+  font: 400 0.6rem/1.6 var(--font-display);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.tr-page {
+  max-width: 96rem;
+  margin-inline: auto;
+  padding: 20px 16px 64px;
+}
+
+.tr-head {
+  margin-bottom: 16px;
+}
+
+.tr-block {
+  margin-top: 16px;
+}
+
+.tr-notes {
+  padding: 16px 20px;
+  white-space: pre-line;
+}
+
+.tr-notes p {
+  margin: 0 0 8px;
+}
+
+.tr-kpis {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  margin-top: 16px;
+}
+
+.tr-kpis .hud-panel {
+  padding: 16px 20px;
+}
+
+.tr-table-wrap {
+  overflow-x: auto;
+}
+
+/* ------------------------------------------------------------ Un audio */
+
+.tr-result {
+  margin-top: 24px;
+  scroll-margin-top: 80px;
+}
+
+.tr-result-head {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tr-result-head b {
+  display: block;
+  color: var(--hud-ink);
+  font: 400 1rem/1.3 var(--font-display);
+  letter-spacing: 1.5px;
+  overflow-wrap: anywhere;
+}
+
+.tr-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.tr-body {
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+@media (min-width: 1100px) {
+  .tr-body {
+    grid-template-columns: minmax(0, 1fr) 360px;
+  }
+
+  .tr-side {
+    border-left: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 1099px) {
+  .tr-side {
+    border-top: 1px solid var(--line);
+  }
+}
+
+/* Buscar en el texto y prender o apagar cada tema. */
+.tr-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tr-tools .hud-input {
+  flex: 1 1 220px;
+  width: auto;
+}
+
+.tr-count {
+  color: var(--hud-muted);
+  font: 400 0.62rem/1 var(--font-display);
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+.tr-topic-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 2px;
+  padding: 5px 10px;
+  background: color-mix(in srgb, var(--tema) 12%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--tema) 35%, transparent);
+  color: color-mix(in srgb, var(--tema) 55%, var(--hud-ink));
+  font: 400 0.62rem/1.4 var(--font-display);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.tr-topic-toggle[aria-pressed="false"] {
+  background: transparent;
+  box-shadow: 0 0 0 1px rgb(128 150 153 / 0.3);
+  color: var(--hud-muted);
+}
+
+.tr-transcript {
+  padding: 8px 12px 16px;
+}
+
+/* Un renglón: hora, hablante y texto. */
+.tr-seg {
+  display: grid;
+  grid-template-columns: 64px 110px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 8px 10px 12px;
+  border-radius: 4px;
+  box-shadow: inset 2px 0 0 transparent;
+  scroll-margin-top: 90px;
+}
+
+.tr-seg.marked {
+  box-shadow: inset 2px 0 0 rgb(0 210 255 / 0.35);
+}
+
+.tr-seg.flash {
+  background: linear-gradient(90deg, rgb(0 210 255 / 0.14), rgb(0 210 255 / 0.02) 70%);
+  box-shadow: inset 2px 0 0 var(--hud-cyan);
+}
+
+.tr-seg[hidden] {
+  display: none;
+}
+
+.tr-seg-time {
+  color: var(--hud-muted);
+  font: 400 0.7rem/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 1px;
+}
+
+.tr-speaker {
+  color: var(--hud-muted);
+  font: 400 0.62rem/1 var(--font-display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+
+.tr-seg p {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+@media (max-width: 700px) {
+  .tr-seg {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+
+/* La palabra detectada: tinte de su tema y una línea debajo; al pasar el
+   ratón dice qué significa y de qué tema es (.tr-mark de la maqueta). */
+.tr-mark {
+  position: relative;
+  padding: 1px 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--tema) 15%, transparent);
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--tema) 70%, transparent);
+  color: color-mix(in srgb, var(--tema) 45%, var(--hud-ink));
+  cursor: help;
+}
+
+.tr-mark.off {
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  cursor: auto;
+}
+
+.tr-mark:not(.off):hover::after {
+  content: attr(data-clave);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 5;
+  padding: 6px 10px;
+  border: 1px solid rgb(0 210 255 / 0.25);
+  border-radius: 2px;
+  background: #071219;
+  color: var(--hud-ink);
+  font: 400 0.75rem/1.3 var(--font-sans);
+  white-space: nowrap;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.5);
+}
+
+/* Lo que coincide con la búsqueda. */
+.tr-hit {
+  border-radius: 2px;
+  background: rgb(0 210 255 / 0.3);
+  color: #fff;
+}
+
+/* ------------------------------------------------------------ El análisis */
+
+.tr-side-block {
+  padding: 16px 20px;
+}
+
+.tr-side-block + .tr-side-block {
+  border-top: 1px solid var(--line);
+}
+
+.tr-level {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.tr-gauge {
+  position: relative;
+  width: 74px;
+  height: 74px;
+  flex: none;
+}
+
+.tr-gauge svg {
+  width: 100%;
+  height: 100%;
+}
+
+.tr-gauge b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 700 1.1rem/1 var(--font-display);
+}
+
+.tr-level-name {
+  margin-top: 6px;
+  color: color-mix(in srgb, var(--tema) 55%, var(--hud-ink));
+  font: 700 1.4rem/1 var(--font-display);
+  text-transform: uppercase;
+}
+
+.tr-level-note {
+  margin-top: 4px;
+  color: var(--hud-muted);
+  font-size: 0.78rem;
+}
+
+.tr-topic {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 7px 0;
+}
+
+.tr-topic-name {
+  font-size: 0.85rem;
+}
+
+.tr-topic-count {
+  color: var(--hud-muted);
+  font: 400 0.7rem/1 var(--font-display);
+  letter-spacing: 1px;
+}
+
+.tr-topic-bar {
+  grid-column: 2 / 4;
+  height: 4px;
+  border-radius: 1px;
+  background: rgb(0 210 255 / 0.08);
+}
+
+.tr-topic-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--tema) 80%, #000);
+}
+
+.tr-finds {
+  max-height: 300px;
+  overflow-y: auto;
+  margin: 0 -12px;
+  scrollbar-color: rgb(0 210 255 / 0.3) transparent;
+  scrollbar-width: thin;
+}
+
+/* Un hallazgo: tocarlo lleva a su renglón. */
+.tr-find {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 4px;
+  padding: 0.5rem 0.6rem 0.5rem 0.9rem;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tr-find:hover {
+  background: linear-gradient(90deg, rgb(0 210 255 / 0.09), rgb(0 210 255 / 0.015) 70%);
+}
+
+.tr-find-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.tr-find-text b {
+  font-weight: 500;
+  font-size: 0.88rem;
+}
+
+.tr-find-text small {
+  display: block;
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+}
+
+.tr-find-time {
+  color: var(--hud-cyan);
+  font: 400 0.68rem/1 var(--font-display);
+  letter-spacing: 1px;
+}
+
+.tr-summary {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+.tr-summary-note {
+  margin: 8px 0 0;
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+}
+
+.tr-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 0.82rem;
+}
+
+.tr-facts dt {
+  color: var(--hud-muted);
+  font: 400 0.6rem/1.9 var(--font-display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+
+.tr-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.tr-closing {
+  margin-top: 24px;
+  padding: 16px 20px 8px;
+}
+
+.tr-closing ul {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: var(--hud-muted);
+  font-size: 0.88rem;
+}
+
+.tr-closing li {
+  margin-bottom: 8px;
+}
+
+@media print {
+  .tr-header {
+    position: static;
+  }
+
+  .tr-tools {
+    display: none;
+  }
+
+  .tr-finds {
+    max-height: none;
+  }
+}

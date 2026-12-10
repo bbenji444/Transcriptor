@@ -1,0 +1,209 @@
+{#
+  El reporte HTML de un audio o de una carpeta (F5), oscuro como la
+  pantalla. Lo llena render.ReportRenderer.html; el estilo está en
+  web-report.css y el script en web-report.js (los dos adentro del
+  archivo). Todo el texto entra escapado; solo los medidores (SVG con
+  cifras, view.gauge_svg), el CSS y el script del repositorio pasan tal cual.
+  La política de contenido no deja pedir nada afuera: solo corre el script
+  con la huella de este archivo.
+#}
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; script-src '{{ script_hash }}'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>{{ data.title }} · Transcriptor</title>
+<style>{{ css }}</style>
+</head>
+<body>
+<header class="tr-header">
+  <div class="tr-brand">
+    <img src="{{ oraculo_icon }}" alt="">
+    <div><span class="hud-kicker">Oráculo · módulo</span><b>TRANSCRIPTOR</b></div>
+  </div>
+  <div class="tr-stamp">Generado el {{ generated }} por {{ data.generated_by }} · Confidencial</div>
+</header>
+<main class="tr-page">
+{% if is_case %}
+  <section class="tr-head">
+    <div class="hud-kicker">Reporte de carpeta</div>
+    <h1 class="hud-title">{{ data.title }}</h1>
+    <p class="hud-title-sub">De {{ data.case.owner_name }} · {{ case_status }} · Creada el {{ data.case.created_at | mx_datetime }}</p>
+  </section>
+  {% if notes %}
+  <section class="hud-panel tr-notes">{% for paragraph in notes %}<p>{{ paragraph }}</p>{% endfor %}</section>
+  {% endif %}
+  <section class="tr-kpis">
+    <div class="hud-panel"><div class="hud-kpi-value">{{ data.total_audios }}</div><div class="hud-kpi-label">Audios</div></div>
+    <div class="hud-panel"><div class="hud-kpi-value">{{ totals.duration }}</div><div class="hud-kpi-label">Duración total</div></div>
+    <div class="hud-panel"><div class="hud-kpi-value">{{ totals.high }}</div><div class="hud-kpi-label">Interés alto</div></div>
+    <div class="hud-panel"><div class="hud-kpi-value">{{ totals.findings }}</div><div class="hud-kpi-label">Hallazgos</div></div>
+  </section>
+
+  <section class="hud-panel tr-block">
+    <div class="hud-section-head"><span class="hud-section-title">Temas de la carpeta</span></div>
+    {% if case_topics %}
+    <div class="tr-side-block">
+    {% for topic in case_topics %}
+      <div class="tr-topic t-{{ topic.color }}">
+        <span class="color-3d"></span>
+        <span class="tr-topic-name">{{ topic.name }}</span>
+        <span class="tr-topic-count">{{ topic.audios | count("audio", "audios") }} · {{ topic.hits | count("vez", "veces") }}</span>
+        <span class="tr-topic-bar"><span style="width: {{ topic.top }}%"></span></span>
+      </div>
+    {% endfor %}
+    </div>
+    {% else %}
+    <div class="tr-side-block"><p class="empty">Ningún audio de la carpeta tocó temas del diccionario.</p></div>
+    {% endif %}
+  </section>
+
+  <section class="hud-panel tr-block">
+    <div class="hud-section-head"><span class="hud-section-title">Audios de la carpeta</span></div>
+    {% if views %}
+    <div class="tr-table-wrap">
+      <table class="hud-table">
+        <thead><tr><th>Audio</th><th>Subido</th><th>Duración</th><th>Temas</th><th>Interés</th><th>Estado</th></tr></thead>
+        <tbody>
+        {% for view in views %}
+          <tr>
+            <td>{% if view.detail.segments %}<a href="#{{ view.anchor }}">{{ view.detail.audio.name }}</a>{% else %}{{ view.detail.audio.name }}{% endif %}<br><small class="muted">{{ view.detail.audio.owner_name }}</small></td>
+            <td>{{ view.detail.audio.created_at | mx_datetime }}</td>
+            <td>{{ view.detail.audio.duration_seconds | clock }}</td>
+            <td>{% for topic in view.topics %}<span class="color-3d t-{{ topic.color | topic_color }}" title="{{ topic.name }}"></span> {% else %}<span class="muted">—</span>{% endfor %}</td>
+            <td><span class="hud-chip t-{{ view.level_color }}">{{ view.level_text }}</span></td>
+            <td>{{ view.status }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if truncated %}
+    <div class="tr-side-block"><p class="muted">El reporte trae los primeros {{ views | length }} de {{ data.total_audios }} audios de la carpeta.</p></div>
+    {% endif %}
+    {% else %}
+    <div class="tr-side-block"><p class="empty">La carpeta todavía no tiene audios.</p></div>
+    {% endif %}
+  </section>
+{% else %}
+  <section class="tr-head">
+    <div class="hud-kicker">Reporte de audio</div>
+    <h1 class="hud-title">{{ data.title }}</h1>
+    {% if data.case %}<p class="hud-title-sub">Carpeta «{{ data.case.name }}»</p>{% endif %}
+  </section>
+{% endif %}
+
+{% for view in views if view.detail.segments or not is_case %}
+{% set audio = view.detail.audio %}
+{% set analysis = view.detail.analysis %}
+  <article class="hud-panel tr-result" id="{{ view.anchor }}" data-audio>
+    <div class="tr-result-head">
+      <div class="hud-kicker">Audio</div>
+      <b>{{ audio.name }}</b>
+      <div class="tr-meta">
+        <span class="hud-chip t-green">{{ view.status }}</span>
+        <span class="hud-chip">{{ audio.duration_seconds | clock }}</span>
+        {% if audio.speakers %}<span class="hud-chip">{{ audio.speakers | count("hablante", "hablantes") }}</span>{% endif %}
+        <span class="hud-chip">{{ audio.created_at | mx_datetime }}</span>
+        {% if not is_case and data.case %}<span class="hud-chip">{{ data.case.name }}</span>{% endif %}
+      </div>
+    </div>
+    <div class="tr-body">
+      <div>
+        <div class="tr-tools">
+          <input class="hud-input" type="search" placeholder="Buscar en el texto" aria-label="Buscar en el texto" data-search>
+          {% for topic in view.topics %}
+          <button type="button" class="tr-topic-toggle t-{{ topic.color | topic_color }}" aria-pressed="true" data-topic="{{ topic.name }}"><span class="color-3d"></span>{{ topic.name }}</button>
+          {% endfor %}
+          <span class="tr-count" data-count></span>
+        </div>
+        <div class="tr-transcript">
+        {% for line in view.lines %}
+          <div class="tr-seg{% if line.marked %} marked{% endif %}" id="{{ view.anchor }}-l{{ line.index }}" data-line>
+            <span class="tr-seg-time">{{ line.time }}</span>
+            <span class="tr-speaker">{{ line.speaker }}</span>
+            <p>{% for piece in line.pieces %}{% if piece.finding %}<span class="tr-mark t-{{ piece.finding.color | topic_color }}" data-topic="{{ piece.finding.topic_name }}" data-clave="{{ piece.finding.term }}{% if piece.finding.meaning %} = {{ piece.finding.meaning }}{% endif %} · {{ piece.finding.topic_name }}">{{ piece.text }}</span>{% else %}{{ piece.text }}{% endif %}{% endfor %}</p>
+          </div>
+        {% else %}
+          <p class="empty">El motor no encontró habla en este audio.</p>
+        {% endfor %}
+        </div>
+      </div>
+
+      <aside class="tr-side">
+        <div class="tr-side-block">
+          <div class="tr-level">
+            <div class="tr-gauge">{{ view.gauge_screen | svg }}<b>{{ view.level if view.level is not none else "—" }}</b></div>
+            <div class="t-{{ view.level_color }}">
+              <div class="hud-kpi-label">Nivel de interés</div>
+              <div class="tr-level-name">{{ view.level_text.split(" · ")[0] }}</div>
+              <div class="tr-level-note">{{ view.level_note }}</div>
+            </div>
+          </div>
+        </div>
+        <div class="tr-side-block">
+          <div class="hud-kicker">Temas</div>
+          {% for topic in view.topics %}
+          <div class="tr-topic t-{{ topic.color | topic_color }}">
+            <span class="color-3d"></span>
+            <span class="tr-topic-name">{{ topic.name }}</span>
+            <span class="tr-topic-count">{{ topic.hits | count("vez", "veces") }} · {{ topic.score }}</span>
+            <span class="tr-topic-bar"><span style="width: {{ topic.score }}%"></span></span>
+          </div>
+          {% else %}
+          <p class="muted">Sin temas del diccionario.</p>
+          {% endfor %}
+        </div>
+        <div class="tr-side-block">
+          <div class="hud-kicker">Hallazgos</div>
+          {% if view.findings %}
+          <div class="tr-finds">
+          {% for row in view.findings %}
+            <button type="button" class="tr-find t-{{ row.finding.color | topic_color }}" data-goto="{{ view.anchor }}-l{{ row.line }}">
+              <span class="color-3d"></span>
+              <span class="tr-find-text"><b>{{ row.finding.term }}</b><small>{% if row.finding.meaning %}{{ row.finding.meaning }} · {% endif %}{{ row.finding.topic_name }} · {{ row.speaker }}</small></span>
+              <span class="tr-find-time">{{ row.time }}</span>
+            </button>
+          {% endfor %}
+          </div>
+          {% else %}
+          <p class="muted">No se encontraron palabras ni claves del diccionario.</p>
+          {% endif %}
+        </div>
+        <div class="tr-side-block">
+          <div class="hud-kicker">Resumen</div>
+          {% if analysis and analysis.summary %}
+          <p class="tr-summary">{{ analysis.summary }}</p>
+          <p class="tr-summary-note">{% if view.summary_ai %}Resumen hecho por IA. Revísalo contra el audio. · {% endif %}Motor: {{ view.summary_engine }}</p>
+          {% else %}
+          <p class="muted">Este audio no tiene resumen{% if not analysis %}: todavía no se analiza{% endif %}.</p>
+          {% endif %}
+        </div>
+        <div class="tr-side-block">
+          <dl class="tr-facts">
+          {% for label, value in view.meta %}
+            <dt>{{ label }}</dt><dd>{{ value }}</dd>
+          {% endfor %}
+          </dl>
+        </div>
+      </aside>
+    </div>
+  </article>
+{% endfor %}
+
+  <section class="hud-panel tr-closing">
+    <div class="hud-section-title">Cómo leer este reporte</div>
+    <ul>
+      <li>La transcripción la hizo un motor automático; los nombres, cifras y palabras dudosas se confirman escuchando el audio.</li>
+      <li>Las palabras resaltadas son las del diccionario de temas y claves del equipo, con el color de su tema; al pasar el ratón dicen qué significan. Los botones de cada tema las prenden o apagan, y «Buscar en el texto» deja solo los renglones que lo dicen.</li>
+      <li>El nivel de interés va de 0 a 100: sube con cada palabra distinta del diccionario y un poco menos con las que se repiten. Alto desde 70, medio desde 40.</li>
+      <li>El resumen extractivo junta las frases con más hallazgos; el que hace una IA se revisa contra el audio antes de usarlo.</li>
+      <li>Este archivo no se conecta a internet. El audio no viene adentro: se escucha en el transcriptor mientras se guarde (90 días).</li>
+    </ul>
+  </section>
+</main>
+<script>{{ script }}</script>
+</body>
+</html>

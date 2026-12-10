@@ -17,6 +17,7 @@ from app.api.v1.credits import router as credits_router
 from app.api.v1.dictionary import router as dictionary_router
 from app.api.v1.events import router as events_router
 from app.api.v1.health import router as health_router
+from app.api.v1.reports import router as reports_router
 
 api_router = APIRouter()
 api_router.include_router(health_router)
@@ -27,6 +28,7 @@ api_router.include_router(credits_router)
 api_router.include_router(audios_router)
 api_router.include_router(cases_router)
 api_router.include_router(dictionary_router)
+api_router.include_router(reports_router)
 api_router.include_router(events_router)
 
 # Etiquetas de OpenAPI, en el orden en que se muestran en /api/v1/docs.
@@ -69,6 +71,15 @@ OPENAPI_TAGS = [
             "Los temas y las palabras, frases y claves que se buscan en cada audio. Lo "
             "del equipo lo cambian los superusuarios; cada quien agrega claves propias "
             "(ADR-0003)."
+        ),
+    },
+    {
+        "name": "reportes",
+        "description": (
+            "El reporte de un audio o de una carpeta, en PDF (para imprimir o anexar) o "
+            "en HTML (un solo archivo que se abre sin internet). Lleva el nivel de "
+            "interés, los temas, el resumen, los hallazgos y la transcripción resaltada; "
+            "cada reporte queda en la bitácora."
         ),
     },
     {

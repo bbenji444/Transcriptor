@@ -20,7 +20,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `components/Cases/` (trayecto, coincidencias, calor) | La carpeta del transcriptor agrupa audios, no números con trayecto: se escribe propia con las mismas piezas |
 | `adapters/sources/`, `devices/`, `mail/` | Fuentes de las compañías, ficha del equipo por IMEI y correo de las automáticas |
 | `backend/alembic/versions/` | Crean el esquema del localizador. El transcriptor tiene su propia migración 0001 |
-| `adapters/reports/` (mapas, teselas, MapLibre) | Son del mapa del trayecto. Solo se traen las letras, el sello, `report.css`, `case-report.css` y `cover.py`; `render.py` y `labels.py` entraron con la copia y se quitaron en la F0 (se reescriben en la F5) |
+| `adapters/reports/` (mapas, teselas, MapLibre) | Son del mapa del trayecto. Solo se traen las letras, el sello, `report.css`, `case-report.css` y `cover.py`; `render.py` y `labels.py` entraron con la copia, se quitaron en la F0 y se reescribieron en la F5 |
 | `.env`, `backups/`, `geodata/` | Secretos y datos |
 
 ### Archivos
@@ -51,7 +51,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/app/adapters/persistence/audit_trail_repository.py` | `1f3002d3b739` | `1f3002d3b739` | idéntico | |
 | `backend/app/adapters/persistence/cases_repository.py` | `464ae91e362f` | `464ae91e362f` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma (dueña, compartir con personas, RLS); no queda nada del trayecto |
 | `backend/app/adapters/persistence/credits_repository.py` | `a6a13c3dd58c` | `a6a13c3dd58c` | adaptado | Un solo precio (minuto de audio): sin agregar ni quitar compañías |
-| `backend/app/adapters/reports/README.md` | `99a48e258e33` | `99a48e258e33` | idéntico | |
+| `backend/app/adapters/reports/README.md` | `99a48e258e33` | `99a48e258e33` | adaptado | F5: describe los archivos del reporte de audios y carpetas; sin mapas, teselas ni MapLibre |
 | `backend/app/adapters/reports/cover.py` | `a28bba14b5f4` | `a28bba14b5f4` | idéntico | |
 | `backend/app/adapters/reports/fonts/LICENSE-Barlow.txt` | `4877e0c1b66f` | `4877e0c1b66f` | idéntico | |
 | `backend/app/adapters/reports/fonts/NotoSans-Bold.ttf` | `1df075a380fc` | `1df075a380fc` | idéntico | |
@@ -68,9 +68,9 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/app/adapters/reports/fonts/orbitron-700.woff2` | `ee6acc5ad534` | `ee6acc5ad534` | idéntico | |
 | `backend/app/adapters/reports/fonts/roboto-400.woff2` | `425c0713a817` | `425c0713a817` | idéntico | |
 | `backend/app/adapters/reports/fonts/roboto-500.woff2` | `5bcc3aa180e7` | `5bcc3aa180e7` | idéntico | |
-| `backend/app/adapters/reports/labels.py` | `e72c93bd308d` | `e72c93bd308d` | quitado | Etiquetas del reporte de consultas; se reescribe en F5 |
+| `backend/app/adapters/reports/labels.py` | `e72c93bd308d` | `e72c93bd308d` | reescrito | F5: los textos del reporte de audios (estado, interés, minuto, hablante, idioma, motor), con la misma forma; no queda nada de las consultas |
 | `backend/app/adapters/reports/logos/oraculo-icon.svg` | `2a412dba3c1f` | `2a412dba3c1f` | idéntico | |
-| `backend/app/adapters/reports/render.py` | `59c53836f261` | `59c53836f261` | quitado | Arma el reporte de consultas y trayecto; se reescribe en F5 |
+| `backend/app/adapters/reports/render.py` | `59c53836f261` | `59c53836f261` | reescrito | F5: `ReportRenderer` del reporte de un audio o de una carpeta, con la misma forma (WeasyPrint que solo lee `file:` y `data:`, HTML en un solo archivo con letras en `data:`); sin mapas |
 | `backend/app/adapters/reports/templates/case-report.css` | `45df9a017566` | `45df9a017566` | idéntico | |
 | `backend/app/adapters/reports/templates/report.css` | `bff833b9e7c0` | `bff833b9e7c0` | idéntico | |
 | `backend/app/adapters/security/__init__.py` | `a6b7e6ec8741` | `a6b7e6ec8741` | idéntico | |
