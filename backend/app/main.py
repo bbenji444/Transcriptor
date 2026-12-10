@@ -42,6 +42,7 @@ from app.adapters.persistence.audios_repository import PostgresAudioStore
 from app.adapters.persistence.audit_trail_repository import PostgresAuditTrail
 from app.adapters.persistence.cases_repository import PostgresCases
 from app.adapters.persistence.credits_repository import PostgresCredits
+from app.adapters.persistence.dictionary_repository import PostgresDictionary
 from app.adapters.security.qr import SegnoQrRenderer
 from app.adapters.security.secret_box import AesGcmSecretBox
 from app.adapters.storage.audio_vault import build_vault
@@ -58,6 +59,7 @@ from app.application.use_cases.cases import ManageCases
 from app.application.use_cases.changes import ChangeHub
 from app.application.use_cases.check_health import CheckSystemHealth
 from app.application.use_cases.credits import ManageCredits
+from app.application.use_cases.dictionary import ManageDictionary
 from app.application.use_cases.login import PasswordLogin
 from app.core.config import APP_VERSION, Settings, get_settings
 from app.core.logging import configure_logging
@@ -144,7 +146,7 @@ def _wire_audios(
     credit_gate: ManageCredits,
     changes: ChangePublisherPort,
 ) -> None:
-    """Audios (subir, ver, escuchar) y carpetas (F3).
+    """Audios (subir, ver, escuchar), carpetas (F3) y diccionario (F4).
 
     La transcripción no corre aquí: la API deja el audio en la cola y el
     trabajador (``app/worker.py``) lo toma.
@@ -162,6 +164,7 @@ def _wire_audios(
         clock=_utc_now,
     )
     app.state.cases = ManageCases(PostgresCases(engine), changes)
+    app.state.dictionary = ManageDictionary(PostgresDictionary(engine), changes)
 
 
 def _close_streams_on_exit(hub: ChangeHub) -> Callable[[], None]:

@@ -83,6 +83,11 @@ _DEFAULT_WORKER_POLL_SECONDS = 2.0
 _DEFAULT_WORKER_PURGE_MINUTES = 60
 # La llave de los audios mide al menos lo mismo que la pimienta.
 _MIN_AUDIO_KEY_CHARS = 32
+# Resumen (F4, ADR-0002). Claude responde en segundos; un modelo local en CPU
+# tarda hasta un par de minutos con una llamada corta. Pasado el tiempo se usa
+# el resumen sin IA, así que el audio nunca se queda atorado.
+_DEFAULT_SUMMARY_TIMEOUT_SECONDS = 120.0
+_MAX_SUMMARY_TIMEOUT_SECONDS = 600.0
 
 # Versión de la API que se reporta en /health y en OpenAPI. Sube con cada fase
 # (CLAUDE.md §4.3: tag v0.<N>.0 al cerrar la fase N).
@@ -181,6 +186,19 @@ class Settings(BaseSettings):
     worker_poll_seconds: float = Field(default=_DEFAULT_WORKER_POLL_SECONDS, gt=0)
     worker_purge_minutes: int = Field(default=_DEFAULT_WORKER_PURGE_MINUTES, ge=1)
 
+    # --- Resumen (F4, ADR-0002) ---
+    # extractive: sin IA (siempre disponible); claude: por su API, el texto sale
+    # de la red (aprobación de Benji, CLAUDE.md §2.6); ollama: en esta máquina.
+    summarizer: Literal["extractive", "claude", "ollama"] = "extractive"
+    summary_timeout_seconds: float = Field(
+        default=_DEFAULT_SUMMARY_TIMEOUT_SECONDS, gt=0, le=_MAX_SUMMARY_TIMEOUT_SECONDS
+    )
+    anthropic_api_key: SecretStr | None = None
+    claude_model: str = "claude-sonnet-5-5"
+    ollama_url: str = "http://127.0.0.1:11434"
+    # VERIFICAR: modelo chico con buen español; se mide en la VM antes de elegirlo.
+    ollama_model: str = "qwen2.5:3b"
+
     @model_validator(mode="after")
     def _engine_keys(self) -> Self:
         """Un motor en la nube necesita su llave: sin ella, la API no arranca."""
@@ -191,6 +209,10 @@ class Settings(BaseSettings):
                 name = f"{self.transcriber.upper()}_API_KEY"
                 msg = f"TRANSCRIBER={self.transcriber} necesita {name} en .env."
                 raise ValueError(msg)
+        claude_key = self.anthropic_api_key.get_secret_value() if self.anthropic_api_key else ""
+        if self.summarizer == "claude" and not claude_key:
+            msg = "SUMMARIZER=claude necesita ANTHROPIC_API_KEY en .env."
+            raise ValueError(msg)
         return self
 
     @model_validator(mode="after")
