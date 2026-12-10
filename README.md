@@ -16,7 +16,7 @@ Desde PowerShell, en la carpeta del proyecto:
 
 ```
 wsl make bootstrap   # la primera vez: programas, base propia y dependencias; crea .env
-wsl make up          # PostgreSQL 5434, Redis 6381, API 8002 y nginx
+wsl make up          # PostgreSQL 5434, Redis 6381, API 8002, el trabajador de la cola y nginx
 ```
 
 Luego se abre <http://localhost:8082>. `wsl make status` dice qué corre; `wsl make down` lo apaga sin tocar el monitor ni el localizador.
@@ -29,6 +29,10 @@ wsl make lint        # ruff, mypy, ESLint, Prettier y tipos de TypeScript
 ```
 
 Los audios de prueba son sintéticos. Nunca se suben audios reales al repositorio.
+
+## Subir y transcribir (F3)
+
+En «Transcribir» se suelta el audio; el trabajador de la cola lo pasa al motor de `TRANSCRIBER` (Whisper local de fábrica) y la pantalla avisa en vivo hasta «Listo». Los archivos se guardan cifrados en `AUDIO_DIR` con la llave `AUDIO_KEY` (las dos las arma `make bootstrap`) y se borran a los 90 días; el texto se queda. Si el trabajador se cae, `make up` lo vuelve a levantar y lo que quedó a medias regresa a la cola.
 
 ## Prueba de motores (F2)
 
