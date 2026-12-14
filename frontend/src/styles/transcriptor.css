@@ -2340,6 +2340,38 @@ button.tr-find:hover .tr-find-time {
   color: var(--hud-ink);
 }
 
+/* 3.7 Transiciones de vista al cambiar de pantalla (`ui/viewTransition.ts`):
+   la vieja se desvanece rápido y la nueva sube 8 px. Solo el contenido: el
+   encabezado y el menú no se mueven (la raíz no se anima). El nombre se
+   pone solo mientras dura la transición: puesto siempre, haría de <main> un
+   contexto de apilamiento aparte. Un navegador sin `:active-view-transition`
+   descarta la regla y el cambio queda inmediato. Con «Reducir movimiento» ni
+   se pide la transición. */
+:root:active-view-transition main[data-seccion] {
+  view-transition-name: tr-pagina;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-old(tr-pagina) {
+  animation: tr-vt-out 0.14s ease-in both;
+}
+::view-transition-new(tr-pagina) {
+  animation: tr-vt-in 0.26s var(--hud-ease) both;
+}
+@keyframes tr-vt-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes tr-vt-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
 /* D14: con «Reducir movimiento», nada se repite ni se mueve. index.css deja
    cada animación en 1 ms, pero las infinitas (la onda de la zona para
    soltar, el radar, el destello) seguían corriendo cada milisegundo: un
