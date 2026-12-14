@@ -385,6 +385,8 @@ export const AUDIOS_PAGE_TEXTS = {
   noTopics: 'Sin temas',
   topicsOf: (names: readonly string[]) => `Temas: ${joinNames(names)}`,
   empty: 'No hay audios con estos filtros.',
+  // F7 (3.9): cuando los filtros no dejan nada.
+  clearFilters: 'Quitar filtros',
   none: 'Todavía no hay audios. Súbelos en «Transcribir».',
 } as const;
 

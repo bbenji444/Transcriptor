@@ -31,6 +31,7 @@
  * (`RetranscribeDialog`, con el costo o «no se cobra»). Mientras tanto se
  * avisa y se sigue viendo la transcripción anterior; si falla, se dice y
  * se conserva. En «Datos», los motores con su nombre y el del análisis.
+ * Mientras carga, la silueta del audio (`AudioSkeleton`), no «Cargando…».
  *
  * No hace: no sube audios ni decide a dónde se va al borrar (`onDeleted`).
  */
@@ -64,19 +65,14 @@ import {
 import { formatMexicoCity } from '../../ui/dates';
 import { profilesBySpeaker } from '../../ui/insight';
 import { audioHref, caseHref } from '../../ui/route';
-import {
-  ANALYSIS_TEXTS,
-  AUDIO_TEXTS,
-  COMMON_TEXTS,
-  REPORT_TEXTS,
-  TRANSCRIBE_TEXTS,
-} from '../../ui/texts';
+import { ANALYSIS_TEXTS, AUDIO_TEXTS, REPORT_TEXTS, TRANSCRIBE_TEXTS } from '../../ui/texts';
 import { ConfirmDelete } from '../ConfirmDelete';
 import { ReportButton } from '../Reports/ReportButton';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { Icon } from '../ui/Icon';
 import { AnalysisPanel } from './AnalysisPanel';
+import { AudioSkeleton } from './AudioSkeleton';
 import { MoveDialog, RenameDialog } from './AudioDialogs';
 import { AudioPlayback, type PlaybackHandle } from './AudioPlayback';
 import { RetranscribeDialog } from './RetranscribeDialog';
@@ -146,21 +142,23 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
     </button>
   );
 
+  if (!detail.data && !detail.error) {
+    return (
+      <section className="hud-panel tr-result tr-result--carga">
+        <AudioSkeleton kind="view" />
+        {closeButton}
+      </section>
+    );
+  }
+
   if (!detail.data) {
     const missing =
       detail.error instanceof ApiError &&
       (detail.error.status === 404 || detail.error.status === 403);
     return (
-      <section className="hud-panel tr-result tr-result--aviso" aria-busy={detail.isPending}>
-        <p
-          role={detail.error ? 'alert' : 'status'}
-          className={detail.error ? 'tr-error' : undefined}
-        >
-          {detail.error
-            ? missing
-              ? AUDIO_TEXTS.notFound
-              : detail.error.message
-            : COMMON_TEXTS.loading}
+      <section className="hud-panel tr-result tr-result--aviso">
+        <p role="alert" className="tr-error">
+          {missing ? AUDIO_TEXTS.notFound : detail.error.message}
         </p>
         {closeButton}
       </section>

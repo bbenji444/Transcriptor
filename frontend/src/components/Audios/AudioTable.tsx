@@ -14,7 +14,9 @@
  * a analizar dice «Analizando…» en su interés.
  *
  * F7: bajo el nombre, el tema de la conversación que dio la IA (cortado a
- * un renglón; completo al pasar el ratón).
+ * un renglón; completo al pasar el ratón). Mientras carga, la silueta de la
+ * lista; si los filtros no dejan nada, se dice y se ofrece «Quitar filtros»
+ * (`onClearFilters`).
  *
  * La usan «Audios» (con filtros) y una carpeta de «Casos» (sus audios).
  *
@@ -38,6 +40,8 @@ import { audioHref, goTo } from '../../ui/route';
 import { ANALYSIS_TEXTS, AUDIO_TEXTS, AUDIOS_PAGE_TEXTS, COMMON_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
+import { Icon } from '../ui/Icon';
+import { AudioSkeleton } from './AudioSkeleton';
 
 /** Los temas del audio: una cuenta de color por tema, con sus nombres para el lector de pantalla. */
 function TopicBeads({ audio }: { audio: Audio }) {
@@ -81,9 +85,16 @@ interface AudioTableProps {
   showFolder?: boolean;
   /** Qué decir si no hay ninguno. */
   emptyText: string;
+  /** Si hay filtros puestos: quitarlos (sin filtros que quitar, no se ofrece). */
+  onClearFilters?: () => void;
 }
 
-export function AudioTable({ filters, showFolder = true, emptyText }: AudioTableProps) {
+export function AudioTable({
+  filters,
+  showFolder = true,
+  emptyText,
+  onClearFilters,
+}: AudioTableProps) {
   const list = useAudioList(filters);
   const folders = useCases();
   const stages = useLiveStore((state) => state.stages);
@@ -95,12 +106,23 @@ export function AudioTable({ filters, showFolder = true, emptyText }: AudioTable
   // «Subió» sobra si solo se ven los propios.
   const showOwner = !filters.mine;
 
-  if (list.isPending) return <p className="tr-tabla-nota">{COMMON_TEXTS.loading}</p>;
+  if (list.isPending) return <AudioSkeleton kind="table" />;
   if (list.error) {
     return (
       <p role="alert" className="tr-tabla-nota tr-error">
         {list.error.message}
       </p>
+    );
+  }
+  if (audios.length === 0 && onClearFilters) {
+    return (
+      <div className="tr-tabla-nota tr-sin-resultados">
+        <Icon name="search_off" />
+        <p>{emptyText}</p>
+        <HudButton size="sm" variant="ghost" className="tr-btn" onClick={onClearFilters}>
+          {AUDIOS_PAGE_TEXTS.clearFilters}
+        </HudButton>
+      </div>
     );
   }
   if (audios.length === 0) return <p className="tr-tabla-nota">{emptyText}</p>;

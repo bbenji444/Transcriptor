@@ -28,6 +28,9 @@
  *   nombre. Las palabras de las que el motor no estaba seguro van
  *   subrayadas con puntos y dicen qué tan seguro estaba.
  *
+ * - F7: la primera vez que aparece el texto, sus renglones entran
+ *   escalonados y las rayitas de la onda crecen (auditoría 3.4; quieto con
+ *   «reducir movimiento»).
  * - F7: mientras se vuelve a transcribir (`redoPending`), se sigue viendo y
  *   escuchando la transcripción anterior.
  *
@@ -179,6 +182,12 @@ function flash(row: HTMLElement): void {
  * entran con el mismo retraso que este (auditoría 3.4).
  */
 const STAGGER_ROWS = 16;
+/**
+ * Cuándo se quita la entrada escalonada aunque no haya avisado el último
+ * renglón (sin animaciones no avisa): el último empieza a los 16 × 30 +
+ * 120 ms y dura 360 ms (`tr-seg-in` en transcriptor.css), unos 960 ms.
+ */
+const ENTERING_MAX_MS = 1000;
 
 interface SegmentRowProps {
   segment: Segment;
@@ -336,6 +345,9 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     [segments, total, audio.id],
   );
   const strips = useMemo(() => speakerStrips(segments, total), [segments, total]);
+  // La entrada escalonada solo la primera vez que se ve el texto: después
+  // (al sonar, al volver a analizar) los renglones ya están quietos.
+  const [entering, setEntering] = useState(true);
 
   // Mientras suena, el tiempo se lee del reproductor unas 10 veces por segundo.
   useEffect(() => {
@@ -464,6 +476,16 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
   const showText = textReady && segments.length > 0;
   const note = status === 'done' || showText ? null : waitingNote(status);
 
+  useEffect(() => {
+    if (!showText || !entering) return;
+    const timer = window.setTimeout(() => {
+      setEntering(false);
+    }, ENTERING_MAX_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [showText, entering]);
+
   return (
     <div className="tr-playback">
       {audio.playable && (
@@ -523,7 +545,12 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
                 // Las rayitas no cambian de lugar: su posición es su llave.
                 key={index}
                 className={index < reached ? 'on' : undefined}
-                style={{ height: `${String(Math.round(height * PERCENT))}%` }}
+                style={
+                  {
+                    height: `${String(Math.round(height * PERCENT))}%`,
+                    '--k': index,
+                  } as CSSProperties
+                }
               />
             ))}
           </div>
@@ -588,8 +615,12 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
       {showText && (
         <ol
           ref={list}
-          className="tr-transcript"
+          className={entering ? 'tr-transcript is-entering' : 'tr-transcript'}
           aria-label={AUDIO_TEXTS.transcriptLabel}
+          onAnimationEnd={(event) => {
+            // Terminó de entrar el último renglón: ya no hace falta la clase.
+            if (event.target === event.currentTarget.lastElementChild) setEntering(false);
+          }}
           onWheel={() => {
             movedByHand.current = Date.now();
           }}

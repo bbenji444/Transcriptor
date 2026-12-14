@@ -313,6 +313,28 @@ describe('AudioPlayback', () => {
     expect(screen.queryByText(/Se está transcribiendo/)).toBeNull();
   });
 
+  it('F7: el texto entra escalonado solo la primera vez', () => {
+    vi.useFakeTimers();
+    try {
+      renderDone();
+      const list = screen.getByRole('list', { name: 'Transcripción por hablante' });
+      expect(list.className).toBe('tr-transcript is-entering');
+      expect(rows()[2]?.getAttribute('style')).toContain('--i: 2');
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(list.className).toBe('tr-transcript');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('F7: cada rayita de la onda sabe su lugar, para crecer en orden', () => {
+    const { container } = renderDone();
+    const bars = container.querySelectorAll('.tr-wave-bars i');
+    expect(bars[5]?.getAttribute('style')).toContain('--k: 5');
+  });
+
   it('F7: mientras se separan hablantes, lo dice', () => {
     render(
       <AudioPlayback

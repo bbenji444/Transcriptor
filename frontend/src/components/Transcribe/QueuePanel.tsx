@@ -38,9 +38,10 @@ import {
 } from '../../ui/audios';
 import { formatElapsed } from '../../ui/elapsed';
 import { sectionHref } from '../../ui/route';
-import { COMMON_TEXTS, TRANSCRIBE_TEXTS } from '../../ui/texts';
+import { TRANSCRIBE_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
+import { AudioSkeleton } from '../Audios/AudioSkeleton';
 import { HudPanel } from '../ui/HudPanel';
 import { Icon } from '../ui/Icon';
 
@@ -264,7 +265,7 @@ export function QueuePanel({ selectedId, onSelect, onFinished }: QueuePanelProps
           {queue.error.message}
         </p>
       )}
-      {queue.isPending && !queue.error && <p className="tr-queue-nota">{COMMON_TEXTS.loading}</p>}
+      {queue.isPending && !queue.error && <AudioSkeleton kind="queue" />}
       {!queue.isPending && empty && <p className="tr-queue-nota">{TRANSCRIBE_TEXTS.queueEmpty}</p>}
       {!empty && (
         <ul>

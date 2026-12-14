@@ -2001,3 +2001,140 @@ button.tr-dict-topic {
   width: 18px;
   height: 18px;
 }
+
+/* 3.4 El texto entra escalonado la primera vez y la onda crece. */
+@media (prefers-reduced-motion: no-preference) {
+  .tr-transcript.is-entering .tr-seg {
+    animation: tr-seg-in 0.36s var(--hud-ease) both;
+    animation-delay: calc(min(var(--i, 0), 16) * 30ms + 120ms);
+  }
+  .tr-wave-bars i {
+    transform-origin: center;
+    animation: tr-bar-in 0.5s var(--hud-ease) both;
+    animation-delay: calc(var(--k, 0) * 6ms);
+  }
+}
+@keyframes tr-seg-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+@keyframes tr-bar-in {
+  from {
+    transform: scaleY(0.15);
+    opacity: 0.3;
+  }
+}
+
+/* 3.5 Medidor: el anillo termina junto con la cifra (COUNT_UP_MS = 900). */
+.tr-level-gauge .fill {
+  animation: tr-gauge 0.9s var(--hud-ease) 0s forwards;
+}
+.tr-level-gauge b {
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-level-word {
+    animation: hud-rise 0.4s var(--hud-ease) 0.9s both;
+  }
+}
+
+/* 3.6 Esqueletos: la forma de lo que va a aparecer, con un brillo que pasa. */
+.tr-skel {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(0 210 255 / 0.06);
+}
+.tr-skel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(0 210 255 / 0.09), transparent);
+  transform: translateX(-100%);
+  animation: hud-shine 1.4s linear infinite;
+}
+.tr-skel--titulo {
+  width: min(60%, 22rem);
+  height: 16px;
+}
+.tr-skel--linea {
+  height: 10px;
+  margin: 12px 0;
+}
+.tr-skel--linea:nth-child(3n) {
+  width: 72%;
+}
+.tr-skel--onda {
+  height: 48px;
+  margin: 18px 0 8px;
+}
+.tr-skel--chip {
+  width: 64px;
+  height: 18px;
+}
+.tr-skel-audio {
+  padding: 18px 20px 20px;
+}
+.tr-skel-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.tr-skel-cola {
+  padding: 8px 20px;
+}
+.tr-skel-renglon {
+  padding: 8px 0;
+}
+.tr-skel-renglon .tr-skel--linea {
+  margin: 8px 0 0;
+}
+.tr-skel-fila td {
+  padding-block: 4px;
+}
+.tr-result--carga {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.tr-result--carga > .tr-skel-audio {
+  flex: 1;
+  min-width: 0;
+}
+.tr-result--carga > .hud-icon-btn {
+  margin: 14px 16px 0 0;
+}
+
+/* 3.9 Sin resultados con filtros: el ícono, la frase y «Quitar filtros». */
+.tr-sin-resultados {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.tr-sin-resultados > .hud-icon {
+  color: var(--hud-muted);
+  font-size: 28px;
+}
+.tr-sin-resultados > p {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-skel::after {
+    display: none;
+  }
+  .tr-voz-barra i,
+  .tr-turnos i {
+    animation: none;
+  }
+  /* La regla de 3.5 va después de la de F4: hay que apagarla otra vez. */
+  .tr-level-gauge .fill {
+    animation: none;
+    stroke-dashoffset: var(--gauge-offset, 18);
+  }
+}

@@ -43,6 +43,7 @@ import { formatMexicoCity } from '../../ui/dates';
 import { profilesBySpeaker, speakerTitle } from '../../ui/insight';
 import { ANALYSIS_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
+import { CountUp } from '../ui/CountUp';
 import { Icon } from '../ui/Icon';
 import { AiTopicsBlock } from './AiTopicsBlock';
 import { CodeSuggestionsBlock } from './CodeSuggestionsBlock';
@@ -54,7 +55,10 @@ const GAUGE_STROKE = 3;
 /** El medidor mide de 0 a 100 (`--gauge-offset` en transcriptor.css). */
 const GAUGE_LENGTH = 100;
 
-/** El medidor circular del nivel con su número al centro. */
+/**
+ * El medidor circular del nivel con su número al centro. El número sube
+ * hasta su valor (`CountUp`, 900 ms) al mismo paso que el anillo.
+ */
 function Gauge({ analysis }: { analysis: AudioAnalysis }) {
   const word = ANALYSIS_TEXTS.levels[analysis.label];
   return (
@@ -83,7 +87,9 @@ function Gauge({ analysis }: { analysis: AudioAnalysis }) {
           pathLength={GAUGE_LENGTH}
         />
       </svg>
-      <b aria-hidden="true">{analysis.level}</b>
+      <b aria-hidden="true">
+        <CountUp value={analysis.level} />
+      </b>
     </div>
   );
 }
