@@ -7,7 +7,8 @@
   detectadas y palabras dudosas, sus hallazgos con el hablante, sus temas y
   su medidor; y, si la IA lo analizó (F7), el tema de la conversación, el
   papel de cada hablante, los temas para la fiscalía, las posibles claves y
-  los lugares y horas que se mencionan;
+  los lugares y horas que se mencionan; y los renglones corregidos a mano
+  (F7, parte 2) con quién y cuándo, y la nota del encabezado;
 - ``case_topics``: los temas de toda la carpeta (en cuántos audios salió
   cada uno);
 - ``gauge_svg``: el medidor circular del nivel de interés, como el de la
@@ -29,6 +30,8 @@ from app.adapters.reports.labels import (
     category_name,
     clock_text,
     count_text,
+    edited_by_text,
+    edited_note,
     engine_name,
     interest_text,
     language_name,
@@ -150,6 +153,8 @@ class LineView:
         pieces: El texto partido en normal, palabras detectadas y dudosas.
         marked: Si trae alguna palabra detectada.
         doubtful: Si trae alguna palabra dudosa.
+        edited: Si una persona lo corrigió a mano (F7, parte 2).
+        edited_by: «Por Ana el 14/12/2026 13:05», o vacío si no se corrigió.
     """
 
     index: int
@@ -160,6 +165,8 @@ class LineView:
     pieces: tuple[Piece, ...]
     marked: bool
     doubtful: bool
+    edited: bool = False
+    edited_by: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -286,6 +293,8 @@ class AudioView:
         times: Las fechas y horas mencionadas.
         insight_engine: El motor de la IA, como se lee.
         discarded: Cuántos datos de la IA no estaban en el texto.
+        edited_note: «2 renglones corregidos a mano; …», o vacío si ninguno
+            (F7, parte 2).
     """
 
     detail: AudioDetail
@@ -319,6 +328,7 @@ class AudioView:
     times: tuple[MentionView, ...] = ()
     insight_engine: str = ""
     discarded: int = 0
+    edited_note: str = ""
 
 
 # El fondo del medidor: la línea tenue de la pantalla y un gris claro en papel.
@@ -344,6 +354,7 @@ def _meta(detail: AudioDetail) -> tuple[tuple[str, str], ...]:
 
 def _line(index: int, segment: Segment, findings: Sequence[FindingView], title: str) -> LineView:
     pieces = transcript_pieces(segment.text, findings, segment.doubts)
+    edit = segment.edit
     return LineView(
         index=index,
         time=clock_text(segment.start),
@@ -353,6 +364,8 @@ def _line(index: int, segment: Segment, findings: Sequence[FindingView], title: 
         pieces=pieces,
         marked=any(piece.finding for piece in pieces),
         doubtful=any(piece.doubt for piece in pieces),
+        edited=edit is not None,
+        edited_by=edited_by_text(edit.editor_name, edit.edited_at) if edit else "",
     )
 
 
@@ -500,6 +513,7 @@ def audio_view(detail: AudioDetail) -> AudioView:
         summary_engine=engine_name(analysis.summary_engine) if analysis else "—",
         status=status_name(detail.audio.status),
         speakers=speakers.views(),
+        edited_note=edited_note(detail.edited_segments) if detail.edited_segments else "",
     )
     return _with_insight(view, insight, analysis.summary_engine if analysis else "", speakers)
 

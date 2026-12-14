@@ -98,6 +98,9 @@
     {% endfor %}
     </tr>
   </table>
+  {% if view.edited_note %}
+  <p class="nota-corregidos">{{ view.edited_note }}</p>
+  {% endif %}
 
   {% if view.has_insight %}
   <div class="keep tema t-{{ view.category_color }}">
@@ -235,9 +238,9 @@
     <tbody>
     {% for line in view.lines %}
       <tr{% if line.marked %} class="marked"{% endif %}>
-        <td class="time">{{ line.time }}</td>
+        <td class="time">{{ line.time }}{% if line.edited %}<span class="corregido">corregido a mano</span>{% endif %}</td>
         <td class="speaker"><span class="voz" style="background: {{ line.color }}"></span>{{ line.speaker }}</td>
-        <td class="said">{% for piece in line.pieces %}{% if piece.doubt %}<span class="duda">{% endif %}{% if piece.finding %}<span class="mark t-{{ piece.finding.color | topic_color }}">{{ piece.text }}</span>{% else %}{{ piece.text }}{% endif %}{% if piece.doubt %}</span>{% endif %}{% endfor %}</td>
+        <td class="said">{% for piece in line.pieces %}{% if piece.doubt %}<span class="duda">{% endif %}{% if piece.finding %}<span class="mark t-{{ piece.finding.color | topic_color }}">{{ piece.text }}</span>{% else %}{{ piece.text }}{% endif %}{% if piece.doubt %}</span>{% endif %}{% endfor %}{% if line.edited %}<span class="corregido-por">{{ line.edited_by }}</span>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>
@@ -260,6 +263,7 @@
     <li>El nivel de interés va de 0 a 100: sube con cada palabra distinta del diccionario y un poco menos con las que se repiten. Alto desde 70, medio desde 40.</li>
     <li>El resumen extractivo junta las frases con más hallazgos; el que hace una IA se revisa contra el audio antes de usarlo.</li>
     <li>Lo marcado con «IA» (tema, papeles, temas para la fiscalía y posibles claves) lo propone una IA a partir del texto. Cada cita se buscó en la transcripción y lo que no estaba se descartó; aun así, se revisa contra el audio. La valoración de la IA va aparte del nivel del diccionario.</li>
+    <li>Los renglones con la marca «corregido a mano» los corrigió una persona del equipo (abajo del texto dice quién y cuándo); el reporte trae el texto corregido y el original de la máquina se conserva en el sistema.</li>
     <li>El audio se guarda 90 días; el texto, el análisis y este reporte se pueden volver a generar después.</li>
   </ul>
 </section>

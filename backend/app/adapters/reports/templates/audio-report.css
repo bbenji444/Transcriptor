@@ -509,6 +509,35 @@ table.transcript td.time {
   width: 34pt;
 }
 
+/* «Corregido a mano» (F7, parte 2): el ámbar de papel (view.PALETTE), en
+   rectángulo de esquinas chicas como los chips; quién y cuándo van abajo
+   del texto, porque el papel no tiene tooltip. */
+.corregido {
+  display: block;
+  margin-top: 2pt;
+  padding: 0.5pt 1.5pt;
+  border: 0.6pt solid #a05f00;
+  border-radius: var(--corner);
+  font: 500 5.2pt/1.25 var(--text);
+  color: #a05f00;
+}
+
+.corregido-por {
+  display: block;
+  margin-top: 1.5pt;
+  font-size: 6.4pt;
+  color: var(--muted);
+}
+
+/* La nota del encabezado: cuántos renglones se corrigieron a mano. */
+.nota-corregidos {
+  margin: 6pt 0 0;
+  padding-left: 5pt;
+  border-left: 1.2pt solid #a05f00;
+  font-size: 7.5pt;
+  color: var(--label);
+}
+
 /* Más ancha desde la F7: «A · Quien contesta» parte en dos renglones en
    vez de salirse de la columna. */
 table.transcript td.speaker {

@@ -9,7 +9,9 @@
 - lo que escribió una persona (nombres, notas) entra escapado;
 - F7: con la IA, el tema, los hablantes con su papel, los temas para la
   fiscalía, las posibles claves y las palabras dudosas; sin la IA, ninguno
-  de sus bloques.
+  de sus bloques;
+- F7, parte 2: el renglón corregido a mano lleva su marca (con quién y
+  cuándo) y el encabezado del audio dice cuántos se corrigieron.
 """
 
 import io
@@ -24,6 +26,8 @@ from app.adapters.reports.labels import (
     category_name,
     clock_text,
     discarded_text,
+    edited_by_text,
+    edited_note,
     engine_name,
     interest_text,
     language_name,
@@ -38,7 +42,9 @@ from app.adapters.reports.render import ReportRenderer, csp_hash, inline_safe
 from app.adapters.reports.view import audio_view, case_topics, gauge_svg
 from app.application.use_cases.analysis import FALLBACK_SUFFIX
 from app.domain.analysis import InterestLabel
+from app.domain.audios import AudioDetail
 from app.domain.insight import Confidence, CrimeCategory, SpeakerProfile, SpeakerRole
+from app.domain.transcription import ManualEdit
 from tests.unit.report_data import (
     WHEN,
     audio_report,
@@ -323,3 +329,76 @@ def test_las_palabras_de_la_ia() -> None:
     assert (percent_text(0.125), percent_text(1.7), percent_text(-1)) == ("13 %", "100 %", "0 %")
     assert discarded_text(1) == "Se descartó 1 dato de la IA que no estaba en el texto."
     assert discarded_text(3) == "Se descartaron 3 datos de la IA que no estaban en el texto."
+
+
+def _corrected() -> AudioDetail:
+    """El audio de siempre con el segundo renglón corregido a mano por Luis."""
+    found = detail()
+    first, second = found.segments
+    edit = ManualEdit(4, "Luis Gómez", WHEN, "Sí, lo tenemos en la casa.", "A")
+    return replace(found, segments=(first, replace(second, edit=edit)))
+
+
+def test_la_vista_marca_el_renglon_corregido() -> None:
+    view = audio_view(_corrected())
+
+    assert [(line.edited, line.edited_by) for line in view.lines] == [
+        (False, ""),
+        (True, "Por Luis Gómez el 09/12/2026 14:30"),
+    ]
+    assert view.edited_note == (
+        "1 renglón corregido a mano; el texto original de la máquina se conserva en el sistema."
+    )
+    assert audio_view(detail()).edited_note == ""
+
+
+def test_el_pdf_marca_el_renglon_corregido_y_lo_dice_arriba(renderer: ReportRenderer) -> None:
+    report = audio_report(_corrected())
+
+    markup = renderer.pdf_markup(report)
+    text = " ".join(_pdf_text(renderer.pdf(report)).split())
+
+    body = _body(markup)
+    assert body.count('<span class="corregido">corregido a mano</span>') == 1
+    assert '<span class="corregido-por">Por Luis Gómez el 09/12/2026 14:30</span>' in body
+    assert '<p class="nota-corregidos">1 renglón corregido a mano;' in body
+    # La nota va en el encabezado del audio, antes de la transcripción.
+    assert body.index("nota-corregidos") < body.index("Transcripción por hablante")
+    assert "casa de seguridad" in text
+    assert "corregido a mano" in text
+    assert "Por Luis Gómez el 09/12/2026 14:30" in text
+    # El texto de la máquina no sale en el reporte: se conserva en el sistema.
+    assert "lo tenemos en la casa." not in text
+
+
+def test_el_html_marca_el_renglon_corregido_con_su_tooltip(renderer: ReportRenderer) -> None:
+    page = _body(renderer.html(audio_report(_corrected())))
+
+    assert page.count('class="tr-corregido"') == 1
+    assert (
+        '<span class="tr-corregido" tabindex="0" title="Por Luis Gómez el 09/12/2026 14:30">'
+        "corregido a mano"
+    ) in page
+    assert '<p class="tr-corregidos">1 renglón corregido a mano;' in page
+    # La marca va junto al tiempo del segundo renglón, no en el primero.
+    second = page.index('id="audio-1-l1"')
+    assert page.index("tr-corregido", page.index('id="audio-1-l0"')) > second
+
+
+def test_sin_correcciones_no_hay_marca_ni_nota(renderer: ReportRenderer) -> None:
+    pdf = _body(renderer.pdf_markup(audio_report()))
+    page = _body(renderer.html(audio_report()))
+
+    assert 'class="corregido"' not in pdf
+    assert "nota-corregidos" not in pdf
+    assert 'class="tr-corregido"' not in page
+    assert "tr-corregidos" not in page
+
+
+def test_las_palabras_de_la_correccion() -> None:
+    assert edited_by_text("Ana", WHEN) == "Por Ana el 09/12/2026 14:30"
+    assert edited_by_text("", WHEN) == "Por — el 09/12/2026 14:30"
+    assert edited_note(1).startswith("1 renglón corregido a mano; ")
+    assert edited_note(3) == (
+        "3 renglones corregidos a mano; el texto original de la máquina se conserva en el sistema."
+    )

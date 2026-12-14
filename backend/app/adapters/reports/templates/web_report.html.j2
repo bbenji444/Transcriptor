@@ -115,6 +115,7 @@
         <span class="hud-chip">{{ audio.created_at | mx_datetime }}</span>
         {% if not is_case and data.case %}<span class="hud-chip">{{ data.case.name }}</span>{% endif %}
       </div>
+      {% if view.edited_note %}<p class="tr-corregidos">{{ view.edited_note }}</p>{% endif %}
     </div>
     {% if view.has_insight %}
     <section class="tr-tema t-{{ view.category_color }}" aria-labelledby="{{ view.anchor }}-tema">
@@ -169,7 +170,7 @@
         <div class="tr-transcript">
         {% for line in view.lines %}
           <div class="tr-seg{% if line.marked %} marked{% endif %}" id="{{ view.anchor }}-l{{ line.index }}" style="--hab: {{ line.color }}" data-line>
-            <span class="tr-seg-time">{{ line.time }}</span>
+            <span class="tr-seg-time">{{ line.time }}{% if line.edited %}<span class="tr-corregido" tabindex="0" title="{{ line.edited_by }}">corregido a mano<span class="tr-corregido-por">. {{ line.edited_by }}</span></span>{% endif %}</span>
             <span class="tr-speaker">{{ line.speaker }}</span>
             <p>{% for piece in line.pieces %}{% if piece.doubt %}<span class="tr-duda" title="Palabra dudosa">{% endif %}{% if piece.finding %}<span class="tr-mark t-{{ piece.finding.color | topic_color }}" data-topic="{{ piece.finding.topic_name }}" data-clave="{{ piece.finding.term }}{% if piece.finding.meaning %} = {{ piece.finding.meaning }}{% endif %} · {{ piece.finding.topic_name }}">{{ piece.text }}</span>{% else %}{{ piece.text }}{% endif %}{% if piece.doubt %}</span>{% endif %}{% endfor %}</p>
           </div>
@@ -281,6 +282,7 @@
       <li>El nivel de interés va de 0 a 100: sube con cada palabra distinta del diccionario y un poco menos con las que se repiten. Alto desde 70, medio desde 40.</li>
       <li>El resumen extractivo junta las frases con más hallazgos; el que hace una IA se revisa contra el audio antes de usarlo.</li>
       <li>Lo marcado con «IA» (tema, papeles, temas para la fiscalía y posibles claves) lo propone una IA a partir del texto. Cada cita se buscó en la transcripción y lo que no estaba se descartó; aun así, se revisa contra el audio. La valoración de la IA va aparte del nivel del diccionario.</li>
+      <li>Los renglones con la marca «corregido a mano» los corrigió una persona del equipo; al pasar el ratón dice quién y cuándo. El texto es el corregido y el original de la máquina se conserva en el sistema.</li>
       <li>Cada hablante tiene su color; las palabras con subrayado punteado son las que el motor escribió con poca seguridad.</li>
       <li>Este archivo no se conecta a internet. El audio no viene adentro: se escucha en el transcriptor mientras se guarde (90 días).</li>
     </ul>

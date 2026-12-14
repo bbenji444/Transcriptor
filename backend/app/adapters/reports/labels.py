@@ -5,7 +5,8 @@ Los rótulos son los de ``frontend/src/ui/texts.ts`` («Hablante A»,
 Las fechas van en hora de la Ciudad de México. Lo de la IA (F7): las
 categorías, los papeles, la confianza y el color de cada hablante, con los
 textos de ``INSIGHT_TEXTS`` y los colores de ``ui/insight.ts`` y
-``ui/audios.ts``.
+``ui/audios.ts``. La corrección a mano (F7, parte 2): la marca de cada
+renglón corregido y la nota del encabezado.
 
 No hace: no decide qué va en el reporte ni lo dibuja.
 """
@@ -297,6 +298,33 @@ def summary_by_ai(engine: str) -> bool:
         quedó como respaldo porque la IA no respondió.
     """
     return engine != "" and not engine.startswith(_EXTRACTIVE)
+
+
+def edited_by_text(name: str, when: datetime) -> str:
+    """Quién corrigió un renglón y cuándo, como el tooltip de la pantalla.
+
+    Args:
+        name: El nombre de quien lo corrigió (vacío si ya no está).
+        when: Cuándo (con zona).
+
+    Returns:
+        «Por Ana López el 14/12/2026 13:05».
+    """
+    return f"Por {name or '—'} el {mexico_datetime(when)}"
+
+
+def edited_note(count: int) -> str:
+    """La nota del encabezado de un audio con renglones corregidos a mano.
+
+    Args:
+        count: Cuántos renglones (1 o más).
+
+    Returns:
+        «2 renglones corregidos a mano; el texto original de la máquina se
+        conserva en el sistema.» o su singular.
+    """
+    lines = count_text(count, "renglón corregido", "renglones corregidos")
+    return f"{lines} a mano; el texto original de la máquina se conserva en el sistema."
 
 
 def count_text(count: int, one: str, many: str) -> str:
