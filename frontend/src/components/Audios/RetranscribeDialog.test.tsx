@@ -15,12 +15,18 @@ afterEach(() => {
   cleanup();
 });
 
-function renderDialog(free: boolean, pending = false) {
+function renderDialog(
+  free: boolean,
+  pending = false,
+  engine = ENGINE,
+  separatesSpeakers: boolean | null = true,
+) {
   const onConfirm = vi.fn();
   const onClose = vi.fn();
   render(
     <RetranscribeDialog
-      engine={ENGINE}
+      engine={engine}
+      separatesSpeakers={separatesSpeakers}
       cost={2}
       free={free}
       pending={pending}
@@ -35,13 +41,32 @@ describe('RetranscribeDialog', () => {
   it('a la dueña le dice con qué motor y cuánto cuesta', () => {
     renderDialog(false);
     expect(screen.getByRole('dialog', { name: '¿Volver a transcribir?' })).toBeTruthy();
+    // Solo el proveedor: el modelo completo va en «Datos».
     expect(
       screen.getByText(
-        /Se transcribe otra vez con OpenAI \(gpt-transcribe \+ gpt-4o-transcribe-diarize\)/,
+        'Se transcribe otra vez con OpenAI, separando hablantes, y se vuelve a analizar.',
       ),
     ).toBeTruthy();
+    expect(screen.queryByText(/gpt-/)).toBeNull();
     expect(screen.getByText(/^Cuesta 2 créditos, como un audio nuevo/)).toBeTruthy();
     expect(screen.queryByText(/no se le cobra a nadie/)).toBeNull();
+  });
+
+  it('con un motor que no separa hablantes no lo promete', () => {
+    renderDialog(false, false, 'whisper/large-v3-turbo', false);
+    expect(
+      screen.getByText(
+        'Se transcribe otra vez con Whisper local, que no separa hablantes, y se vuelve a analizar.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/separando hablantes/)).toBeNull();
+  });
+
+  it('si no se sabe el motor tampoco promete hablantes', () => {
+    renderDialog(false, false, '', null);
+    expect(
+      screen.getByText('Se transcribe otra vez con el motor de hoy y se vuelve a analizar.'),
+    ).toBeTruthy();
   });
 
   it('a un superusuario en un audio ajeno le dice que no se cobra', () => {

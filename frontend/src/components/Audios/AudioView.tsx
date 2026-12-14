@@ -53,6 +53,7 @@ import { useLiveStore } from '../../store/live';
 import { INTEREST_TONE, isReanalyzing } from '../../ui/analysis';
 import {
   engineLabel,
+  engineProvider,
   formatDate,
   formatSeconds,
   formatSize,
@@ -178,7 +179,9 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
   };
   const canRetranscribe =
     status === 'done' && audio.playable && !audio.redoPending && (audio.mine || superuser);
-  const engineToday = engineLabel(limits.data?.engine ?? '') || AUDIO_TEXTS.engineToday;
+  // En la pregunta y el aviso, solo el proveedor; el modelo va en «Datos».
+  const engineToday = engineProvider(limits.data?.engine ?? '') || AUDIO_TEXTS.engineToday;
+  const separatesToday = limits.data?.separatesSpeakers ?? null;
   const actionError = retry.error ?? remove.error ?? analyze.error ?? retranscribe.error;
 
   return (
@@ -248,7 +251,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
               variant="ghost"
               className="tr-btn"
               aria-label={AUDIO_TEXTS.retranscribeLabel(audio.name)}
-              title={AUDIO_TEXTS.retranscribeBody(engineToday)}
+              title={AUDIO_TEXTS.retranscribeBody(engineToday, separatesToday)}
               disabled={retranscribe.isPending}
               onClick={() => {
                 setDialog('retranscribe');
@@ -436,6 +439,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
       {dialog === 'retranscribe' && (
         <RetranscribeDialog
           engine={limits.data?.engine ?? ''}
+          separatesSpeakers={separatesToday}
           cost={audio.cost}
           free={superuser && !audio.mine}
           pending={retranscribe.isPending}

@@ -1,7 +1,7 @@
 /**
  * «¿Volver a transcribir?» (F7, ADR-0007): antes de mandar otra vez el audio
- * al motor de hoy se dice con qué motor, que se separan hablantes y se
- * vuelve a analizar, y cuánto cuesta: a la dueña, como un audio nuevo (se
+ * al motor de hoy se dice con qué proveedor (sin el modelo, que va en
+ * «Datos»), si separa hablantes y que se vuelve a analizar, y cuánto cuesta: a la dueña, como un audio nuevo (se
  * cobra al terminar; si falla, no se cobra y se queda la transcripción de
  * ahora); a un superusuario en un audio ajeno, nada.
  *
@@ -9,7 +9,7 @@
  * errores junto a los de las demás acciones. No hace: no decide quién puede
  * pedirlo (el botón solo se ofrece a quien puede, y el servidor lo revisa).
  */
-import { engineLabel } from '../../ui/audios';
+import { engineProvider } from '../../ui/audios';
 import { AUDIO_TEXTS } from '../../ui/texts';
 import { Modal } from '../Deliveries/Modal';
 import { HudButton } from '../ui/HudButton';
@@ -17,6 +17,8 @@ import { HudButton } from '../ui/HudButton';
 interface RetranscribeDialogProps {
   /** El motor que transcribe hoy (`AudioLimits.engine`), o vacío si no se sabe. */
   engine: string;
+  /** Si ese motor separa hablantes (`AudioLimits.separatesSpeakers`). */
+  separatesSpeakers: boolean | null;
   /** Lo que costó el audio (lo mismo que cuesta transcribirlo de nuevo). */
   cost: number;
   /** Un superusuario en un audio ajeno: no se le cobra a nadie. */
@@ -29,6 +31,7 @@ interface RetranscribeDialogProps {
 
 export function RetranscribeDialog({
   engine,
+  separatesSpeakers,
   cost,
   free,
   pending,
@@ -41,7 +44,10 @@ export function RetranscribeDialog({
   return (
     <Modal title={AUDIO_TEXTS.retranscribeTitle} onClose={onClose} onEnter={confirm}>
       <p className="text-sm text-slate-300">
-        {AUDIO_TEXTS.retranscribeBody(engineLabel(engine) || AUDIO_TEXTS.engineToday)}
+        {AUDIO_TEXTS.retranscribeBody(
+          engineProvider(engine) || AUDIO_TEXTS.engineToday,
+          separatesSpeakers,
+        )}
       </p>
       <p className="tr-campo-nota">
         {free ? AUDIO_TEXTS.retranscribeFree : AUDIO_TEXTS.retranscribeCost(cost)}

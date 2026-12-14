@@ -338,8 +338,13 @@ export const AUDIO_TEXTS = {
   retranscribe: 'Volver a transcribir',
   retranscribeLabel: (name: string) => `Volver a transcribir «${name}»`,
   retranscribeTitle: '¿Volver a transcribir?',
-  retranscribeBody: (engine: string) =>
-    `Se transcribe otra vez con ${engine}, separando hablantes, y se vuelve a analizar.`,
+  // `speakers`: si el motor de hoy separa hablantes (`null`: no se sabe).
+  retranscribeBody: (engine: string, speakers: boolean | null) =>
+    speakers === true
+      ? `Se transcribe otra vez con ${engine}, separando hablantes, y se vuelve a analizar.`
+      : speakers === false
+        ? `Se transcribe otra vez con ${engine}, que no separa hablantes, y se vuelve a analizar.`
+        : `Se transcribe otra vez con ${engine} y se vuelve a analizar.`,
   retranscribeCost: (cost: number) =>
     `Cuesta ${credits(cost)}, como un audio nuevo. Se cobra al terminar; si falla, no se cobra y se queda la transcripción de ahora.`,
   retranscribeFree: 'Lo pides como superusuario: no se le cobra a nadie.',
