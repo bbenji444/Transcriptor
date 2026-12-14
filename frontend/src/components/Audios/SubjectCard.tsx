@@ -10,7 +10,7 @@
  * - a un lado, la categoría con su color, la valoración propia de la IA
  *   (aparte del nivel del diccionario, con su motivo al pasar el ratón) y
  *   los hablantes de los que se sabe su papel o su apodo;
- * - abajo, quién lo hizo («Análisis por IA (…) · revísalo contra el audio»)
+ * - abajo, quién lo hizo («Análisis por IA: … · revísalo contra el audio»)
  *   y cuántos datos se descartaron por no estar en el texto.
  *
  * La usa `AudioView`. No hace: no pide nada ni mueve el reproductor (avisa

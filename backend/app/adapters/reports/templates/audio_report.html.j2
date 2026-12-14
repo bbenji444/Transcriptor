@@ -107,7 +107,7 @@
     <p class="tema-text"><span class="chip">{{ view.category_name }}</span> <b>{{ view.ai_level_text }}</b>{% if view.ai_level_reason %}: {{ view.ai_level_reason }}{% endif %} <span class="muted">(aparte del nivel del diccionario)</span></p>
     {% if view.places %}<p class="tema-text"><b>Lugares:</b> {% for item in view.places %}{{ item.text }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
     {% if view.times %}<p class="tema-text"><b>Fechas y horas:</b> {% for item in view.times %}{{ item.text }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
-    <p class="summary-note">Análisis hecho por IA ({{ view.insight_engine }}). Revísalo contra el audio.{% if view.discarded %} {{ view.discarded | discarded }}{% endif %}</p>
+    <p class="summary-note">Análisis hecho por IA: {{ view.insight_engine }}. Revísalo contra el audio.{% if view.discarded %} {{ view.discarded | discarded }}{% endif %}</p>
   </div>
   {% endif %}
 

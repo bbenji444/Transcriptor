@@ -89,7 +89,7 @@ describe('SubjectCard', () => {
       'Hablan de una entrega en clave. · Es aparte del nivel del diccionario.',
     );
     expect(
-      screen.getByText(/Análisis por IA \(OpenAI \(gpt-6-luna\)\) · revísalo contra el audio/),
+      screen.getByText(/Análisis por IA: OpenAI \(gpt-6-luna\) · revísalo contra el audio/),
     ).toBeTruthy();
   });
 

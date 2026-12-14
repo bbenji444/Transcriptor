@@ -228,7 +228,8 @@ def test_pdf_lleva_tema_hablantes_temas_ia_y_claves(renderer: ReportRenderer) ->
     assert '<div class="keep tema t-amber">' in markup
     assert "Cobro de cuota por una entrega" in markup
     assert "IA: Alto" in markup
-    assert "Análisis hecho por IA (OpenAI (gpt-6-luna))" in markup
+    # Sin paréntesis dobles: el motor ya trae su modelo entre paréntesis.
+    assert "Análisis hecho por IA: OpenAI (gpt-6-luna). Revísalo" in markup
     assert "Se descartaron 2 datos de la IA que no estaban en el texto." in markup
     assert "<b>Lugares:</b> la casa de seguridad (00:04)" in markup
     assert "Nivel calculado con el diccionario" in markup
@@ -263,6 +264,7 @@ def test_html_lleva_banda_de_tema_y_leyenda(renderer: ReportRenderer) -> None:
     assert '<q class="tr-cita">Mañana pagas la cuota.</q>' in page
     assert '<li class="tr-sugerencia">' in page
     assert "Se descartaron 2 datos" in page
+    assert "Análisis por IA: OpenAI (gpt-6-luna) · revísalo contra el audio" in page
     # La carpeta muestra el tema en su tabla de audios.
     found = with_insight()
     folder = replace(case_report(), audios=(found,), total_audios=1)

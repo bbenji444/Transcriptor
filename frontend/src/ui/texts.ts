@@ -528,7 +528,8 @@ export const INSIGHT_TEXTS = {
   aiBadgeTitle: 'Lo hizo una IA a partir del texto. Revísalo contra el audio.',
   subjectKicker: 'Tema de la conversación',
   subjectMissing: 'La IA no pudo decir de qué trata esta conversación.',
-  subjectFoot: (engine: string) => `Análisis por IA (${engine}) · revísalo contra el audio`,
+  // `engine` ya trae su modelo entre paréntesis («OpenAI (gpt-6-luna)»).
+  subjectFoot: (engine: string) => `Análisis por IA: ${engine} · revísalo contra el audio`,
   categories: {
     drug_trafficking: 'Narcotráfico',
     extortion_kidnapping: 'Extorsión y secuestro',
