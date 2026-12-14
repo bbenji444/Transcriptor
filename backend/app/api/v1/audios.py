@@ -28,7 +28,20 @@
   al superusuario, los de todos);
 - ``POST   /audios/{id}/retranscribe``: volver a transcribirlo con el motor de
   hoy (F7): la dueña paga como uno nuevo; un superusuario, en uno ajeno, no;
-- ``DELETE /audios/{id}``: borrar uno propio.
+- ``DELETE /audios/{id}``: borrar uno propio;
+- ``PATCH  /audios/{id}/segments/{position}``: corregir a mano el texto o el
+  hablante de un renglón (F7, parte 2; ``position`` empieza en 0, como el
+  ``segment`` de los hallazgos). El cuerpo trae ``baseText``, el texto que
+  la persona tenía en pantalla: si ya cambió, 409 ``segment_changed`` con lo
+  que dice ahora en ``details``. 403 a quien lo ve sin poder cambiarlo, 409
+  ``audio_busy`` si no está listo, 422 si el texto o el hablante no sirven;
+- ``POST   /audios/{id}/segments/{position}/restore``: regresar ese renglón a
+  lo que escribió la máquina (mismas respuestas).
+
+Desde la F7 (parte 2), en el detalle cada renglón dice si se corrigió a mano
+(``edited``, ``editedBy``, ``editedAt``, ``originalText``,
+``originalSpeaker``) y el audio trae ``editedSegments`` (se pierden al volver
+a transcribir) y ``canEdit`` (dueña o superusuario, y el audio listo).
 
 Los nombres van en camelCase, como espera ``frontend/src/services/audios.ts``.
 
@@ -48,6 +61,8 @@ from app.api.auth import CurrentUser, client_ip
 from app.api.errors import error_responses
 from app.application.ports.audios import AudioFilter
 from app.application.use_cases.audios import MAX_PAGE, ManageAudios
+from app.application.use_cases.corrections import CorrectedSegment, CorrectTranscript, SegmentEdit
+from app.domain.access import AuthUser
 from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
 from app.domain.audios import (
     ACTIVE_STATUSES,
@@ -58,6 +73,7 @@ from app.domain.audios import (
     AudioStatus,
     AudioTooLargeError,
 )
+from app.domain.corrections import MAX_SEGMENT_CHARS, can_edit
 from app.domain.insight import (
     AiInsight,
     AiTopic,
@@ -71,6 +87,8 @@ from app.domain.insight import (
 from app.domain.transcription import Doubt, Segment
 
 AudioId = Annotated[int, Path(ge=1)]
+# transcript_segments.position es integer (0002).
+SegmentPosition = Annotated[int, Path(ge=0, le=2**31 - 1)]
 # Lo que se puede pedir en la lista: «en proceso» junta las tres etapas.
 StatusFilter = Literal["active", "done", "failed"]
 _STATUS_GROUPS: dict[str, frozenset[AudioStatus]] = {
@@ -82,6 +100,13 @@ _STATUS_GROUPS: dict[str, frozenset[AudioStatus]] = {
 _RANGE = re.compile(r"^bytes=(\d*)-(\d*)$")
 _MAX_QUERY_CHARS = 100
 _MAX_ID = 2**63 - 1
+# Lo que puede traer el cuerpo antes de limpiarlo: el texto corregido (con
+# saltos de línea y espacios de sobra) y el de la pantalla, que es el de la
+# máquina y puede ser más largo que el tope de una corrección.
+_MAX_EDIT_CHARS = MAX_SEGMENT_CHARS * 2
+_MAX_BASE_CHARS = 20_000
+# «A», «B»… y después de la Z, «A2»: ocho letras sobran.
+_MAX_SPEAKER_CHARS = 8
 
 
 def _no_store(response: Response) -> None:
@@ -221,24 +246,71 @@ class DoubtOut(_CamelModel):
 
 
 class SegmentOut(_CamelModel):
-    """Lo que dijo un hablante, con sus palabras dudosas (F7; vacío si el motor no las da)."""
+    """Lo que dijo un hablante, con sus palabras dudosas (F7; vacío si el motor no las da).
+
+    ``text`` y ``speaker`` son lo vigente. Si alguien lo corrigió a mano (F7,
+    parte 2), ``edited`` es ``true`` y trae quién (``editedBy``, su nombre),
+    cuándo y lo que había escrito la máquina; si no, esos van en ``null``.
+    """
 
     speaker: str
     start: float
     end: float
     text: str
     doubts: list[DoubtOut]
+    edited: bool
+    edited_by: str | None
+    edited_at: datetime | None
+    original_text: str | None
+    original_speaker: str | None
 
     @classmethod
     def of(cls, segment: Segment) -> "SegmentOut":
         """Del dominio a la respuesta."""
+        edit = segment.edit
         return cls(
             speaker=segment.speaker,
             start=segment.start,
             end=segment.end,
             text=segment.text,
             doubts=[DoubtOut.of(d) for d in segment.doubts],
+            edited=edit is not None,
+            edited_by=edit.editor_name if edit else None,
+            edited_at=edit.edited_at if edit else None,
+            original_text=edit.original_text if edit else None,
+            original_speaker=edit.original_speaker if edit else None,
         )
+
+
+class CorrectedSegmentOut(SegmentOut):
+    """Un renglón después de corregirlo o restaurarlo.
+
+    ``position`` es su número (desde 0); ``analysisPending``, si el análisis
+    quedó pedido para rehacerse con el texto nuevo.
+    """
+
+    position: int
+    analysis_pending: bool
+
+    @classmethod
+    def of_result(cls, result: CorrectedSegment) -> "CorrectedSegmentOut":
+        """Del caso de uso a la respuesta."""
+        return cls(
+            **SegmentOut.of(result.segment).model_dump(),
+            position=result.position,
+            analysis_pending=result.analysis_pending,
+        )
+
+
+class SegmentEditIn(_CamelModel):
+    """Lo que se corrige de un renglón: el texto, el hablante o los dos.
+
+    ``baseText`` es el texto que la persona tenía en pantalla al empezar.
+    """
+
+    text: str | None = Field(default=None, max_length=_MAX_EDIT_CHARS)
+    speaker: str | None = Field(default=None, max_length=_MAX_SPEAKER_CHARS)
+    base_text: str = Field(max_length=_MAX_BASE_CHARS)
 
 
 class EvidenceOut(_CamelModel):
@@ -415,18 +487,35 @@ class AnalysisOut(_CamelModel):
         )
 
 
+class AudioOfDetailOut(AudioOut):
+    """El audio del detalle, con lo de la corrección a mano (F7, parte 2).
+
+    ``editedSegments``: cuántos renglones se corrigieron (se pierden al volver
+    a transcribir). ``canEdit``: si quien lo ve puede corregirlo ahora (es su
+    dueña o un superusuario, y el audio está listo).
+    """
+
+    edited_segments: int
+    can_edit: bool
+
+
 class AudioDetailOut(_CamelModel):
     """Un audio con su transcripción y su análisis (``null`` si aún no se analiza)."""
 
-    audio: AudioOut
+    audio: AudioOfDetailOut
     segments: list[SegmentOut]
     analysis: AnalysisOut | None
 
     @classmethod
-    def of(cls, detail: AudioDetail, user_id: int) -> "AudioDetailOut":
+    def of(cls, detail: AudioDetail, user: AuthUser) -> "AudioDetailOut":
         """Del dominio a la respuesta."""
+        audio = AudioOut.of(detail.audio, user.user_id)
         return cls(
-            audio=AudioOut.of(detail.audio, user_id),
+            audio=AudioOfDetailOut(
+                **audio.model_dump(),
+                edited_segments=detail.edited_segments,
+                can_edit=can_edit(detail.audio, user),
+            ),
             segments=[SegmentOut.of(s) for s in detail.segments],
             analysis=AnalysisOut.of(detail.analysis) if detail.analysis else None,
         )
@@ -469,6 +558,15 @@ def get_audios(request: Request) -> ManageAudios:
 
 
 Manage = Annotated[ManageAudios, Depends(get_audios)]
+
+
+def get_corrections(request: Request) -> CorrectTranscript:
+    """La corrección a mano armada al arrancar (las pruebas la reemplazan)."""
+    correct: CorrectTranscript = request.app.state.corrections
+    return correct
+
+
+Correct = Annotated[CorrectTranscript, Depends(get_corrections)]
 
 
 @router.get("/limits", response_model=AudioLimitsOut, summary="Lo que se acepta al subir")
@@ -570,7 +668,7 @@ async def list_audios(  # noqa: PLR0913 - filtros de la lista
 )
 async def get_audio(audio_id: AudioId, user: CurrentUser, manage: Manage) -> AudioDetailOut:
     """El audio y lo que dijo cada hablante, en orden."""
-    return AudioDetailOut.of(await manage.get(user, audio_id), user.user_id)
+    return AudioDetailOut.of(await manage.get(user, audio_id), user)
 
 
 @router.get(
@@ -713,3 +811,50 @@ async def delete_audio(
     """Borra el archivo, el texto y el audio (queda en la bitácora)."""
     await manage.delete(user, audio_id, client_ip(request))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.patch(
+    "/{audio_id}/segments/{position}",
+    response_model=CorrectedSegmentOut,
+    summary="Corregir a mano un renglón",
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT
+    ),
+)
+async def edit_segment(  # noqa: PLR0913 - la ruta, el cuerpo y las dependencias
+    *,
+    audio_id: AudioId,
+    position: SegmentPosition,
+    body: SegmentEditIn,
+    request: Request,
+    user: CurrentUser,
+    correct: Correct,
+) -> CorrectedSegmentOut:
+    """El texto o el hablante; el original de la máquina se conserva y el análisis se rehace.
+
+    409 ``segment_changed`` si alguien más lo cambió (``details`` trae
+    ``current_text`` y ``current_speaker``) o ``audio_busy`` si no está listo.
+    """
+    wanted = SegmentEdit(text=body.text, speaker=body.speaker, base_text=body.base_text)
+    result = await correct.edit(user, audio_id, position, wanted, client_ip(request))
+    return CorrectedSegmentOut.of_result(result)
+
+
+@router.post(
+    "/{audio_id}/segments/{position}/restore",
+    response_model=CorrectedSegmentOut,
+    summary="Restaurar el original de un renglón",
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT
+    ),
+)
+async def restore_segment(
+    audio_id: AudioId,
+    position: SegmentPosition,
+    request: Request,
+    user: CurrentUser,
+    correct: Correct,
+) -> CorrectedSegmentOut:
+    """Regresa el texto y el hablante de la máquina (si no estaba corregido, no cambia nada)."""
+    result = await correct.restore(user, audio_id, position, client_ip(request))
+    return CorrectedSegmentOut.of_result(result)
