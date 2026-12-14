@@ -7,8 +7,8 @@
 - ``assemblyai``, ``elevenlabs`` y ``openai`` (F7, ADR-0007): en la nube, con
   su llave en el ``.env``.
 
-``transcriber_name`` dice cómo se llamará el motor sin construirlo (para la
-pantalla).
+``transcriber_name`` dice cómo se llamará el motor sin construirlo y
+``transcriber_separates_speakers`` si separa hablantes (para la pantalla).
 
 No hace: nada fuera de elegir; cada motor vive en su archivo.
 """
@@ -155,3 +155,22 @@ def transcriber_name(settings: Settings) -> str:
             settings.openai_diarize_model,
         )
     return FIXTURE_ENGINE
+
+
+def transcriber_separates_speakers(settings: Settings) -> bool:
+    """Si el motor de ``TRANSCRIBER`` separa hablantes (para la pantalla).
+
+    Whisper no los separa y el motor de prueba repite lo grabado. OpenAI en
+    modo ``text`` tampoco; en ``hybrid`` y ``diarize`` sí, salvo que el
+    diarize ya no exista y se caiga a texto (``OPENAI_DIARIZE_FALLBACK``).
+
+    Args:
+        settings: Configuración del backend.
+
+    Returns:
+        ``True`` si cada audio sale con sus hablantes.
+    """
+    chosen = settings.transcriber
+    if chosen == "openai":
+        return TranscribeMode(settings.openai_transcribe_mode) is not TranscribeMode.TEXT
+    return chosen in {"assemblyai", "elevenlabs"}
