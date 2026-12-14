@@ -40,6 +40,10 @@ MAX_SUBJECT_DESCRIPTION_CHARS = 400
 MAX_ROLE_DESCRIPTION_CHARS = 120
 MAX_ALIAS_CHARS = 60
 MAX_REASON_CHARS = 300
+# El resumen pide de 3 a 5 oraciones (unas 400 a 800 letras): 1 200 deja
+# margen y frena uno desbocado o inducido por lo que se dijo en el audio. El
+# motor de Claude lo topaba con MAX_SUMMARY_TOKENS = 600.
+MAX_SUMMARY_CHARS = 1200
 # El significado de un tema de la IA puede ser más largo que el de una clave
 # del diccionario (MAX_MEANING_CHARS): explica el contexto de la llamada.
 MAX_TOPIC_MEANING_CHARS = 300

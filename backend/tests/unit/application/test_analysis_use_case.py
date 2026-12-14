@@ -18,7 +18,13 @@ from app.application.ports.call_analyst import CallReading
 from app.application.ports.summarizer import SummaryInput
 from app.application.use_cases.analysis import FALLBACK_SUFFIX, AnalyzeTranscript
 from app.domain.analysis import InterestLabel, SummarizerUnavailableError
-from app.domain.insight import ProposedEvidence, ProposedInsight, ProposedSpeaker, ProposedTopic
+from app.domain.insight import (
+    MAX_SUMMARY_CHARS,
+    ProposedEvidence,
+    ProposedInsight,
+    ProposedSpeaker,
+    ProposedTopic,
+)
 from app.domain.transcription import Segment
 from tests.unit.fake_dictionary import FakeDictionary
 
@@ -234,6 +240,22 @@ async def test_analista_resumen_vacio_usa_extractivo() -> None:
 
     assert result.insight is None
     assert result.summary_engine == "extractivo" + FALLBACK_SUFFIX
+
+
+async def test_resumen_desbocado_se_recorta_al_tope() -> None:
+    # La IA (o algo dicho en el audio) puede dar un resumen de decenas de KB:
+    # se guardaría y saldría en pantalla, PDF y HTML.
+    runaway = "A pregunta por la entrega y B responde que ya llegó. " * 200
+    analyze = AnalyzeTranscript(
+        _dictionary(), _Broken(), ExtractiveSummarizer(), analyst=_Analyst(runaway)
+    )
+
+    result = await analyze.analyze(1, ANA, SEGMENTS)
+
+    assert len(result.summary) <= MAX_SUMMARY_CHARS
+    assert result.summary.endswith("…")
+    assert result.summary_engine == "openai/gpt-6-luna"
+    assert result.insight is not None
 
 
 async def test_log_del_analisis_no_lleva_texto(caplog: pytest.LogCaptureFixture) -> None:

@@ -6,7 +6,8 @@ del dueño del audio (ADR-0003).
 
 Con un analista con IA (``SUMMARIZER=openai``, ADR-0007) una sola llamada da
 el resumen y lo que la IA propone (tema, papeles, temas y claves); la
-propuesta se revisa contra el texto (``ground_insight``) antes de guardarla.
+propuesta se revisa contra el texto (``ground_insight``) antes de guardarla,
+y el resumen se recorta a ``MAX_SUMMARY_CHARS``.
 
 El resumen nunca tumba el análisis: si la IA no responde, se usa el resumen
 sin IA, se anota así en ``summary_engine`` y no se guarda nada de la IA.
@@ -30,7 +31,7 @@ from app.domain.analysis import (
     interest,
 )
 from app.domain.dictionary import DEFAULT_TOPIC_COLOR
-from app.domain.insight import AiInsight, ground_insight
+from app.domain.insight import MAX_SUMMARY_CHARS, AiInsight, clip, ground_insight
 from app.domain.transcription import Segment
 
 logger = logging.getLogger(__name__)
@@ -90,7 +91,8 @@ class AnalyzeTranscript:
         try:
             if self._analyst is not None:
                 reading = await self._analyst.read(source)
-                summary = reading.summary.strip()
+                # max_output_tokens no basta: lo comparte con todo el JSON.
+                summary = clip(reading.summary, MAX_SUMMARY_CHARS)
                 if not summary:
                     msg = "La IA respondió un resumen vacío."
                     raise SummarizerUnavailableError(msg)
