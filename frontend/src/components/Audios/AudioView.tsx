@@ -22,7 +22,8 @@
  *
  * F7: si el análisis lo hizo la IA, una banda «Tema de la conversación»
  * (`SubjectCard`) entre el encabezado y el texto; tocar un lugar o una hora
- * lleva el audio y el texto a ese momento.
+ * lleva el audio y el texto a ese momento. En el texto, cada hablante con su
+ * papel según la IA.
  *
  * No hace: no sube audios ni decide a dónde se va al borrar (`onDeleted`).
  */
@@ -52,6 +53,7 @@ import {
   statusLabel,
 } from '../../ui/audios';
 import { formatMexicoCity } from '../../ui/dates';
+import { profilesBySpeaker } from '../../ui/insight';
 import { audioHref, caseHref } from '../../ui/route';
 import {
   ANALYSIS_TEXTS,
@@ -160,6 +162,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
   const speakerCount = new Set(segments.map((segment) => segment.speaker)).size;
   const canRetry = audio.mine && status === 'failed' && audio.playable;
   const reanalyzing = isReanalyzing(audio, live);
+  const profiles = profilesBySpeaker(analysis?.insight ?? null);
   const canReanalyze = status === 'done' && (audio.mine || superuser);
   const reanalyze = () => {
     analyze.mutate(audio.id);
@@ -327,6 +330,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
           status={status}
           retentionDays={limits.data?.retentionDays}
           findings={analysis?.findings}
+          profiles={profiles}
         />
         <aside className="tr-side" aria-label={AUDIO_TEXTS.sideLabel}>
           <AnalysisPanel

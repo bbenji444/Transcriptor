@@ -984,14 +984,6 @@ a.hud-btn {
   gap: 8px 16px;
   padding: 10px 20px 0;
 }
-.tr-speakers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 /* La caja del texto es la referencia para seguir el renglón que suena
    (`offsetTop` de cada renglón). */
 .tr-transcript {
@@ -1782,4 +1774,106 @@ button.tr-dict-topic {
   font-size: 0.75rem;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 3.3 Hablantes: el color de cada uno a la izquierda de su renglón; si sigue
+   el mismo, no se repite su nombre. */
+.tr-seg {
+  --hab: var(--hud-muted);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--hab) 50%, transparent);
+}
+.tr-seg[aria-current='true'] {
+  box-shadow: inset 3px 0 0 var(--hab);
+}
+.tr-speaker {
+  color: color-mix(in srgb, var(--hab, var(--hud-muted)) 55%, var(--hud-ink));
+  font-size: 0.6875rem;
+}
+.tr-seg--sigue {
+  padding-top: 2px;
+}
+.tr-seg--sigue .tr-speaker {
+  visibility: hidden;
+}
+@media (max-width: 700px) {
+  .tr-seg {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 10px;
+  }
+  .tr-seg p {
+    grid-column: 1 / -1;
+  }
+}
+.tr-voces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tr-voz-barra {
+  position: relative;
+  width: 44px;
+  height: 3px;
+  border-radius: 1px;
+  background: rgb(255 255 255 / 0.06);
+}
+.tr-voz-barra i {
+  position: absolute;
+  inset: 0;
+  border-radius: 1px;
+  background: var(--hab);
+  transform: scaleX(var(--s, 0));
+  transform-origin: left;
+}
+.tr-voz-pct {
+  color: var(--hud-muted);
+  font-variant-numeric: tabular-nums;
+}
+.tr-voz-nota {
+  color: var(--hud-muted);
+  font-size: 0.72rem;
+}
+.tr-turnos {
+  position: absolute;
+  inset: auto 0 -7px;
+  height: 3px;
+}
+.tr-turnos i {
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  width: var(--w);
+  height: 100%;
+  border-radius: 1px;
+  background: var(--hab);
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-voz-barra i {
+    animation: tr-crece 0.5s var(--hud-ease) 0.2s both;
+  }
+  .tr-turnos i {
+    animation: tr-aparece 0.4s var(--hud-ease) both;
+  }
+}
+@keyframes tr-crece {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes tr-aparece {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Palabras dudosas: subrayado punteado ámbar; al pasar el ratón, qué tan
+   seguro estaba el motor. */
+.tr-duda {
+  text-decoration: underline dotted color-mix(in srgb, var(--hud-amber) 75%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: help;
 }
