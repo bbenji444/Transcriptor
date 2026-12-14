@@ -50,12 +50,12 @@ _DEFAULT_LOGIN_WINDOW_MINUTES = 15
 _DEFAULT_SESSION_RECHECK_SECONDS = 300
 _MIN_PEPPER_CHARS = 32
 
-# Avisos en vivo a la pantalla (ADR-0007). Un «ping» cada 15 s mantiene viva
-# la conexión aunque no pase nada (nginx y los proxies cortan una conexión
-# callada; el de la API espera 60 s). Cada conexión dura a lo más 4 min y
-# la pantalla se reconecta sola: queda por debajo del corte de 300 s del
-# gateway de Oráculo y vuelve a revisar la llave seguido (una llave revocada
-# deja de recibir avisos).
+# Avisos en vivo a la pantalla (ADR-0007 del localizador). Un «ping» cada
+# 15 s mantiene viva la conexión aunque no pase nada (nginx y los proxies
+# cortan una conexión callada; el de la API espera 60 s). Cada conexión
+# dura a lo más 4 min y la pantalla se reconecta sola: queda por debajo
+# del corte de 300 s del gateway de Oráculo y vuelve a revisar la llave
+# seguido (una llave revocada deja de recibir avisos).
 _DEFAULT_EVENTS_HEARTBEAT_SECONDS = 15.0
 _DEFAULT_EVENTS_STREAM_MAX_SECONDS = 240.0
 _MAX_EVENTS_STREAM_SECONDS = 290.0
@@ -145,7 +145,7 @@ class Settings(BaseSettings):
     # A dónde regresa «Salir» y el logo de Oráculo. Solo en .env (es una IP interna).
     oraculo_url: str | None = None
 
-    # --- Avisos en vivo a la pantalla (ADR-0007) ---
+    # --- Avisos en vivo a la pantalla (ADR-0007 del localizador) ---
     events_heartbeat_seconds: float = Field(default=_DEFAULT_EVENTS_HEARTBEAT_SECONDS, gt=0)
     events_stream_max_seconds: float = Field(
         default=_DEFAULT_EVENTS_STREAM_MAX_SECONDS, gt=0, le=_MAX_EVENTS_STREAM_SECONDS

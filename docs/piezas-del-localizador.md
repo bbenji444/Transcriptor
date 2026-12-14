@@ -38,7 +38,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/alembic/script.py.mako` | `d1e3a8f77af5` | `d1e3a8f77af5` | idéntico | |
 | `backend/app/__init__.py` | `83c65a4cece2` | `83c65a4cece2` | idéntico | |
 | `backend/app/adapters/__init__.py` | `39ba3c8efd93` | `39ba3c8efd93` | idéntico | |
-| `backend/app/adapters/cache/__init__.py` | `6eb5fda20f31` | `6eb5fda20f31` | idéntico | |
+| `backend/app/adapters/cache/__init__.py` | `6eb5fda20f31` | `6eb5fda20f31` | adaptado | F7: el docstring dice «ADR-0007 del localizador» (el ADR-0007 del transcriptor es otro) |
 | `backend/app/adapters/cache/redis_changes.py` | `aa9db59199d1` | `aa9db59199d1` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas; flujo `transcriptor:cambios` |
 | `backend/app/adapters/cache/redis_sessions.py` | `0cd56642bb6c` | `0cd56642bb6c` | adaptado | Prefijo `transcriptor:` en las llaves de sesión |
 | `backend/app/adapters/health/__init__.py` | `d8f6324246da` | `d8f6324246da` | idéntico | |
@@ -96,19 +96,19 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/app/application/ports/access.py` | `fa308731972e` | `fa308731972e` | idéntico | |
 | `backend/app/application/ports/audit_trail.py` | `79082f75adee` | `79082f75adee` | idéntico | |
 | `backend/app/application/ports/cases.py` | `32e873c8e74a` | `32e873c8e74a` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma (dueña, compartir con personas, RLS); no queda nada del trayecto |
-| `backend/app/application/ports/changes.py` | `9a33d1b9195d` | `9a33d1b9195d` | adaptado | Docstring: quién publica los avisos en el transcriptor |
+| `backend/app/application/ports/changes.py` | `9a33d1b9195d` | `9a33d1b9195d` | adaptado | Docstring: quién publica los avisos en el transcriptor; F7: dice «ADR-0007 del localizador» |
 | `backend/app/application/ports/credits.py` | `1f476efa7fc2` | `1f476efa7fc2` | adaptado | Precio del minuto de audio (ADR-0005) |
 | `backend/app/application/ports/health.py` | `c152affa2c7f` | `c152affa2c7f` | idéntico | |
 | `backend/app/application/use_cases/__init__.py` | `0d86e5217f89` | `0d86e5217f89` | idéntico | |
 | `backend/app/application/use_cases/access.py` | `2997dbcbdbd3` | `2997dbcbdbd3` | adaptado | Docstring: cookie `transcriptor_sesion` |
 | `backend/app/application/use_cases/audit_trail.py` | `6541b40b7988` | `6541b40b7988` | idéntico | |
 | `backend/app/application/use_cases/cases.py` | `b24df80b67b3` | `b24df80b67b3` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma (dueña, compartir con personas, RLS); no queda nada del trayecto |
-| `backend/app/application/use_cases/changes.py` | `45aebb7bf443` | `45aebb7bf443` | idéntico | |
+| `backend/app/application/use_cases/changes.py` | `45aebb7bf443` | `45aebb7bf443` | adaptado | F7: el docstring dice «ADR-0007 del localizador» (el ADR-0007 del transcriptor es otro) |
 | `backend/app/application/use_cases/check_health.py` | `d0c222d43f08` | `d0c222d43f08` | idéntico | |
 | `backend/app/application/use_cases/credits.py` | `79931af2af1b` | `79931af2af1b` | adaptado | Cobro por minuto empezado de audio (`quote`, `check`, `charge`; ADR-0005) |
 | `backend/app/application/use_cases/login.py` | `28277de9e561` | `28277de9e561` | idéntico | |
 | `backend/app/core/__init__.py` | `704af0cffb31` | `704af0cffb31` | idéntico | |
-| `backend/app/core/config.py` | `72a084cbb9e9` | `72a084cbb9e9` | adaptado | Sin fuentes, consultas, automáticas, correo, IMEI ni calles |
+| `backend/app/core/config.py` | `72a084cbb9e9` | `72a084cbb9e9` | adaptado | Sin fuentes, consultas, automáticas, correo, IMEI ni calles; F7: dice «ADR-0007 del localizador» |
 | `backend/app/core/logging.py` | `a62e35843a0a` | `a62e35843a0a` | idéntico | |
 | `backend/app/domain/__init__.py` | `16ffd9086831` | `16ffd9086831` | idéntico | |
 | `backend/app/domain/access.py` | `3299e5f9d9ee` | `3299e5f9d9ee` | idéntico | |
@@ -119,7 +119,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/app/domain/credits.py` | `331cce91c8d0` | `331cce91c8d0` | adaptado | Precio del minuto de audio en vez del de cada compañía (ADR-0005) |
 | `backend/app/domain/errors.py` | `fb0cbc2daa66` | `fb0cbc2daa66` | idéntico | |
 | `backend/app/domain/health.py` | `55862a04fa6d` | `55862a04fa6d` | idéntico | |
-| `backend/app/main.py` | `4cb82cde3086` | `4cb82cde3086` | adaptado | Arranque del transcriptor: sin fuentes, consultas, automáticas ni casos (F3) |
+| `backend/app/main.py` | `4cb82cde3086` | `4cb82cde3086` | adaptado | Arranque del transcriptor: sin fuentes, consultas, automáticas ni casos (F3); F7: dice «ADR-0007 del localizador» |
 | `backend/pyproject.toml` | `acfafecefc0f` | `acfafecefc0f` | adaptado | Nombre y descripción del transcriptor; mypy sobre `app` y `tests` |
 | `backend/tests/__init__.py` | `01115a388431` | `01115a388431` | idéntico | |
 | `backend/tests/conftest.py` | `f54ef4b17ffe` | `f54ef4b17ffe` | adaptado | Base y Redis de prueba del transcriptor |
@@ -130,7 +130,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/tests/integration/test_credits_repository.py` | `a7613250f5b4` | `a7613250f5b4` | adaptado | Precio del minuto de audio |
 | `backend/tests/integration/test_health_integration.py` | `feb55f208a4d` | `feb55f208a4d` | idéntico | |
 | `backend/tests/integration/test_migrations.py` | `1a4144539faa` | `1a4144539faa` | adaptado | Migración 0001 propia |
-| `backend/tests/integration/test_redis_changes.py` | `3cdee8027464` | `3cdee8027464` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
+| `backend/tests/integration/test_redis_changes.py` | `3cdee8027464` | `3cdee8027464` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas; F7: dice «ADR-0007 del localizador» |
 | `backend/tests/unit/__init__.py` | `e80175665877` | `e80175665877` | idéntico | |
 | `backend/tests/unit/adapters/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
 | `backend/tests/unit/api/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
@@ -138,7 +138,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/tests/unit/api/test_cases_endpoint.py` | `f32fc7ce725e` | `f32fc7ce725e` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma (dueña, compartir con personas, RLS); no queda nada del trayecto |
 | `backend/tests/unit/api/test_credits_endpoint.py` | `65a5bbe5eeec` | `65a5bbe5eeec` | adaptado | Precio del minuto de audio |
 | `backend/tests/unit/api/test_dev_user.py` | `73ed8612755b` | `73ed8612755b` | adaptado | Secciones del transcriptor |
-| `backend/tests/unit/api/test_events_endpoint.py` | `9ac3729c005d` | `9ac3729c005d` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
+| `backend/tests/unit/api/test_events_endpoint.py` | `9ac3729c005d` | `9ac3729c005d` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas; F7: dice «ADR-0007 del localizador» |
 | `backend/tests/unit/api/test_health_endpoint.py` | `51b828a80111` | `51b828a80111` | idéntico | |
 | `backend/tests/unit/application/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
 | `backend/tests/unit/application/test_access_use_case.py` | `8f9379deb5ce` | `8f9379deb5ce` | idéntico | |
@@ -161,7 +161,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/tests/unit/domain/test_credits.py` | `ac2b18ce7f53` | `ac2b18ce7f53` | adaptado | Precio del minuto de audio |
 | `backend/tests/unit/fake_access.py` | `bf3141cea540` | `bf3141cea540` | idéntico | |
 | `backend/tests/unit/fake_cases.py` | `fe3ecda15025` | `fe3ecda15025` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
-| `backend/tests/unit/fake_changes.py` | `6ad742efe77f` | `6ad742efe77f` | idéntico | |
+| `backend/tests/unit/fake_changes.py` | `6ad742efe77f` | `6ad742efe77f` | adaptado | F7: el docstring dice «ADR-0007 del localizador» (el ADR-0007 del transcriptor es otro) |
 | `backend/tests/unit/fake_credits.py` | `df340c037849` | `df340c037849` | adaptado | Precio inicial: minuto de audio |
 | `backend/uv.lock` | `a3127cbb9cca` | `a3127cbb9cca` | adaptado | Regenerado con las dependencias del transcriptor |
 | `frontend/.prettierignore` | `a5b26b92bccd` | `a5b26b92bccd` | idéntico | |
@@ -325,7 +325,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/tsconfig.json` | `e8d6f7b50828` | `e8d6f7b50828` | idéntico | |
 | `frontend/tsconfig.node.json` | `6c362831a268` | `6c362831a268` | idéntico | |
 | `frontend/vite.config.ts` | `f83b3d7a02c8` | `f83b3d7a02c8` | adaptado | Puerto 5175 y API 8002; sin /tiles |
-| `nginx/README.md` | `1f7a33a69a76` | `1f7a33a69a76` | adaptado | Puerto 8082 y sitio `transcriptor.conf` |
+| `nginx/README.md` | `1f7a33a69a76` | `1f7a33a69a76` | adaptado | Puerto 8082 y sitio `transcriptor.conf`; F7: dice «ADR-0007 del localizador» |
 | `nginx/encabezados-seguridad.conf.template` | `dc2f32caa5e4` | `dc2f32caa5e4` | adaptado | F3: `media-src 'self' blob:` para medir la duración del audio antes de subirlo; sin la nota del worker de MapLibre |
 | `nginx/localizador.conf.template` | `17f7e7605204` | `17f7e7605204` | quitado | Renombrado a `nginx/transcriptor.conf.template`, sin /tiles/ ni el worker de MapLibre |
 | `nginx/nginx.conf.template` | `4d7c6e30f37d` | `4d7c6e30f37d` | adaptado | Incluye `transcriptor.conf`; F3: su log va sin lo que sigue al «?» (la búsqueda de «Audios» puede traer parte de un nombre) |

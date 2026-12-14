@@ -223,7 +223,7 @@ def _close_streams_on_exit(hub: ChangeHub) -> Callable[[], None]:
 def _start_live_updates(
     app: FastAPI, settings: Settings, redis: Redis
 ) -> tuple[RedisChangeBus, Callable[[], Awaitable[None]]]:
-    """Avisos en vivo (ADR-0007): el stream de Redis y quien lo reparte.
+    """Avisos en vivo (ADR-0007 del localizador): el stream de Redis y quien lo reparte.
 
     Todos los procesos escriben y leen el mismo stream. La lectura bloquea
     hasta 5 s, así que va en un cliente propio, sin el ``socket_timeout``

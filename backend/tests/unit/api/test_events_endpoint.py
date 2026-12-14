@@ -1,4 +1,4 @@
-"""``GET /api/v1/events``: el flujo de avisos en vivo (ADR-0007).
+"""``GET /api/v1/events``: el flujo de avisos en vivo (ADR-0007 del localizador).
 
 Sin ``lifespan`` (sin Redis): el repartidor lee un flujo en memoria
 (``FakeFeed``). El cliente de pruebas junta la respuesta completa, así que
