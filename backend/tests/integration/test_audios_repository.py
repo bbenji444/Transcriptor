@@ -16,6 +16,9 @@ Con la seguridad por filas de verdad:
 - «separando hablantes» y «volver a transcribir» (F7): solo desde listo y con
   archivo, la dueña o el superusuario; sin cobro no aparta créditos; si falla,
   regresa a listo con su texto; al terminar se borra el análisis viejo.
+- la corrección a mano (F7, migración 0005): la dueña y el superusuario,
+  no quien ve la carpeta compartida; el original se conserva, el choque no
+  escribe, se pide volver a analizar y restaurar regresa lo de la máquina.
 """
 
 from collections.abc import AsyncIterator, Iterator
@@ -34,7 +37,7 @@ from app.adapters.persistence.access_scope import as_user, create_api_engine
 from app.adapters.persistence.audios_repository import PostgresAudioJobs, PostgresAudioStore
 from app.adapters.persistence.cases_repository import PostgresCases
 from app.application.audit import Actor, AuditEntry
-from app.application.ports.audios import AudioFilter
+from app.application.ports.audios import AudioFilter, SegmentChange
 from app.core.config import Settings
 from app.domain.access import AuthUser, Role
 from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
@@ -683,3 +686,206 @@ async def test_reserved_no_cuenta_redo_sin_cobro(
         reserved = await store.reserved_costs(ana.user_id)
 
     assert reserved == [2]
+
+
+# --- corrección a mano (F7, parte 2; migración 0005) ---
+
+_DOUBTFUL = Transcript(
+    segments=(
+        Segment("A", 0, 1.5, "¿Ya llegó el pollo?", (Doubt(13, 18, 0.4),)),
+        Segment("B", 1.6, 3, "Ya.", (Doubt(0, 2, 0.3),)),
+    ),
+    language="es",
+    duration_seconds=3,
+    engine="fixture",
+)
+
+
+def _change(text_: str, speaker: str, base: str, editor: AuthUser) -> SegmentChange:
+    return SegmentChange(
+        text=text_,
+        speaker=speaker,
+        base_text=base,
+        editor_id=editor.user_id,
+        clear_doubts=text_ != base,
+    )
+
+
+def _segment_row(sync_engine: Engine, audio_id: int, position: int) -> tuple[object, ...]:
+    with sync_engine.connect() as conn:
+        row = conn.execute(
+            text(
+                "SELECT text, speaker, original_text, original_speaker, edited_by, "
+                "edited_at IS NOT NULL, jsonb_array_length(doubts) "
+                "FROM transcript_segments WHERE audio_id = :a AND position = :p"
+            ),
+            {"a": audio_id, "p": position},
+        ).one()
+    return tuple(row)
+
+
+async def _shared_with_doubts(engine: AsyncEngine, ana: AuthUser, pepe: AuthUser) -> int:
+    """Un audio listo de Ana, en una carpeta compartida con Pepe, con palabras dudosas."""
+    store, jobs, cases = (
+        PostgresAudioStore(engine),
+        PostgresAudioJobs(engine),
+        PostgresCases(engine),
+    )
+    with as_user(ana):
+        case = await cases.add(ana.user_id, _draft("Caso", ""), _audit(ana, "case.created"))
+        await cases.set_shares(case.id, ana.user_id, [pepe.user_id], _audit(ana, "case.shared"))
+    audio_id = await _upload(store, ana, 1, case.id)
+    # Sin tomarlo de la cola: la base de pruebas la comparten otras pruebas.
+    await jobs.finish(audio_id, _DOUBTFUL)
+    return audio_id
+
+
+async def test_corregir_un_renglon(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana, pepe, jefa = people
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    audio_id = await _shared_with_doubts(engine, ana, pepe)
+    edited = "¿Ya llegó el pollito?"
+
+    with as_user(pepe):
+        # La ve por la carpeta compartida, pero aunque se salte el caso de uso no la cambia.
+        by_pepe = await store.edit_segment(
+            audio_id, 0, _change("Pepe", "A", _DOUBTFUL.segments[0].text, pepe), _audit(pepe, "x")
+        )
+    with as_user(ana):
+        mine = await store.edit_segment(
+            audio_id,
+            0,
+            _change(edited, "C", _DOUBTFUL.segments[0].text, ana),
+            _audit(ana, "audio.segment_edited"),
+        )
+        stale = await store.edit_segment(
+            audio_id, 0, _change("Viejo", "A", "¿Ya llegó el pollo?", ana), _audit(ana, "x")
+        )
+        missing = await store.edit_segment(
+            audio_id, 9, _change("Nada", "A", "Nada", ana), _audit(ana, "x")
+        )
+        detail = await store.get(audio_id)
+    with as_user(jefa):
+        boss = await store.edit_segment(
+            audio_id, 0, _change("Lo de la jefa", "A", edited, jefa), _audit(jefa, "x")
+        )
+    with as_user(jefa):
+        # Solo el hablante: las dudas del renglón se quedan.
+        speaker_only = await store.edit_segment(
+            audio_id, 1, _change("Ya.", "A", "Ya.", jefa), _audit(jefa, "x")
+        )
+    worker_sees = await jobs.segments_of(audio_id)
+    after_edits = _segment_row(sync_engine, audio_id, 0)
+
+    assert (by_pepe, stale, missing) == (None, None, None)
+    assert mine is not None
+    assert (mine.text, mine.speaker, mine.doubts) == (edited, "C", ())
+    assert mine.edit is not None
+    assert (mine.edit.editor_name, mine.edit.original_text, mine.edit.original_speaker) == (
+        "Ana Audios",
+        "¿Ya llegó el pollo?",
+        "A",
+    )
+    assert detail is not None
+    assert detail.edited_segments == 1
+    assert detail.segments[0].edit is not None
+    assert detail.segments[0].edit.editor_name == "Ana Audios"
+    # «A» pasó a «C»: siguen siendo dos voces (C y B).
+    assert (detail.audio.analysis_requested, detail.audio.speakers) == (True, 2)
+    assert boss is not None
+    assert boss.edit is not None
+    # La segunda corrección cambia quién, pero no pisa el original de la máquina.
+    assert after_edits == ("Lo de la jefa", "A", "¿Ya llegó el pollo?", "A", jefa.user_id, True, 0)
+    assert speaker_only is not None
+    assert (speaker_only.speaker, len(speaker_only.doubts)) == ("A", 1)
+    assert [s.text for s in worker_sees] == ["Lo de la jefa", "Ya."]
+    with sync_engine.connect() as conn:
+        voices = conn.execute(
+            text("SELECT speakers FROM audios WHERE id = :id"), {"id": audio_id}
+        ).scalar_one()
+    # Los dos renglones quedaron en «A».
+    assert voices == 1
+
+
+async def test_restaurar_un_renglon(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana, pepe, jefa = people
+    store = PostgresAudioStore(engine)
+    audio_id = await _shared_with_doubts(engine, ana, pepe)
+    with as_user(jefa):
+        await store.edit_segment(
+            audio_id,
+            0,
+            _change("Otro", "C", "¿Ya llegó el pollo?", jefa),
+            _audit(jefa, "audio.segment_edited"),
+        )
+        # Solo el hablante: las dudas del renglón se quedan.
+        await store.edit_segment(audio_id, 1, _change("Ya.", "A", "Ya.", jefa), _audit(jefa, "x"))
+
+    with as_user(pepe):
+        assert await store.restore_segment(audio_id, 0, _audit(pepe, "x")) is None
+    with as_user(ana):
+        restored = await store.restore_segment(audio_id, 0, _audit(ana, "audio.segment_restored"))
+        twice = await store.restore_segment(audio_id, 0, _audit(ana, "x"))
+        kept_doubts = await store.restore_segment(audio_id, 1, _audit(ana, "x"))
+
+    assert restored is not None
+    assert (restored.text, restored.speaker, restored.edit, restored.doubts) == (
+        "¿Ya llegó el pollo?",
+        "A",
+        None,
+        (),
+    )
+    assert twice is None
+    assert kept_doubts is not None
+    assert (kept_doubts.speaker, len(kept_doubts.doubts)) == ("B", 1)
+    assert _segment_row(sync_engine, audio_id, 0) == (
+        "¿Ya llegó el pollo?",
+        "A",
+        None,
+        None,
+        None,
+        False,
+        0,
+    )
+    with sync_engine.begin() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT action, payload FROM audit_log "
+                "WHERE entity_id = :id AND action LIKE 'audio.segment_%' AND user_id = :u "
+                "ORDER BY id"
+            ),
+            {"id": str(audio_id), "u": ana.username},
+        ).all()
+        speakers = conn.execute(
+            text("SELECT speakers FROM audios WHERE id = :id"), {"id": audio_id}
+        ).scalar_one()
+    assert [row[0] for row in rows] == ["audio.segment_restored"]
+    assert speakers == 2
+
+
+async def test_no_se_corrige_un_audio_ocupado(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser]
+) -> None:
+    ana, _, _ = people
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    audio_id = await _done(store, jobs, ana, 1)
+    queued = await _upload(store, ana, 2)
+    base = TRANSCRIPT.segments[0].text
+
+    with as_user(ana):
+        not_done = await store.edit_segment(
+            queued, 0, _change("Otro", "A", base, ana), _audit(ana, "x")
+        )
+        await store.request_redo(audio_id, True, _audit(ana, "audio.retranscribe_requested"))
+        redo = await store.edit_segment(
+            audio_id, 0, _change("Otro", "A", base, ana), _audit(ana, "x")
+        )
+        detail = await store.get(audio_id)
+
+    assert (not_done, redo) == (None, None)
+    assert detail is not None
+    assert detail.segments[0].text == base

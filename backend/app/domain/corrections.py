@@ -1,0 +1,191 @@
+"""Las reglas de la corrección a mano de la transcripción (F7, parte 2; ADR-0008).
+
+Benji pidió poder corregir ahí mismo un renglón «que no cuadra». La
+transcripción es evidencia: lo que escribió la máquina se conserva y el
+renglón corregido lleva quién y cuándo (``ManualEdit``).
+
+Aquí vive lo que no depende de la base ni de HTTP:
+
+- quién corrige: la dueña del audio o un superusuario (como «Volver a
+  transcribir»); quien lo ve por una carpeta compartida solo lo lee;
+- cuándo: solo un audio listo y sin «Volver a transcribir» pendiente. Un
+  «Volver a analizar» pendiente no bloquea: corregir varios renglones
+  seguidos solo vuelve a pedirlo, y el trabajador descarta un análisis que
+  se volvió a pedir a medias;
+- el texto: sin espacios en los extremos, de 1 a ``MAX_SEGMENT_CHARS``
+  letras, con los saltos de línea y tabuladores vueltos espacio y sin otros
+  caracteres de control;
+- el hablante: uno de los que ya tiene el audio o, para una persona que la
+  máquina no separó, la letra siguiente que esté libre (una a la vez).
+
+No hace: no guarda ni anota en la bitácora (``CorrectTranscript``).
+"""
+
+import unicodedata
+from collections.abc import Sequence
+
+from app.domain.access import AuthUser
+from app.domain.audios import Audio, AudioStatus
+from app.domain.errors import ConflictError, InvalidRequestError, NotFoundError
+from app.domain.transcription import Segment, speaker_label
+
+# Un renglón corregido es una frase o dos; 2,000 letras sobran y cortan un
+# pegado por error de toda una transcripción (diseño F7, parte 2).
+MAX_SEGMENT_CHARS = 2000
+# Lo que se vuelve espacio: saltos de línea (también los de Unicode) y el tabulador.
+_TO_SPACE = str.maketrans(dict.fromkeys("\n\r\t\v\f\x85  ", " "))
+# La categoría Unicode de los caracteres de control.
+_CONTROL = "Cc"
+
+
+class AudioBusyError(ConflictError):
+    """El audio no está listo (en cola, transcribiendo…) o espera volver a transcribirse."""
+
+    code = "audio_busy"
+
+
+class SegmentNotFoundError(NotFoundError):
+    """El audio no tiene ese renglón."""
+
+    code = "segment_not_found"
+
+
+class SegmentChangedError(ConflictError):
+    """Alguien más cambió el renglón mientras se corregía (choque optimista).
+
+    ``details`` trae ``current_text`` y ``current_speaker``: lo que dice ahora.
+    """
+
+    code = "segment_changed"
+
+
+class InvalidSegmentTextError(InvalidRequestError):
+    """El texto corregido está vacío, es muy largo o trae caracteres de control."""
+
+    code = "invalid_segment_text"
+
+
+class InvalidSpeakerError(InvalidRequestError):
+    """El hablante no es de este audio ni la letra siguiente libre.
+
+    ``details["allowed"]`` lista los que se aceptan.
+    """
+
+    code = "invalid_speaker"
+
+
+class EmptySegmentEditError(InvalidRequestError):
+    """La corrección no trae ni el texto ni el hablante."""
+
+    code = "empty_segment_edit"
+
+
+def clean_segment_text(raw: str) -> str:
+    """El texto corregido como se guarda.
+
+    Args:
+        raw: Lo que escribió la persona.
+
+    Returns:
+        El texto sin espacios en los extremos y con los saltos de línea
+        vueltos espacio.
+
+    Raises:
+        InvalidSegmentTextError: Si queda vacío, pasa de ``MAX_SEGMENT_CHARS``
+            o trae otro carácter de control.
+
+    Example:
+        >>> clean_segment_text("  ¿Ya llegó el pollo?  ")
+        '¿Ya llegó el pollo?'
+    """
+    text = raw.replace("\r\n", " ").translate(_TO_SPACE).strip()
+    if not text:
+        msg = "El renglón no puede quedar vacío."
+        raise InvalidSegmentTextError(msg, {"field": "text"})
+    if len(text) > MAX_SEGMENT_CHARS:
+        msg = f"El renglón puede tener hasta {MAX_SEGMENT_CHARS:,} letras."
+        raise InvalidSegmentTextError(msg, {"field": "text", "max_chars": MAX_SEGMENT_CHARS})
+    if any(unicodedata.category(char) == _CONTROL for char in text):
+        msg = "El renglón trae caracteres que no se pueden guardar; vuelve a escribirlo."
+        raise InvalidSegmentTextError(msg, {"field": "text"})
+    return text
+
+
+def allowed_speakers(segments: Sequence[Segment]) -> tuple[str, ...]:
+    """Los hablantes que puede llevar un renglón corregido.
+
+    Los que ya tiene el audio, en orden de aparición, y la primera letra que
+    no usa nadie (por ejemplo «C» si hay «A» y «B»): una persona que la
+    máquina no separó se agrega de una en una.
+
+    Args:
+        segments: Los renglones del audio, como están ahora.
+
+    Returns:
+        Las letras aceptadas; la última es la nueva.
+    """
+    present = tuple(dict.fromkeys(segment.speaker for segment in segments))
+    index = 0
+    while speaker_label(index) in present:
+        index += 1
+    return (*present, speaker_label(index))
+
+
+def check_speaker(raw: str, segments: Sequence[Segment]) -> str:
+    """El hablante corregido como se guarda.
+
+    Args:
+        raw: La letra que eligió la persona («b» vale como «B»).
+        segments: Los renglones del audio.
+
+    Returns:
+        La letra en mayúsculas.
+
+    Raises:
+        InvalidSpeakerError: Si no es de este audio ni la siguiente libre.
+    """
+    speaker = raw.strip().upper()
+    allowed = allowed_speakers(segments)
+    if speaker not in allowed:
+        msg = "Elige uno de los hablantes del audio o agrega a la persona siguiente."
+        raise InvalidSpeakerError(msg, {"field": "speaker", "allowed": list(allowed)})
+    return speaker
+
+
+def may_correct(audio: Audio, user: AuthUser) -> bool:
+    """Si la persona puede corregir la transcripción de este audio (si es suyo o es superusuaria).
+
+    Args:
+        audio: El audio.
+        user: Quién pide.
+
+    Returns:
+        ``True`` para la dueña y el superusuario.
+    """
+    return audio.user_id == user.user_id or user.is_superuser
+
+
+def is_busy(audio: Audio) -> bool:
+    """Si el audio no deja corregir por su etapa.
+
+    Args:
+        audio: El audio.
+
+    Returns:
+        ``True`` si no está listo o espera volver a transcribirse (sus
+        renglones se van a reemplazar).
+    """
+    return audio.status != AudioStatus.DONE or audio.redo_pending
+
+
+def can_edit(audio: Audio, user: AuthUser) -> bool:
+    """Si la pantalla muestra el lápiz habilitado: puede corregir y el audio lo deja.
+
+    Args:
+        audio: El audio.
+        user: Quién lo ve.
+
+    Returns:
+        ``True`` si es suyo (o es superusuario) y el audio está listo.
+    """
+    return may_correct(audio, user) and not is_busy(audio)

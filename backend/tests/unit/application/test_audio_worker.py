@@ -18,7 +18,9 @@ from app.application.use_cases.audio_worker import (
     TranscribeAudios,
     neutral_filename,
 )
+from app.application.use_cases.corrections import CorrectTranscript, SegmentEdit
 from app.application.use_cases.credits import ManageCredits
+from app.domain.access import AuthUser, Role
 from app.domain.analysis import InterestLabel
 from app.domain.audios import MAX_ATTEMPTS, AudioStatus, NewAudio
 from app.domain.dictionary import Keyword
@@ -486,3 +488,29 @@ async def test_lo_que_quedo_separando_hablantes_regresa_a_la_cola() -> None:
 
     assert await world.worker.recover(timedelta(minutes=30)) == [audio_id]
     assert world.jobs.audios[audio_id].status is AudioStatus.QUEUED
+
+
+async def test_tras_una_correccion_el_analisis_rehecho_cuadra_con_el_texto_nuevo() -> None:
+    world = World()
+    audio_id = await world.queue()
+    await world.worker.run_once()
+    before = world.jobs.analyses[audio_id].findings
+    world.jobs.viewer = ANA
+    owner = AuthUser(ANA, "ana", "Ana", Role.USER)
+    new_text = "Oye, ¿ya llegó el pollo o no?"
+
+    await CorrectTranscript(world.jobs, world.changes).edit(
+        owner, audio_id, 0, SegmentEdit(new_text, None, "¿Ya llegó el pollo?"), None
+    )
+    assert world.jobs.audios[audio_id].analysis_requested is True
+    assert await world.worker.run_once() is True
+
+    findings = world.jobs.analyses[audio_id].findings
+    assert [(f.segment, f.start, f.end) for f in before] == [(0, 10, 18)]
+    assert [f.term for f in findings] == ["el pollo"]
+    (found,) = findings
+    assert new_text[found.start : found.end] == "el pollo"
+    assert (found.segment, found.start) == (0, new_text.index("el pollo"))
+    # Rehacer el análisis no transcribe ni cobra otra vez.
+    assert len(world.transcriber.seen) == 1
+    assert world.credits.balances[ANA] == 8

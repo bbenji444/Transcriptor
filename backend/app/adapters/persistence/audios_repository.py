@@ -27,6 +27,14 @@ queda hasta que el nuevo esté listo; si falla, el audio regresa a listo con
 ese texto. Al terminar se borra el análisis viejo, que apuntaba a los
 renglones de antes.
 
+La corrección a mano (F7, parte 2; migración 0005) corre con el contexto de
+quien corrige: la política ``transcript_segments_edit`` deja a la dueña y al
+superusuario. En una sola transacción revisa que el audio siga listo (y lo
+pide para volver a analizar), cambia el renglón solo si su texto sigue
+siendo el que la persona tenía en pantalla, recuenta los hablantes y anota
+en la bitácora; si algo no cuadra no escribe nada. El texto de la máquina se
+copia a ``original_*`` la primera vez y ahí se queda.
+
 No hace: no decide quién puede qué ni toca los archivos (casos de uso y
 ``AudioVault``).
 """
@@ -34,6 +42,7 @@ No hace: no decide quién puede qué ni toca los archivos (casos de uso y
 import json
 import logging
 from collections.abc import Iterable, Sequence
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
@@ -48,7 +57,7 @@ from app.adapters.persistence.insight_json import (
     insight_to_json,
 )
 from app.application.audit import AuditEntry
-from app.application.ports.audios import AudioFile, AudioFilter, ExpiredFile
+from app.application.ports.audios import AudioFile, AudioFilter, ExpiredFile, SegmentChange
 from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
 from app.domain.audios import (
     ACTIVE_STATUSES,
@@ -59,9 +68,14 @@ from app.domain.audios import (
     AudioStatus,
     NewAudio,
 )
-from app.domain.transcription import Segment, Transcript
+from app.domain.transcription import ManualEdit, Segment, Transcript
 
 logger = logging.getLogger(__name__)
+
+
+class _NotWrittenError(Exception):
+    """Algo no cuadró a media corrección: la transacción se deshace."""
+
 
 ENTITY_AUDIO = "audios"
 # Lo que se busca por nombre: los comodines de LIKE se toman literales.
@@ -165,12 +179,66 @@ _REQUEST_ANALYSIS_ALL = text(
     """
 )
 
+# Lo que se lee de cada renglón (con su corrección, F7).
+_SEGMENT_COLUMNS = """
+    speaker, start_seconds, end_seconds, text, doubts,
+    original_text, original_speaker, edited_by, edited_at
+"""
+
 _SEGMENTS = text(
-    """
-    SELECT speaker, start_seconds, end_seconds, text, doubts
+    f"""
+    SELECT {_SEGMENT_COLUMNS}
     FROM transcript_segments
     WHERE audio_id = :id
     ORDER BY position
+    """  # noqa: S608 — _SEGMENT_COLUMNS es texto fijo de este módulo
+)
+
+# --- corrección a mano (F7, parte 2) ---------------------------------------------------
+
+# Solo un audio listo y sin «volver a transcribir» pendiente; lo pide para
+# volver a analizar (sin cobro, como la F4). Bloquea el audio: el trabajador
+# revisa esta marca antes de guardar un análisis (save_analysis).
+_EDIT_AUDIO = text(
+    """
+    UPDATE audios SET analysis_requested_at = now()
+    WHERE id = :id AND status = 'done' AND redo_requested_at IS NULL
+    RETURNING id
+    """
+)
+
+# A la derecha del SET las columnas tienen el valor de antes: la primera
+# corrección (edited_at vacío) copia lo de la máquina; las demás no lo tocan.
+_EDIT_SEGMENT = text(
+    f"""
+    UPDATE transcript_segments
+    SET original_text = CASE WHEN edited_at IS NULL THEN text ELSE original_text END,
+        original_speaker = CASE WHEN edited_at IS NULL THEN speaker ELSE original_speaker END,
+        text = :text, speaker = :speaker, edited_by = :editor, edited_at = now(),
+        doubts = CASE WHEN CAST(:clear_doubts AS boolean) THEN '[]'::jsonb ELSE doubts END
+    WHERE audio_id = :id AND position = :position AND text = :base_text
+    RETURNING {_SEGMENT_COLUMNS}
+    """  # noqa: S608 — _SEGMENT_COLUMNS es texto fijo de este módulo
+)
+
+# Las dudas eran del texto de la máquina: se quedan solo si el texto no cambió.
+_RESTORE_SEGMENT = text(
+    f"""
+    UPDATE transcript_segments
+    SET text = coalesce(original_text, text), speaker = coalesce(original_speaker, speaker),
+        doubts = CASE WHEN coalesce(original_text, text) = text THEN doubts ELSE '[]'::jsonb END,
+        original_text = NULL, original_speaker = NULL, edited_by = NULL, edited_at = NULL
+    WHERE audio_id = :id AND position = :position AND edited_at IS NOT NULL
+    RETURNING {_SEGMENT_COLUMNS}
+    """  # noqa: S608 — _SEGMENT_COLUMNS es texto fijo de este módulo
+)
+
+# Un hablante nuevo («C») o uno que ya no dice nada cambian la cuenta.
+_COUNT_SPEAKERS = text(
+    """
+    UPDATE audios
+    SET speakers = (SELECT count(DISTINCT speaker) FROM transcript_segments WHERE audio_id = :id)
+    WHERE id = :id
     """
 )
 
@@ -568,15 +636,16 @@ class PostgresAudioStore:
         return [_audio(row, names) for row in rows]
 
     async def get(self, audio_id: int) -> AudioDetail | None:
-        """Un audio con su transcripción, si la persona lo ve."""
+        """Un audio con su transcripción (y quién corrigió cada renglón), si la persona lo ve."""
         async with self._engine.begin() as conn:
             row = (await conn.execute(_ONE, {"id": audio_id})).mappings().one_or_none()
             if row is None:
                 return None
             segments = await _segments_of(conn, audio_id)
             analysis = await _analysis_of(conn, audio_id)
-        names = await display_names(self._engine, [row["user_id"]])
-        return AudioDetail(_audio(row, names), segments, analysis)
+        editors = [s.edit.editor_id for s in segments if s.edit]
+        names = await display_names(self._engine, [row["user_id"], *editors])
+        return AudioDetail(_audio(row, names), _with_names(segments, names), analysis)
 
     async def file_of(self, audio_id: int) -> AudioFile | None:
         """El archivo de un audio, si la persona lo ve."""
@@ -659,6 +728,53 @@ class PostgresAudioStore:
             await _audit(conn, audit, audio_id)
             row = (await conn.execute(_ONE, {"id": audio_id})).mappings().one()
         return _audio(row, await display_names(self._engine, [row["user_id"]]))
+
+    async def edit_segment(
+        self, audio_id: int, position: int, change: SegmentChange, audit: AuditEntry
+    ) -> Segment | None:
+        """Corrige un renglón y pide volver a analizar, todo o nada (F7)."""
+        params = {
+            "id": audio_id,
+            "position": position,
+            "text": change.text,
+            "speaker": change.speaker,
+            "editor": change.editor_id,
+            "clear_doubts": change.clear_doubts,
+            "base_text": change.base_text,
+        }
+        try:
+            async with self._engine.begin() as conn:
+                if await conn.scalar(_EDIT_AUDIO, {"id": audio_id}) is None:
+                    raise _NotWrittenError
+                result = await conn.execute(_EDIT_SEGMENT, params)
+                row = result.mappings().one_or_none()
+                if row is None:
+                    raise _NotWrittenError
+                await conn.execute(_COUNT_SPEAKERS, {"id": audio_id})
+                await _audit(conn, audit, audio_id)
+        except _NotWrittenError:
+            return None
+        return _segment(row, await display_names(self._engine, [change.editor_id]))
+
+    async def restore_segment(
+        self, audio_id: int, position: int, audit: AuditEntry
+    ) -> Segment | None:
+        """Regresa un renglón corregido a lo de la máquina, todo o nada (F7)."""
+        try:
+            async with self._engine.begin() as conn:
+                if await conn.scalar(_EDIT_AUDIO, {"id": audio_id}) is None:
+                    raise _NotWrittenError
+                result = await conn.execute(
+                    _RESTORE_SEGMENT, {"id": audio_id, "position": position}
+                )
+                row = result.mappings().one_or_none()
+                if row is None:
+                    raise _NotWrittenError
+                await conn.execute(_COUNT_SPEAKERS, {"id": audio_id})
+                await _audit(conn, audit, audio_id)
+        except _NotWrittenError:
+            return None
+        return _segment(row, {})
 
 
 class PostgresAudioJobs:
@@ -814,17 +930,43 @@ class PostgresAudioJobs:
                 await _audit(conn, audit, audio_id)
 
 
-async def _segments_of(conn: AsyncConnection, audio_id: int) -> tuple[Segment, ...]:
-    return tuple(
-        Segment(
-            s["speaker"],
-            s["start_seconds"],
-            s["end_seconds"],
-            s["text"],
-            doubts_from_json(s["doubts"]),
+def _segment(row: RowMapping, names: dict[int, str]) -> Segment:
+    edit = None
+    if row["edited_at"] is not None:
+        editor_id = int(row["edited_by"])
+        # El CHECK pide al menos un original; el que falte no cambió.
+        original_text = row["original_text"]
+        original_speaker = row["original_speaker"]
+        edit = ManualEdit(
+            editor_id=editor_id,
+            editor_name=names.get(editor_id, ""),
+            edited_at=row["edited_at"],
+            original_text=row["text"] if original_text is None else original_text,
+            original_speaker=row["speaker"] if original_speaker is None else original_speaker,
         )
-        for s in (await conn.execute(_SEGMENTS, {"id": audio_id})).mappings()
+    return Segment(
+        row["speaker"],
+        row["start_seconds"],
+        row["end_seconds"],
+        row["text"],
+        doubts_from_json(row["doubts"]),
+        edit,
     )
+
+
+def _with_names(segments: tuple[Segment, ...], names: dict[int, str]) -> tuple[Segment, ...]:
+    """Los renglones con el nombre de quien los corrigió."""
+    return tuple(
+        replace(s, edit=replace(s.edit, editor_name=names.get(s.edit.editor_id, "")))
+        if s.edit
+        else s
+        for s in segments
+    )
+
+
+async def _segments_of(conn: AsyncConnection, audio_id: int) -> tuple[Segment, ...]:
+    rows = (await conn.execute(_SEGMENTS, {"id": audio_id})).mappings()
+    return tuple(_segment(row, {}) for row in rows)
 
 
 def _finding_rows(audio_id: int, findings: Sequence[FindingView]) -> list[dict[str, object]]:
