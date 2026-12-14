@@ -13,8 +13,13 @@ Este módulo las llena:
   ``anonymous`` (no ve nada protegido) y, al empezar cada transacción, se
   ponen los valores de la persona de la petición (:func:`as_user`) o de una
   tarea interna (:func:`as_system`, por ejemplo revisar una llave al entrar);
-- **el worker, los comandos y Alembic** no ponen nada: sin variables, las
-  políticas los tratan como el sistema (corren en el servidor, no por HTTP).
+- **el worker** usa :func:`create_worker_engine`; él, los comandos y Alembic
+  no ponen nada: sin variables, las políticas los tratan como el sistema
+  (corren en el servidor, no por HTTP).
+
+Los dos engines esconden los parámetros de las consultas en sus errores
+(``hide_parameters``): un error de la base al guardar una transcripción o
+una corrección no debe llevar el texto al log (CLAUDE.md §6.1).
 
 No hace: no decide quién es la persona (eso es de ``app.api.auth``) ni
 define las políticas (las migraciones).
@@ -118,7 +123,23 @@ def create_api_engine(url: URL, **kwargs: object) -> AsyncEngine:
     # options=-c: el valor de la conexión cuando no hay transacción abierta,
     # para que nada quede con permisos de otra petición por descuido.
     engine = create_async_engine(
-        url, connect_args={"options": f"-c app.role={ROLE_ANONYMOUS}"}, **kwargs
+        url,
+        connect_args={"options": f"-c app.role={ROLE_ANONYMOUS}"},
+        hide_parameters=True,
+        **kwargs,
     )
     event.listen(engine.sync_engine, "begin", _apply_scope)
     return engine
+
+
+def create_worker_engine(url: URL, **kwargs: object) -> AsyncEngine:
+    """Engine del trabajador: sin contexto (las políticas lo tratan como el sistema).
+
+    Args:
+        url: URL de la base.
+        **kwargs: Opciones de ``create_async_engine`` (``pool_pre_ping``…).
+
+    Returns:
+        El engine, con los parámetros escondidos en sus errores.
+    """
+    return create_async_engine(url, hide_parameters=True, **kwargs)
