@@ -371,10 +371,18 @@ class _Grounder:
     def suggestions(
         self, proposed: Iterable[ProposedTopic], known_terms: Iterable[str]
     ) -> tuple[AiTopic, ...]:
-        """Las claves sugeridas que aterrizan, no están en el diccionario y caben en él."""
+        """Las claves sugeridas que aterrizan, no están en el diccionario y caben en él.
+
+        Una sola vez cada clave (la primera que dio la IA): ``topics`` deja
+        pasar la misma con citas de dos renglones, y cada sugerencia es una
+        entrada del diccionario. La repetida no cuenta como descartada.
+        """
         known = {_key(term) for term in known_terms}
         kept: list[AiTopic] = []
+        seen: set[str] = set()
         for topic in self.topics(proposed, meaning_chars=MAX_MEANING_CHARS):
+            if _key(topic.term) in seen:
+                continue
             if (
                 _key(topic.term) in known
                 or len(topic.term) > MAX_TERM_CHARS
@@ -382,6 +390,7 @@ class _Grounder:
             ):
                 self.drop()
                 continue
+            seen.add(_key(topic.term))
             kept.append(topic)
         return tuple(kept[:MAX_CODE_SUGGESTIONS])
 

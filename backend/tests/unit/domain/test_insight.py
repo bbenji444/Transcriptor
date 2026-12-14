@@ -221,6 +221,28 @@ def test_sugerencia_que_ya_esta_en_el_diccionario_se_quita() -> None:
     assert insight.discarded == 1
 
 
+def test_sugerencia_repetida_en_otro_renglon_queda_una_sola_vez() -> None:
+    insight = ground_insight(
+        _proposal(
+            code_suggestions=(
+                _topic("la bodega", 3, "a la bodega de la colonia Industrial"),
+                _topic("La Bodega", 6, "Nos vemos en la bodega"),
+                _topic("diez kilos", 3, "llegaron diez kilos"),
+            )
+        ),
+        SEGMENTS,
+        (),
+    )
+
+    # Una entrada por clave: un solo botón «Agregar» y un solo renglón en el reporte.
+    assert [(t.term, t.evidence.segment) for t in insight.code_suggestions] == [
+        ("la bodega", 2),
+        ("diez kilos", 2),
+    ]
+    # Es repetida, no inventada: no cuenta como descartada.
+    assert insight.discarded == 0
+
+
 def test_sugerencia_de_mas_de_8_palabras_se_quita() -> None:
     quote = "Ya, rey; llegaron diez kilos a la bodega de la colonia Industrial."
     long_meaning = "m " * 150
