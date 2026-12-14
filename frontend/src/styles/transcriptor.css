@@ -262,31 +262,17 @@
   border-radius: 1px;
   background: rgb(0 210 255 / 0.1);
 }
+/* F7 (D10): la barra crece suave con cada avance (`--p`, de 0 a 1) en lugar
+   de volver a correr desde cero. */
 .tr-bar > span {
   display: block;
   height: 100%;
-  width: var(--v);
+  width: 100%;
   border-radius: inherit;
   background: linear-gradient(90deg, rgb(0 144 184), var(--hud-cyan));
+  transform: scaleX(var(--p, 0));
   transform-origin: left;
-  animation: hud-fill 1.1s var(--hud-ease) both;
-}
-.tr-stages {
-  display: flex;
-  gap: 4px;
-  margin-top: 6px;
-}
-.tr-stages span {
-  flex: 1;
-  height: 3px;
-  border-radius: 1px;
-  background: rgb(0 210 255 / 0.1);
-}
-.tr-stages span.ok {
-  background: var(--hud-cyan);
-}
-.tr-stages span.now {
-  background: rgb(0 210 255 / 0.5);
+  transition: transform 0.35s linear;
 }
 
 /* El resultado: reproductor y texto a la izquierda, análisis a la derecha. */
@@ -1539,5 +1525,104 @@ button.tr-dict-topic {
   .tr-wave-bars {
     gap: 1px;
     overflow: hidden;
+  }
+}
+
+/* ── Pantallas de la F7: hablantes, tema e IA ───────────────────────────── */
+/* Solo se anima transform, opacity, clip-path y colores, entre 0.08 y 0.6 s;
+   esquinas de 1 a 4 px; títulos sin brillo; letra de 10.5 px como mínimo. */
+
+/* 3.1 Etapas con nombre: una rayita y su nombre por paso; la que va corre. */
+.tr-steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tr-step {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.tr-step::before {
+  content: '';
+  height: 3px;
+  border-radius: 1px;
+  background: rgb(0 210 255 / 0.1);
+  transition: background-color 0.45s var(--hud-ease);
+}
+.tr-step[data-state='ok']::before {
+  background: var(--hud-cyan);
+}
+.tr-step[data-state='now']::before {
+  background: linear-gradient(
+    90deg,
+    rgb(0 210 255 / 0.2) 0 35%,
+    var(--hud-cyan) 50%,
+    rgb(0 210 255 / 0.2) 65% 100%
+  );
+  background-size: 300% 100%;
+  animation: tr-step-run 1.8s linear infinite;
+}
+.tr-step span {
+  overflow: hidden;
+  color: var(--hud-muted);
+  font: 400 0.6875rem/1.2 var(--font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.3s;
+}
+.tr-step[data-state='ok'] span {
+  color: #9fb3b6;
+}
+.tr-step[data-state='now'] span {
+  color: var(--hud-ink);
+  font-weight: 500;
+}
+@keyframes tr-step-run {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+/* En el celular no caben cinco nombres: solo se lee el del paso que va. */
+@media (max-width: 639px) {
+  .tr-step:not([data-state='now']) span {
+    visibility: hidden;
+  }
+}
+/* La palomita salta solo cuando el audio termina mientras se ve. */
+.tr-q-icono--recien,
+.tr-pop {
+  animation: tr-pop 0.45s var(--hud-ease) both;
+}
+@keyframes tr-pop {
+  0% {
+    opacity: 0;
+    scale: 0.6;
+  }
+  60% {
+    scale: 1.08;
+  }
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tr-step[data-state='now']::before {
+    animation: none;
+    background: rgb(0 210 255 / 0.55);
+  }
+  .tr-bar > span {
+    transition: none;
+  }
+  .tr-q-icono--recien,
+  .tr-pop {
+    animation: none;
   }
 }
