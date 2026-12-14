@@ -4,10 +4,14 @@ El resto del sistema pide «transcribe este audio» sin saber qué motor lo
 hace. Cada motor (``adapters/transcription/``) traduce su formato a
 ``Transcript``; cambiar de motor es cambiar ``TRANSCRIBER`` en el ``.env``.
 
+Un motor que separa a los hablantes en un paso aparte (OpenAI híbrido, F7)
+avisa con ``on_diarizing`` cuando ya tiene el texto: así la pantalla muestra
+la etapa «Separando hablantes».
+
 No hace: no guarda el audio ni el texto, ni cobra créditos.
 """
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -30,6 +34,10 @@ class AudioInput:
     mime_type: str
 
 
+# Avisa que el texto ya está y solo falta separar a los hablantes (F7).
+StageCallback = Callable[[], Awaitable[None]]
+
+
 class Transcriber(Protocol):
     """Un motor que pasa un audio a texto por hablante."""
 
@@ -38,7 +46,13 @@ class Transcriber(Protocol):
         """Nombre corto del motor y su modelo («assemblyai/universal»)."""
         ...
 
-    async def transcribe(self, audio: AudioInput, hints: Sequence[str] = ()) -> Transcript:
+    async def transcribe(
+        self,
+        audio: AudioInput,
+        hints: Sequence[str] = (),
+        *,
+        on_diarizing: StageCallback | None = None,
+    ) -> Transcript:
         """Transcribe el audio en español.
 
         Args:
@@ -46,6 +60,9 @@ class Transcriber(Protocol):
             hints: Palabras y claves del diccionario que el motor debería
                 reconocer («el pollo», «cuerno de chivo»). Cada motor las usa
                 como pueda; alguno las ignora.
+            on_diarizing: Lo llama el motor que separa hablantes en un paso
+                aparte cuando ya tiene el texto; los demás lo ignoran. Un
+                error al avisar no detiene la transcripción.
 
         Returns:
             Los segmentos por hablante.

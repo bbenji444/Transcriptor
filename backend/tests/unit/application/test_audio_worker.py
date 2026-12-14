@@ -3,12 +3,14 @@
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import timedelta
+from typing import Literal
 
 import pytest
 
 from app.adapters.analysis.extractive import ExtractiveSummarizer
 from app.application.audit import Actor, AuditEntry
-from app.application.ports.transcriber import AudioInput
+from app.application.ports.dictionary import KeywordSource
+from app.application.ports.transcriber import AudioInput, StageCallback
 from app.application.use_cases.analysis import AnalyzeTranscript
 from app.application.use_cases.audio_worker import (
     ACTION_PURGED,
@@ -18,6 +20,7 @@ from app.application.use_cases.audio_worker import (
 from app.application.use_cases.credits import ManageCredits
 from app.domain.analysis import InterestLabel
 from app.domain.audios import MAX_ATTEMPTS, AudioStatus, NewAudio
+from app.domain.dictionary import Keyword
 from app.domain.transcription import (
     Segment,
     TranscriberUnavailableError,
@@ -47,17 +50,37 @@ class FakeTranscriber:
     def __init__(self, error: Exception | None = None) -> None:
         self.error = error
         self.seen: list[AudioInput] = []
+        self.hints: list[tuple[str, ...]] = []
 
-    async def transcribe(self, audio: AudioInput, hints: Sequence[str] = ()) -> Transcript:
-        del hints
+    async def transcribe(
+        self,
+        audio: AudioInput,
+        hints: Sequence[str] = (),
+        *,
+        on_diarizing: StageCallback | None = None,
+    ) -> Transcript:
+        del on_diarizing
         self.seen.append(audio)
+        self.hints.append(tuple(hints))
         if self.error:
             raise self.error
         return TRANSCRIPT
 
 
+class BrokenKeywords(FakeDictionary):
+    async def keywords_for(self, owner_id: int) -> list[Keyword]:
+        msg = "la base no respondió"
+        raise RuntimeError(msg)
+
+
 class World:
-    def __init__(self, error: Exception | None = None) -> None:
+    def __init__(
+        self,
+        error: Exception | None = None,
+        *,
+        keywords: KeywordSource | Literal["same"] | None = "same",
+        use_hints: bool = True,
+    ) -> None:
         self.jobs = FakeAudios(superusers=[JEFA])
         self.vault = FakeVault()
         self.credits = FakeCredits(balances={ANA: 10})
@@ -77,6 +100,8 @@ class World:
             ),
             changes=self.changes,
             clock=lambda: self.now,
+            keywords=self.dictionary if keywords == "same" else keywords,
+            use_hints=use_hints,
         )
 
     async def queue(self, user_id: int = ANA, cost: int = 2, name: str = "secreto.mp3") -> int:
@@ -269,3 +294,39 @@ async def test_borra_los_archivos_viejos_y_deja_el_texto() -> None:
 def test_nombre_neutro_por_tipo() -> None:
     assert neutral_filename(7, "audio/ogg") == "audio-7.ogg"
     assert neutral_filename(7, "audio/desconocido") == "audio-7.bin"
+
+
+# --- pistas para el motor (F7) ----------------------------------------------------
+
+
+async def test_manda_las_pistas_del_dueno() -> None:
+    world = World()
+    world.dictionary.seed_keyword(world.narco, "el compa", owner_id=ANA)
+    world.dictionary.seed_keyword(world.narco, "lo de Jefa", owner_id=JEFA)
+    await world.queue()
+
+    await world.worker.run_once()
+
+    # Primero las personales de Ana; las de otra persona nunca salen.
+    assert world.transcriber.hints == [("el compa", "el pollo")]
+
+
+async def test_sin_fuente_o_apagado_no_manda_pistas() -> None:
+    for world in (World(keywords=None), World(use_hints=False)):
+        await world.queue()
+
+        await world.worker.run_once()
+
+        assert world.transcriber.hints == [()]
+        assert world.stages()[-1] == "done"
+
+
+async def test_si_fallan_las_pistas_transcribe_igual(caplog: pytest.LogCaptureFixture) -> None:
+    world = World(keywords=BrokenKeywords({ANA: "Ana"}, superusers=[]))
+    audio_id = await world.queue()
+
+    await world.worker.run_once()
+
+    assert world.transcriber.hints == [()]
+    assert world.jobs.audios[audio_id].status is AudioStatus.DONE
+    assert "No se pudieron leer las pistas" in caplog.text

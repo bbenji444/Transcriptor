@@ -4,7 +4,11 @@
 
 - ``fixture``: transcripciones guardadas (pruebas y desarrollo sin llaves);
 - ``whisper_local``: Whisper en la propia máquina (``uv sync --extra whisper``);
-- ``assemblyai`` y ``elevenlabs``: en la nube, con su llave en el ``.env``.
+- ``assemblyai``, ``elevenlabs`` y ``openai`` (F7, ADR-0007): en la nube, con
+  su llave en el ``.env``.
+
+``transcriber_name`` dice cómo se llamará el motor sin construirlo (para la
+pantalla).
 
 No hace: nada fuera de elegir; cada motor vive en su archivo.
 """
@@ -14,10 +18,18 @@ from pathlib import Path
 import httpx2
 from pydantic import SecretStr
 
+from app.adapters.openai.client import OpenAIClient, OpenAIOptions
 from app.adapters.transcription.assemblyai import AssemblyAITranscriber
 from app.adapters.transcription.cloud import CloudOptions
 from app.adapters.transcription.elevenlabs import ElevenLabsTranscriber
+from app.adapters.transcription.fixture import ENGINE as FIXTURE_ENGINE
 from app.adapters.transcription.fixture import FixtureTranscriber
+from app.adapters.transcription.openai import (
+    OpenAITranscribeOptions,
+    OpenAITranscriber,
+    TranscribeMode,
+    mode_name,
+)
 from app.adapters.transcription.whisper_local import WhisperLocalTranscriber
 from app.application.ports.transcriber import Transcriber
 from app.core.config import Settings
@@ -91,5 +103,53 @@ def build_transcriber(
                 timeout_seconds=settings.transcription_timeout_seconds,
             ),
         )
+    if chosen == "openai":
+        api = OpenAIClient(
+            client,
+            OpenAIOptions(
+                api_key=_key(settings.openai_api_key, "OPENAI_API_KEY"),
+                base_url=settings.openai_base_url,
+                max_concurrency=settings.openai_max_concurrency,
+            ),
+        )
+        return OpenAITranscriber(
+            api,
+            OpenAITranscribeOptions(
+                mode=TranscribeMode(settings.openai_transcribe_mode),
+                text_model=settings.openai_transcribe_model,
+                diarize_model=settings.openai_diarize_model,
+                language=settings.transcription_language,
+                timeout_seconds=settings.transcription_timeout_seconds,
+                max_keywords=settings.openai_max_keywords,
+                diarize_fallback=settings.openai_diarize_fallback,
+            ),
+        )
     msg = f"Motor de transcripción desconocido: {chosen}."
     raise ValueError(msg)
+
+
+def transcriber_name(settings: Settings) -> str:
+    """El nombre que tendrá el motor de ``TRANSCRIBER`` (para la pantalla).
+
+    No construye el motor ni necesita cliente ni llave.
+
+    Args:
+        settings: Configuración del backend.
+
+    Returns:
+        Lo mismo que dará ``name`` del motor («openai/gpt-transcribe+…»).
+    """
+    chosen = settings.transcriber
+    if chosen == "whisper_local":
+        return f"whisper/{settings.whisper_model}"
+    if chosen == "assemblyai":
+        return f"assemblyai/{settings.assemblyai_model}"
+    if chosen == "elevenlabs":
+        return f"elevenlabs/{settings.elevenlabs_model}"
+    if chosen == "openai":
+        return mode_name(
+            TranscribeMode(settings.openai_transcribe_mode),
+            settings.openai_transcribe_model,
+            settings.openai_diarize_model,
+        )
+    return FIXTURE_ENGINE

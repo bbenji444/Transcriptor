@@ -1,0 +1,509 @@
+"""El motor OpenAI (F7) con un OpenAI falso: híbrido, diarize, texto, ventanas, pistas y errores.
+
+Nunca llama a la nube: las respuestas son las grabadas de los audios
+sintéticos (``tests/fixtures/openai``) o inventadas con su misma forma. El
+audio es el tono sintético de ``test_recode`` (11 s, silencios a los 3 y 8 s).
+"""
+
+import asyncio
+import json
+import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import httpx2
+import pytest
+
+from app.adapters.openai.client import OpenAIClient, OpenAIOptions
+from app.adapters.transcription import openai as engine
+from app.adapters.transcription.openai import (
+    TEXT_PROMPT,
+    OpenAITranscribeOptions,
+    OpenAITranscriber,
+    TranscribeMode,
+)
+from app.application.ports.transcriber import AudioInput
+from app.domain.alignment import merge_turns
+from app.domain.transcription import (
+    Segment,
+    TranscriberUnavailableError,
+    TranscriptionFailedError,
+    word_error_rate,
+)
+from tests.unit.adapters.test_recode import make_wav
+
+pytestmark = pytest.mark.anyio
+
+FIXTURES = Path(__file__).resolve().parents[2] / "fixtures"
+DIARIZE = "gpt-4o-transcribe-diarize"
+TEXT = "gpt-transcribe"
+WAV = make_wav()
+AUDIO = AudioInput(WAV, "audio-7.wav", "audio/wav")
+HINTS = ("el pollo", "la merca")
+
+
+def recorded(name: str) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads((FIXTURES / "openai" / name).read_text("utf-8"))
+    return data
+
+
+def script(audio: str) -> str:
+    data = json.loads((FIXTURES / "guiones" / f"{audio}.json").read_text("utf-8"))
+    return " ".join(turn["text"] for turn in data["turns"])
+
+
+@dataclass
+class Sent:
+    """Una petición que recibió el OpenAI falso."""
+
+    fields: list[tuple[str, str]]
+    filename: str
+    timeout: float
+
+    def values(self, name: str) -> list[str]:
+        return [value for key, value in self.fields if key == name]
+
+
+def parse(request: httpx2.Request) -> Sent:
+    boundary = request.headers["content-type"].split("boundary=")[1]
+    fields: list[tuple[str, str]] = []
+    filename = ""
+    for part in request.content.split(b"--" + boundary.encode())[1:-1]:
+        head, _, value = part.strip(b"\r\n").partition(b"\r\n\r\n")
+        headers = head.decode("latin-1")
+        name = headers.split('name="')[1].split('"')[0]
+        if 'filename="' in headers:
+            filename = headers.split('filename="')[1].split('"')[0]
+        else:
+            fields.append((name, value.decode("utf-8")))
+    return Sent(fields, filename, float(request.extensions["timeout"]["read"]))
+
+
+Reply = httpx2.Response | Callable[[Sent], Awaitable[httpx2.Response]]
+
+
+@dataclass
+class FakeOpenAI:
+    """Contesta según el modelo del formulario y guarda lo que recibió."""
+
+    text: list[Reply] = field(default_factory=list)
+    diarize: list[Reply] = field(default_factory=list)
+    sent: list[Sent] = field(default_factory=list)
+
+    async def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        sent = parse(request)
+        self.sent.append(sent)
+        queue = self.diarize if sent.values("model") == [DIARIZE] else self.text
+        reply = queue.pop(0) if len(queue) > 1 else queue[0]
+        return reply if isinstance(reply, httpx2.Response) else await reply(sent)
+
+    def of(self, model: str) -> list[Sent]:
+        return [sent for sent in self.sent if sent.values("model") == [model]]
+
+
+async def no_wait(seconds: float) -> None:
+    del seconds
+
+
+def transcriber(server: FakeOpenAI, **changes: Any) -> OpenAITranscriber:
+    client = httpx2.AsyncClient(transport=httpx2.MockTransport(server))
+    api = OpenAIClient(
+        client, OpenAIOptions("llave", base_url="https://openai.test"), sleep=no_wait
+    )
+    values: dict[str, Any] = {
+        "mode": TranscribeMode.HYBRID,
+        "text_model": TEXT,
+        "diarize_model": DIARIZE,
+        "language": "es",
+        "timeout_seconds": 30.0,
+        "max_keywords": 50,
+        "diarize_fallback": "text",
+    }
+    return OpenAITranscriber(api, OpenAITranscribeOptions(**{**values, **changes}))
+
+
+def ok(body: dict[str, Any]) -> httpx2.Response:
+    return httpx2.Response(200, json=body)
+
+
+def diarized(*phrases: tuple[str, float, float, str], duration: float = 11.0) -> httpx2.Response:
+    segments = [
+        {"type": "transcript.text.segment", "speaker": s, "start": a, "end": b, "text": f" {t}"}
+        for s, a, b, t in phrases
+    ]
+    return ok({"text": " ".join(p[3] for p in phrases), "duration": duration, "segments": segments})
+
+
+# --- híbrido ---------------------------------------------------------------------
+
+
+async def test_hibrido_usa_las_dos_respuestas_grabadas_y_avisa_diarizing() -> None:
+    announced = asyncio.Event()
+    stages: list[str] = []
+
+    async def diarize_after_text(sent: Sent) -> httpx2.Response:
+        del sent
+        # El diarize solo contesta cuando ya se avisó la etapa: el aviso llega
+        # mientras el diarize sigue corriendo.
+        await asyncio.wait_for(announced.wait(), timeout=5)
+        return ok(recorded("diarize-02-cuota.json"))
+
+    async def on_diarizing() -> None:
+        stages.append("diarizing")
+        announced.set()
+
+    server = FakeOpenAI(
+        text=[ok(recorded("transcribe-02-cuota-logprobs.json"))], diarize=[diarize_after_text]
+    )
+
+    transcript = await transcriber(server).transcribe(AUDIO, HINTS, on_diarizing=on_diarizing)
+
+    assert stages == ["diarizing"]
+    assert transcript.engine == f"openai/{TEXT}+{DIARIZE}"
+    assert (transcript.language, transcript.speakers) == ("es", ("A", "B"))
+    assert transcript.duration_seconds == pytest.approx(38.7397, abs=0.001)
+    assert word_error_rate(script("02-cuota"), transcript.text) == 0.0
+    # Frases juntas en turnos: la llamada de 21 frases queda en 7 renglones.
+    assert len(transcript.segments) == 7
+    assert transcript.segments == merge_turns(transcript.segments)
+    [text_request] = server.of(TEXT)
+    assert text_request.values("keywords[]") == list(HINTS)
+    assert text_request.values("include[]") == ["logprobs"]
+    assert text_request.values("languages[]") == ["es"]
+    assert text_request.values("prompt") == [TEXT_PROMPT]
+    [diarize_request] = server.of(DIARIZE)
+    assert diarize_request.values("chunking_strategy") == ["auto"]
+    assert diarize_request.values("response_format") == ["diarized_json"]
+    assert diarize_request.values("language") == ["es"]
+    assert diarize_request.values("prompt") == []
+    assert diarize_request.values("keywords[]") == []
+    # El WAV chico va tal cual, con su nombre neutro.
+    assert {text_request.filename, diarize_request.filename} == {"audio-7.wav"}
+
+
+def test_hibrido_nombre_del_motor() -> None:
+    server = FakeOpenAI()
+
+    assert transcriber(server).name == "openai/gpt-transcribe+gpt-4o-transcribe-diarize"
+    assert transcriber(server, mode=TranscribeMode.DIARIZE).name == f"openai/{DIARIZE}"
+    assert transcriber(server, mode=TranscribeMode.TEXT).name == f"openai/{TEXT}"
+
+
+async def test_si_falla_el_aviso_sigue(caplog: pytest.LogCaptureFixture) -> None:
+    async def broken() -> None:
+        msg = "la base no respondió"
+        raise RuntimeError(msg)
+
+    async def slow_diarize(sent: Sent) -> httpx2.Response:
+        del sent
+        # Tarda más que el texto, como el de verdad (20 a 34 s contra 2 s).
+        await asyncio.sleep(0.2)
+        return diarized(("A", 0.5, 1.5, "ya llegó"))
+
+    server = FakeOpenAI(text=[ok({"text": "Ya llegó."})], diarize=[slow_diarize])
+
+    transcript = await transcriber(server).transcribe(AUDIO, on_diarizing=broken)
+
+    assert transcript.text == "Ya llegó."
+    assert "No se pudo avisar que faltan los hablantes" in caplog.text
+    # Sin a quién avisar (los scripts de comparación), transcribe igual.
+    assert (await transcriber(server).transcribe(AUDIO)).text == "Ya llegó."
+
+
+async def test_si_el_texto_falla_queda_el_diarize(caplog: pytest.LogCaptureFixture) -> None:
+    server = FakeOpenAI(
+        text=[httpx2.Response(400, json={"error": {"type": "invalid_request_error"}})],
+        diarize=[diarized(("A", 0.5, 1.5, "ya llegó"), ("B", 2.0, 3.0, "órale"))],
+    )
+
+    transcript = await transcriber(server).transcribe(AUDIO)
+
+    assert [(s.speaker, s.text) for s in transcript.segments] == [("A", "ya llegó"), ("B", "órale")]
+    assert transcript.engine == f"openai/{DIARIZE}"
+    assert "El texto no está disponible" in caplog.text
+
+
+async def test_falla_de_reintento_cancela_la_otra() -> None:
+    cancelled = asyncio.Event()
+
+    async def slow_diarize(sent: Sent) -> httpx2.Response:
+        del sent
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+        return ok({})  # pragma: no cover - la cancelan antes
+
+    server = FakeOpenAI(text=[httpx2.Response(503)], diarize=[slow_diarize])
+
+    with pytest.raises(TranscriberUnavailableError, match="falla"):
+        await transcriber(server).transcribe(AUDIO)
+
+    assert cancelled.is_set()
+
+
+# --- solo diarize y solo texto ------------------------------------------------------
+
+
+async def test_diarize_solo_junta_turnos() -> None:
+    body = recorded("diarize-01-bodega-telefono.json")
+    server = FakeOpenAI(diarize=[ok(body)])
+
+    transcript = await transcriber(server, mode=TranscribeMode.DIARIZE).transcribe(AUDIO, HINTS)
+
+    phrases = [
+        Segment(s["speaker"], s["start"], s["end"], s["text"].strip()) for s in body["segments"]
+    ]
+    assert transcript.segments == merge_turns(phrases)
+    assert len(transcript.segments) < len(phrases)
+    assert transcript.engine == f"openai/{DIARIZE}"
+    assert transcript.duration_seconds == pytest.approx(36.854, abs=0.001)
+    assert server.of(TEXT) == []
+
+
+async def test_texto_solo_un_segmento_por_ventana() -> None:
+    body = recorded("transcribe-02-cuota-logprobs.json")
+    server = FakeOpenAI(text=[ok(body)])
+
+    transcript = await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
+
+    [segment] = transcript.segments
+    assert (segment.speaker, segment.start) == ("A", 0.0)
+    assert segment.end == pytest.approx(11.0, abs=0.05)
+    assert segment.text == " ".join(body["text"].split())
+    assert segment.doubts == ()
+    assert transcript.duration_seconds == pytest.approx(11.0, abs=0.05)
+    assert server.of(DIARIZE) == []
+
+
+async def test_audio_largo_parte_el_texto_y_no_el_diarize(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(engine, "TEXT_WINDOW_SECONDS", 6.0)
+    pieces: dict[str, dict[str, Any]] = {
+        "audio-7-p1.mp3": {
+            "text": "Ya llegó",
+            "logprobs": [{"token": "Ya", "logprob": -0.01}, {"token": " llegó", "logprob": -2}],
+        },
+        "audio-7-p2.mp3": {"text": "el pollo.", "languages": [{"code": "es"}]},
+        "audio-7-p3.mp3": {"text": "Órale."},
+    }
+
+    async def by_piece(sent: Sent) -> httpx2.Response:
+        return ok(pieces[sent.filename])
+
+    server = FakeOpenAI(
+        text=[by_piece],
+        diarize=[diarized(("A", 0.5, 7.0, "ya llegó el pollo"), ("B", 8.6, 10.0, "órale"))],
+    )
+
+    transcript = await transcriber(server).transcribe(AUDIO)
+
+    assert sorted(sent.filename for sent in server.of(TEXT)) == list(pieces)
+    assert [sent.filename for sent in server.of(DIARIZE)] == ["audio-7.wav"]
+    assert [(s.speaker, s.text) for s in transcript.segments] == [
+        ("A", "Ya llegó el pollo."),
+        ("B", "Órale."),
+    ]
+    # Una ventana sin logprobs: ninguna palabra queda marcada como dudosa.
+    assert transcript.segments[0].doubts == ()
+
+    text_only = await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
+
+    assert [s.text for s in text_only.segments] == ["Ya llegó", "el pollo.", "Órale."]
+    assert text_only.segments[0].doubts[0].start == 3
+    starts = [s.start for s in text_only.segments]
+    assert starts[0] == 0.0
+    assert 3.0 <= starts[1] <= 3.5
+    assert 8.0 <= starts[2] <= 8.5
+
+
+# --- pistas -----------------------------------------------------------------------
+
+
+async def test_pistas_hasta_el_tope_y_recortadas() -> None:
+    server = FakeOpenAI(text=[ok({"text": "hola"})])
+    hints = ["  el pollo ", "x" * 100, "   ", "tercera"]
+
+    await transcriber(server, mode=TranscribeMode.TEXT, max_keywords=2).transcribe(AUDIO, hints)
+
+    assert server.of(TEXT)[0].values("keywords[]") == ["el pollo", "x" * 80]
+
+
+async def test_si_rechaza_keywords_reintenta_sin_ellas(caplog: pytest.LogCaptureFixture) -> None:
+    rejected = {"error": {"type": "invalid_request_error", "param": "keywords[0]"}}
+    server = FakeOpenAI(text=[httpx2.Response(400, json=rejected), ok({"text": "hola"})])
+
+    transcript = await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO, HINTS)
+
+    first, second = server.of(TEXT)
+    assert first.values("keywords[]") == list(HINTS)
+    assert (second.values("keywords[]"), second.values("prompt")) == ([], [])
+    assert transcript.text == "hola"
+    assert "OpenAI rechazó las pistas" in caplog.text
+
+
+async def test_otro_400_no_reintenta_sin_pistas() -> None:
+    other = {"error": {"type": "invalid_request_error", "param": "file"}}
+    server = FakeOpenAI(text=[httpx2.Response(400, json=other)])
+
+    with pytest.raises(TranscriptionFailedError, match="no pudo transcribir"):
+        await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO, HINTS)
+
+    assert len(server.of(TEXT)) == 1
+
+
+async def test_modelo_gpt4o_usa_language_y_no_keywords() -> None:
+    server = FakeOpenAI(text=[ok({"text": "hola"})])
+
+    await transcriber(server, mode=TranscribeMode.TEXT, text_model="gpt-4o-transcribe").transcribe(
+        AUDIO, HINTS
+    )
+
+    [sent] = server.sent
+    assert sent.values("language") == ["es"]
+    assert sent.values("languages[]") == []
+    assert sent.values("keywords[]") == []
+    assert sent.values("include[]") == ["logprobs"]
+
+
+# --- sin diarize, sin voz y errores ----------------------------------------------------
+
+
+async def test_diarize_que_ya_no_existe_cae_a_texto(caplog: pytest.LogCaptureFixture) -> None:
+    server = FakeOpenAI(
+        text=[ok({"text": "Ya llegó.", "languages": [{"code": "es"}]})],
+        diarize=[httpx2.Response(404, json={"error": {"code": "model_not_found"}})],
+    )
+
+    transcript = await transcriber(server).transcribe(AUDIO)
+
+    assert [(s.speaker, s.text) for s in transcript.segments] == [("A", "Ya llegó.")]
+    assert transcript.engine == f"openai/{TEXT}"
+    assert "El diarize no está disponible" in caplog.text
+
+
+async def test_diarize_que_ya_no_existe_con_fail_falla() -> None:
+    server = FakeOpenAI(
+        text=[ok({"text": "Ya llegó."})],
+        diarize=[httpx2.Response(404, json={"error": {"code": "model_not_found"}})],
+    )
+
+    with pytest.raises(TranscriberUnavailableError, match="OPENAI_DIARIZE_MODEL"):
+        await transcriber(server, diarize_fallback="fail").transcribe(AUDIO)
+
+
+async def test_silencio_es_transcripcion_vacia() -> None:
+    server = FakeOpenAI(
+        text=[ok({"text": ""})], diarize=[ok({"text": "", "duration": 11.0, "segments": []})]
+    )
+
+    transcript = await transcriber(server).transcribe(AUDIO)
+    text_only = await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
+
+    assert transcript.segments == ()
+    assert text_only.segments == ()
+    assert transcript.duration_seconds == 11.0
+
+
+async def test_audio_ilegible_o_enorme(monkeypatch: pytest.MonkeyPatch) -> None:
+    server = FakeOpenAI(text=[ok({"text": "hola"})])
+
+    with pytest.raises(TranscriptionFailedError, match="leer el audio"):
+        await transcriber(server).transcribe(AudioInput(b"roto", "audio-7.wav", "audio/wav"))
+    monkeypatch.setattr(engine, "MAX_UPLOAD_BYTES", 1000)
+    with pytest.raises(TranscriptionFailedError, match="pesa demasiado"):
+        await transcriber(server).transcribe(AUDIO)
+    assert server.sent == []
+
+
+async def test_diarize_que_responde_raro() -> None:
+    server = FakeOpenAI(
+        text=[ok({"text": "hola", "logprobs": [{"token": "hola"}]})],
+        diarize=[ok({"segments": [{"speaker": "A"}]})],
+    )
+
+    with pytest.raises(TranscriberUnavailableError, match="no se entiende"):
+        await transcriber(server, mode=TranscribeMode.DIARIZE).transcribe(AUDIO)
+    # Unos logprobs mal formados no tumban el texto: solo no hay dudas.
+    text_only = await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
+    assert [(s.text, s.doubts) for s in text_only.segments] == [("hola", ())]
+
+
+AUTH = httpx2.Response(401, json=recorded("error-401.json"))
+
+
+@pytest.mark.parametrize(
+    ("reply", "error", "message"),
+    [
+        (httpx2.ConnectError("sin red"), TranscriberUnavailableError, "No se pudo conectar"),
+        (AUTH, TranscriberUnavailableError, "rechazó la llave"),
+        (
+            httpx2.Response(429, json=recorded("error-429-quota.json")),
+            TranscriberUnavailableError,
+            "no tiene saldo",
+        ),
+        (
+            httpx2.Response(429, json=recorded("error-429-rate.json")),
+            TranscriberUnavailableError,
+            "saturado",
+        ),
+        (httpx2.Response(500), TranscriberUnavailableError, "tuvo una falla"),
+        (httpx2.Response(404), TranscriberUnavailableError, "ya no tiene el modelo"),
+        (httpx2.Response(200, text="<html>"), TranscriberUnavailableError, "no se entiende"),
+        (httpx2.Response(413), TranscriptionFailedError, "pesa demasiado"),
+        (httpx2.Response(400), TranscriptionFailedError, "no pudo transcribir"),
+    ],
+)
+async def test_errores_se_traducen(
+    reply: httpx2.Response | Exception, error: type[Exception], message: str
+) -> None:
+    async def answer(sent: Sent) -> httpx2.Response:
+        del sent
+        if isinstance(reply, Exception):
+            raise reply
+        # Una respuesta nueva por intento: el cliente reintenta las de reintento.
+        return httpx2.Response(reply.status_code, content=reply.content, headers=reply.headers)
+
+    server = FakeOpenAI(text=[answer])
+
+    with pytest.raises(error, match=message) as caught:
+        await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
+
+    assert caught.value.__cause__ is None
+    assert caught.value.__suppress_context__
+
+
+async def test_nunca_registra_texto_ni_nombre(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    rejected = {"error": {"type": "invalid_request_error", "param": "keywords"}}
+    server = FakeOpenAI(
+        text=[
+            httpx2.Response(400, json=rejected),
+            ok(recorded("transcribe-02-cuota-logprobs.json")),
+        ],
+        diarize=[ok(recorded("diarize-02-cuota.json"))],
+    )
+
+    await transcriber(server).transcribe(AudioInput(WAV, "audio-7.wav", "audio/wav"), HINTS)
+
+    assert "Híbrido armado" in caplog.text
+    for record in caplog.records:
+        extras = {k: v for k, v in record.__dict__.items() if k != "taskName"}
+        logged = f"{record.getMessage()} {extras}".casefold()
+        for secret in ("cuota", "señora", "pollo", "merca", "audio-7", "llave"):
+            assert secret not in logged
+
+
+async def test_timeout_crece_con_la_duracion() -> None:
+    server = FakeOpenAI(text=[ok({"text": "hola"})])
+
+    await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
+    await transcriber(server, mode=TranscribeMode.TEXT, timeout_seconds=900).transcribe(AUDIO)
+
+    # 11 s de audio: 1.5 × 11 + 60 = 76.5 s, más que los 30 configurados.
+    assert server.sent[0].timeout == pytest.approx(76.5, abs=0.2)
+    assert server.sent[1].timeout == 900

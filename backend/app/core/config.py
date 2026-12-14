@@ -68,6 +68,18 @@ _MAX_TRANSCRIPTION_TIMEOUT_SECONDS = 3600.0
 # El motor de prueba contesta de inmediato; con unos segundos se ve avanzar
 # la cola en la pantalla. Tope para no dejar un audio de prueba atorado.
 _MAX_FIXTURE_DELAY_SECONDS = 60.0
+# OpenAI (F7, ADR-0007). 60 min de MP3 a 48 kbps pesan 21.6 MB: caben en una
+# sola petición de diarize (tope de 25 MB), así no cambian las letras de los
+# hablantes a la mitad.
+_OPENAI_MAX_MINUTES = 60
+# Las claves del diccionario como pistas; el de inicio trae 44.
+# VERIFICAR: el tope real de keywords[] (probado con 13).
+_DEFAULT_OPENAI_MAX_KEYWORDS = 50
+_MAX_OPENAI_KEYWORDS = 200
+# Llamadas simultáneas a OpenAI por proceso: el híbrido hace 2 por audio (más
+# las ventanas del texto en un audio largo); 4 no satura el límite de la cuenta.
+_DEFAULT_OPENAI_CONCURRENCY = 4
+_MAX_OPENAI_CONCURRENCY = 16
 
 # Audios (ADR-0004): 90 días de guarda, hasta 100 MB y 30 minutos (Benji:
 # «llamadas cortas»; un WAV de 30 min pesa unos 300 MB, un MP3 unos 30).
@@ -151,10 +163,14 @@ class Settings(BaseSettings):
         default=_DEFAULT_EVENTS_STREAM_MAX_SECONDS, gt=0, le=_MAX_EVENTS_STREAM_SECONDS
     )
 
-    # --- Motores de transcripción (ADR-0002) ---
+    # --- Motores de transcripción (ADR-0002 y ADR-0007) ---
     # fixture: textos guardados (pruebas y desarrollo); whisper_local: en esta
-    # máquina (uv sync --extra whisper); assemblyai y elevenlabs: en la nube.
-    transcriber: Literal["fixture", "whisper_local", "assemblyai", "elevenlabs"] = "fixture"
+    # máquina (uv sync --extra whisper); assemblyai, elevenlabs y openai: en la nube.
+    transcriber: Literal["fixture", "whisper_local", "assemblyai", "elevenlabs", "openai"] = (
+        "fixture"
+    )
+    # Manda las palabras del diccionario al motor como pistas (F7).
+    transcription_hints: bool = True
     transcription_language: str = Field(default="es", min_length=2, max_length=3)
     transcription_timeout_seconds: float = Field(
         default=_DEFAULT_TRANSCRIPTION_TIMEOUT_SECONDS, gt=0, le=_MAX_TRANSCRIPTION_TIMEOUT_SECONDS
@@ -174,6 +190,25 @@ class Settings(BaseSettings):
     whisper_download_dir: str | None = None
     # Hilos de CPU para Whisper; 0 deja que decida CTranslate2.
     whisper_threads: int = Field(default=0, ge=0)
+
+    # --- OpenAI (F7, ADR-0007) ---
+    # La llave solo vive aquí (secreta) y viaja en el encabezado Authorization.
+    openai_api_key: SecretStr | None = None
+    openai_base_url: str = "https://api.openai.com"
+    # hybrid: el texto de gpt-transcribe con los hablantes y tiempos del diarize;
+    # diarize: solo el diarize; text: solo gpt-transcribe, sin hablantes.
+    openai_transcribe_mode: Literal["hybrid", "diarize", "text"] = "hybrid"
+    # El modelo del texto; el de los hablantes es openai_diarize_model.
+    openai_transcribe_model: str = "gpt-transcribe"
+    # OpenAI lo apaga el 26/02/2027 (ADR-0007): con text, el servicio sigue sin hablantes.
+    openai_diarize_model: str = "gpt-4o-transcribe-diarize"
+    openai_diarize_fallback: Literal["text", "fail"] = "text"
+    openai_max_keywords: int = Field(
+        default=_DEFAULT_OPENAI_MAX_KEYWORDS, ge=0, le=_MAX_OPENAI_KEYWORDS
+    )
+    openai_max_concurrency: int = Field(
+        default=_DEFAULT_OPENAI_CONCURRENCY, ge=1, le=_MAX_OPENAI_CONCURRENCY
+    )
 
     # --- Audios y trabajador (F3, ADR-0004) ---
     # Llave de los audios cifrados; sin ella (solo en desarrollo) se usa una
@@ -202,7 +237,11 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _engine_keys(self) -> Self:
         """Un motor en la nube necesita su llave: sin ella, la API no arranca."""
-        needed = {"assemblyai": self.assemblyai_api_key, "elevenlabs": self.elevenlabs_api_key}
+        needed = {
+            "assemblyai": self.assemblyai_api_key,
+            "elevenlabs": self.elevenlabs_api_key,
+            "openai": self.openai_api_key,
+        }
         if self.transcriber in needed:
             key = needed[self.transcriber]
             if key is None or not key.get_secret_value():
@@ -212,6 +251,17 @@ class Settings(BaseSettings):
         claude_key = self.anthropic_api_key.get_secret_value() if self.anthropic_api_key else ""
         if self.summarizer == "claude" and not claude_key:
             msg = "SUMMARIZER=claude necesita ANTHROPIC_API_KEY en .env."
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _openai_limits(self) -> Self:
+        """Con OpenAI, el audio cabe en una sola petición de diarize: hasta 60 minutos."""
+        if self.transcriber == "openai" and self.audio_max_minutes > _OPENAI_MAX_MINUTES:
+            msg = (
+                f"TRANSCRIBER=openai acepta audios de hasta {_OPENAI_MAX_MINUTES} minutos: "
+                "baja AUDIO_MAX_MINUTES (ADR-0007)."
+            )
             raise ValueError(msg)
         return self
 

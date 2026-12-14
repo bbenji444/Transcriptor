@@ -21,7 +21,7 @@ from typing import Any
 import httpx2
 
 from app.adapters.transcription.cloud import CloudOptions
-from app.application.ports.transcriber import AudioInput
+from app.application.ports.transcriber import AudioInput, StageCallback
 from app.domain.transcription import (
     Segment,
     TranscriberUnavailableError,
@@ -61,12 +61,19 @@ class ElevenLabsTranscriber:
         """``elevenlabs/<modelo>``."""
         return f"elevenlabs/{self._model}"
 
-    async def transcribe(self, audio: AudioInput, hints: Sequence[str] = ()) -> Transcript:
+    async def transcribe(
+        self,
+        audio: AudioInput,
+        hints: Sequence[str] = (),
+        *,
+        on_diarizing: StageCallback | None = None,
+    ) -> Transcript:
         """Manda el audio y arma los segmentos por hablante.
 
         Args:
             audio: El archivo.
             hints: Se ignoran (Scribe no los recibe).
+            on_diarizing: Se ignora: este motor no separa hablantes en un paso aparte.
 
         Returns:
             La transcripción por hablante.
@@ -75,7 +82,7 @@ class ElevenLabsTranscriber:
             TranscriptionFailedError: Si ElevenLabs no pudo con el audio.
             TranscriberUnavailableError: Si no respondió o rechazó la llave.
         """
-        del hints
+        del hints, on_diarizing
         try:
             response = await self._client.post(
                 self._url,

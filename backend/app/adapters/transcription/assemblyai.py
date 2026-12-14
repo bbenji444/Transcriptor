@@ -29,7 +29,7 @@ from typing import Any
 import httpx2
 
 from app.adapters.transcription.cloud import CloudOptions
-from app.application.ports.transcriber import AudioInput
+from app.application.ports.transcriber import AudioInput, StageCallback
 from app.domain.transcription import (
     Segment,
     TranscriberUnavailableError,
@@ -76,12 +76,19 @@ class AssemblyAITranscriber:
         """``assemblyai/<modelo>``."""
         return f"assemblyai/{self._model}"
 
-    async def transcribe(self, audio: AudioInput, hints: Sequence[str] = ()) -> Transcript:
+    async def transcribe(
+        self,
+        audio: AudioInput,
+        hints: Sequence[str] = (),
+        *,
+        on_diarizing: StageCallback | None = None,
+    ) -> Transcript:
         """Sube el audio, pide la transcripción y espera el resultado.
 
         Args:
             audio: El archivo.
             hints: Palabras del diccionario para ``word_boost``.
+            on_diarizing: Se ignora: este motor no separa hablantes en un paso aparte.
 
         Returns:
             La transcripción por hablante.
@@ -91,6 +98,7 @@ class AssemblyAITranscriber:
             TranscriberUnavailableError: Si no respondió, rechazó la llave o
                 tardó más de lo permitido.
         """
+        del on_diarizing
         upload = await self._call("POST", "/v2/upload", content=audio.content)
         request: dict[str, Any] = {
             "audio_url": upload["upload_url"],

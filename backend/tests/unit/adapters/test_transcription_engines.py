@@ -18,11 +18,12 @@ from typing import Any, ClassVar
 import httpx2
 import pytest
 
-from app.adapters.transcription import build_transcriber, whisper_local
+from app.adapters.transcription import build_transcriber, transcriber_name, whisper_local
 from app.adapters.transcription.assemblyai import AssemblyAITranscriber
 from app.adapters.transcription.cloud import CloudOptions
 from app.adapters.transcription.elevenlabs import ElevenLabsTranscriber
 from app.adapters.transcription.fixture import SIMULATED_TEXT, FixtureTranscriber, fingerprint
+from app.adapters.transcription.openai import OpenAITranscriber
 from app.adapters.transcription.whisper_local import WhisperLocalTranscriber, decode_audio
 from app.application.ports.transcriber import AudioInput
 from app.core.config import Settings
@@ -419,6 +420,7 @@ def settings(**values: Any) -> Settings:
         "transcriber": "fixture",
         "assemblyai_api_key": None,
         "elevenlabs_api_key": None,
+        "openai_api_key": None,
         "fixture_transcripts_dir": None,
     }
     return Settings(postgres_password="x", auth_mode="dev", **{**base, **values})
@@ -458,3 +460,43 @@ def test_motor_en_la_nube_sin_llave_o_sin_cliente() -> None:
         build_transcriber(settings(), engine="assemblyai")
     with pytest.raises(ValueError, match="desconocido"):
         build_transcriber(settings(), client_with(lambda _: httpx2.Response(200)), engine="otro")
+
+
+def test_fabrica_openai() -> None:
+    client = client_with(lambda _: httpx2.Response(200))
+
+    engine = build_transcriber(
+        settings(transcriber="openai", openai_api_key=KEY, openai_transcribe_mode="diarize"),
+        client,
+    )
+
+    assert isinstance(engine, OpenAITranscriber)
+    assert engine.name == "openai/gpt-4o-transcribe-diarize"
+    with pytest.raises(ValueError, match="cliente HTTP"):
+        build_transcriber(settings(transcriber="openai", openai_api_key=KEY))
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"transcriber": "fixture"},
+        {"transcriber": "whisper_local", "whisper_model": "small"},
+        {"transcriber": "assemblyai", "assemblyai_api_key": KEY},
+        {"transcriber": "elevenlabs", "elevenlabs_api_key": KEY},
+        {"transcriber": "openai", "openai_api_key": KEY},
+        {"transcriber": "openai", "openai_api_key": KEY, "openai_transcribe_mode": "diarize"},
+        {"transcriber": "openai", "openai_api_key": KEY, "openai_transcribe_mode": "text"},
+    ],
+)
+def test_transcriber_name_igual_al_del_motor(values: dict[str, Any]) -> None:
+    configured = settings(**values)
+    client = client_with(lambda _: httpx2.Response(200))
+
+    assert transcriber_name(configured) == build_transcriber(configured, client).name
+
+
+def test_fabrica_openai_sin_llave_no_arranca() -> None:
+    with pytest.raises(ValueError, match="OPENAI_API_KEY"):
+        settings(transcriber="openai")
+    with pytest.raises(ValueError, match="OPENAI_API_KEY"):
+        build_transcriber(settings(), client_with(lambda _: httpx2.Response(200)), engine="openai")

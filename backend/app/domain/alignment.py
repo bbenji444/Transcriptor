@@ -11,8 +11,8 @@ está su pareja.
 Aquí también viven las cuentas que usan el híbrido y la comparación de
 motores:
 
-- ``text_words``: las palabras del texto con la seguridad del motor (para
-  marcar las dudosas);
+- ``text_words`` y ``join_words``: las palabras del texto con la seguridad
+  del motor, y el texto unido con sus dudas;
 - ``merge_turns``: junta las frases seguidas del mismo hablante en turnos;
 - ``speaking_shares``: cuánto habla cada quien;
 - ``speaker_attribution``: qué parte de las palabras del guion quedó con su
@@ -130,8 +130,17 @@ def _key(word: str) -> str:
     return " ".join(normalize_words(word)) or _PUNCTUATION_KEY + word
 
 
-def _joined(words: Sequence[TextWord]) -> tuple[str, tuple[Doubt, ...]]:
-    """El texto de las palabras separado por espacios y sus dudas, en letras de ese texto."""
+def join_words(words: Sequence[TextWord]) -> tuple[str, tuple[Doubt, ...]]:
+    """Las palabras unidas por un espacio, con sus dudas en letras de ese texto.
+
+    La usa también el modo «solo texto» del motor, que no pasa por el híbrido.
+
+    Args:
+        words: Las palabras, en orden (``text_words``).
+
+    Returns:
+        El texto y las palabras con menos de ``DOUBT_BELOW`` de seguridad.
+    """
     doubts: list[Doubt] = []
     offset = 0
     for word in words:
@@ -166,7 +175,7 @@ def merge_hybrid(phrases: Sequence[Segment], words: Sequence[TextWord]) -> Hybri
     if not diar:
         if not words:
             return HybridResult((), 0.0, 0)
-        text, doubts = _joined(words)
+        text, doubts = join_words(words)
         return HybridResult((Segment(_ONLY_SPEAKER, 0.0, 0.0, text, doubts),), 0.0, 0)
     if not words:
         return HybridResult(tuple(phrases), 0.0, 0)
@@ -200,7 +209,7 @@ def merge_hybrid(phrases: Sequence[Segment], words: Sequence[TextWord]) -> Hybri
     segments: list[Segment] = []
     for index, phrase in enumerate(phrases):
         if index in groups:
-            text, doubts = _joined(groups[index])
+            text, doubts = join_words(groups[index])
             segments.append(Segment(phrase.speaker, phrase.start, phrase.end, text, doubts))
     return HybridResult(tuple(segments), ratio, orphans)
 

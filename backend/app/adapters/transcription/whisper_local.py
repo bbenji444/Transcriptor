@@ -27,7 +27,7 @@ import threading
 from collections.abc import Sequence
 from typing import Any
 
-from app.application.ports.transcriber import AudioInput
+from app.application.ports.transcriber import AudioInput, StageCallback
 from app.domain.transcription import (
     Segment,
     TranscriberUnavailableError,
@@ -109,12 +109,19 @@ class WhisperLocalTranscriber:
         """``whisper/<modelo>``."""
         return f"whisper/{self._model_name}"
 
-    async def transcribe(self, audio: AudioInput, hints: Sequence[str] = ()) -> Transcript:
+    async def transcribe(
+        self,
+        audio: AudioInput,
+        hints: Sequence[str] = (),
+        *,
+        on_diarizing: StageCallback | None = None,
+    ) -> Transcript:
         """Transcribe en un hilo aparte, para no detener a los demás.
 
         Args:
             audio: El archivo.
             hints: Palabras del diccionario, como ``initial_prompt``.
+            on_diarizing: Se ignora: este motor no separa hablantes en un paso aparte.
 
         Returns:
             La transcripción (un solo hablante).
@@ -124,6 +131,7 @@ class WhisperLocalTranscriber:
             TranscriberUnavailableError: Si faster-whisper no está instalado
                 o el modelo no se pudo cargar.
         """
+        del on_diarizing
         return await asyncio.to_thread(self._run, audio.content, tuple(hints))
 
     def _load(self) -> Any:

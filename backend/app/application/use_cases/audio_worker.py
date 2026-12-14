@@ -5,7 +5,10 @@
 1. toma el siguiente de la cola (``AudioJobs.claim``, sin chocar con otro
    trabajador) y avisa «transcribiendo»;
 2. lee el archivo cifrado y se lo pasa al motor (``Transcriber``), con un
-   nombre neutro: el nombre real del archivo no sale de la máquina;
+   nombre neutro: el nombre real del archivo no sale de la máquina. Le da
+   como pistas las palabras del diccionario del dueño y del equipo (F7,
+   ``transcription_hints``; ``TRANSCRIPTION_HINTS=false`` las apaga): si no
+   se pueden leer, transcribe sin ellas;
 3. guarda la transcripción, cobra los créditos (ADR-0005: solo si salió
    bien) y avisa «analizando»;
 4. busca las claves del diccionario, calcula el nivel de interés y hace el
@@ -36,6 +39,7 @@ from app.application.audit import Actor, AuditEntry
 from app.application.ports.audios import AudioJobs, AudioVault
 from app.application.ports.changes import ChangePublisherPort
 from app.application.ports.credits import CreditGatePort
+from app.application.ports.dictionary import KeywordSource
 from app.application.ports.transcriber import AudioInput, Transcriber
 from app.application.use_cases.analysis import AnalyzeTranscript
 from app.domain.audios import (
@@ -47,6 +51,7 @@ from app.domain.audios import (
     retry_delay,
 )
 from app.domain.changes import Change, ChangeKind
+from app.domain.dictionary import transcription_hints
 from app.domain.transcription import (
     Segment,
     TranscriberUnavailableError,
@@ -87,6 +92,9 @@ class TranscribeAudios:
         analyzer: El análisis (claves, nivel y resumen).
         changes: Dónde se dejan los avisos en vivo.
         clock: La hora actual (UTC).
+        keywords: Las palabras del diccionario, para dárselas al motor como
+            pistas (``None``: sin pistas).
+        use_hints: Si se mandan las pistas (``TRANSCRIPTION_HINTS``).
     """
 
     def __init__(  # noqa: PLR0913 - cada dependencia es un puerto distinto
@@ -99,6 +107,8 @@ class TranscribeAudios:
         analyzer: AnalyzeTranscript,
         changes: ChangePublisherPort,
         clock: Callable[[], datetime],
+        keywords: KeywordSource | None = None,
+        use_hints: bool = True,
     ) -> None:
         self._jobs = jobs
         self._vault = vault
@@ -107,6 +117,8 @@ class TranscribeAudios:
         self._analyzer = analyzer
         self._changes = changes
         self._clock = clock
+        self._keywords = keywords
+        self._use_hints = use_hints
 
     async def run_once(self) -> bool:
         """Hace el siguiente audio de la cola.
@@ -124,8 +136,9 @@ class TranscribeAudios:
         )
         try:
             content = await self._vault.load(job.storage_key)
+            hints = await self._hints(job.user_id)
             transcript = await self._transcriber.transcribe(
-                AudioInput(content, neutral_filename(job.id, job.mime_type), job.mime_type)
+                AudioInput(content, neutral_filename(job.id, job.mime_type), job.mime_type), hints
             )
         except TranscriberUnavailableError as error:
             await self._unavailable(job, error.message)
@@ -148,6 +161,17 @@ class TranscribeAudios:
         await self._analyze(job.id, job.user_id, transcript.segments, transcript.language)
         await self._notify(job, AudioStatus.DONE)
         return True
+
+    async def _hints(self, owner_id: int) -> tuple[str, ...]:
+        """Las pistas para el motor; vacías si están apagadas o no se pudieron leer."""
+        if not self._use_hints or self._keywords is None:
+            return ()
+        try:
+            return transcription_hints(await self._keywords.keywords_for(owner_id), owner_id)
+        except Exception:
+            # Sin pistas el motor transcribe igual, solo un poco peor los nombres.
+            logger.warning("No se pudieron leer las pistas", extra={"audio_owner": owner_id})
+            return ()
 
     async def _reanalyze_one(self) -> bool:
         pending = await self._jobs.claim_analysis()

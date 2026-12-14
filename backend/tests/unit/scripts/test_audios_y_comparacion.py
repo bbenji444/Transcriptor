@@ -17,7 +17,7 @@ import pytest
 from pydantic import SecretStr
 
 from app.adapters.transcription.fixture import FixtureTranscriber
-from app.application.ports.transcriber import AudioInput
+from app.application.ports.transcriber import AudioInput, StageCallback
 from app.core.config import Settings
 from app.domain.transcription import Transcript, TranscriptionFailedError
 from scripts import armar_audios, comparar_motores
@@ -187,8 +187,14 @@ def test_el_script_arma_todos_los_guiones(
 class BrokenTranscriber:
     name = "roto/1"
 
-    async def transcribe(self, audio: AudioInput, hints: Sequence[str] = ()) -> Transcript:
-        del audio, hints
+    async def transcribe(
+        self,
+        audio: AudioInput,
+        hints: Sequence[str] = (),
+        *,
+        on_diarizing: StageCallback | None = None,
+    ) -> Transcript:
+        del audio, hints, on_diarizing
         msg = "No se pudo."
         raise TranscriptionFailedError(msg)
 
