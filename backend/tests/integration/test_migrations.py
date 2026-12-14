@@ -4,6 +4,7 @@ Revisa lo que la base hace sola, aunque alguien se salte la API: la
 seguridad por filas (cada quien ve lo suyo) y los CHECK de cada tabla.
 """
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -148,3 +149,161 @@ def test_la_base_revisa_las_cantidades_de_las_solicitudes(
             ),
             {"u": benji},
         )
+
+
+# --- 0004: la IA de OpenAI (F7) ---
+
+# Un análisis de la IA con la forma mínima que acepta el CHECK (B.5 de la F7).
+_INSIGHT: dict[str, object] = {
+    "version": 1,
+    "subject": {"title": "Entrega", "description": "Hablan de una entrega."},
+    "category": "drug_trafficking",
+    "ai_level": "high",
+    "ai_level_reason": "Mencionan droga.",
+    "speakers": [],
+    "topics": [],
+    "code_suggestions": [],
+    "places": [],
+    "times": [],
+    "discarded": 0,
+}
+
+
+def _new_audio(conn: Connection, status: str = "done") -> int:
+    """Un audio sintético de Benji, subido por él (solo la dueña inserta un audio).
+
+    Deja la transacción como Benji superusuario, que también escribe análisis
+    y renglones (lo del sistema).
+    """
+    benji = _benji_id(conn)
+    conn.execute(text("SELECT set_config('app.role', 'superuser', true)"))
+    conn.execute(text("SELECT set_config('app.username', 'benji', true)"))
+    return int(
+        conn.execute(
+            text(
+                "INSERT INTO audios (user_id, name, mime_type, size_bytes, duration_seconds, "
+                "sha256, storage_key, status, purge_at) "
+                "VALUES (:u, 'prueba-0004.wav', 'audio/wav', 1, 1, :sha, :key, :status, "
+                "now() + interval '90 days') RETURNING id"
+            ),
+            {"u": benji, "sha": "a" * 64, "key": "b" * 32, "status": status},
+        ).scalar_one()
+    )
+
+
+def _columns(conn: Connection, table: str) -> set[str]:
+    rows = conn.execute(
+        text("SELECT column_name FROM information_schema.columns WHERE table_name = :t"),
+        {"t": table},
+    )
+    return {str(name) for (name,) in rows}
+
+
+def test_0004_sube_y_baja(alembic_config: Config, settings: Settings) -> None:
+    command.upgrade(alembic_config, "head")
+    engine = create_engine(settings.database_url(test=True))
+    # La bajada y la subida usan su propia conexión: el audio tiene que estar guardado.
+    with engine.begin() as connection:
+        audio_id = _new_audio(connection, "diarizing")
+    try:
+        command.downgrade(alembic_config, "0003")
+        with engine.connect() as connection:
+            status = connection.execute(
+                text("SELECT status FROM audios WHERE id = :id"), {"id": audio_id}
+            ).scalar_one()
+            audio_columns = _columns(connection, "audios")
+            segment_columns = _columns(connection, "transcript_segments")
+            analysis_columns = _columns(connection, "analyses")
+            with pytest.raises(IntegrityError, match="audios_status"):
+                connection.execute(
+                    text("UPDATE audios SET status = 'diarizing' WHERE id = :id"), {"id": audio_id}
+                )
+
+        assert status == "transcribing"
+        assert not {"redo_requested_at", "redo_charge"} & audio_columns
+        assert "doubts" not in segment_columns
+        assert "insight" not in analysis_columns
+
+        command.upgrade(alembic_config, "head")
+        with engine.begin() as connection:
+            connection.execute(
+                text("UPDATE audios SET status = 'diarizing' WHERE id = :id"), {"id": audio_id}
+            )
+            assert {"redo_requested_at", "redo_charge"} <= _columns(connection, "audios")
+            assert "doubts" in _columns(connection, "transcript_segments")
+            assert "insight" in _columns(connection, "analyses")
+    finally:
+        command.upgrade(alembic_config, "head")
+        with engine.begin() as connection:
+            connection.execute(text("DELETE FROM audios WHERE id = :id"), {"id": audio_id})
+        engine.dispose()
+
+
+def test_0004_check_de_insight_rechaza_forma_mala(alembic_config: Config, conn: Connection) -> None:
+    command.upgrade(alembic_config, "head")
+    audio_id = _new_audio(conn)
+    insert = text(
+        "INSERT INTO analyses (audio_id, level, label, insight) "
+        "VALUES (:a, 80, 'high', CAST(:insight AS jsonb))"
+    )
+
+    for bad in (
+        {**_INSIGHT, "version": 2},
+        {**_INSIGHT, "category": "robo"},
+        {**_INSIGHT, "ai_level": "altísimo"},
+        {**_INSIGHT, "subject": "Entrega"},
+        {**_INSIGHT, "topics": {}},
+        {key: value for key, value in _INSIGHT.items() if key != "times"},
+        {key: value for key, value in _INSIGHT.items() if key != "version"},
+        {key: value for key, value in _INSIGHT.items() if key != "category"},
+        ["no", "es", "objeto"],
+    ):
+        with pytest.raises(IntegrityError, match="analyses_insight"), conn.begin_nested():
+            conn.execute(insert, {"a": audio_id, "insight": json.dumps(bad)})
+    conn.execute(insert, {"a": audio_id, "insight": json.dumps(_INSIGHT)})
+    conn.execute(text("UPDATE analyses SET insight = NULL WHERE audio_id = :a"), {"a": audio_id})
+
+
+def test_0004_check_de_redo_charge(alembic_config: Config, conn: Connection) -> None:
+    command.upgrade(alembic_config, "head")
+    audio_id = _new_audio(conn)
+
+    charge = conn.execute(
+        text("SELECT redo_charge FROM audios WHERE id = :id"), {"id": audio_id}
+    ).scalar_one()
+    with pytest.raises(IntegrityError, match="audios_redo_charge"), conn.begin_nested():
+        conn.execute(text("UPDATE audios SET redo_charge = false WHERE id = :id"), {"id": audio_id})
+    # Con la petición de por medio sí se puede no cobrar (superusuario sobre un audio ajeno).
+    conn.execute(
+        text("UPDATE audios SET redo_requested_at = now(), redo_charge = false WHERE id = :id"),
+        {"id": audio_id},
+    )
+
+    assert charge is True
+
+
+def test_0004_las_dudas_son_una_lista(alembic_config: Config, conn: Connection) -> None:
+    command.upgrade(alembic_config, "head")
+    audio_id = _new_audio(conn)
+    insert = text(
+        "INSERT INTO transcript_segments "
+        "(audio_id, position, speaker, start_seconds, end_seconds, text, doubts) "
+        "VALUES (:a, :p, 'A', 0, 1, 'Ya.', CAST(:doubts AS jsonb))"
+    )
+
+    with pytest.raises(IntegrityError, match="transcript_segments_doubts"), conn.begin_nested():
+        conn.execute(insert, {"a": audio_id, "p": 0, "doubts": '{"start": 0}'})
+    conn.execute(
+        insert,
+        {"a": audio_id, "p": 0, "doubts": '[{"start": 0, "end": 3, "probability": 0.42}]'},
+    )
+    sin_dudas = conn.execute(
+        text(
+            "INSERT INTO transcript_segments "
+            "(audio_id, position, speaker, start_seconds, end_seconds, text) "
+            "VALUES (:a, 1, 'B', 1, 2, 'Sí.') RETURNING doubts"
+        ),
+        {"a": audio_id},
+    ).scalar_one()
+
+    assert sin_dudas == []

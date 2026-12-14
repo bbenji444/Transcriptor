@@ -129,7 +129,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/tests/integration/test_cases_repository.py` | `7af365297b35` | `7af365297b35` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se prueban en `tests/integration/test_audios_repository.py` (F3) |
 | `backend/tests/integration/test_credits_repository.py` | `a7613250f5b4` | `a7613250f5b4` | adaptado | Precio del minuto de audio |
 | `backend/tests/integration/test_health_integration.py` | `feb55f208a4d` | `feb55f208a4d` | idéntico | |
-| `backend/tests/integration/test_migrations.py` | `1a4144539faa` | `1a4144539faa` | adaptado | Migración 0001 propia |
+| `backend/tests/integration/test_migrations.py` | `1a4144539faa` | `1a4144539faa` | adaptado | Migración 0001 propia; F7: pruebas de la 0004 |
 | `backend/tests/integration/test_redis_changes.py` | `3cdee8027464` | `3cdee8027464` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas; F7: dice «ADR-0007 del localizador» |
 | `backend/tests/unit/__init__.py` | `e80175665877` | `e80175665877` | idéntico | |
 | `backend/tests/unit/adapters/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
