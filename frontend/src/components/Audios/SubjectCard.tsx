@@ -93,9 +93,10 @@ export function SubjectCard({ insight, engine, onJump }: SubjectCardProps) {
         <p className="hud-kicker">
           {INSIGHT_TEXTS.subjectKicker} <AiBadge />
         </p>
-        <h3 id={id} className={title.length > LONG_TITLE_CHARS ? 'tr-tema-largo' : undefined}>
+        {/* h4: es una sección del audio, cuyo nombre es el h3 de AudioView. */}
+        <h4 id={id} className={title.length > LONG_TITLE_CHARS ? 'tr-tema-largo' : undefined}>
           {title || INSIGHT_TEXTS.subjectMissing}
-        </h3>
+        </h4>
         {description && <p>{description}</p>}
         <MentionLine label={INSIGHT_TEXTS.placesLabel} items={insight.places} onJump={onJump} />
         <MentionLine label={INSIGHT_TEXTS.timesLabel} items={insight.times} onJump={onJump} />

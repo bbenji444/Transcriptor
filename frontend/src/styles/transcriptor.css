@@ -1791,7 +1791,7 @@ button.tr-dict-topic:focus-visible,
     grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
   }
 }
-.tr-tema h3 {
+.tr-tema h4 {
   margin: 4px 0 0;
   color: var(--hud-ink);
   font: 400 1rem/1.35 var(--font-display);
@@ -1799,7 +1799,7 @@ button.tr-dict-topic:focus-visible,
   text-shadow: none;
   overflow-wrap: anywhere;
 }
-.tr-tema h3.tr-tema-largo {
+.tr-tema h4.tr-tema-largo {
   font: 500 1rem/1.4 var(--font-sans);
   letter-spacing: 0.2px;
 }
@@ -1865,7 +1865,7 @@ button.tr-dict-topic:focus-visible,
   .tr-tema {
     animation: tr-tema-in 0.55s var(--hud-ease) 0.15s both;
   }
-  .tr-tema h3 {
+  .tr-tema h4 {
     animation: hud-rise 0.5s var(--hud-ease) 0.35s both;
   }
   .tr-tema-side > * {

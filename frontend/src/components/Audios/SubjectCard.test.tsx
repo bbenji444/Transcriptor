@@ -52,7 +52,8 @@ function renderCard(insight: AiInsight = INSIGHT, onJump = vi.fn()) {
 describe('SubjectCard', () => {
   it('el título corto va con la letra de los títulos', () => {
     renderCard();
-    const title = screen.getByRole('heading', { name: 'Entrega del jueves' });
+    // Un nivel abajo del nombre del audio (h3 en AudioView): es una sección suya.
+    const title = screen.getByRole('heading', { level: 4, name: 'Entrega del jueves' });
     expect(title.className).not.toContain('tr-tema-largo');
     expect(screen.getByRole('region', { name: 'Entrega del jueves' })).toBeTruthy();
     expect(screen.getByText('Acuerdan una entrega en la central.')).toBeTruthy();
