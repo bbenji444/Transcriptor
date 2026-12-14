@@ -38,12 +38,15 @@ const AUDIO: Audio = {
   topics: [],
   findingCount: 1,
   analysisRequested: false,
+  subject: '',
+  category: null,
+  redoPending: false,
 };
 
 const SEGMENTS: Segment[] = [
-  { speaker: 'A', start: 0, end: 2, text: 'Bueno.' },
-  { speaker: 'B', start: 2.5, end: 6, text: '¿Ya está?' },
-  { speaker: 'A', start: 20, end: 25, text: 'El jueves.' },
+  { speaker: 'A', start: 0, end: 2, text: 'Bueno.', doubts: [] },
+  { speaker: 'B', start: 2.5, end: 6, text: '¿Ya está?', doubts: [] },
+  { speaker: 'A', start: 20, end: 25, text: 'El jueves.', doubts: [] },
 ];
 
 const FINDING: Finding = {
@@ -171,7 +174,9 @@ describe('AudioPlayback', () => {
     const { container } = render(
       <AudioPlayback
         audio={AUDIO}
-        segments={[{ speaker: 'A', start: 20, end: 25, text: 'El jueves llega el pollo.' }]}
+        segments={[
+          { speaker: 'A', start: 20, end: 25, text: 'El jueves llega el pollo.', doubts: [] },
+        ]}
         status="done"
         retentionDays={90}
         findings={[FINDING]}
@@ -206,5 +211,139 @@ describe('AudioPlayback', () => {
     expect(rows()[2]?.getAttribute('aria-current')).toBe('true');
     expect(rows()[2]?.classList.contains('flash')).toBe(true);
     expect(play).not.toHaveBeenCalled();
+  });
+
+  it('F7: si sigue hablando el mismo, el renglón no repite su nombre', () => {
+    renderDone(AUDIO, [
+      { speaker: 'A', start: 0, end: 2, text: 'Bueno.', doubts: [] },
+      { speaker: 'A', start: 2, end: 4, text: '¿Me oyes?', doubts: [] },
+      { speaker: 'B', start: 4, end: 6, text: 'Sí.', doubts: [] },
+    ]);
+    expect(rows()[0]?.className).toBe('tr-seg');
+    expect(rows()[1]?.className).toBe('tr-seg tr-seg--sigue');
+    expect(rows()[2]?.className).toBe('tr-seg');
+    expect(rows()[2]?.getAttribute('style')).toContain('--hab: #b8864a');
+  });
+
+  it('F7: el renglón dice el papel que le dio la IA', () => {
+    render(
+      <AudioPlayback
+        audio={AUDIO}
+        segments={SEGMENTS}
+        status="done"
+        retentionDays={90}
+        profiles={
+          new Map([
+            [
+              'B',
+              {
+                label: 'B',
+                role: 'callee',
+                description: '',
+                alias: null,
+                aliasConfidence: 'high',
+                evidence: null,
+              },
+            ],
+          ])
+        }
+      />,
+    );
+    expect(rows()[0]?.textContent).toContain('Hablante A');
+    expect(rows()[1]?.textContent).toContain('B · Quien contesta');
+    expect(screen.getByRole('list', { name: 'Hablantes' }).textContent).toContain(
+      'B · Quien contesta',
+    );
+  });
+
+  it('F7: las palabras dudosas van subrayadas, también dentro de un hallazgo', () => {
+    const { container } = render(
+      <AudioPlayback
+        audio={AUDIO}
+        segments={[
+          {
+            speaker: 'A',
+            start: 20,
+            end: 25,
+            text: 'El jueves llega el pollo.',
+            doubts: [
+              { start: 3, end: 9, probability: 0.42 },
+              { start: 19, end: 24, probability: 0.3 },
+            ],
+          },
+        ]}
+        status="done"
+        retentionDays={90}
+        findings={[FINDING]}
+      />,
+    );
+    const doubts = container.querySelectorAll('.tr-duda');
+    expect(doubts).toHaveLength(2);
+    expect(doubts[0]?.textContent).toBe('jueves');
+    expect(doubts[0]?.getAttribute('title')).toBe('Palabra dudosa (42 %): revísala en el audio');
+    expect(doubts[1]?.textContent).toBe('pollo');
+    expect(doubts[1]?.closest('mark')).toBeTruthy();
+    expect(rows()[0]?.textContent).toContain('El jueves llega el pollo.');
+    expect(screen.getByText('Subrayado punteado: palabra dudosa')).toBeTruthy();
+  });
+
+  it('F7: la tira de turnos junta los renglones seguidos del mismo hablante', () => {
+    const { container } = renderDone(AUDIO, [
+      { speaker: 'A', start: 0, end: 3, text: 'Uno.', doubts: [] },
+      { speaker: 'A', start: 3, end: 6, text: 'Dos.', doubts: [] },
+      { speaker: 'B', start: 15, end: 30, text: 'Tres.', doubts: [] },
+    ]);
+    const turns = container.querySelectorAll('.tr-turnos i');
+    expect(turns).toHaveLength(2);
+    expect(turns[0]?.getAttribute('style')).toContain('--w: 20%');
+    expect(turns[1]?.getAttribute('style')).toContain('--x: 50%');
+  });
+
+  it('F7: al volver a transcribir, el texto de antes se queda a la vista', () => {
+    render(
+      <AudioPlayback
+        audio={{ ...AUDIO, status: 'transcribing', redoPending: true }}
+        segments={SEGMENTS}
+        status="transcribing"
+        retentionDays={90}
+        redoPending
+      />,
+    );
+    expect(rows()).toHaveLength(3);
+    expect(screen.queryByText(/Se está transcribiendo/)).toBeNull();
+  });
+
+  it('F7: el texto entra escalonado solo la primera vez', () => {
+    vi.useFakeTimers();
+    try {
+      renderDone();
+      const list = screen.getByRole('list', { name: 'Transcripción por hablante' });
+      expect(list.className).toBe('tr-transcript is-entering');
+      expect(rows()[2]?.getAttribute('style')).toContain('--i: 2');
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(list.className).toBe('tr-transcript');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('F7: cada rayita de la onda sabe su lugar, para crecer en orden', () => {
+    const { container } = renderDone();
+    const bars = container.querySelectorAll('.tr-wave-bars i');
+    expect(bars[5]?.getAttribute('style')).toContain('--k: 5');
+  });
+
+  it('F7: mientras se separan hablantes, lo dice', () => {
+    render(
+      <AudioPlayback
+        audio={{ ...AUDIO, status: 'diarizing' }}
+        segments={[]}
+        status="diarizing"
+        retentionDays={90}
+      />,
+    );
+    expect(screen.getByText(/se está separando a quién habla/)).toBeTruthy();
   });
 });

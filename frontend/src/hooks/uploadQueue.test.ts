@@ -15,6 +15,7 @@ const LIMITS: AudioLimits = {
   maxMinutes: 30,
   retentionDays: 90,
   extensions: ['opus', 'mp3'],
+  engine: '',
 };
 
 function file(name: string, size = 10): File {
@@ -48,6 +49,9 @@ function audio(id: number): Audio {
     topics: [],
     findingCount: 0,
     analysisRequested: false,
+    subject: '',
+    category: null,
+    redoPending: false,
   };
 }
 

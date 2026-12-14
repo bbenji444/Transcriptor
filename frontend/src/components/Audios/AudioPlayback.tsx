@@ -21,9 +21,21 @@
  *   segundo de cada hallazgo. Tocar un hallazgo del análisis
  *   (`PlaybackHandle.jumpTo`) lleva el audio a ese segundo y el texto a su
  *   renglón, que destella.
+ * - F7: arriba del texto, la leyenda de los hablantes (`SpeakerLegend`:
+ *   color, papel, apodo y cuánto habla cada uno); debajo de la onda, una
+ *   tira con los turnos de cada uno. Cada renglón lleva el color de su
+ *   hablante a la izquierda y, si sigue hablando el mismo, no repite su
+ *   nombre. Las palabras de las que el motor no estaba seguro van
+ *   subrayadas con puntos y dicen qué tan seguro estaba.
  *
- * Whisper no separa hablantes: todo sale como «Hablante A». No se promete
- * separarlos.
+ * - F7: la primera vez que aparece el texto, sus renglones entran
+ *   escalonados y las rayitas de la onda crecen (auditoría 3.4; quieto con
+ *   «reducir movimiento»).
+ * - F7: mientras se vuelve a transcribir (`redoPending`), se sigue viendo y
+ *   escuchando la transcripción anterior.
+ *
+ * Separan hablantes los motores en la nube (OpenAI, AssemblyAI y
+ * ElevenLabs); Whisper local no: con él todo sale como «Hablante A».
  *
  * No hace: no pide el texto ni el análisis (los recibe) ni cambia el audio.
  */
@@ -46,22 +58,27 @@ import {
   type Audio,
   type AudioStatus,
   audioFileUrl,
+  type Doubt,
   type Finding,
   type Segment,
+  type SpeakerProfile,
 } from '../../services/audios';
 import { findingsBySegment, highlightParts, markTitle, topicStyle } from '../../ui/analysis';
 import {
   formatSeconds,
   segmentAt,
   speakerColor,
+  speakerStrips,
   transcriptText,
   waveHeights,
 } from '../../ui/audios';
 import { copyText } from '../../ui/copyText';
+import { doubtPercent, speakerTitle } from '../../ui/insight';
 import { prefersReducedMotion } from '../../ui/motion';
-import { AUDIO_TEXTS } from '../../ui/texts';
+import { AUDIO_TEXTS, INSIGHT_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { Icon } from '../ui/Icon';
+import { SpeakerLegend } from './SpeakerLegend';
 
 /** Rayitas de la onda (las de la maqueta caben en 900 px sin amontonarse). */
 const WAVE_BARS = 96;
@@ -84,13 +101,37 @@ const PERCENT = 100;
 
 /** Sin hallazgos en un renglón (la misma lista siempre, para que `memo` no redibuje). */
 const NO_FINDINGS: readonly Finding[] = [];
+/** Sin lo que dijo la IA de los hablantes (sin análisis de la IA). */
+const NO_PROFILES: ReadonlyMap<string, SpeakerProfile> = new Map();
 
-/** El texto de un renglón con sus hallazgos resaltados del color de su tema. */
-function SegmentText({ text, findings }: { text: string; findings: readonly Finding[] }) {
-  if (findings.length === 0) return <>{text}</>;
+/** Un pedazo que el motor escribió con poca seguridad: subrayado con puntos. */
+function DoubtText({ text, doubt }: { text: string; doubt: Doubt | undefined }) {
+  if (!doubt) return <>{text}</>;
+  return (
+    <span className="tr-duda" title={INSIGHT_TEXTS.doubt(doubtPercent(doubt))}>
+      {text}
+    </span>
+  );
+}
+
+/**
+ * El texto de un renglón con sus hallazgos resaltados del color de su tema
+ * y sus palabras dudosas subrayadas (una duda puede ir dentro de un
+ * hallazgo).
+ */
+function SegmentText({
+  text,
+  findings,
+  doubts,
+}: {
+  text: string;
+  findings: readonly Finding[];
+  doubts: readonly Doubt[];
+}) {
+  if (findings.length === 0 && doubts.length === 0) return <>{text}</>;
   return (
     <>
-      {highlightParts(text, findings).map((part, index) =>
+      {highlightParts(text, findings, doubts).map((part, index) =>
         part.finding ? (
           <mark
             // Los pedazos no cambian de orden: su posición es su llave.
@@ -99,10 +140,12 @@ function SegmentText({ text, findings }: { text: string; findings: readonly Find
             style={topicStyle(part.finding.color)}
             data-clave={markTitle(part.finding)}
           >
-            {part.text}
+            <DoubtText text={part.text} doubt={part.doubt} />
           </mark>
         ) : (
-          <Fragment key={index}>{part.text}</Fragment>
+          <Fragment key={index}>
+            <DoubtText text={part.text} doubt={part.doubt} />
+          </Fragment>
         ),
       )}
     </>
@@ -134,11 +177,29 @@ function flash(row: HTMLElement): void {
   );
 }
 
+/**
+ * Hasta qué renglón se escalona la entrada del texto: los de más abajo
+ * entran con el mismo retraso que este (auditoría 3.4).
+ */
+const STAGGER_ROWS = 16;
+/**
+ * Cuándo se quita la entrada escalonada aunque no haya avisado el último
+ * renglón (sin animaciones no avisa): el último empieza a los 16 × 30 +
+ * 120 ms y dura 360 ms (`tr-seg-in` en transcriptor.css), unos 960 ms.
+ */
+const ENTERING_MAX_MS = 1000;
+
 interface SegmentRowProps {
   segment: Segment;
   findings: readonly Finding[];
   active: boolean;
   playable: boolean;
+  /** Habla el mismo que en el renglón anterior: no se repite su nombre. */
+  continues: boolean;
+  /** «A · Quien llama» o «Hablante A» (`speakerTitle`). */
+  title: string;
+  /** Su posición, para escalonar la entrada. */
+  index: number;
   onListen: (seconds: number) => void;
 }
 
@@ -148,12 +209,17 @@ const SegmentRow = memo(function SegmentRow({
   findings,
   active,
   playable,
+  continues,
+  title,
+  index,
   onListen,
 }: SegmentRowProps) {
   const time = formatSeconds(segment.start);
+  const color = speakerColor(segment.speaker);
   return (
     <li
-      className="tr-seg"
+      className={continues ? 'tr-seg tr-seg--sigue' : 'tr-seg'}
+      style={{ '--hab': color, '--i': Math.min(index, STAGGER_ROWS) } as CSSProperties}
       data-playable={playable || undefined}
       aria-current={active ? 'true' : undefined}
       onClick={() => {
@@ -183,12 +249,12 @@ const SegmentRow = memo(function SegmentRow({
         <span
           aria-hidden="true"
           className="color-3d"
-          style={{ '--color-3d': speakerColor(segment.speaker) } as CSSProperties}
+          style={{ '--color-3d': color } as CSSProperties}
         />
-        {AUDIO_TEXTS.speaker(segment.speaker)}
+        {title}
       </span>
       <p>
-        <SegmentText text={segment.text} findings={findings} />
+        <SegmentText text={segment.text} findings={findings} doubts={segment.doubts} />
       </p>
     </li>
   );
@@ -230,6 +296,8 @@ function CopyButton({ segments }: { segments: readonly Segment[] }) {
 function waitingNote(status: AudioStatus): string | null {
   if (status === 'queued') return AUDIO_TEXTS.queuedNote;
   if (status === 'transcribing') return AUDIO_TEXTS.transcribingNote;
+  // F7: el texto ya llegó, pero se guarda junto con los hablantes.
+  if (status === 'diarizing') return AUDIO_TEXTS.diarizingNote;
   // Ya transcrito: el texto llega con la siguiente vuelta de la lista.
   if (status === 'analyzing') return AUDIO_TEXTS.analyzingNote;
   return null;
@@ -244,10 +312,22 @@ interface AudioPlaybackProps {
   retentionDays: number | undefined;
   /** Las palabras del diccionario que se dijeron (vacío si no hay análisis). */
   findings?: readonly Finding[];
+  /** Lo que dijo la IA de cada hablante, por su letra (`profilesBySpeaker`; F7). */
+  profiles?: ReadonlyMap<string, SpeakerProfile>;
+  /** Se está volviendo a transcribir: el texto de antes se queda a la vista (F7). */
+  redoPending?: boolean;
 }
 
 export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(function AudioPlayback(
-  { audio, segments, status, retentionDays, findings = NO_FINDINGS },
+  {
+    audio,
+    segments,
+    status,
+    retentionDays,
+    findings = NO_FINDINGS,
+    profiles = NO_PROFILES,
+    redoPending = false,
+  },
   ref,
 ) {
   const media = useRef<HTMLAudioElement>(null);
@@ -264,10 +344,10 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     () => waveHeights(segments, total, WAVE_BARS, audio.id),
     [segments, total, audio.id],
   );
-  const speakers = useMemo(
-    () => [...new Set(segments.map((segment) => segment.speaker))],
-    [segments],
-  );
+  const strips = useMemo(() => speakerStrips(segments, total), [segments, total]);
+  // La entrada escalonada solo la primera vez que se ve el texto: después
+  // (al sonar, al volver a analizar) los renglones ya están quietos.
+  const [entering, setEntering] = useState(true);
 
   // Mientras suena, el tiempo se lee del reproductor unas 10 veces por segundo.
   useEffect(() => {
@@ -389,10 +469,22 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
   const progress = total > 0 ? Math.min(1, current / total) : 0;
   const reached = Math.round(progress * WAVE_BARS);
   // Mientras se analiza, el texto ya está transcrito: se muestra (sin marcas
-  // todavía). Sin texto aún, se avisa en qué va.
-  const textReady = status === 'done' || status === 'analyzing';
+  // todavía). Al volver a transcribir, el de antes sigue sirviendo. Sin texto
+  // aún, se avisa en qué va.
+  const textReady =
+    status === 'done' || status === 'analyzing' || (redoPending && segments.length > 0);
   const showText = textReady && segments.length > 0;
   const note = status === 'done' || showText ? null : waitingNote(status);
+
+  useEffect(() => {
+    if (!showText || !entering) return;
+    const timer = window.setTimeout(() => {
+      setEntering(false);
+    }, ENTERING_MAX_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [showText, entering]);
 
   return (
     <div className="tr-playback">
@@ -453,7 +545,12 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
                 // Las rayitas no cambian de lugar: su posición es su llave.
                 key={index}
                 className={index < reached ? 'on' : undefined}
-                style={{ height: `${String(Math.round(height * PERCENT))}%` }}
+                style={
+                  {
+                    height: `${String(Math.round(height * PERCENT))}%`,
+                    '--k': index,
+                  } as CSSProperties
+                }
               />
             ))}
           </div>
@@ -462,6 +559,23 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
             aria-hidden="true"
             style={{ left: `${String(progress * PERCENT)}%` }}
           />
+          {strips.length > 0 && (
+            <div className="tr-turnos" aria-hidden="true">
+              {strips.map((strip, index) => (
+                <i
+                  // Los turnos no cambian de orden: su posición es su llave.
+                  key={index}
+                  style={
+                    {
+                      '--x': `${String(strip.x)}%`,
+                      '--w': `${String(strip.w)}%`,
+                      '--hab': speakerColor(strip.speaker),
+                    } as CSSProperties
+                  }
+                />
+              ))}
+            </div>
+          )}
           {total > 0 &&
             findings.map((finding, index) => (
               <span
@@ -494,26 +608,19 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
       )}
       {showText && (
         <div className="tr-transcript-bar">
-          <ul className="tr-speakers" aria-label={AUDIO_TEXTS.speakersLabel}>
-            {speakers.map((speaker) => (
-              <li key={speaker} className="tr-speaker">
-                <span
-                  aria-hidden="true"
-                  className="color-3d"
-                  style={{ '--color-3d': speakerColor(speaker) } as CSSProperties}
-                />
-                {AUDIO_TEXTS.speaker(speaker)}
-              </li>
-            ))}
-          </ul>
+          <SpeakerLegend segments={segments} profiles={profiles} />
           <CopyButton segments={segments} />
         </div>
       )}
       {showText && (
         <ol
           ref={list}
-          className="tr-transcript"
+          className={entering ? 'tr-transcript is-entering' : 'tr-transcript'}
           aria-label={AUDIO_TEXTS.transcriptLabel}
+          onAnimationEnd={(event) => {
+            // Terminó de entrar el último renglón: ya no hace falta la clase.
+            if (event.target === event.currentTarget.lastElementChild) setEntering(false);
+          }}
           onWheel={() => {
             movedByHand.current = Date.now();
           }}
@@ -529,6 +636,9 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
               findings={bySegment.get(index) ?? NO_FINDINGS}
               active={index === currentIndex}
               playable={playable}
+              continues={segments[index - 1]?.speaker === segment.speaker}
+              title={speakerTitle(segment.speaker, profiles.get(segment.speaker))}
+              index={index}
               onListen={listen}
             />
           ))}

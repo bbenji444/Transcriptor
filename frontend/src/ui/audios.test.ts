@@ -1,7 +1,8 @@
 /**
  * Reglas de presentación de los audios: revisar un archivo antes de subirlo,
  * el renglón que suena, el color de cada hablante, la onda, el texto para
- * copiar y las etapas de la cola.
+ * copiar y las etapas de la cola; F7: cuánto habla cada uno, sus turnos
+ * sobre la onda y el nombre del motor.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -10,29 +11,43 @@ import {
   ago,
   checkAudioFile,
   checkDuration,
+  engineLabel,
   extensionOf,
   formatDate,
   formatSize,
+  isActive,
   languageName,
   QUEUE_STEP_COUNT,
+  queueHintFor,
   queueSteps,
   SEGMENT_TAIL_SECONDS,
   segmentAt,
   shownStatus,
   SPEAKER_COLORS,
   speakerColor,
+  speakerShares,
+  speakerStrips,
   splitName,
+  STATUS_TONE,
+  statusLabel,
   transcriptText,
   waveHeights,
 } from './audios';
+import { TRANSCRIBE_TEXTS } from './texts';
 
-const LIMITS: AudioLimits = { maxMb: 25, maxMinutes: 30, retentionDays: 90, extensions: ['opus'] };
+const LIMITS: AudioLimits = {
+  maxMb: 25,
+  maxMinutes: 30,
+  retentionDays: 90,
+  extensions: ['opus'],
+  engine: '',
+};
 const MB = 1024 * 1024;
 
 const SEGMENTS: Segment[] = [
-  { speaker: 'A', start: 0, end: 2, text: 'Bueno.' },
-  { speaker: 'B', start: 2.5, end: 6, text: '¿Ya está?' },
-  { speaker: 'A', start: 20, end: 25, text: 'El jueves.' },
+  { speaker: 'A', start: 0, end: 2, text: 'Bueno.', doubts: [] },
+  { speaker: 'B', start: 2.5, end: 6, text: '¿Ya está?', doubts: [] },
+  { speaker: 'A', start: 20, end: 25, text: 'El jueves.', doubts: [] },
 ];
 
 describe('nombres de archivo', () => {
@@ -146,13 +161,26 @@ it('el texto para copiar lleva tiempo y hablante', () => {
 });
 
 describe('cola', () => {
-  it('cuántos pasos lleva', () => {
+  it('son cinco pasos, cada uno con su nombre', () => {
+    expect(QUEUE_STEP_COUNT).toBe(5);
+    expect(TRANSCRIBE_TEXTS.stepNames).toHaveLength(QUEUE_STEP_COUNT);
+    expect(TRANSCRIBE_TEXTS.stepTitles).toHaveLength(QUEUE_STEP_COUNT);
+  });
+
+  it('cuántos pasos lleva en cada uno de los seis estados', () => {
     expect(queueSteps('queued')).toEqual({ done: 1, current: -1 });
     expect(queueSteps('transcribing')).toEqual({ done: 1, current: 1 });
-    // F4: «Analizando» va entre «Transcribiendo» y «Listo».
-    expect(queueSteps('analyzing')).toEqual({ done: 2, current: 2 });
+    // F7: «Separando hablantes» va entre «Transcribiendo» y «Analizando».
+    expect(queueSteps('diarizing')).toEqual({ done: 2, current: 2 });
+    expect(queueSteps('analyzing')).toEqual({ done: 3, current: 3 });
     expect(queueSteps('done')).toEqual({ done: QUEUE_STEP_COUNT, current: -1 });
     expect(queueSteps('failed')).toEqual({ done: 1, current: -1 });
+  });
+
+  it('separar hablantes sigue en la cola, en cian, con su nombre', () => {
+    expect(isActive('diarizing')).toBe(true);
+    expect(STATUS_TONE.diarizing).toBe('cyan');
+    expect(statusLabel('diarizing')).toBe('Separando hablantes');
   });
 
   it('el aviso en vivo solo adelanta dentro de la cola', () => {
@@ -161,5 +189,83 @@ describe('cola', () => {
     expect(shownStatus('queued', 'done')).toBe('queued');
     expect(shownStatus('done', 'queued')).toBe('done');
     expect(shownStatus('queued', undefined)).toBe('queued');
+  });
+
+  it('el aviso de separar hablantes adelanta a transcribiendo, no a analizando', () => {
+    expect(shownStatus('transcribing', 'diarizing')).toBe('diarizing');
+    expect(shownStatus('queued', 'diarizing')).toBe('diarizing');
+    expect(shownStatus('diarizing', 'analyzing')).toBe('analyzing');
+    expect(shownStatus('analyzing', 'diarizing')).toBe('analyzing');
+    expect(shownStatus('diarizing', 'transcribing')).toBe('diarizing');
+  });
+});
+
+/** Un renglón de prueba (sin dudas). */
+function said(speaker: string, start: number, end: number): Segment {
+  return { speaker, start, end, text: '…', doubts: [] };
+}
+
+describe('hablantes (F7)', () => {
+  it('qué parte del tiempo con habla dice cada uno, en orden de aparición', () => {
+    const shares = speakerShares([said('B', 0, 2), said('A', 2, 8), said('B', 10, 12)]);
+    expect(shares.map((item) => item.speaker)).toEqual(['B', 'A']);
+    expect(shares[0]?.share).toBeCloseTo(0.4);
+    expect(shares[1]?.share).toBeCloseTo(0.6);
+  });
+
+  it('si nadie habla (o los tiempos vienen raros), todos quedan en 0', () => {
+    expect(speakerShares([said('A', 3, 3), said('B', 5, 4)])).toEqual([
+      { speaker: 'A', share: 0 },
+      { speaker: 'B', share: 0 },
+    ]);
+    expect(speakerShares([])).toEqual([]);
+  });
+
+  it('los tramos sobre la onda juntan los renglones seguidos del mismo hablante', () => {
+    const strips = speakerStrips(
+      [said('A', 0, 2), said('A', 2.5, 5), said('B', 5, 8), said('A', 8, 10)],
+      20,
+    );
+    expect(strips).toEqual([
+      { speaker: 'A', x: 0, w: 25 },
+      { speaker: 'B', x: 25, w: 15 },
+      { speaker: 'A', x: 40, w: 10 },
+    ]);
+  });
+
+  it('los tramos no se salen del audio; sin duración no hay tramos', () => {
+    expect(speakerStrips([said('A', 18, 25)], 20)).toEqual([{ speaker: 'A', x: 90, w: 10 }]);
+    expect(speakerStrips([said('A', 0, 2)], 0)).toEqual([]);
+    expect(speakerStrips([said('A', 30, 40)], 20)).toEqual([]);
+  });
+});
+
+describe('motor (F7)', () => {
+  it('OpenAI con sus dos modelos, separados por « + »', () => {
+    expect(engineLabel('openai/gpt-transcribe+gpt-4o-transcribe-diarize')).toBe(
+      'OpenAI (gpt-transcribe + gpt-4o-transcribe-diarize)',
+    );
+    expect(engineLabel('openai/gpt-6-luna')).toBe('OpenAI (gpt-6-luna)');
+  });
+
+  it('los demás motores con su nombre; uno que no conoce, tal cual', () => {
+    expect(engineLabel('whisper/large-v3-turbo')).toBe('Whisper local (large-v3-turbo)');
+    expect(engineLabel('fixture')).toBe('Respuesta grabada');
+    expect(engineLabel('claude/claude-haiku')).toBe('Claude (claude-haiku)');
+    expect(engineLabel('nuevo/modelo')).toBe('nuevo (modelo)');
+    expect(engineLabel('')).toBe('');
+  });
+
+  it('el resumen extractivo, con o sin respaldo, se lee «Sin IA»', () => {
+    expect(engineLabel('extractivo')).toBe('Sin IA');
+    expect(engineLabel('extractivo (sin IA: el motor no respondió)')).toBe('Sin IA');
+  });
+
+  it('la ayuda de la cola cambia solo con OpenAI', () => {
+    expect(queueHintFor('openai/gpt-transcribe+gpt-4o-transcribe-diarize')).toBe(
+      TRANSCRIBE_TEXTS.queueHintOpenai,
+    );
+    expect(queueHintFor('whisper/large-v3-turbo')).toBe(TRANSCRIBE_TEXTS.queueHint);
+    expect(queueHintFor('')).toBe(TRANSCRIBE_TEXTS.queueHint);
   });
 });
