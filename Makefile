@@ -30,7 +30,7 @@ COVERAGE_MIN := 85
 
 .PHONY: help bootstrap up down status logs migrate \
         test test-backend test-frontend lint lint-backend lint-frontend \
-        format frontend-build audios-sinteticos comparar-motores verificar-copia \
+        format frontend-build audios-sinteticos comparar-motores evaluar-ia verificar-copia \
         db-shell db-dump instalar-servicio actualizar
 
 help: ## Muestra esta ayuda
@@ -92,12 +92,21 @@ audios-sinteticos: ## Genera los audios de prueba con voces de Windows y su tran
 	powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w $(BACKEND_DIR)/scripts/sintetizar_guiones.ps1)"
 	$(UV_RUN) python -m scripts.armar_audios
 
-# Motores que se comparan, hilos de CPU para Whisper (0 = todos) y NUBE=si
-# para permitir los de la nube (salen de la máquina y cuestan: CLAUDE.md §2.6).
+# Motores que se comparan (OpenAI: openai, openai_diarize y openai_texto),
+# hilos de CPU para Whisper (0 = todos), pistas al motor (guiones, ninguna o
+# «guiones,ninguna»), otra carpeta de audios (AUDIOS=...; en un worktree no
+# hay WAV) y NUBE=si para permitir los de la nube (salen de la máquina y
+# cuestan: CLAUDE.md §2.6).
 MOTORES ?= fixture,whisper_local,assemblyai,elevenlabs
 HILOS ?= 4,0
+PISTAS ?= guiones
 comparar-motores: ## Compara los motores de transcripción con los audios sintéticos (docs/comparacion-motores.md)
-	$(UV_RUN) --extra whisper python -m scripts.comparar_motores --motores $(MOTORES) --hilos $(HILOS) $(if $(filter si,$(NUBE)),--nube)
+	$(UV_RUN) --extra whisper python -m scripts.comparar_motores --motores $(MOTORES) --hilos $(HILOS) --pistas $(PISTAS) $(if $(AUDIOS),--audios $(AUDIOS)) $(if $(filter si,$(NUBE)),--nube)
+
+# TRANSCRIPCIONES=... analiza otras (las que guarda comparar_motores
+# --transcripciones); NUBE=si permite llamar a OpenAI.
+evaluar-ia: ## Mide el análisis con IA con los guiones sintéticos (docs/evaluacion-ia.md)
+	$(UV_RUN) python -m scripts.evaluar_ia $(if $(TRANSCRIPCIONES),--transcripciones $(TRANSCRIPCIONES)) $(if $(filter si,$(NUBE)),--nube)
 
 verificar-copia: ## Compara cada pieza copiada contra su huella del inventario (docs/piezas-del-localizador.md)
 	bash scripts/dev/verificar_copia.sh

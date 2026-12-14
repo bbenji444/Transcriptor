@@ -21,6 +21,7 @@ from app.domain.insight import (
     SpeakerRole,
     clip,
     ground_insight,
+    locate_evidence,
 )
 from app.domain.transcription import Segment
 
@@ -317,3 +318,13 @@ def test_sin_renglones_todo_se_descarta() -> None:
 
     assert (insight.speakers, insight.topics, insight.places) == ((), (), ())
     assert insight.discarded == 3
+
+
+def test_ubicar_una_cita_sola() -> None:
+    # La misma regla del aterrizaje, para contar citas (scripts/evaluar_ia.py).
+    assert locate_evidence(ProposedEvidence(1, "ya llegó el pollo"), SEGMENTS) == Evidence(
+        1, 3.4, "ya llegó el pollo"
+    )
+    assert locate_evidence(ProposedEvidence(5, "llegó el pollo"), SEGMENTS) is None
+    assert locate_evidence(ProposedEvidence(2, "   "), SEGMENTS) is None
+    assert locate_evidence(ProposedEvidence(99, "el pollo"), SEGMENTS) is None

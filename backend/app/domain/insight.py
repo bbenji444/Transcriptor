@@ -253,6 +253,34 @@ def clip(text: str, limit: int) -> str:
     return clean[:cut].rstrip() + _ELLIPSIS
 
 
+def locate_evidence(evidence: ProposedEvidence, segments: Sequence[Segment]) -> Evidence | None:
+    """Busca una cita de la IA en su renglón o en uno vecino.
+
+    Es la regla del aterrizaje para cada cita; ``scripts/evaluar_ia.py`` la
+    usa también para contar cuántas citas aterrizan antes de descartar.
+
+    Args:
+        evidence: La cita y su renglón como los dice la IA (desde 1).
+        segments: La transcripción, en orden.
+
+    Returns:
+        La cita con su renglón (desde 0) y su segundo, o ``None`` si no está
+        en el texto o no es una cita (vacía o de más de ``MAX_QUOTE_WORDS``
+        palabras).
+    """
+    quote = evidence.quote
+    if not 1 <= len(normalize_words(quote)) <= MAX_QUOTE_WORDS:
+        return None
+    index = evidence.segment - 1
+    candidates = [index]
+    for distance in range(1, QUOTE_NEIGHBORS + 1):
+        candidates += [index - distance, index + distance]
+    for position in candidates:
+        if 0 <= position < len(segments) and phrase_found(quote, segments[position].text):
+            return Evidence(position, segments[position].start, quote.strip())
+    return None
+
+
 def _key(text: str) -> str:
     return " ".join(normalize_words(text))
 
@@ -269,19 +297,7 @@ class _Grounder:
 
     def locate(self, evidence: ProposedEvidence) -> Evidence | None:
         """La cita en su renglón o en uno vecino; ``None`` si no está o no es una cita."""
-        quote = evidence.quote
-        if not 1 <= len(normalize_words(quote)) <= MAX_QUOTE_WORDS:
-            return None
-        index = evidence.segment - 1
-        candidates = [index]
-        for distance in range(1, QUOTE_NEIGHBORS + 1):
-            candidates += [index - distance, index + distance]
-        for position in candidates:
-            if 0 <= position < len(self.segments) and phrase_found(
-                quote, self.segments[position].text
-            ):
-                return Evidence(position, self.segments[position].start, quote.strip())
-        return None
+        return locate_evidence(evidence, self.segments)
 
     def category(self, value: str) -> CrimeCategory:
         try:
