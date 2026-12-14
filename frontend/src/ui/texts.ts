@@ -345,6 +345,11 @@ export const AUDIO_TEXTS = {
   retranscribeFree: 'Lo pides como superusuario: no se le cobra a nadie.',
   retranscribeConfirm: 'Volver a transcribir',
   retranscribeCancel: 'Cancelar',
+  // F7, parte 2: los renglones nuevos reemplazan a los corregidos a mano.
+  retranscribeLosesEdits: (count: number) =>
+    count === 1
+      ? 'Se perderá la corrección a mano de este audio (1 renglón).'
+      : `Se perderán las ${count.toLocaleString('es-MX')} correcciones a mano de este audio.`,
   // Si todavía no se sabe qué motor transcribe hoy (`audios/limits` sin cargar).
   engineToday: 'el motor de hoy',
   redoBanner: (engine: string) =>

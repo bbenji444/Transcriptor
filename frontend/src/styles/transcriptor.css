@@ -2640,6 +2640,21 @@ button.tr-find:hover .tr-find-time {
   }
 }
 
+/* «Volver a transcribir» con correcciones a mano: lo que se perdería. */
+.tr-aviso-correcciones {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--hud-amber);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--hud-amber) 7%, transparent);
+  color: var(--hud-amber);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
 /* Entrar al modo edición y volver con lo guardado: sobrio (150 a 180 ms) y
    quieto con «Reducir movimiento». */
 @media (prefers-reduced-motion: no-preference) {

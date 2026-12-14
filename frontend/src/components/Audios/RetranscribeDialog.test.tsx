@@ -2,7 +2,8 @@
 /**
  * «¿Volver a transcribir?» (F7): a la dueña le dice cuánto cuesta; a un
  * superusuario en un audio ajeno, que no se cobra; confirmar manda la
- * petición y, mientras va, el botón se apaga.
+ * petición y, mientras va, el botón se apaga. F7, parte 2: si hay renglones
+ * corregidos a mano, avisa que se perderán.
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +16,7 @@ afterEach(() => {
   cleanup();
 });
 
-function renderDialog(free: boolean, pending = false) {
+function renderDialog(free: boolean, pending = false, editedSegments?: number) {
   const onConfirm = vi.fn();
   const onClose = vi.fn();
   render(
@@ -23,6 +24,7 @@ function renderDialog(free: boolean, pending = false) {
       engine={ENGINE}
       cost={2}
       free={free}
+      editedSegments={editedSegments}
       pending={pending}
       onConfirm={onConfirm}
       onClose={onClose}
@@ -64,5 +66,20 @@ describe('RetranscribeDialog', () => {
     expect(button.disabled).toBe(true);
     fireEvent.click(button);
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('si hay correcciones a mano, avisa cuántas se perderán', () => {
+    renderDialog(false, false, 3);
+    expect(screen.getByRole('note').textContent).toBe(
+      'Se perderán las 3 correcciones a mano de este audio.',
+    );
+    cleanup();
+    renderDialog(false, false, 1);
+    expect(screen.getByRole('note').textContent).toBe(
+      'Se perderá la corrección a mano de este audio (1 renglón).',
+    );
+    cleanup();
+    renderDialog(false, false, 0);
+    expect(screen.queryByRole('note')).toBeNull();
   });
 });

@@ -38,7 +38,8 @@
  * si el audio no está listo o espera volver a transcribirse. Después de
  * corregir, el análisis dice «Actualizando el análisis…» hasta que se rehace,
  * y los hallazgos de los renglones corregidos no se resaltan mientras tanto
- * (sus posiciones son del texto de antes).
+ * (sus posiciones son del texto de antes). «Volver a transcribir» avisa
+ * cuántas correcciones a mano se perderían.
  *
  * No hace: no sube audios ni decide a dónde se va al borrar (`onDeleted`).
  */
@@ -484,6 +485,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
           engine={limits.data?.engine ?? ''}
           cost={audio.cost}
           free={superuser && !audio.mine}
+          editedSegments={detail.data.editedSegments}
           pending={retranscribe.isPending}
           onConfirm={() => {
             retranscribe.mutate(audio.id, {
