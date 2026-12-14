@@ -317,7 +317,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/ui/notify.ts` | `ba8aba3956c0` | `ba8aba3956c0` | quitado | Avisos de consultas en curso |
 | `frontend/src/ui/select.test.ts` | `8244b48e96fb` | `8244b48e96fb` | idéntico | |
 | `frontend/src/ui/select.ts` | `ee8ce2cf5468` | `ee8ce2cf5468` | idéntico | |
-| `frontend/src/ui/texts.ts` | `db56dd6f14d7` | `db56dd6f14d7` | adaptado | Solo el selector de hora, las secciones y los créditos por minuto; cada fase agrega sus frases (F3: Transcribir, Audios y Casos; F4: el análisis, el diccionario y el interés en «Audios», y se quitan los avisos «llega en la F4»; F5: «Generar reporte»; F7: la nota del resumen de respaldo y la etapa «Separando hablantes») |
+| `frontend/src/ui/texts.ts` | `db56dd6f14d7` | `db56dd6f14d7` | adaptado | Solo el selector de hora, las secciones y los créditos por minuto; cada fase agrega sus frases (F3: Transcribir, Audios y Casos; F4: el análisis, el diccionario y el interés en «Audios», y se quitan los avisos «llega en la F4»; F5: «Generar reporte»; F7: la nota del resumen de respaldo, la etapa «Separando hablantes» y el nombre del motor) |
 | `frontend/src/ui/timePicker.test.ts` | `acc79a680abe` | `acc79a680abe` | idéntico | |
 | `frontend/src/ui/timePicker.ts` | `0ccaf49a1fcd` | `0ccaf49a1fcd` | idéntico | |
 | `frontend/src/ui/waiting.ts` | `7bedc3f14631` | `7bedc3f14631` | quitado | Espera de consultas en curso |

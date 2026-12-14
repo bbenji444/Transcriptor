@@ -214,6 +214,8 @@ export const TRANSCRIBE_TEXTS = {
   queueActive: (count: number) => (count === 1 ? '1 activo' : `${String(count)} activos`),
   queueEmpty: 'Aquí aparecen tus audios mientras se suben, se transcriben y se analizan.',
   queueHint: 'La transcripción tarda casi lo mismo que dura el audio. No hace falta recargar.',
+  // F7: solo si el motor de hoy es OpenAI (`queueHintFor` en ui/audios.ts).
+  queueHintOpenai: 'OpenAI tarda un poco menos de lo que dura el audio. No hace falta recargar.',
   steps: 'Subir · Transcribir · Separar hablantes · Analizar · Listo',
   // F7: los cinco pasos con nombre (`QUEUE_STEP_COUNT`), en el mismo orden.
   stepNames: ['Subir', 'Transcribir', 'Hablantes', 'Analizar', 'Listo'],
@@ -293,6 +295,8 @@ export const AUDIO_TEXTS = {
   sideLabel: 'Análisis y datos del audio',
   duration: 'Duración',
   engine: 'Motor',
+  // F7: el resumen extractivo, en `engineLabel` (ui/audios.ts).
+  engineNoAi: 'Sin IA',
   language: 'Idioma',
   speakersLabel: 'Hablantes',
   folder: 'Carpeta',
