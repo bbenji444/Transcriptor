@@ -3,8 +3,8 @@
  * §6.2). Las del localizador que siguen sirviendo (créditos, el selector de
  * hora) vienen de su `ui/texts.ts`; cada fase agrega aquí las de su pantalla
  * (F3: Transcribir, Audios y Casos; F4: el análisis y el Diccionario; F5: los
- * reportes; F7: la etapa «Separando hablantes», lo que dijo la IA y «Volver a
- * transcribir»).
+ * reportes; F7: la etapa «Separando hablantes», lo que dijo la IA, «Volver a
+ * transcribir» y la corrección a mano de un renglón).
  */
 
 /** Frases del selector de hora (`HudTimePicker`, del localizador). */
@@ -354,6 +354,46 @@ export const AUDIO_TEXTS = {
   loadingAudio: 'Cargando audio…',
 } as const;
 
+/**
+ * La corrección a mano de un renglón de la transcripción (F7, parte 2): el
+ * lápiz, el modo edición, la etiqueta «Corregido a mano», ver y restaurar
+ * el original, y el aviso si alguien más lo cambió a la vez.
+ */
+export const CORRECTION_TEXTS = {
+  edit: (time: string) => `Corregir el renglón del minuto ${time}`,
+  editHint: 'Corregir este renglón',
+  // Por qué el lápiz está apagado.
+  lockedBusy: 'Se corrige cuando el audio esté listo.',
+  lockedRedo: 'Se está volviendo a transcribir: se corrige cuando termine.',
+  lockedOther: 'Termina o cancela la corrección que tienes abierta.',
+  editorLabel: (time: string) => `Corrección del renglón del minuto ${time}`,
+  textLabel: 'Texto del renglón',
+  speakerLabel: 'Quién habla',
+  newSpeaker: (letter: string) => `Otra persona (${letter})`,
+  save: 'Guardar',
+  saving: 'Guardando…',
+  cancel: 'Cancelar',
+  keysHint: 'Ctrl+Enter (⌘+Enter en Mac) guarda · Esc cancela',
+  // Lo mismo que revisa el servidor (domain/corrections.py).
+  empty: 'El renglón no puede quedar vacío.',
+  tooLong: (max: number) => `El renglón puede tener hasta ${max.toLocaleString('es-MX')} letras.`,
+  badChars: 'El renglón trae caracteres que no se pueden guardar; vuelve a escribirlo.',
+  editedTag: 'Corregido a mano',
+  editedBy: (name: string, date: string) => (date ? `Por ${name} el ${date}` : `Por ${name}`),
+  // Si el servidor no dice quién (la persona ya no existe).
+  someone: 'alguien del equipo',
+  showOriginal: 'Ver original',
+  hideOriginal: 'Ocultar original',
+  originalKicker: 'Lo que escribió la máquina',
+  restore: 'Restaurar original',
+  restoreVerb: 'restaurar',
+  // Para el lector de pantalla: «Restaurar original del renglón del minuto 0:21».
+  restoreWhat: (time: string) => `del renglón del minuto ${time}`,
+  conflict: 'Alguien más cambió este renglón mientras lo editabas. Esto es lo que dice ahora:',
+  useMine: 'Usar el mío de todos modos',
+  discardMine: 'Descartar el mío',
+} as const;
+
 /** «Audios»: el historial con sus filtros. */
 export const AUDIOS_PAGE_TEXTS = {
   description: (days: number) =>
@@ -504,6 +544,8 @@ export const ANALYSIS_TEXTS = {
   reanalyzeHint: 'Con el diccionario de hoy y la IA. No se vuelve a transcribir ni cobra créditos.',
   analyzing: 'Analizando…',
   analyzingNote: 'Se está analizando con el diccionario de hoy. No hace falta recargar.',
+  // F7, parte 2: después de corregir a mano un renglón.
+  updatingNote: 'Actualizando el análisis…',
   notAnalyzed: 'Este audio todavía no se analiza.',
   waiting: 'El análisis aparece aquí cuando termine de transcribirse.',
   failed: 'No hay análisis: la transcripción falló.',

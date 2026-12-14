@@ -1,0 +1,122 @@
+/**
+ * Las reglas de la corrección a mano en la pantalla (F7, parte 2): las
+ * mismas del servidor para el texto y los hablantes, por qué el lápiz se
+ * apaga, lo que dice la etiqueta y qué hallazgos se apagan mientras el
+ * análisis se rehace.
+ */
+import { describe, expect, it } from 'vitest';
+
+import { type Audio, NOT_EDITED, type Segment } from '../services/audios';
+import {
+  allowedSpeakers,
+  cleanSegmentText,
+  editedTooltip,
+  lockReason,
+  MAX_SEGMENT_CHARS,
+  speakerLabel,
+  staleSegments,
+} from './corrections';
+
+function segment(speaker: string, more: Partial<Segment> = {}): Segment {
+  return { speaker, start: 0, end: 1, text: '…', doubts: [], ...NOT_EDITED, ...more };
+}
+
+const AUDIO = { status: 'done', redoPending: false } as Audio;
+
+describe('hablantes', () => {
+  it('las letras van como en el servidor: de la A a la Z y luego A2', () => {
+    expect(speakerLabel(0)).toBe('A');
+    expect(speakerLabel(25)).toBe('Z');
+    expect(speakerLabel(26)).toBe('A2');
+    expect(speakerLabel(27)).toBe('B2');
+  });
+
+  it('los del audio en orden de aparición y la primera letra libre', () => {
+    expect(allowedSpeakers([segment('B'), segment('A'), segment('B')])).toEqual(['B', 'A', 'C']);
+    expect(allowedSpeakers([segment('A'), segment('C')])).toEqual(['A', 'C', 'B']);
+    expect(allowedSpeakers([])).toEqual(['A']);
+  });
+});
+
+describe('el texto', () => {
+  it('quita los espacios de los extremos y vuelve espacio los saltos de línea', () => {
+    expect(cleanSegmentText('  Ya\r\nllegó\tel\npollo  ')).toEqual({
+      ok: true,
+      text: 'Ya llegó el pollo',
+    });
+    expect(cleanSegmentText('uno dos')).toEqual({ ok: true, text: 'uno dos' });
+  });
+
+  it('no puede quedar vacío', () => {
+    expect(cleanSegmentText(' \n ')).toEqual({
+      ok: false,
+      error: 'El renglón no puede quedar vacío.',
+    });
+  });
+
+  it('hasta 2,000 letras, contadas como las cuenta el servidor', () => {
+    expect(cleanSegmentText('a'.repeat(MAX_SEGMENT_CHARS)).ok).toBe(true);
+    expect(cleanSegmentText('a'.repeat(MAX_SEGMENT_CHARS + 1))).toEqual({
+      ok: false,
+      error: 'El renglón puede tener hasta 2,000 letras.',
+    });
+    // Un emoji es una letra para Python, aunque en UTF-16 sean dos.
+    expect(cleanSegmentText('😀'.repeat(MAX_SEGMENT_CHARS)).ok).toBe(true);
+  });
+
+  it('sin otros caracteres de control', () => {
+    expect(cleanSegmentText('hola\u0000')).toMatchObject({ ok: false });
+    expect(cleanSegmentText('hola\u007f mundo')).toMatchObject({ ok: false });
+    expect(cleanSegmentText('hola\u0090 mundo')).toMatchObject({ ok: false });
+    expect(cleanSegmentText('¿Qué onda, Chuy?')).toMatchObject({ ok: true });
+  });
+});
+
+describe('por qué el lápiz está apagado', () => {
+  it('nada si el audio está listo y se puede', () => {
+    expect(lockReason(AUDIO, true)).toBeNull();
+  });
+
+  it('mientras se vuelve a transcribir, o si el audio no está listo', () => {
+    expect(lockReason({ ...AUDIO, redoPending: true }, false)).toBe(
+      'Se está volviendo a transcribir: se corrige cuando termine.',
+    );
+    expect(lockReason({ ...AUDIO, status: 'analyzing' }, true)).toBe(
+      'Se corrige cuando el audio esté listo.',
+    );
+    expect(lockReason(AUDIO, false)).toBe('Se corrige cuando el audio esté listo.');
+  });
+});
+
+describe('la etiqueta «Corregido a mano»', () => {
+  it('dice quién y cuándo, en hora de la Ciudad de México', () => {
+    expect(
+      editedTooltip(segment('A', { editedBy: 'Ana López', editedAt: '2026-12-14T19:05:00Z' })),
+    ).toBe('Por Ana López el 14/12/2026 13:05');
+  });
+
+  it('sin nombre ni fecha, lo que haya', () => {
+    expect(editedTooltip(segment('A'))).toBe('Por alguien del equipo');
+  });
+});
+
+describe('hallazgos viejos mientras el análisis se rehace', () => {
+  const ANALYZED = '2026-12-14T19:00:00Z';
+  const segments = [
+    segment('A'),
+    segment('B', { editedAt: '2026-12-14T19:05:00Z' }),
+    segment('A', { editedAt: '2026-12-14T18:00:00Z' }),
+  ];
+
+  it('los corregidos aquí y los corregidos después del análisis', () => {
+    expect([...staleSegments(segments, ANALYZED, new Set([0]), true)].sort()).toEqual([0, 1]);
+  });
+
+  it('sin rehacerse, ninguno', () => {
+    expect(staleSegments(segments, ANALYZED, new Set([0]), false).size).toBe(0);
+  });
+
+  it('sin análisis, solo los corregidos aquí', () => {
+    expect([...staleSegments(segments, null, new Set([2]), true)]).toEqual([2]);
+  });
+});

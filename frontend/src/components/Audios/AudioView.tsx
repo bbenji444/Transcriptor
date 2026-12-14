@@ -33,9 +33,16 @@
  * se conserva. En «Datos», los motores con su nombre y el del análisis.
  * Mientras carga, la silueta del audio (`AudioSkeleton`), no «Cargando…».
  *
+ * F7, parte 2: la dueña o un superusuario corrigen a mano un renglón del
+ * texto (`AudioPlayback` con `correction`); el lápiz se apaga con su razón
+ * si el audio no está listo o espera volver a transcribirse. Después de
+ * corregir, el análisis dice «Actualizando el análisis…» hasta que se rehace,
+ * y los hallazgos de los renglones corregidos no se resaltan mientras tanto
+ * (sus posiciones son del texto de antes).
+ *
  * No hace: no sube audios ni decide a dónde se va al borrar (`onDeleted`).
  */
-import { type CSSProperties, useCallback, useId, useRef, useState } from 'react';
+import { type CSSProperties, useCallback, useId, useMemo, useRef, useState } from 'react';
 
 import {
   useAnalyzeAudio,
@@ -51,6 +58,7 @@ import type { Audio, AudioStatus, Finding } from '../../services/audios';
 import { ApiError } from '../../services/http';
 import { useLiveStore } from '../../store/live';
 import { INTEREST_TONE, isReanalyzing } from '../../ui/analysis';
+import { lockReason, staleSegments } from '../../ui/corrections';
 import {
   engineLabel,
   formatDate,
@@ -74,7 +82,7 @@ import { Icon } from '../ui/Icon';
 import { AnalysisPanel } from './AnalysisPanel';
 import { AudioSkeleton } from './AudioSkeleton';
 import { MoveDialog, RenameDialog } from './AudioDialogs';
-import { AudioPlayback, type PlaybackHandle } from './AudioPlayback';
+import { AudioPlayback, type CorrectionOptions, type PlaybackHandle } from './AudioPlayback';
 import { RetranscribeDialog } from './RetranscribeDialog';
 import { SubjectCard } from './SubjectCard';
 
@@ -90,6 +98,9 @@ function reportBlocker(status: AudioStatus): string | null {
   if (status === 'done') return null;
   return status === 'failed' ? REPORT_TEXTS.failedAudio : REPORT_TEXTS.waitingAudio;
 }
+
+/** Sin renglones corregidos en esta pantalla (la misma siempre, para no redibujar). */
+const NONE_TOUCHED: ReadonlySet<number> = new Set();
 
 /** Un renglón de «Datos» (se omite si no hay valor). */
 function Datum({ label, value }: { label: string; value: string }) {
@@ -129,6 +140,39 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
   const jumpTo = useCallback((segment: number, seconds: number) => {
     playback.current?.jumpTo(segment, seconds);
   }, []);
+
+  // F7, parte 2: los renglones corregidos aquí mientras el análisis se
+  // rehace (sus hallazgos son del texto de antes) y si hay que decir
+  // «Actualizando el análisis…». Se olvidan cuando el análisis termina.
+  const [touched, setTouched] = useState<ReadonlySet<number>>(NONE_TOUCHED);
+  const reanalyzingNow = detail.data ? isReanalyzing(detail.data.audio, live) : false;
+  // Se ajusta al dibujar (no en un efecto): así no se ve un instante con
+  // los hallazgos de antes apagados después de que el análisis terminó.
+  const [wasReanalyzing, setWasReanalyzing] = useState(reanalyzingNow);
+  if (wasReanalyzing !== reanalyzingNow) {
+    setWasReanalyzing(reanalyzingNow);
+    if (!reanalyzingNow) setTouched(NONE_TOUCHED);
+  }
+  const onCorrected = useCallback((position: number) => {
+    setTouched((before) => new Set(before).add(position));
+  }, []);
+  const mayCorrect = detail.data ? detail.data.audio.mine || superuser : false;
+  const lockedReason = detail.data ? lockReason(detail.data.audio, detail.data.canEdit) : null;
+  const correction = useMemo<CorrectionOptions | undefined>(
+    () => (mayCorrect ? { lockedReason, onCorrected } : undefined),
+    [mayCorrect, lockedReason, onCorrected],
+  );
+  const shownFindings = useMemo(() => {
+    const all = detail.data?.analysis?.findings;
+    if (!all || !detail.data) return all;
+    const stale = staleSegments(
+      detail.data.segments,
+      detail.data.analysis?.analyzedAt ?? null,
+      touched,
+      reanalyzingNow,
+    );
+    return stale.size === 0 ? all : all.filter((finding) => !stale.has(finding.segment));
+  }, [detail.data, touched, reanalyzingNow]);
 
   const closeButton = onClose && (
     <button
@@ -369,9 +413,10 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
           segments={segments}
           status={status}
           retentionDays={limits.data?.retentionDays}
-          findings={analysis?.findings}
+          findings={shownFindings}
           profiles={profiles}
           redoPending={audio.redoPending}
+          correction={correction}
         />
         <aside className="tr-side" aria-label={AUDIO_TEXTS.sideLabel}>
           <AnalysisPanel
@@ -379,6 +424,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
             segments={segments}
             status={status}
             reanalyzing={reanalyzing}
+            updating={reanalyzing && touched.size > 0}
             canReanalyze={canReanalyze}
             requesting={analyze.isPending}
             onReanalyze={reanalyze}

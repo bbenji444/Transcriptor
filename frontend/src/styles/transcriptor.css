@@ -2384,3 +2384,281 @@ button.tr-find:hover .tr-find-time {
     scroll-behavior: auto !important;
   }
 }
+
+/* F7, parte 2: corregir a mano un renglón (components/Audios/SegmentCorrection.tsx).
+   El lápiz aparece al pasar el ratón o con el foco; en pantallas táctiles o
+   angostas se ve siempre, discreto. Todo rectangular (2 px), sin píldoras;
+   lo corregido va en ámbar mate, igual que en los reportes (web-report.css). */
+.tr-seg--corregible {
+  position: relative;
+  padding-right: 40px;
+}
+.tr-seg-lapiz {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--hud-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+.tr-seg-lapiz .hud-icon {
+  font-size: 16px;
+}
+.tr-seg:hover .tr-seg-lapiz,
+.tr-seg:focus-within .tr-seg-lapiz {
+  opacity: 1;
+}
+.tr-seg-lapiz:hover:not([aria-disabled='true']) {
+  border-color: rgb(0 210 255 / 0.35);
+  background: rgb(0 210 255 / 0.08);
+  color: var(--hud-cyan);
+}
+.tr-seg-lapiz:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 2px;
+}
+.tr-seg-lapiz[aria-disabled='true'] {
+  color: color-mix(in srgb, var(--hud-muted) 55%, transparent);
+  cursor: not-allowed;
+}
+@media (hover: none), (max-width: 700px) {
+  .tr-seg-lapiz {
+    opacity: 0.7;
+  }
+}
+
+/* El renglón que se corrige: el editor ocupa el lugar del hablante y el texto. */
+.tr-seg.tr-seg--editando {
+  padding-right: 8px;
+  background: color-mix(in srgb, var(--hud-cyan) 4%, transparent);
+  cursor: default;
+}
+.tr-seg-editor {
+  display: flex;
+  grid-column: 2 / -1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.tr-seg .tr-seg-campo {
+  min-height: 2.6rem;
+  overflow: hidden;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  resize: none;
+}
+.tr-hablantes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tr-hablante {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--hab) 35%, transparent);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--hud-muted);
+  font: 400 0.6875rem/1 var(--font-display);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+.tr-hablante .color-3d {
+  --color-3d-lado: 9px;
+}
+.tr-hablante:hover:not(:disabled) {
+  color: var(--hud-ink);
+}
+.tr-hablante[aria-checked='true'] {
+  border-color: var(--hab);
+  background: color-mix(in srgb, var(--hab) 16%, transparent);
+  color: var(--hud-ink);
+}
+.tr-hablante:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+:is(.tr-hablante, .tr-seg-enlace, .tr-corregido):focus-visible {
+  border-radius: 2px;
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 2px;
+}
+.tr-seg-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.tr-seg .tr-seg-pie .tr-campo-nota {
+  margin: 0;
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+}
+.tr-seg-botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tr-seg .tr-seg-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 0 0;
+  color: #fda4af;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.tr-seg-choque {
+  padding: 10px 12px;
+  border-left: 2px solid var(--hud-amber);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--hud-amber) 7%, transparent);
+}
+.tr-seg .tr-seg-choque p {
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+}
+.tr-seg-choque blockquote {
+  margin: 0 0 10px;
+  color: var(--hud-muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+/* «Corregido a mano»: debajo del tiempo; en una columna, junto a él. */
+.tr-seg-cabeza {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.tr-corregido {
+  display: inline-block;
+  padding: 2px 4px;
+  border: 1px solid color-mix(in srgb, var(--hud-amber) 55%, transparent);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--hud-amber) 8%, transparent);
+  color: var(--hud-amber);
+  font: 400 0.58rem/1.25 var(--font-sans);
+  letter-spacing: 0.3px;
+  cursor: help;
+}
+/* Para el lector de pantalla (quién y cuándo, por qué está apagado): no se ve. */
+.tr-solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.tr-seg-cuerpo {
+  min-width: 0;
+}
+.tr-seg-extras {
+  margin-top: 4px;
+}
+.tr-seg-extras-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.tr-seg-enlace {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--hud-muted) 45%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.tr-seg-enlace:hover:not([aria-disabled='true']) {
+  color: var(--hud-cyan);
+  text-decoration-color: var(--hud-cyan);
+}
+.tr-seg-enlace[aria-disabled='true'],
+.tr-seg-extras .hud-btn[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.tr-seg-original {
+  margin-top: 6px;
+  padding: 4px 0 4px 10px;
+  border-left: 2px solid color-mix(in srgb, var(--hud-muted) 40%, transparent);
+}
+.tr-seg .tr-seg-original-kicker {
+  margin: 0 0 2px;
+  color: var(--hud-muted);
+  font: 400 0.625rem/1.4 var(--font-display);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.tr-seg-original-kicker span {
+  color: color-mix(in srgb, var(--hab) 55%, var(--hud-muted));
+}
+.tr-seg .tr-seg-original-texto {
+  color: color-mix(in srgb, var(--hud-muted) 85%, transparent);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+@media (max-width: 700px) {
+  .tr-seg-editor,
+  .tr-seg-cuerpo {
+    grid-column: 1 / -1;
+  }
+  .tr-seg-cabeza {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+  }
+}
+
+/* Entrar al modo edición y volver con lo guardado: sobrio (150 a 180 ms) y
+   quieto con «Reducir movimiento». */
+@media (prefers-reduced-motion: no-preference) {
+  .tr-seg-editor {
+    animation: tr-corr-in 0.15s var(--hud-ease) both;
+  }
+  .tr-seg--guardado :is(p, .tr-corregido) {
+    animation: tr-corr-in 0.18s var(--hud-ease) both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tr-seg-lapiz,
+  .tr-hablante {
+    transition: none;
+  }
+}
+@keyframes tr-corr-in {
+  from {
+    opacity: 0;
+    translate: 0 2px;
+  }
+}

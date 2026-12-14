@@ -22,7 +22,8 @@
  * (`CodeSuggestionsBlock`, con «Agregar al diccionario» a quien puede volver
  * a analizar); tocar uno lleva el audio a ese momento (`onJumpTo`). Lo de la
  * IA nunca cambia el nivel: es aparte. Mientras el audio se analiza (por
- * primera vez o de nuevo) se dice «Analizando…».
+ * primera vez o de nuevo) se dice «Analizando…». F7, parte 2: si se rehace
+ * por una corrección a mano, «Actualizando el análisis…» (`updating`).
  *
  * Lo usa `AudioView`. No hace: no pide nada al servidor ni mueve el
  * reproductor (avisa con `onJump` y `onJumpTo`).
@@ -136,6 +137,11 @@ interface AnalysisPanelProps {
   status: AudioStatus;
   /** Se está volviendo a analizar (pedido o en curso). */
   reanalyzing: boolean;
+  /**
+   * Se rehace porque alguien corrigió a mano un renglón (F7, parte 2): se
+   * dice «Actualizando el análisis…».
+   */
+  updating?: boolean;
   /** Si quien ve puede pedir «Volver a analizar» (la dueña o un superusuario). */
   canReanalyze: boolean;
   /** Mientras se manda la petición. */
@@ -153,6 +159,7 @@ export function AnalysisPanel({
   segments,
   status,
   reanalyzing,
+  updating = false,
   canReanalyze,
   requesting,
   onReanalyze,
@@ -172,7 +179,7 @@ export function AnalysisPanel({
   const analyzingNote = (reanalyzing || status === 'analyzing') && (
     <p className="tr-analizando" role="status">
       <span aria-hidden="true" className="hud-radar tr-q-radar" />
-      <span>{ANALYSIS_TEXTS.analyzingNote}</span>
+      <span>{updating ? ANALYSIS_TEXTS.updatingNote : ANALYSIS_TEXTS.analyzingNote}</span>
     </p>
   );
 
