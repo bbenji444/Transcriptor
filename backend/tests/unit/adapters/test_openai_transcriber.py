@@ -436,6 +436,21 @@ async def test_silencio_es_transcripcion_vacia() -> None:
     assert transcript.duration_seconds == 11.0
 
 
+async def test_diarize_vacio_con_texto_cubre_el_audio() -> None:
+    server = FakeOpenAI(
+        text=[ok({"text": "Ya llegó.", "languages": [{"code": "es"}]})],
+        diarize=[ok({"text": "", "duration": 11.0, "segments": []})],
+    )
+
+    transcript = await transcriber(server).transcribe(AUDIO)
+
+    [segment] = transcript.segments
+    assert (segment.speaker, segment.text, segment.start) == ("A", "Ya llegó.", 0.0)
+    # El renglón dura lo que el audio: cuenta como tiempo de habla y se puede saltar a él.
+    assert segment.end == pytest.approx(11.0, abs=0.05)
+    assert transcript.engine == f"openai/{TEXT}+{DIARIZE}"
+
+
 async def test_audio_ilegible_o_enorme(monkeypatch: pytest.MonkeyPatch) -> None:
     server = FakeOpenAI(text=[ok({"text": "hola"})])
 

@@ -377,6 +377,11 @@ class OpenAITranscriber:
             return self._diarize_only(diar_task.result(), decoded, diar_name)
         text: _TextResult = text_task.result()
         diarized: _Diarized = diar_task.result()
+        if not diarized.phrases:
+            # El diarize no separó nada (una nota de voz corta): el texto con
+            # los tiempos de sus ventanas, como en el modo «text», y no un
+            # renglón de 0 a 0 s sin tiempo de habla ni lugar en la tira.
+            return self._text_only(text, decoded, self.name)
         result = merge_hybrid(diarized.phrases, text_words(text.text, text.tokens))
         segments = merge_turns(result.segments)
         logger.info(
