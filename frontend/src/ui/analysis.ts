@@ -199,14 +199,26 @@ export function markTitle(finding: Finding): string {
 export const EXTRACTIVE_ENGINE = 'extractivo';
 
 /**
+ * La marca que trae el motor del resumen cuando la IA no respondió y se usó
+ * el extractivo de respaldo: `extractivo (sin IA: el motor no respondió)`
+ * (`AnalyzeTranscript` en el servidor).
+ */
+const FALLBACK_MARK = '(sin IA';
+
+/**
  * La nota debajo del resumen: con IA se pide revisarlo contra el audio; sin
- * IA, se dice que son las frases con más hallazgos.
+ * IA, se dice que son las frases con más hallazgos; y si la IA no respondió,
+ * se dice que es el respaldo sin IA. Antes el respaldo se anotaba como
+ * «hecho por IA», porque su motor no es exactamente `extractivo`.
  *
  * @returns La nota, o `null` si no se sabe qué motor lo hizo.
  */
 export function summaryNote(engine: string): string | null {
   if (engine === '') return null;
-  return engine === EXTRACTIVE_ENGINE ? ANALYSIS_TEXTS.summaryExtractive : ANALYSIS_TEXTS.summaryAi;
+  if (!engine.startsWith(EXTRACTIVE_ENGINE)) return ANALYSIS_TEXTS.summaryAi;
+  return engine.includes(FALLBACK_MARK)
+    ? ANALYSIS_TEXTS.summaryFallback
+    : ANALYSIS_TEXTS.summaryExtractive;
 }
 
 /**

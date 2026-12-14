@@ -454,6 +454,7 @@ export const ANALYSIS_TEXTS = {
   summaryTitle: 'Resumen',
   summaryAi: 'Resumen hecho por IA. Revísalo contra el audio.',
   summaryExtractive: 'Resumen extractivo: las frases con más hallazgos.',
+  summaryFallback: 'La IA no respondió: es el resumen sin IA (las frases con más hallazgos).',
   engine: (name: string) => `Motor: ${name}`,
   summaryEmpty: 'Sin resumen.',
   reanalyze: 'Volver a analizar',
