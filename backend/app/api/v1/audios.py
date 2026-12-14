@@ -1,7 +1,7 @@
 """Endpoints ``/api/v1/audios``: subir, listar, ver, escuchar, mover, reintentar, analizar y borrar.
 
-- ``GET    /audios/limits``: lo que se acepta (formatos, MB y minutos) y los
-  días de guarda, para la zona de «Transcribir»;
+- ``GET    /audios/limits``: lo que se acepta (formatos, MB y minutos), los
+  días de guarda y el motor de hoy (F7), para la zona de «Transcribir»;
 - ``POST   /audios``: sube un audio. El cuerpo es el archivo tal cual
   (``Content-Type: audio/…``), no un formulario: así no hace falta otra
   biblioteca y se puede cortar en cuanto pasa del tope. El nombre va en el
@@ -12,7 +12,11 @@
   trae su nivel de interés y sus temas (F4); ``?interest=high`` o
   ``?interest=none`` filtran por nivel;
 - ``GET    /audios/{id}``: un audio con su transcripción y su análisis
-  (hallazgos con sus letras y su segundo, temas, nivel y resumen);
+  (hallazgos con sus letras y su segundo, temas, nivel y resumen). Desde la
+  F7, cada renglón trae sus palabras dudosas (``doubts``), el audio su tema y
+  categoría de la IA (``subject``, ``category``) y si espera volver a
+  transcribirse (``redoPending``), y el análisis lo que dijo la IA
+  (``insight``, ``null`` sin IA);
 - ``GET    /audios/{id}/file``: el archivo para el reproductor; acepta
   ``Range`` (el reproductor salta a un segundo pidiendo un pedazo) y solo
   el primer pedazo queda en la bitácora;
@@ -22,6 +26,8 @@
   hoy (no se transcribe ni se cobra otra vez);
 - ``POST   /audios/analyze``: lo mismo con todos los transcritos (los propios;
   al superusuario, los de todos);
+- ``POST   /audios/{id}/retranscribe``: volver a transcribirlo con el motor de
+  hoy (F7): la dueña paga como uno nuevo; un superusuario, en uno ajeno, no;
 - ``DELETE /audios/{id}``: borrar uno propio.
 
 Los nombres van en camelCase, como espera ``frontend/src/services/audios.ts``.
@@ -52,6 +58,17 @@ from app.domain.audios import (
     AudioStatus,
     AudioTooLargeError,
 )
+from app.domain.insight import (
+    AiInsight,
+    AiTopic,
+    Confidence,
+    CrimeCategory,
+    Evidence,
+    Mention,
+    SpeakerProfile,
+    SpeakerRole,
+)
+from app.domain.transcription import Doubt, Segment
 
 AudioId = Annotated[int, Path(ge=1)]
 # Lo que se puede pedir en la lista: «en proceso» junta las tres etapas.
@@ -107,8 +124,24 @@ class TopicOut(_CamelModel):
         )
 
 
+def _category(code: str | None) -> CrimeCategory | None:
+    # La base guarda el código que validó el CHECK; uno que esta versión no
+    # conozca se muestra como «otro delito» en lugar de tumbar la lista.
+    if code is None:
+        return None
+    try:
+        return CrimeCategory(code)
+    except ValueError:
+        return CrimeCategory.OTHER_CRIME
+
+
 class AudioOut(_CamelModel):
-    """Un audio de la lista."""
+    """Un audio de la lista.
+
+    ``subject`` y ``category`` son el tema y la categoría que propuso la IA
+    (vacío y ``null`` sin IA); ``redoPending``, si alguien pidió volver a
+    transcribirlo y aún no termina (F7).
+    """
 
     id: int
     user_id: int
@@ -135,6 +168,9 @@ class AudioOut(_CamelModel):
     topics: list[TopicOut]
     finding_count: int
     analysis_requested: bool
+    subject: str
+    category: CrimeCategory | None
+    redo_pending: bool
 
     @classmethod
     def of(cls, audio: Audio, user_id: int) -> "AudioOut":
@@ -165,16 +201,158 @@ class AudioOut(_CamelModel):
             topics=[TopicOut.of(t) for t in audio.topics],
             finding_count=audio.finding_count,
             analysis_requested=audio.analysis_requested,
+            subject=audio.subject,
+            category=_category(audio.category),
+            redo_pending=audio.redo_pending,
         )
 
 
+class DoubtOut(_CamelModel):
+    """Una palabra dudosa: sus letras en el texto del renglón y qué tan seguro estaba el motor."""
+
+    start: int
+    end: int
+    probability: float
+
+    @classmethod
+    def of(cls, doubt: Doubt) -> "DoubtOut":
+        """Del dominio a la respuesta."""
+        return cls(start=doubt.start, end=doubt.end, probability=doubt.probability)
+
+
 class SegmentOut(_CamelModel):
-    """Lo que dijo un hablante."""
+    """Lo que dijo un hablante, con sus palabras dudosas (F7; vacío si el motor no las da)."""
 
     speaker: str
     start: float
     end: float
     text: str
+    doubts: list[DoubtOut]
+
+    @classmethod
+    def of(cls, segment: Segment) -> "SegmentOut":
+        """Del dominio a la respuesta."""
+        return cls(
+            speaker=segment.speaker,
+            start=segment.start,
+            end=segment.end,
+            text=segment.text,
+            doubts=[DoubtOut.of(d) for d in segment.doubts],
+        )
+
+
+class EvidenceOut(_CamelModel):
+    """Una cita que sí está en la transcripción: su renglón (desde 0) y su segundo."""
+
+    segment: int
+    seconds: float
+    quote: str
+
+    @classmethod
+    def of(cls, evidence: Evidence) -> "EvidenceOut":
+        """Del dominio a la respuesta."""
+        return cls(segment=evidence.segment, seconds=evidence.seconds, quote=evidence.quote)
+
+
+class SubjectOut(_CamelModel):
+    """El tema de la conversación (título vacío si la IA no lo dijo)."""
+
+    title: str
+    description: str
+
+
+class SpeakerProfileOut(_CamelModel):
+    """El papel de una voz según la IA (sin cita si la suya no estaba en el texto)."""
+
+    label: str
+    role: SpeakerRole
+    description: str
+    alias: str | None
+    alias_confidence: Confidence
+    evidence: EvidenceOut | None
+
+    @classmethod
+    def of(cls, profile: SpeakerProfile) -> "SpeakerProfileOut":
+        """Del dominio a la respuesta."""
+        return cls(
+            label=profile.label,
+            role=profile.role,
+            description=profile.description,
+            alias=profile.alias,
+            alias_confidence=profile.alias_confidence,
+            evidence=EvidenceOut.of(profile.evidence) if profile.evidence else None,
+        )
+
+
+class AiTopicOut(_CamelModel):
+    """Un tema para la fiscalía o una posible clave, con su cita."""
+
+    category: CrimeCategory
+    term: str
+    meaning: str
+    confidence: Confidence
+    evidence: EvidenceOut
+
+    @classmethod
+    def of(cls, topic: AiTopic) -> "AiTopicOut":
+        """Del dominio a la respuesta."""
+        return cls(
+            category=topic.category,
+            term=topic.term,
+            meaning=topic.meaning,
+            confidence=topic.confidence,
+            evidence=EvidenceOut.of(topic.evidence),
+        )
+
+
+class MentionOut(_CamelModel):
+    """Un lugar o una hora que se dijeron, con su renglón (desde 0) y su segundo."""
+
+    text: str
+    segment: int
+    seconds: float
+
+    @classmethod
+    def of(cls, mention: Mention) -> "MentionOut":
+        """Del dominio a la respuesta."""
+        return cls(text=mention.text, segment=mention.segment, seconds=mention.seconds)
+
+
+class InsightOut(_CamelModel):
+    """Lo que dijo la IA de la llamada, ya revisado contra el texto (F7).
+
+    ``aiLevel`` es la valoración propia de la IA, aparte del nivel del
+    diccionario; ``discarded``, cuántos datos de la IA no estaban en el texto.
+    """
+
+    subject: SubjectOut
+    category: CrimeCategory
+    ai_level: InterestLabel
+    ai_level_reason: str
+    speakers: list[SpeakerProfileOut]
+    topics: list[AiTopicOut]
+    code_suggestions: list[AiTopicOut]
+    places: list[MentionOut]
+    times: list[MentionOut]
+    discarded: int
+
+    @classmethod
+    def of(cls, insight: AiInsight) -> "InsightOut":
+        """Del dominio a la respuesta."""
+        return cls(
+            subject=SubjectOut(
+                title=insight.subject.title, description=insight.subject.description
+            ),
+            category=insight.category,
+            ai_level=insight.ai_level,
+            ai_level_reason=insight.ai_level_reason,
+            speakers=[SpeakerProfileOut.of(s) for s in insight.speakers],
+            topics=[AiTopicOut.of(t) for t in insight.topics],
+            code_suggestions=[AiTopicOut.of(t) for t in insight.code_suggestions],
+            places=[MentionOut.of(m) for m in insight.places],
+            times=[MentionOut.of(m) for m in insight.times],
+            discarded=insight.discarded,
+        )
 
 
 class FindingOut(_CamelModel):
@@ -211,7 +389,7 @@ class FindingOut(_CamelModel):
 
 
 class AnalysisOut(_CamelModel):
-    """El análisis de un audio."""
+    """El análisis de un audio (``insight``: lo de la IA, ``null`` sin IA)."""
 
     level: int
     label: InterestLabel
@@ -220,6 +398,7 @@ class AnalysisOut(_CamelModel):
     topics: list[TopicOut]
     findings: list[FindingOut]
     analyzed_at: datetime | None
+    insight: InsightOut | None
 
     @classmethod
     def of(cls, analysis: AudioAnalysis) -> "AnalysisOut":
@@ -232,6 +411,7 @@ class AnalysisOut(_CamelModel):
             topics=[TopicOut.of(t) for t in analysis.topics],
             findings=[FindingOut.of(f) for f in analysis.findings],
             analyzed_at=analysis.analyzed_at,
+            insight=InsightOut.of(analysis.insight) if analysis.insight else None,
         )
 
 
@@ -247,10 +427,7 @@ class AudioDetailOut(_CamelModel):
         """Del dominio a la respuesta."""
         return cls(
             audio=AudioOut.of(detail.audio, user_id),
-            segments=[
-                SegmentOut(speaker=s.speaker, start=s.start, end=s.end, text=s.text)
-                for s in detail.segments
-            ],
+            segments=[SegmentOut.of(s) for s in detail.segments],
             analysis=AnalysisOut.of(detail.analysis) if detail.analysis else None,
         )
 
@@ -269,12 +446,13 @@ class AnalyzeAllOut(_CamelModel):
 
 
 class AudioLimitsOut(_CamelModel):
-    """Lo que se acepta al subir."""
+    """Lo que se acepta al subir y el motor de hoy (F7; solo con sesión, no en ``/app-config``)."""
 
     max_mb: int
     max_minutes: int
     retention_days: int
     extensions: list[str]
+    engine: str
 
 
 class AudioUpdateIn(_CamelModel):
@@ -295,7 +473,7 @@ Manage = Annotated[ManageAudios, Depends(get_audios)]
 
 @router.get("/limits", response_model=AudioLimitsOut, summary="Lo que se acepta al subir")
 async def audio_limits(user: CurrentUser, manage: Manage) -> AudioLimitsOut:
-    """Formatos, megabytes y minutos máximos, y días que se guarda el archivo."""
+    """Formatos, megabytes y minutos máximos, días que se guarda el archivo y el motor."""
     del user
     limits = manage.settings.limits
     return AudioLimitsOut(
@@ -303,6 +481,7 @@ async def audio_limits(user: CurrentUser, manage: Manage) -> AudioLimitsOut:
         max_minutes=int(limits.max_seconds // 60),
         retention_days=manage.settings.retention_days,
         extensions=sorted(AUDIO_TYPES),
+        engine=manage.settings.engine,
     )
 
 
@@ -499,6 +678,26 @@ async def analyze_audio(
 ) -> AudioOut:
     """Con el diccionario de hoy, sin transcribir ni cobrar (409 si aún no está transcrito)."""
     audio = await manage.request_analysis(user, audio_id, client_ip(request))
+    return AudioOut.of(audio, user.user_id)
+
+
+@router.post(
+    "/{audio_id}/retranscribe",
+    response_model=AudioOut,
+    status_code=status.HTTP_202_ACCEPTED,
+    summary="Volver a transcribir un audio con el motor de hoy",
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT
+    ),
+)
+async def retranscribe_audio(
+    audio_id: AudioId, request: Request, user: CurrentUser, manage: Manage
+) -> AudioOut:
+    """La dueña (cobra como uno nuevo) o un superusuario (sin cobro en uno ajeno).
+
+    409 si no está listo, si ya se borró su archivo o si no alcanzan los créditos.
+    """
+    audio = await manage.retranscribe(user, audio_id, client_ip(request))
     return AudioOut.of(audio, user.user_id)
 
 

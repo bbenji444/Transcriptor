@@ -1,13 +1,15 @@
-"""Casos de uso de los audios (F3): subir, ver, escuchar, mover, reintentar y borrar."""
+"""Casos de uso de los audios (F3, F7): subir, ver, escuchar, mover, reintentar y borrar."""
 
 from datetime import timedelta
 
 import pytest
 
+from app.application.audit import AuditEntry
 from app.application.ports.audios import AudioFilter
 from app.application.use_cases.audios import (
     ACTION_DELETED,
     ACTION_PLAYED,
+    ACTION_RETRANSCRIBE,
     ACTION_RETRIED,
     ACTION_UPDATED,
     ACTION_UPLOADED,
@@ -21,6 +23,7 @@ from app.domain.audios import (
     AudioForbiddenError,
     AudioLimits,
     AudioNotFoundError,
+    AudioNotRetranscribableError,
     AudioNotRetryableError,
     AudioStatus,
     AudioTooLargeError,
@@ -30,6 +33,7 @@ from app.domain.audios import (
 from app.domain.changes import ChangeKind
 from app.domain.credits import InsufficientCreditsError
 from app.domain.errors import CaseNotFoundError
+from app.domain.transcription import Segment, Transcript
 from tests.unit.fake_audios import WHEN, FakeAudios, FakeProbe, FakeVault
 from tests.unit.fake_changes import FakeChanges
 from tests.unit.fake_credits import FakeCredits
@@ -40,7 +44,15 @@ ANA = AuthUser(2, "ana", "Ana", Role.USER)
 PEPE = AuthUser(3, "pepe", "Pepe", Role.USER)
 JEFA = AuthUser(1, "jefa", "Jefa", Role.SUPERUSER)
 IP = "198.51.100.7"
-SETTINGS = AudioSettings(AudioLimits.of(max_mb=1, max_minutes=5), retention_days=90)
+TRANSCRIPT = Transcript(
+    segments=(Segment("A", 0, 1.5, "¿Ya llegó?"),),
+    language="es",
+    duration_seconds=1.5,
+    engine="fixture",
+)
+SETTINGS = AudioSettings(
+    AudioLimits.of(max_mb=1, max_minutes=5), retention_days=90, engine="fixture"
+)
 
 
 class World:
@@ -288,3 +300,116 @@ async def test_borrar_quita_el_archivo_y_avisa() -> None:
 
 async def test_los_topes_se_le_dicen_a_la_pantalla() -> None:
     assert World().manage.settings == SETTINGS
+
+
+# --- volver a transcribir (F7) ------------------------------------------------------
+
+
+async def _done(world: World, user: AuthUser = ANA, case_id: int | None = 7) -> int:
+    """Un audio de ``user`` ya transcrito, como lo deja el trabajador."""
+    audio = await world.as_(user).upload(user, "a.wav", b"x", case_id, IP)
+    await world.store.claim(WHEN)
+    await world.store.finish(audio.id, TRANSCRIPT)
+    return audio.id
+
+
+async def test_duena_vuelve_a_transcribir_y_se_le_cobra() -> None:
+    world = World()
+    audio_id = await _done(world)
+
+    audio = await world.as_(ANA).retranscribe(ANA, audio_id, IP)
+
+    assert (audio.status, audio.redo_pending) == (AudioStatus.QUEUED, True)
+    assert world.store.redo == {audio_id: True}
+    # Aparta sus créditos como uno nuevo.
+    assert await world.store.reserved_costs(ANA.user_id) == [2]
+    assert world.changes.published[-1].stage == "queued"
+
+
+async def test_superusuario_en_audio_ajeno_no_cobra() -> None:
+    world = World()
+    audio_id = await _done(world, PEPE, None)
+    world.credits.balances[PEPE.user_id] = 0
+
+    audio = await world.as_(JEFA).retranscribe(JEFA, audio_id, IP)
+
+    assert (audio.status, audio.redo_pending) == (AudioStatus.QUEUED, True)
+    assert world.store.redo == {audio_id: False}
+    # A Pepe, sin créditos, no se le aparta nada.
+    assert await world.store.reserved_costs(PEPE.user_id) == []
+
+
+async def test_otra_persona_no_puede_volver_a_transcribir() -> None:
+    world = World()
+    audio_id = await _done(world)
+
+    # Pepe lo ve por la carpeta compartida, pero no es suyo.
+    with pytest.raises(AudioForbiddenError):
+        await world.as_(PEPE).retranscribe(PEPE, audio_id, IP)
+    world.store.shared = {}
+    with pytest.raises(AudioNotFoundError):
+        await world.as_(PEPE).retranscribe(PEPE, audio_id, IP)
+    assert world.store.redo == {}
+
+
+async def test_no_listo_da_409() -> None:
+    world = World()
+    queued = await world.as_(ANA).upload(ANA, "a.wav", b"x", None, IP)
+
+    with pytest.raises(AudioNotRetranscribableError) as caught:
+        await world.manage.retranscribe(ANA, queued.id, IP)
+
+    assert caught.value.code == "audio_not_retranscribable"
+
+
+async def test_dos_veces_seguidas_la_segunda_da_409(monkeypatch: pytest.MonkeyPatch) -> None:
+    world = World()
+    audio_id = await _done(world)
+    await world.as_(ANA).retranscribe(ANA, audio_id, IP)
+    with pytest.raises(AudioNotRetranscribableError):
+        await world.manage.retranscribe(ANA, audio_id, IP)
+
+    # Otra petición ganó entre la lectura y el cambio: la base no lo regresa.
+    other = await _done(world)
+
+    async def lost_race(audio_id: int, charge: bool, audit: AuditEntry) -> None:
+        del audio_id, charge, audit
+
+    monkeypatch.setattr(world.store, "request_redo", lost_race)
+    with pytest.raises(AudioNotRetranscribableError):
+        await world.manage.retranscribe(ANA, other, IP)
+
+
+async def test_sin_archivo_da_409() -> None:
+    world = World()
+    audio_id = await _done(world)
+    await world.store.mark_purged(audio_id, world.store.audits[0][1])
+
+    with pytest.raises(AudioFileGoneError):
+        await world.as_(ANA).retranscribe(ANA, audio_id, IP)
+
+
+async def test_sin_creditos_da_409() -> None:
+    world = World(balance=2)
+    audio_id = await _done(world)
+    # Otro audio en la cola aparta los 2 créditos que le quedan.
+    await world.as_(ANA).upload(ANA, "b.wav", b"y", None, IP)
+
+    with pytest.raises(InsufficientCreditsError):
+        await world.manage.retranscribe(ANA, audio_id, IP)
+    assert world.store.redo == {}
+
+
+async def test_queda_en_bitacora_con_motor_anterior_y_cobro() -> None:
+    world = World()
+    own = await _done(world)
+    others = await _done(world, PEPE, None)
+
+    await world.as_(ANA).retranscribe(ANA, own, IP)
+    await world.as_(JEFA).retranscribe(JEFA, others, IP)
+
+    entries = [(i, e) for i, e in world.store.audits if e.action == ACTION_RETRANSCRIBE]
+    assert [(i, e.actor.user_id, e.actor.ip, e.payload) for i, e in entries] == [
+        (own, "ana", IP, {"name": "a.wav", "engine_before": "fixture", "charged": True}),
+        (others, "jefa", IP, {"name": "a.wav", "engine_before": "fixture", "charged": False}),
+    ]

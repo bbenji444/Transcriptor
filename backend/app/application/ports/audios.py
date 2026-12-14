@@ -125,6 +125,23 @@ class AudioStore(Protocol):
         """
         ...
 
+    async def request_redo(self, audio_id: int, charge: bool, audit: AuditEntry) -> Audio | None:
+        """Pide volver a transcribir un audio listo y con su archivo (F7).
+
+        Lo regresa a la cola con su texto de antes, que se queda hasta que el
+        nuevo esté listo.
+
+        Args:
+            audio_id: El audio.
+            charge: Si se cobra al terminar (``False``: un superusuario en uno ajeno).
+            audit: El registro de la bitácora.
+
+        Returns:
+            El audio en cola, o ``None`` si no estaba listo, ya no tiene archivo
+            o la persona no puede cambiarlo.
+        """
+        ...
+
 
 class AudioJobs(Protocol):
     """La cola de audios, para el trabajador."""
@@ -139,8 +156,21 @@ class AudioJobs(Protocol):
         """Guarda la transcripción y pasa el audio a ``status`` (listo o a analizar)."""
         ...
 
-    async def fail(self, audio_id: int, message: str) -> None:
-        """Marca el audio como fallido, con el motivo en español."""
+    async def advance(self, audio_id: int, status: AudioStatus) -> None:
+        """Anota la etapa siguiente mientras el motor trabaja (F7).
+
+        Por ahora solo pasa de transcribiendo a «separando hablantes»; desde
+        otra etapa no cambia nada.
+        """
+        ...
+
+    async def fail(self, audio_id: int, message: str) -> AudioStatus:
+        """Marca el audio como fallido, con el motivo en español.
+
+        Returns:
+            En qué quedó: ``FAILED``, o ``DONE`` si era volver a transcribir
+            (se queda con su texto de antes, F7).
+        """
         ...
 
     async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> None:
@@ -166,7 +196,8 @@ class AudioJobs(Protocol):
     async def release_stale(self, started_before: datetime) -> list[int]:
         """Recupera los que quedaron a medias (trabajador caído).
 
-        Los que se transcribían regresan a la cola; los que ya estaban
+        Los que se transcribían o separaban hablantes regresan a la cola (un
+        «volver a transcribir» sigue pendiente); los que ya estaban
         transcritos y cobrados solo se vuelven a analizar.
         """
         ...

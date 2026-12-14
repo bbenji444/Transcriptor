@@ -49,6 +49,7 @@ from app.adapters.reports.render import ReportRenderer
 from app.adapters.security.qr import SegnoQrRenderer
 from app.adapters.security.secret_box import AesGcmSecretBox
 from app.adapters.storage.audio_vault import build_vault
+from app.adapters.transcription import transcriber_name
 from app.api.auth import dev_user, install_auth, resolve_dev_user
 from app.api.errors import register_error_handlers
 from app.api.v1 import OPENAPI_TAGS, api_router
@@ -164,6 +165,7 @@ def _wire_audios(
         settings=AudioSettings(
             limits=AudioLimits.of(settings.audio_max_mb, settings.audio_max_minutes),
             retention_days=settings.audio_retention_days,
+            engine=transcriber_name(settings),
         ),
         clock=_utc_now,
     )

@@ -1,6 +1,7 @@
-"""El trabajador (F3, F4): transcribe, cobra, analiza, reintenta, falla sin cobrar y purga."""
+"""El trabajador (F3, F4, F7): transcribe, cobra, analiza, reintenta, falla sin cobrar y purga."""
 
-from collections.abc import Sequence
+import logging
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import timedelta
 from typing import Literal
@@ -45,12 +46,17 @@ TRANSCRIPT = Transcript(
 
 
 class FakeTranscriber:
+    """Contesta ``result``; con ``diarize`` avisa «separando hablantes» como OpenAI."""
+
     name = "fixture"
 
-    def __init__(self, error: Exception | None = None) -> None:
+    def __init__(self, error: Exception | None = None, *, diarize: bool = False) -> None:
         self.error = error
+        self.diarize = diarize
+        self.result = TRANSCRIPT
         self.seen: list[AudioInput] = []
         self.hints: list[tuple[str, ...]] = []
+        self.on_stage: Callable[[], None] = lambda: None
 
     async def transcribe(
         self,
@@ -59,12 +65,14 @@ class FakeTranscriber:
         *,
         on_diarizing: StageCallback | None = None,
     ) -> Transcript:
-        del on_diarizing
         self.seen.append(audio)
         self.hints.append(tuple(hints))
+        if self.diarize and on_diarizing is not None:
+            await on_diarizing()
+            self.on_stage()
         if self.error:
             raise self.error
-        return TRANSCRIPT
+        return self.result
 
 
 class BrokenKeywords(FakeDictionary):
@@ -80,12 +88,13 @@ class World:
         *,
         keywords: KeywordSource | Literal["same"] | None = "same",
         use_hints: bool = True,
+        diarize: bool = False,
     ) -> None:
         self.jobs = FakeAudios(superusers=[JEFA])
         self.vault = FakeVault()
         self.credits = FakeCredits(balances={ANA: 10})
         self.changes = FakeChanges()
-        self.transcriber = FakeTranscriber(error)
+        self.transcriber = FakeTranscriber(error, diarize=diarize)
         self.dictionary = FakeDictionary({ANA: "Ana"}, superusers=[JEFA])
         self.narco = self.dictionary.seed_topic("Narcotráfico", "violet")
         self.dictionary.seed_keyword(self.narco, "el pollo", "Cocaína")
@@ -330,3 +339,120 @@ async def test_si_fallan_las_pistas_transcribe_igual(caplog: pytest.LogCaptureFi
     assert world.transcriber.hints == [()]
     assert world.jobs.audios[audio_id].status is AudioStatus.DONE
     assert "No se pudieron leer las pistas" in caplog.text
+
+
+# --- «separando hablantes» y «volver a transcribir» (F7) --------------------------
+
+
+async def test_on_diarizing_anota_la_etapa_y_avisa() -> None:
+    world = World(diarize=True)
+    audio_id = await world.queue()
+    during: list[AudioStatus] = []
+    world.transcriber.on_stage = lambda: during.append(world.jobs.audios[audio_id].status)
+
+    await world.worker.run_once()
+
+    assert during == [AudioStatus.DIARIZING]
+    assert world.stages() == ["transcribing", "diarizing", "analyzing", "done"]
+    assert world.jobs.audios[audio_id].status is AudioStatus.DONE
+
+
+async def test_falla_al_avisar_la_etapa_no_tumba_el_audio(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    world = World(diarize=True)
+    world.jobs.fail_advance = True
+    audio_id = await world.queue()
+
+    await world.worker.run_once()
+
+    assert world.jobs.audios[audio_id].status is AudioStatus.DONE
+    assert world.stages() == ["transcribing", "analyzing", "done"]
+    assert world.credits.balances[ANA] == 8
+    assert "No se pudo anotar la etapa" in caplog.text
+
+
+async def _redo(world: World, audio_id: int, *, charge: bool) -> None:
+    """Deja el audio listo y pedido para volver a transcribir."""
+    await world.worker.run_once()
+    world.jobs.viewer = JEFA
+    assert await world.jobs.request_redo(audio_id, charge, AuditEntry(Actor("jefa"), "x", {}))
+    world.changes.published.clear()
+
+
+async def test_volver_a_transcribir_sin_cobro_no_cobra(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="app.application.use_cases.audio_worker")
+    world = World()
+    audio_id = await world.queue()
+    await _redo(world, audio_id, charge=False)
+    new = Transcript(
+        segments=(Segment("A", 0, 2, "Ya llegó el pollo."),),
+        language="es",
+        duration_seconds=2,
+        engine="openai/gpt-transcribe+gpt-4o-transcribe-diarize",
+    )
+    world.transcriber.result = new
+
+    assert await world.worker.run_once() is True
+
+    audio = world.jobs.audios[audio_id]
+    assert (audio.status, audio.engine, audio.redo_pending) == (
+        AudioStatus.DONE,
+        new.engine,
+        False,
+    )
+    assert world.jobs.segments[audio_id] == new.segments
+    # Se cobró la primera vez; volver a transcribir sin cobro no cobra.
+    assert world.credits.charges == [ANA]
+    assert world.credits.balances[ANA] == 8
+    assert world.stages() == ["transcribing", "analyzing", "done"]
+    # El análisis nuevo es del texto nuevo.
+    assert [f.segment for f in world.jobs.analyses[audio_id].findings] == [0]
+    redone = [r for r in caplog.records if r.getMessage() == "Audio transcrito"][-1]
+    assert (getattr(redone, "redo", None), getattr(redone, "charged", None)) == (True, False)
+
+
+async def test_volver_a_transcribir_de_la_duena_cobra_otra_vez() -> None:
+    world = World()
+    audio_id = await world.queue()
+    await _redo(world, audio_id, charge=True)
+
+    await world.worker.run_once()
+
+    assert world.credits.charges == [ANA, ANA]
+    assert world.credits.balances[ANA] == 6
+    assert world.jobs.audios[audio_id].status is AudioStatus.DONE
+
+
+async def test_volver_a_transcribir_que_falla_avisa_listo() -> None:
+    world = World()
+    audio_id = await world.queue()
+    await _redo(world, audio_id, charge=True)
+    before = world.jobs.analyses[audio_id]
+    world.transcriber.error = TranscriptionFailedError("El motor no pudo con este audio.")
+
+    await world.worker.run_once()
+
+    audio = world.jobs.audios[audio_id]
+    assert (audio.status, audio.error, audio.redo_pending) == (
+        AudioStatus.DONE,
+        "El motor no pudo con este audio.",
+        False,
+    )
+    # Se queda con su texto y su análisis de antes, y no se cobra otra vez.
+    assert world.jobs.segments[audio_id] == TRANSCRIPT.segments
+    assert world.jobs.analyses[audio_id] == before
+    assert world.credits.charges == [ANA]
+    assert world.stages() == ["transcribing", "done"]
+
+
+async def test_lo_que_quedo_separando_hablantes_regresa_a_la_cola() -> None:
+    world = World()
+    audio_id = await world.queue()
+    await world.jobs.claim(WHEN)
+    await world.jobs.advance(audio_id, AudioStatus.DIARIZING)
+
+    assert await world.worker.recover(timedelta(minutes=30)) == [audio_id]
+    assert world.jobs.audios[audio_id].status is AudioStatus.QUEUED

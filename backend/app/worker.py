@@ -104,10 +104,13 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
                 keywords=dictionary,
                 use_hints=settings.transcription_hints,
             )
-            logger.info(
-                "Trabajador listo",
-                extra={"engine": settings.transcriber, "summarizer": settings.summarizer},
-            )
+            ready: dict[str, object] = {
+                "engine": settings.transcriber,
+                "summarizer": settings.summarizer,
+            }
+            if settings.transcriber == "openai":
+                ready["mode"] = settings.openai_transcribe_mode
+            logger.info("Trabajador listo", extra=ready)
             await worker.recover(_STALE_AT_START)
             await _loop(worker, settings, stop)
     finally:

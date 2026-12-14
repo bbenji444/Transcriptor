@@ -16,7 +16,9 @@ Cobrar es del trabajador, al terminar (``TranscribeAudios``).
 Ver lo decide la seguridad por filas; cambiar, reintentar y borrar solo la
 dueña del audio (aunque un superusuario o una persona con la carpeta
 compartida lo vean: ``AudioForbiddenError``). «Volver a analizar» (F4) lo
-pide la dueña o un superusuario.
+pide la dueña o un superusuario. «Volver a transcribir» (F7), también: a la
+dueña se le cobra como un audio nuevo; a un superusuario, sobre un audio
+ajeno, no (ADR-0005: los superusuarios no gastan créditos).
 
 Nunca se escribe el nombre del archivo ni su texto en los logs: solo ids y
 números (CLAUDE.md §6.1). En la bitácora sí va el nombre (§8).
@@ -43,6 +45,7 @@ from app.domain.audios import (
     AudioLimits,
     AudioNotAnalyzableError,
     AudioNotFoundError,
+    AudioNotRetranscribableError,
     AudioNotRetryableError,
     AudioStatus,
     NewAudio,
@@ -61,6 +64,7 @@ ACTION_UPDATED = "audio.updated"
 ACTION_RETRIED = "audio.retried"
 ACTION_DELETED = "audio.deleted"
 ACTION_REANALYSIS = "audio.reanalysis_requested"
+ACTION_RETRANSCRIBE = "audio.retranscribe_requested"
 # Una página de la lista: lo que cabe en pantalla con holgura.
 MAX_PAGE = 100
 _SECONDS_DECIMALS = 1
@@ -68,19 +72,24 @@ _NOT_FOUND = "Ese audio no existe o no lo puedes ver."
 _NOT_YOURS = "Solo quien subió el audio puede cambiarlo, volver a intentarlo o borrarlo."
 _CASE_NOT_FOUND = "Esa carpeta no existe o no es tuya."
 _NOT_YOURS_ANALYSIS = "Solo quien subió el audio o un superusuario lo vuelve a analizar."
+_NOT_YOURS_REDO = "Solo quien lo subió o un superusuario puede volver a transcribirlo."
+_NOT_REDOABLE = "Solo se vuelve a transcribir un audio ya transcrito."
 
 
 @dataclass(frozen=True, slots=True)
 class AudioSettings:
-    """Topes y días de guarda (``AUDIO_*`` del ``.env``).
+    """Topes, días de guarda y motor (``AUDIO_*`` y ``TRANSCRIBER`` del ``.env``).
 
     Attributes:
         limits: Tamaño y duración máximos.
         retention_days: Días que se guarda el archivo.
+        engine: El motor de hoy, como lo anotará en cada audio
+            («openai/gpt-transcribe+gpt-4o-transcribe-diarize», F7).
     """
 
     limits: AudioLimits
     retention_days: int
+    engine: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -402,6 +411,60 @@ class ManageAudios:
         await self._publish(current)
         refreshed = await self._store.get(audio_id)
         return refreshed.audio if refreshed else current
+
+    async def retranscribe(self, user: AuthUser, audio_id: int, ip: str | None) -> Audio:
+        """Vuelve a transcribir un audio ya transcrito con el motor de hoy (F7).
+
+        Lo pide la dueña (se le cobra como uno nuevo) o un superusuario (sobre un
+        audio ajeno no se cobra). Si falla, se queda la transcripción de antes.
+
+        Args:
+            user: Quién pide.
+            audio_id: El audio.
+            ip: IP de la petición (bitácora).
+
+        Returns:
+            El audio, de nuevo en cola.
+
+        Raises:
+            AudioNotFoundError: Si no existe o no lo ve.
+            AudioForbiddenError: Si no es suyo y no es superusuario.
+            AudioNotRetranscribableError: Si no está «listo».
+            AudioFileGoneError: Si su archivo ya se borró.
+            InsufficientCreditsError: Si a la dueña ya no le alcanzan los créditos.
+        """
+        detail = await self._store.get(audio_id)
+        if detail is None:
+            raise AudioNotFoundError(_NOT_FOUND)
+        current = detail.audio
+        own = current.user_id == user.user_id
+        if not own and not user.is_superuser:
+            raise AudioForbiddenError(_NOT_YOURS_REDO)
+        if current.status != AudioStatus.DONE:
+            raise AudioNotRetranscribableError(_NOT_REDOABLE)
+        if not current.playable:
+            msg = "El audio ya se borró por antigüedad: no se puede volver a transcribir."
+            raise AudioFileGoneError(msg)
+        charge = own
+        if charge:
+            await self._credits.check(
+                user, current.cost, await self._store.reserved_costs(user.user_id)
+            )
+        audit = AuditEntry(
+            Actor(user.username, ip),
+            ACTION_RETRANSCRIBE,
+            {"name": current.name, "engine_before": current.engine, "charged": charge},
+        )
+        audio = await self._store.request_redo(audio_id, charge, audit)
+        if audio is None:
+            # Alguien más lo pidió al mismo tiempo (ya no está «listo»).
+            raise AudioNotRetranscribableError(_NOT_REDOABLE)
+        await self._publish(audio)
+        logger.info(
+            "Audio pedido para volver a transcribir",
+            extra={"audio_id": audio_id, "charged": charge},
+        )
+        return audio
 
     async def request_analysis_all(self, user: AuthUser, ip: str | None) -> int:
         """Pide volver a analizar todos los audios transcritos (F4).

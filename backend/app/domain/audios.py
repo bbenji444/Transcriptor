@@ -9,6 +9,9 @@ Un audio pasa por estas etapas (``audios.status``)::
 hablantes en un paso aparte, cuando ya tiene el texto (OpenAI híbrido); los
 demás pasan directo de transcribiendo a analizando.
 
+Volver a transcribir (F7): listo → en cola; si falla, regresa a listo con el
+texto de antes.
+
 Aquí viven las reglas que no dependen de la base, del disco ni de HTTP:
 
 - qué archivos se aceptan (por extensión y tipo) y cómo se limpia su nombre;
@@ -133,6 +136,12 @@ class AudioNotAnalyzableError(ConflictError):
     """Solo se vuelve a analizar un audio ya transcrito (F4)."""
 
     code = "audio_not_analyzable"
+
+
+class AudioNotRetranscribableError(ConflictError):
+    """Solo se vuelve a transcribir un audio ya transcrito y con su archivo."""
+
+    code = "audio_not_retranscribable"
 
 
 @dataclass(frozen=True, slots=True)
@@ -294,6 +303,8 @@ class Audio:
         analysis_requested: Si alguien pidió «Volver a analizar» y aún no se hace.
         subject: El título del tema de la conversación según la IA (vacío sin IA, F7).
         category: El código de la categoría de la IA (``None`` sin IA, F7).
+        redo_pending: Si alguien pidió volver a transcribirlo y todavía no
+            termina (F7).
     """
 
     id: int
@@ -322,6 +333,7 @@ class Audio:
     analysis_requested: bool = False
     subject: str = ""
     category: str | None = None
+    redo_pending: bool = False
 
     @property
     def playable(self) -> bool:
@@ -377,6 +389,10 @@ class AudioJob:
         storage_key: Nombre del archivo cifrado.
         cost: Lo que se cobra si sale bien.
         attempts: Intentos, contando este.
+        redo: Si esta pasada es «volver a transcribir» (F7): si falla, el
+            audio regresa a listo con su texto de antes.
+        chargeable: Si se cobra al terminar (F7: no, cuando un superusuario
+            pidió volver a transcribir un audio ajeno).
     """
 
     id: int
@@ -386,6 +402,8 @@ class AudioJob:
     storage_key: str
     cost: int
     attempts: int
+    redo: bool = False
+    chargeable: bool = True
 
 
 @dataclass(frozen=True, slots=True)

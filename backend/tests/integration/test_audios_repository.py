@@ -12,7 +12,10 @@ Con la seguridad por filas de verdad:
 - el borrado por antigüedad deja la transcripción;
 - las carpetas: compartir, dejar de compartir y borrar (los audios quedan sueltos);
 - cada cambio deja su registro en ``audit_log``;
-- las palabras dudosas de cada renglón se guardan y se leen (F7, migración 0004).
+- las palabras dudosas de cada renglón se guardan y se leen (F7, migración 0004);
+- «separando hablantes» y «volver a transcribir» (F7): solo desde listo y con
+  archivo, la dueña o el superusuario; sin cobro no aparta créditos; si falla,
+  regresa a listo con su texto; al terminar se borra el análisis viejo.
 """
 
 from collections.abc import AsyncIterator, Iterator
@@ -34,6 +37,7 @@ from app.application.audit import Actor, AuditEntry
 from app.application.ports.audios import AudioFilter
 from app.core.config import Settings
 from app.domain.access import AuthUser, Role
+from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
 from app.domain.audios import AudioJob, AudioStatus, NewAudio
 from app.domain.cases import CaseDraft, CaseStatus
 from app.domain.transcription import Doubt, Segment, Transcript
@@ -422,3 +426,260 @@ async def test_segmentos_guardan_y_leen_dudas(
             {"id": audio_id},
         ).scalars()
         assert list(stored) == [[{"start": 11, "end": 15, "probability": 0.42}], []]
+
+
+# --- «separando hablantes» y «volver a transcribir» (F7, migración 0004) -------------
+
+NEW_TEXT = Transcript(
+    segments=(Segment("A", 0, 2, "Ya llegó el pollo."),),
+    language="es",
+    duration_seconds=2,
+    engine="openai/gpt-transcribe+gpt-4o-transcribe-diarize",
+)
+OLD_ANALYSIS = AudioAnalysis(
+    level=39,
+    label=InterestLabel.LOW,
+    summary="Hablan de una entrega.",
+    summary_engine="extractivo",
+    topics=(TopicResult(None, "Narcotráfico", "violet", 1, 1, 39),),
+    findings=(FindingView(0, 12, 20, 0.0, "el pollo", "Cocaína", None, "Narcotráfico", "violet"),),
+)
+
+
+async def _done(store: PostgresAudioStore, jobs: PostgresAudioJobs, user: AuthUser, n: int) -> int:
+    """Un audio de ``user`` ya transcrito (listo), como lo deja el trabajador."""
+    audio_id = await _upload(store, user, n)
+    job = await jobs.claim(NOW)
+    assert job is not None
+    assert job.id == audio_id
+    await jobs.finish(audio_id, TRANSCRIPT)
+    return audio_id
+
+
+def _redo_row(sync_engine: Engine, audio_id: int) -> tuple[bool, bool]:
+    with sync_engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT redo_requested_at IS NOT NULL, redo_charge FROM audios WHERE id = :id"),
+            {"id": audio_id},
+        ).one()
+    return bool(row[0]), bool(row[1])
+
+
+async def test_advance_solo_desde_transcribing(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser]
+) -> None:
+    ana, _, _ = people
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    audio_id = await _upload(store, ana, 1)
+
+    await jobs.advance(audio_id, AudioStatus.DIARIZING)
+    with as_user(ana):
+        queued = await store.get(audio_id)
+    await jobs.claim(NOW)
+    await jobs.advance(audio_id, AudioStatus.DIARIZING)
+    with as_user(ana):
+        diarizing = await store.get(audio_id)
+        # «Separando hablantes» también aparta los créditos.
+        reserved = await store.reserved_costs(ana.user_id)
+    await jobs.finish(audio_id, TRANSCRIPT, AudioStatus.ANALYZING)
+    await jobs.advance(audio_id, AudioStatus.DIARIZING)
+    with as_user(ana):
+        analyzing = await store.get(audio_id)
+
+    assert queued is not None
+    assert diarizing is not None
+    assert analyzing is not None
+    assert [d.audio.status for d in (queued, diarizing, analyzing)] == [
+        AudioStatus.QUEUED,
+        AudioStatus.DIARIZING,
+        AudioStatus.ANALYZING,
+    ]
+    assert reserved == [2]
+    with pytest.raises(ValueError, match="Etapa"):
+        await jobs.advance(audio_id, AudioStatus.DONE)
+
+
+async def test_request_redo_solo_desde_done_con_archivo(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana, pepe, jefa = people
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    done = await _done(store, jobs, ana, 1)
+    purged = await _done(store, jobs, ana, 2)
+    await jobs.mark_purged(purged, _audit(None, "audio.purged"))
+    others = await _done(store, jobs, ana, 3)
+    queued = await _upload(store, ana, 4)
+
+    with as_user(pepe):
+        # Ni lo ve ni lo puede cambiar, aunque se salte el caso de uso.
+        by_pepe = await store.request_redo(done, True, _audit(pepe, "x"))
+    with as_user(ana):
+        not_done = await store.request_redo(queued, True, _audit(ana, "x"))
+        no_file = await store.request_redo(purged, True, _audit(ana, "x"))
+        mine = await store.request_redo(done, True, _audit(ana, "audio.retranscribe_requested"))
+        twice = await store.request_redo(done, True, _audit(ana, "x"))
+    with as_user(jefa):
+        boss = await store.request_redo(others, False, _audit(jefa, "audio.retranscribe_requested"))
+
+    assert (by_pepe, not_done, no_file, twice) == (None, None, None, None)
+    assert mine is not None
+    assert (mine.status, mine.redo_pending, mine.error, mine.attempts) == (
+        AudioStatus.QUEUED,
+        True,
+        "",
+        0,
+    )
+    assert boss is not None
+    assert boss.redo_pending is True
+    assert _redo_row(sync_engine, done) == (True, True)
+    assert _redo_row(sync_engine, others) == (True, False)
+    with sync_engine.begin() as conn:
+        logged = conn.execute(
+            text(
+                "SELECT entity_id FROM audit_log WHERE action = 'audio.retranscribe_requested' "
+                "AND entity_id IN (:a, :b) ORDER BY id"
+            ),
+            {"a": str(done), "b": str(others)},
+        ).scalars()
+        assert list(logged) == [str(done), str(others)]
+        # El purgado lo firma el sistema: no lo borra la limpieza por persona.
+        conn.execute(
+            text("DELETE FROM audit_log WHERE action = 'audio.purged' AND entity_id = :id"),
+            {"id": str(purged)},
+        )
+
+
+async def test_claim_de_redo_trae_redo_y_chargeable(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser]
+) -> None:
+    ana, _, jefa = people
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    free = await _done(store, jobs, ana, 1)
+    paid = await _done(store, jobs, ana, 2)
+    with as_user(jefa):
+        await store.request_redo(free, False, _audit(jefa, "audio.retranscribe_requested"))
+    with as_user(ana):
+        await store.request_redo(paid, True, _audit(ana, "audio.retranscribe_requested"))
+
+    first = await jobs.claim(NOW)
+    second = await jobs.claim(NOW)
+    fresh = await _upload(store, ana, 3)
+    plain = await jobs.claim(NOW)
+
+    assert first is not None
+    assert second is not None
+    assert plain is not None
+    assert (first.id, first.redo, first.chargeable, first.attempts) == (free, True, False, 1)
+    assert (second.id, second.redo, second.chargeable) == (paid, True, True)
+    assert (plain.id, plain.redo, plain.chargeable) == (fresh, False, True)
+
+
+async def test_finish_borra_analisis_viejo_y_limpia_redo(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana, _, jefa = people
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    audio_id = await _done(store, jobs, ana, 1)
+    await jobs.save_analysis(audio_id, OLD_ANALYSIS)
+    with as_user(jefa):
+        await store.request_redo(audio_id, False, _audit(jefa, "audio.retranscribe_requested"))
+    with as_user(ana):
+        waiting = await store.get(audio_id)
+
+    await jobs.claim(NOW)
+    await jobs.finish(audio_id, NEW_TEXT, AudioStatus.ANALYZING)
+    with as_user(ana):
+        redone = await store.get(audio_id)
+
+    # Mientras espera, se ve el texto y el análisis de antes.
+    assert waiting is not None
+    assert waiting.analysis is not None
+    assert [s.text for s in waiting.segments] == ["¿Ya llegó el pollo?", "Ya."]
+    assert redone is not None
+    assert (redone.audio.status, redone.audio.engine, redone.audio.redo_pending) == (
+        AudioStatus.ANALYZING,
+        NEW_TEXT.engine,
+        False,
+    )
+    assert [s.text for s in redone.segments] == ["Ya llegó el pollo."]
+    assert redone.analysis is None
+    assert redone.audio.interest_level is None
+    assert _redo_row(sync_engine, audio_id) == (False, True)
+    with sync_engine.connect() as conn:
+        findings = conn.execute(
+            text("SELECT count(*) FROM findings WHERE audio_id = :id"), {"id": audio_id}
+        ).scalar_one()
+    assert findings == 0
+
+
+async def test_fail_de_redo_regresa_a_done_con_error(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana, _, _ = people
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    audio_id = await _done(store, jobs, ana, 1)
+    await jobs.save_analysis(audio_id, OLD_ANALYSIS)
+    with as_user(ana):
+        before = await store.get(audio_id)
+        await store.request_redo(audio_id, True, _audit(ana, "audio.retranscribe_requested"))
+    await jobs.claim(NOW)
+
+    status = await jobs.fail(audio_id, "El motor no pudo.")
+    plain = await _upload(store, ana, 2)
+    await jobs.claim(NOW)
+    plain_status = await jobs.fail(plain, "El motor no pudo.")
+    with as_user(ana):
+        after = await store.get(audio_id)
+
+    assert (status, plain_status) == (AudioStatus.DONE, AudioStatus.FAILED)
+    assert before is not None
+    assert after is not None
+    assert (after.audio.status, after.audio.error, after.audio.redo_pending) == (
+        AudioStatus.DONE,
+        "El motor no pudo.",
+        False,
+    )
+    assert after.audio.finished_at == before.audio.finished_at
+    assert after.segments == before.segments
+    assert after.analysis is not None
+    assert _redo_row(sync_engine, audio_id) == (False, True)
+
+
+async def test_release_regresa_diarizing_a_la_cola(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser]
+) -> None:
+    ana, _, _ = people
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    plain = await _upload(store, ana, 1)
+    await jobs.claim(NOW)
+    await jobs.advance(plain, AudioStatus.DIARIZING)
+    redo = await _done(store, jobs, ana, 2)
+    with as_user(ana):
+        await store.request_redo(redo, True, _audit(ana, "audio.retranscribe_requested"))
+    await jobs.claim(NOW)
+    await jobs.advance(redo, AudioStatus.DIARIZING)
+
+    released = await jobs.release_stale(NOW + timedelta(hours=1))
+    with as_user(ana):
+        found = {a.id: a for a in await store.find(ana.user_id, AudioFilter())}
+
+    assert {plain, redo} <= set(released)
+    assert (found[plain].status, found[plain].redo_pending) == (AudioStatus.QUEUED, False)
+    # Volver a transcribir sigue pendiente.
+    assert (found[redo].status, found[redo].redo_pending) == (AudioStatus.QUEUED, True)
+
+
+async def test_reserved_no_cuenta_redo_sin_cobro(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser]
+) -> None:
+    ana, _, jefa = people
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    free = await _done(store, jobs, ana, 1)
+    paid = await _done(store, jobs, ana, 2)
+    with as_user(jefa):
+        await store.request_redo(free, False, _audit(jefa, "audio.retranscribe_requested"))
+    with as_user(ana):
+        await store.request_redo(paid, True, _audit(ana, "audio.retranscribe_requested"))
+        reserved = await store.reserved_costs(ana.user_id)
+
+    assert reserved == [2]
