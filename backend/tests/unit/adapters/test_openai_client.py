@@ -1,0 +1,295 @@
+"""El cliente de OpenAI (F7) con un servidor falso: llave, multipart, reintentos, tope y errores.
+
+Nunca llama a la nube. Los errores son el 401 grabado (con el mensaje
+cambiado) y los 429 inventados de ``tests/fixtures/openai`` (CLAUDE.md §7).
+"""
+
+import asyncio
+import json
+import logging
+from collections.abc import Callable, Coroutine
+from datetime import UTC, datetime, timedelta
+from email.utils import format_datetime
+from pathlib import Path
+from typing import Any
+
+import httpx2
+import pytest
+
+from app.adapters.openai.client import (
+    USER_AGENT,
+    FormFile,
+    OpenAIClient,
+    OpenAIError,
+    OpenAIFailure,
+    OpenAIOptions,
+)
+
+pytestmark = pytest.mark.anyio
+
+KEY = "llave-de-prueba-que-no-sirve"
+FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "openai"
+Handler = (
+    Callable[[httpx2.Request], httpx2.Response]
+    | Callable[[httpx2.Request], Coroutine[None, None, httpx2.Response]]
+)
+AUDIO = FormFile("audio-7.mp3", b"ID3-audio-sintetico", "audio/mpeg")
+
+
+def recorded(name: str) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads((FIXTURES / name).read_text("utf-8"))
+    return data
+
+
+class Waits:
+    def __init__(self) -> None:
+        self.seconds: list[float] = []
+
+    async def __call__(self, seconds: float) -> None:
+        self.seconds.append(seconds)
+
+
+def api(handler: Handler, waits: Waits | None = None, **options: Any) -> OpenAIClient:
+    client = httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
+    return OpenAIClient(
+        client,
+        OpenAIOptions(KEY, base_url="https://openai.test/", **options),
+        sleep=waits or Waits(),
+    )
+
+
+def replies(
+    *responses: httpx2.Response | Exception,
+) -> tuple[Callable[[httpx2.Request], httpx2.Response], list[httpx2.Request]]:
+    """Un servidor que contesta en orden y guarda lo que recibió."""
+    pending = list(responses)
+    seen: list[httpx2.Request] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        reply = pending.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    return handler, seen
+
+
+OK = httpx2.Response(200, json={"text": "listo"})
+
+
+async def test_manda_la_llave_solo_en_el_encabezado() -> None:
+    handler, seen = replies(OK)
+
+    data = await api(handler).post_json("/v1/responses", {"model": "m"}, timeout=5)
+
+    assert data == {"text": "listo"}
+    request = seen[0]
+    assert str(request.url) == "https://openai.test/v1/responses"
+    assert request.headers["authorization"] == f"Bearer {KEY}"
+    assert request.headers["user-agent"] == USER_AGENT
+    assert KEY not in str(request.url)
+    assert KEY.encode() not in request.content
+    assert json.loads(request.content) == {"model": "m"}
+
+
+async def test_multipart_repite_keywords_e_include() -> None:
+    handler, seen = replies(OK)
+    fields = [
+        ("model", "gpt-transcribe"),
+        ("keywords[]", "el pollo"),
+        ("keywords[]", "la merca"),
+        ("include[]", "logprobs"),
+    ]
+
+    await api(handler).post_form("/v1/audio/transcriptions", fields, AUDIO, timeout=5)
+
+    request = seen[0]
+    body = request.content.decode("utf-8", "replace")
+    assert request.headers["content-type"].startswith("multipart/form-data")
+    assert body.count('name="keywords[]"') == 2
+    assert "el pollo" in body
+    assert "la merca" in body
+    assert body.count('name="include[]"') == 1
+    assert 'name="file"; filename="audio-7.mp3"' in body
+    assert "ID3-audio-sintetico" in body
+
+
+async def test_reintenta_429_de_velocidad_respetando_retry_after() -> None:
+    rate = recorded("error-429-rate.json")
+    later = format_datetime(datetime.now(UTC) + timedelta(seconds=20), usegmt=True)
+    handler, seen = replies(
+        httpx2.Response(429, json=rate, headers={"Retry-After": "5"}),
+        httpx2.Response(429, json=rate, headers={"retry-after-ms": "2500"}),
+        httpx2.Response(429, json=rate, headers={"Retry-After": later}),
+        OK,
+    )
+    waits = Waits()
+
+    assert await api(handler, waits).post_json("/v1/responses", {}, timeout=5) == {"text": "listo"}
+
+    assert len(seen) == 4
+    # La mayor entre la exponencial (1, 2, 4 s) y la que pidió OpenAI.
+    assert waits.seconds[:2] == [5.0, 2.5]
+    assert 15 < waits.seconds[2] <= 20
+
+
+async def test_retry_after_raro_o_enorme() -> None:
+    rate = recorded("error-429-rate.json")
+    handler, _ = replies(
+        httpx2.Response(429, json=rate, headers={"Retry-After": "600"}),
+        httpx2.Response(429, json=rate, headers={"Retry-After": "pronto", "retry-after-ms": "x"}),
+        httpx2.Response(429, json=rate, headers={"Retry-After": "Mon, 01 Jan 2001 00:00:00"}),
+        httpx2.Response(429, json=rate),
+        OK,
+    )
+    waits = Waits()
+
+    await api(handler, waits, max_attempts=5).post_json("/v1/responses", {}, timeout=5)
+
+    # Más de 30 s no se espera; lo que no se entiende, con la exponencial.
+    assert waits.seconds == [30.0, 2.0, 4.0, 8.0]
+
+
+async def test_reintenta_500_503_y_red() -> None:
+    handler, seen = replies(
+        httpx2.Response(500),
+        httpx2.Response(503, text="<html>caído</html>"),
+        httpx2.ConnectError("sin red"),
+        OK,
+    )
+    waits = Waits()
+
+    assert await api(handler, waits).post_json("/v1/responses", {}, timeout=5) == {"text": "listo"}
+
+    assert len(seen) == 4
+    assert waits.seconds == [1.0, 2.0, 4.0]
+
+
+async def test_se_rinde_tras_los_intentos() -> None:
+    handler, seen = replies(*[httpx2.ReadTimeout("lento") for _ in range(4)])
+
+    with pytest.raises(OpenAIError) as caught:
+        await api(handler).post_json("/v1/responses", {}, timeout=5)
+
+    assert caught.value.failure is OpenAIFailure.NETWORK
+    assert caught.value.retryable
+    assert len(seen) == 4
+
+
+async def test_no_reintenta_falta_de_saldo() -> None:
+    handler, seen = replies(httpx2.Response(429, json=recorded("error-429-quota.json")))
+
+    with pytest.raises(OpenAIError) as caught:
+        await api(handler).post_json("/v1/responses", {}, timeout=5)
+
+    assert (caught.value.failure, caught.value.code) == (
+        OpenAIFailure.NO_CREDIT,
+        "insufficient_quota",
+    )
+    assert not caught.value.retryable
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "failure"),
+    [
+        (400, {"error": {"type": "invalid_request_error", "param": "keywords[3]"}}, "bad_request"),
+        (401, None, "auth"),
+        (403, {"error": "no"}, "auth"),
+        (404, {"error": {"code": "model_not_found"}}, "not_found"),
+        (413, None, "too_large"),
+    ],
+)
+async def test_no_reintenta_400_401_404_413(
+    status: int, body: dict[str, Any] | None, failure: str
+) -> None:
+    response = httpx2.Response(status, json=body) if body else httpx2.Response(status, text="x")
+    handler, seen = replies(response)
+
+    with pytest.raises(OpenAIError) as caught:
+        await api(handler).post_form("/v1/audio/transcriptions", [], AUDIO, timeout=5)
+
+    assert caught.value.failure == failure
+    assert caught.value.status == status
+    assert len(seen) == 1
+    if status == 400:
+        assert (caught.value.code, caught.value.param) == ("invalid_request_error", "keywords[3]")
+
+
+async def test_campos_del_error_se_recortan_y_limpian() -> None:
+    dirty = {"error": {"code": "Raro <script>" + "x" * 100, "param": 7, "type": "t"}}
+    handler, _ = replies(httpx2.Response(400, json=dirty))
+
+    with pytest.raises(OpenAIError) as caught:
+        await api(handler).post_json("/v1/responses", {}, timeout=5)
+
+    assert caught.value.code == "aroscript" + "x" * 51
+    assert caught.value.param == ""
+
+
+@pytest.mark.parametrize(
+    "response",
+    [httpx2.Response(200, text="no es json"), httpx2.Response(200, json=["una", "lista"])],
+)
+async def test_respuesta_que_no_es_objeto(response: httpx2.Response) -> None:
+    handler, _ = replies(response)
+
+    with pytest.raises(OpenAIError) as caught:
+        await api(handler).post_json("/v1/responses", {}, timeout=5)
+
+    assert caught.value.failure is OpenAIFailure.BAD_RESPONSE
+    assert caught.value.status == 200
+
+
+async def test_otro_error_de_httpx2_es_respuesta_mala() -> None:
+    handler, _ = replies(httpx2.DecodingError("cuerpo roto"))
+
+    with pytest.raises(OpenAIError) as caught:
+        await api(handler).post_json("/v1/responses", {}, timeout=5)
+
+    assert caught.value.failure is OpenAIFailure.BAD_RESPONSE
+
+
+async def test_respeta_el_tope_de_simultaneas() -> None:
+    running = 0
+    most = 0
+
+    async def handler(request: httpx2.Request) -> httpx2.Response:
+        nonlocal running, most
+        del request
+        running += 1
+        most = max(most, running)
+        for _ in range(5):
+            await asyncio.sleep(0)
+        running -= 1
+        return OK
+
+    client = api(handler, max_concurrency=2)
+
+    await asyncio.gather(*(client.post_json("/v1/responses", {}, timeout=5) for _ in range(6)))
+
+    assert most == 2
+
+
+async def test_error_no_trae_mensaje_ni_llave(caplog: pytest.LogCaptureFixture) -> None:
+    handler, _ = replies(httpx2.Response(401, json=recorded("error-401.json")))
+    caplog.set_level(logging.DEBUG)
+
+    with pytest.raises(OpenAIError) as caught:
+        await api(handler).post_json("/v1/responses", {}, timeout=5)
+
+    error = caught.value
+    assert (error.failure, error.code) == (OpenAIFailure.AUTH, "invalid_api_key")
+    for text in (str(error), repr(error.args)):
+        assert "sk-" not in text
+        assert "Incorrect" not in text
+        assert KEY not in text
+    assert caplog.records
+    for record in caplog.records:
+        # «taskName» («Task-82») lo pone asyncio y no es nuestro.
+        extras = {k: v for k, v in record.__dict__.items() if k != "taskName"}
+        logged = f"{record.getMessage()} {extras}"
+        assert "sk-" not in logged
+        assert "Incorrect" not in logged
+        assert KEY not in logged

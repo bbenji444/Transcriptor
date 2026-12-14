@@ -19,6 +19,9 @@ en lugar de llamar a la nube (CLAUDE.md §7).
 | `diarize-01-bodega-telefono.json` | gpt-4o-transcribe-diarize | 01-bodega, calidad de teléfono (8 kHz) | igual |
 | `transcribe-02-cuota-logprobs.json` | gpt-transcribe | 02-cuota | `include[]=logprobs` |
 | `transcribe-01-bodega-telefono.json` | gpt-transcribe | 01-bodega, teléfono | con `prompt` y 7 `keywords[]` |
+| `error-401.json` | — | — | 401 real con una llave inventada; el mensaje se cambió a `sk-inval*****ueba` |
+| `error-429-quota.json` | — | — | **inventado**: 429 por falta de saldo (`insufficient_quota`) |
+| `error-429-rate.json` | — | — | **inventado**: 429 por velocidad (`rate_limit_exceeded`) |
 
 ## Por qué pueden ir a git
 

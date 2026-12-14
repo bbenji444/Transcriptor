@@ -347,3 +347,9 @@ El localizador no tiene scripts de servidor en su repositorio (su VM se armó a 
 - `scripts/servidor/actualizar.sh`: rama `main`, a mano y con el OK de Benji; respalda la base antes de migrar y no corre si hay audios transcribiéndose.
 - `docs/gateway-oraculo.md`: reescrito con la misma forma (no se copió tal cual porque trae IP internas del monitor); slug `transcriptor`, puerto 8082, subida de audios, SSE y reportes.
 - No se trajeron `monitor-noticias-actualizar.service.template` ni `.timer`: en el transcriptor no hay actualización automática.
+
+## Del monitor de noticias (F7, 14/12/2026)
+
+Fragmentos (no archivos enteros: dependen de piezas del monitor que el transcriptor no tiene, como `Provider`, su jerarquía de errores y sus prompts) de `monitor-noticias@9e78a4f`; commit de copia: `feat(transcription): cliente de OpenAI y recodificador de audio`. `make verificar-copia` no los revisa. Las huellas son `sha256` de `git show 9e78a4f:<archivo>`, en sus primeras 12 cifras.
+
+- `backend/app/adapters/providers/http.py` (último cambio `f64e847`, huella `833d851895f1`) → `backend/app/adapters/openai/client.py`: se tomaron `build_wait` (exponencial de 1 a 8 s con espera mínima tras un 429), el semáforo y la traducción por código. Se cambió: `Retry-After` (y `retry-after-ms`); falta de saldo por `error.code` en lugar de `no_credit_statuses`; multipart con campos repetidos; los mensajes y logs sin el cuerpo del error (el 401 de OpenAI repite la llave enmascarada); el cliente `httpx2` compartido en lugar de uno propio.
