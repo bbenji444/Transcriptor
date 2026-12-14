@@ -287,12 +287,15 @@ class FakeAudios:
         )
         self.retry_at[audio_id] = retry_at
 
-    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> None:
+    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> bool:
         if self.fail_save_analysis:
             msg = "la base no respondió"
             raise RuntimeError(msg)
-        self.analyses[audio_id] = analysis
         audio = self.audios[audio_id]
+        if audio.status == AudioStatus.DONE and audio.analysis_requested:
+            # Lo volvieron a pedir a medias: este análisis ya es viejo.
+            return False
+        self.analyses[audio_id] = analysis
         self.audios[audio_id] = replace(
             audio,
             status=AudioStatus.DONE if audio.status == AudioStatus.ANALYZING else audio.status,
@@ -303,6 +306,7 @@ class FakeAudios:
             subject=analysis.insight.subject.title if analysis.insight else "",
             category=str(analysis.insight.category) if analysis.insight else None,
         )
+        return True
 
     async def skip_analysis(self, audio_id: int) -> None:
         audio = self.audios[audio_id]

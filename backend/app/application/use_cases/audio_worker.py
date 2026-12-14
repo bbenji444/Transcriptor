@@ -17,7 +17,10 @@
    resumen (``AnalyzeTranscript``, F4), lo guarda y avisa «listo».
 
 Si la cola está vacía, atiende un «Volver a analizar» pendiente: repasa el
-texto guardado con el diccionario de hoy, sin transcribir ni cobrar.
+texto guardado con el diccionario de hoy, sin transcribir ni cobrar. Si
+mientras lo hacía alguien lo volvió a pedir (por ejemplo, corrigió un
+renglón, F7), ese análisis ya es viejo: no se guarda y la siguiente vuelta
+lo rehace con el texto de ahora.
 
 Si el análisis falla (la base no respondió), el audio queda listo sin
 análisis y se puede volver a pedir: lo transcrito y cobrado no se pierde.
@@ -213,11 +216,16 @@ class TranscribeAudios:
     ) -> None:
         try:
             analysis = await self._analyzer.analyze(audio_id, owner_id, segments, language)
-            await self._jobs.save_analysis(audio_id, analysis)
+            saved = await self._jobs.save_analysis(audio_id, analysis)
         except Exception:
             # Lo transcrito y cobrado se queda; el análisis se puede volver a pedir.
             logger.exception("El análisis falló", extra={"audio_id": audio_id})
             await self._jobs.skip_analysis(audio_id)
+            return
+        if not saved:
+            # Lo volvieron a pedir a medias (una corrección, F7): la siguiente
+            # vuelta lo rehace con el texto de ahora.
+            logger.info("Análisis viejo descartado", extra={"audio_id": audio_id})
             return
         logger.info(
             "Audio analizado",

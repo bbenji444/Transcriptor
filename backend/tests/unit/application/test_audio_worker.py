@@ -269,6 +269,36 @@ async def test_volver_a_analizar_usa_el_texto_guardado() -> None:
     assert world.jobs.audios[audio_id].analysis_requested is False
 
 
+async def test_un_analisis_pedido_otra_vez_a_medias_se_descarta_y_se_rehace(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = World()
+    audio_id = await world.queue()
+    await world.worker.run_once()
+    world.jobs.audios[audio_id] = replace(world.jobs.audios[audio_id], analysis_requested=True)
+    first_pass = world.jobs.analyses[audio_id]
+    segments_of = world.jobs.segments_of
+    calls = 0
+
+    async def asked_again(wanted: int) -> tuple[Segment, ...]:
+        # Justo después de que el trabajador lo toma, alguien corrige un renglón (F7).
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            world.jobs.audios[wanted] = replace(world.jobs.audios[wanted], analysis_requested=True)
+        return await segments_of(wanted)
+
+    monkeypatch.setattr(world.jobs, "segments_of", asked_again)
+
+    assert await world.worker.run_once() is True
+    assert world.jobs.analyses[audio_id] is first_pass
+    assert world.jobs.audios[audio_id].analysis_requested is True
+    assert await world.worker.run_once() is True
+    assert world.jobs.analyses[audio_id] is not first_pass
+    assert world.jobs.audios[audio_id].analysis_requested is False
+    assert await world.worker.run_once() is False
+
+
 async def test_si_el_analisis_falla_el_audio_queda_listo_sin_analisis() -> None:
     world = World()
     world.jobs.fail_save_analysis = True

@@ -321,6 +321,17 @@ _CLAIM_ANALYSIS = text(
 
 _CLEAR_FINDINGS = text("DELETE FROM findings WHERE audio_id = :id")
 
+# Un análisis de un audio listo que se volvió a pedir mientras se hacía ya es
+# viejo (el texto pudo cambiar, F7). FOR UPDATE: una corrección que llegue
+# después de esta revisión espera a que se guarde y lo vuelve a pedir.
+_ANALYSIS_STALE = text(
+    """
+    SELECT status = 'done' AND analysis_requested_at IS NOT NULL
+    FROM audios WHERE id = :id
+    FOR UPDATE
+    """
+)
+
 _SAVE_ANALYSIS = text(
     """
     INSERT INTO analyses (audio_id, level, label, summary, summary_engine, topics,
@@ -723,10 +734,16 @@ class PostgresAudioJobs:
                 status = await conn.scalar(_FAIL, {"id": audio_id, "error": message})
         return AudioStatus(status) if status else AudioStatus.FAILED
 
-    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> None:
-        """Guarda el análisis (reemplaza el de antes) y deja el audio listo."""
+    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> bool:
+        """Guarda el análisis (reemplaza el de antes) y deja el audio listo.
+
+        Si mientras se hacía alguien lo volvió a pedir, no guarda nada: el
+        pendiente lo rehace con el texto de ahora.
+        """
         with as_system():
             async with self._engine.begin() as conn:
+                if await conn.scalar(_ANALYSIS_STALE, {"id": audio_id}):
+                    return False
                 await conn.execute(_CLEAR_FINDINGS, {"id": audio_id})
                 await conn.execute(
                     _SAVE_ANALYSIS,
@@ -744,6 +761,7 @@ class PostgresAudioJobs:
                 if analysis.findings:
                     await conn.execute(_ADD_FINDING, _finding_rows(audio_id, analysis.findings))
                 await conn.execute(_ANALYZED, {"id": audio_id})
+        return True
 
     async def skip_analysis(self, audio_id: int) -> None:
         """Deja el audio listo sin análisis."""

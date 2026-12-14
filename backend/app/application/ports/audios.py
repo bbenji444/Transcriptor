@@ -173,8 +173,17 @@ class AudioJobs(Protocol):
         """
         ...
 
-    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> None:
-        """Guarda el análisis (reemplaza el de antes) y deja el audio listo."""
+    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> bool:
+        """Guarda el análisis (reemplaza el de antes) y deja el audio listo.
+
+        Un «volver a analizar» que se pidió otra vez mientras el trabajador
+        analizaba (por ejemplo, alguien corrigió un renglón, F7) hace viejo
+        este análisis: no se guarda y el pendiente lo rehace con el texto
+        de ahora.
+
+        Returns:
+            ``True`` si se guardó; ``False`` si se descartó por viejo.
+        """
         ...
 
     async def skip_analysis(self, audio_id: int) -> None:
