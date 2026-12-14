@@ -30,13 +30,19 @@ import {
 } from './audios';
 import { TRANSCRIBE_TEXTS } from './texts';
 
-const LIMITS: AudioLimits = { maxMb: 25, maxMinutes: 30, retentionDays: 90, extensions: ['opus'] };
+const LIMITS: AudioLimits = {
+  maxMb: 25,
+  maxMinutes: 30,
+  retentionDays: 90,
+  extensions: ['opus'],
+  engine: '',
+};
 const MB = 1024 * 1024;
 
 const SEGMENTS: Segment[] = [
-  { speaker: 'A', start: 0, end: 2, text: 'Bueno.' },
-  { speaker: 'B', start: 2.5, end: 6, text: '¿Ya está?' },
-  { speaker: 'A', start: 20, end: 25, text: 'El jueves.' },
+  { speaker: 'A', start: 0, end: 2, text: 'Bueno.', doubts: [] },
+  { speaker: 'B', start: 2.5, end: 6, text: '¿Ya está?', doubts: [] },
+  { speaker: 'A', start: 20, end: 25, text: 'El jueves.', doubts: [] },
 ];
 
 describe('nombres de archivo', () => {

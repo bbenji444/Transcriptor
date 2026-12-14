@@ -5,7 +5,7 @@
  *
  * El contrato con el servidor (`backend/app/api/v1/audios.py`), en camelCase:
  *
- * - `GET    audios/limits` → `{maxMb, maxMinutes, retentionDays, extensions}`;
+ * - `GET    audios/limits` → `{maxMb, maxMinutes, retentionDays, extensions, engine}`;
  * - `POST   audios[?caseId=N]`: el cuerpo es el archivo crudo (no un
  *   formulario), con su tipo en `Content-Type` y su nombre en `X-Audio-Name`
  *   (codificado como URL) → el audio (201). Errores: 422 `unsupported_audio`,
@@ -25,7 +25,15 @@
  *   listo; si no, 403 o 409 `audio_not_analyzable`);
  * - `POST   audios/analyze` → `{count}` (202): lo mismo con todos los míos
  *   (a un superusuario, los de todos);
+ * - `POST   audios/{id}/retranscribe` → el audio (202): volver a
+ *   transcribirlo con el motor de hoy (F7; la dueña o un superusuario, y
+ *   solo si está listo y tiene su archivo; si no, 403 o 409);
  * - `DELETE audios/{id}` → 204.
+ *
+ * F7: el detalle trae `audio.subject`, `audio.category`, `audio.redoPending`,
+ * las palabras dudosas de cada renglón (`segments[].doubts`) y lo que dijo
+ * la IA (`analysis.insight`); los límites traen el motor de hoy (`engine`).
+ * Lo de la IA se lee con tolerancia (`parseInsight`): un dato raro se salta.
  *
  * El nombre del archivo nunca va en la dirección (queda en los registros de
  * nginx y del gateway): va en el encabezado. Tampoco se escribe en la
@@ -120,6 +128,114 @@ export interface AudioAnalysis {
   findings: Finding[];
   /** Cuándo se analizó (ISO 8601). */
   analyzedAt: string | null;
+  /**
+   * Lo que dijo la IA (F7, `SUMMARIZER=openai`), ya aterrizado en el
+   * servidor; `null` si el análisis no usó IA o la respuesta no se pudo leer.
+   */
+  insight: AiInsight | null;
+}
+
+/** La categoría de delito que propone la IA (`CrimeCategory` del servidor). */
+export type CrimeCategory =
+  | 'drug_trafficking'
+  | 'extortion_kidnapping'
+  | 'homicide_weapons'
+  | 'laundering_fraud'
+  | 'fuel_theft'
+  | 'human_trafficking'
+  | 'corruption'
+  | 'other_crime'
+  | 'none';
+
+/** Las categorías, en el orden del servidor (`domain/insight.py`). */
+export const CRIME_CATEGORIES: readonly CrimeCategory[] = [
+  'drug_trafficking',
+  'extortion_kidnapping',
+  'homicide_weapons',
+  'laundering_fraud',
+  'fuel_theft',
+  'human_trafficking',
+  'corruption',
+  'other_crime',
+  'none',
+];
+
+/** Qué papel tiene un hablante en la llamada (`SpeakerRole` del servidor). */
+export type SpeakerRole = 'caller' | 'callee' | 'participant' | 'unknown';
+
+const SPEAKER_ROLES: readonly string[] = ['caller', 'callee', 'participant', 'unknown'];
+
+/** Qué tan segura está la IA (`Confidence` del servidor). */
+export type Confidence = 'high' | 'medium' | 'low';
+
+const CONFIDENCES: readonly string[] = ['high', 'medium', 'low'];
+
+/**
+ * Una palabra que el motor escribió con poca seguridad (F7). Las posiciones
+ * van en letras de Python dentro del texto de su segmento, como los
+ * hallazgos.
+ */
+export interface Doubt {
+  start: number;
+  /** Dónde termina (sin incluirla). */
+  end: number;
+  /** Qué tan seguro estaba el motor, de 0 a 1. */
+  probability: number;
+}
+
+/** La cita que respalda un dato de la IA (está tal cual en el texto). */
+export interface Evidence {
+  /** El renglón de `segments` (su posición, desde 0). */
+  segment: number;
+  /** El segundo del audio donde empieza ese renglón. */
+  seconds: number;
+  quote: string;
+}
+
+/** Lo que la IA dice de un hablante. */
+export interface SpeakerProfile {
+  /** La letra del hablante («A»). */
+  label: string;
+  role: SpeakerRole;
+  description: string;
+  /** El apodo con que lo llaman, o `null`. */
+  alias: string | null;
+  aliasConfidence: Confidence;
+  evidence: Evidence | null;
+}
+
+/** Un tema de interés (o una posible clave) que encontró la IA. */
+export interface AiTopic {
+  category: CrimeCategory;
+  term: string;
+  meaning: string;
+  confidence: Confidence;
+  evidence: Evidence;
+}
+
+/** Un lugar o una hora que se menciona en la llamada. */
+export interface Mention {
+  text: string;
+  segment: number;
+  seconds: number;
+}
+
+/** El análisis de la IA (F7): una sola respuesta de OpenAI, aterrizada en el servidor. */
+export interface AiInsight {
+  /** El tema de la conversación: un título corto y de qué trata. */
+  subject: { title: string; description: string };
+  category: CrimeCategory;
+  /** La valoración propia de la IA, aparte del nivel del diccionario. */
+  aiLevel: InterestLabel;
+  aiLevelReason: string;
+  speakers: SpeakerProfile[];
+  topics: AiTopic[];
+  /** Posibles claves que no están en el diccionario (no se agregan solas). */
+  codeSuggestions: AiTopic[];
+  places: Mention[];
+  times: Mention[];
+  /** Cuántos datos de la IA se descartaron por no estar en el texto. */
+  discarded: number;
 }
 
 /** Un audio, como lo da la API. */
@@ -165,6 +281,12 @@ export interface Audio {
   findingCount: number;
   /** Alguien pidió «Volver a analizar» y el trabajador todavía no lo toma. */
   analysisRequested: boolean;
+  /** El título del tema que dio la IA (F7), o vacío. */
+  subject: string;
+  /** La categoría que dio la IA (F7), o `null`. */
+  category: CrimeCategory | null;
+  /** Alguien pidió «Volver a transcribir» y todavía no termina (F7). */
+  redoPending: boolean;
 }
 
 /** Lo que dijo un hablante, con su tiempo en segundos. */
@@ -174,6 +296,8 @@ export interface Segment {
   start: number;
   end: number;
   text: string;
+  /** Las palabras dudosas de este renglón (F7); vacío si el motor no las da. */
+  doubts: Doubt[];
 }
 
 /** Un audio con su transcripción y su análisis. */
@@ -205,6 +329,11 @@ export interface AudioLimits {
   retentionDays: number;
   /** Extensiones aceptadas, sin punto y en minúsculas. */
   extensions: string[];
+  /**
+   * El motor que transcribe hoy (F7): `openai/gpt-transcribe+…`,
+   * `whisper/large-v3-turbo`…, o vacío si el servidor no lo dice.
+   */
+  engine: string;
 }
 
 /** Lo que se puede pedir en la lista: «en proceso» junta las tres etapas de la cola. */
@@ -321,6 +450,128 @@ export function parseFinding(body: unknown): Finding {
   };
 }
 
+function isCategory(value: unknown): value is CrimeCategory {
+  return typeof value === 'string' && (CRIME_CATEGORIES as readonly string[]).includes(value);
+}
+
+function isRole(value: unknown): value is SpeakerRole {
+  return typeof value === 'string' && SPEAKER_ROLES.includes(value);
+}
+
+function isConfidence(value: unknown): value is Confidence {
+  return typeof value === 'string' && CONFIDENCES.includes(value);
+}
+
+/**
+ * Una lista que viene de la IA: lo que no tenga la forma esperada se salta
+ * en lugar de romper todo el audio (`parse` devuelve `null`); si no es una
+ * lista, queda vacía.
+ */
+function tolerantList<T>(value: unknown, parse: (item: unknown) => T | null): T[] {
+  if (!Array.isArray(value)) return [];
+  const items: T[] = [];
+  for (const item of value) {
+    const parsed = parse(item);
+    if (parsed !== null) items.push(parsed);
+  }
+  return items;
+}
+
+/** Una cita de la IA, o `null` si no tiene la forma esperada. */
+function parseEvidence(body: unknown): Evidence | null {
+  if (!isObject(body)) return null;
+  const { segment, seconds, quote } = body;
+  if (!isCount(segment) || !isSeconds(seconds) || typeof quote !== 'string') return null;
+  return { segment, seconds, quote };
+}
+
+/** Un lugar o una hora mencionados, o `null` si no tiene la forma esperada. */
+function parseMention(body: unknown): Mention | null {
+  if (!isObject(body)) return null;
+  const { text, segment, seconds } = body;
+  if (typeof text !== 'string' || text === '' || !isCount(segment) || !isSeconds(seconds)) {
+    return null;
+  }
+  return { text, segment, seconds };
+}
+
+/**
+ * Un tema de la IA, o `null` si no tiene la forma esperada (una categoría o
+ * una confianza que no se conoce, o sin cita: sin cita no se puede revisar).
+ */
+function parseAiTopic(body: unknown): AiTopic | null {
+  if (!isObject(body)) return null;
+  const { category, term, confidence } = body;
+  if (!isCategory(category) || typeof term !== 'string' || term === '') return null;
+  if (!isConfidence(confidence)) return null;
+  const evidence = parseEvidence(body.evidence);
+  if (evidence === null) return null;
+  return { category, term, meaning: textOr(body.meaning), confidence, evidence };
+}
+
+/** Lo que la IA dice de un hablante, o `null` si no tiene la forma esperada. */
+function parseSpeakerProfile(body: unknown): SpeakerProfile | null {
+  if (!isObject(body)) return null;
+  const { label, role, aliasConfidence } = body;
+  if (typeof label !== 'string' || label === '') return null;
+  if (!isRole(role) || !isConfidence(aliasConfidence)) return null;
+  const alias = typeof body.alias === 'string' && body.alias !== '' ? body.alias : null;
+  return {
+    label,
+    role,
+    description: textOr(body.description),
+    alias,
+    aliasConfidence,
+    // Una cita rota no tumba al hablante: solo se queda sin cita.
+    evidence: parseEvidence(body.evidence),
+  };
+}
+
+/**
+ * Revisa la forma del análisis de la IA (F7). Es tolerante a propósito: los
+ * datos los escribió una IA, y un elemento raro no debe dejar al audio sin
+ * abrir.
+ *
+ * - Si no es un objeto, o le falta `subject` o `category`: `null`.
+ * - Un elemento de una lista con mala forma (o con un valor que no se
+ *   conoce) se salta.
+ * - Una categoría de arriba que no se conoce queda como `other_crime`; una
+ *   valoración que no se conoce, como `none`.
+ *
+ * @returns El análisis de la IA, o `null` si no lo hay o no se puede leer.
+ */
+export function parseInsight(body: unknown): AiInsight | null {
+  if (!isObject(body) || !isObject(body.subject)) return null;
+  const { category, aiLevel, discarded } = body;
+  if (category === undefined || category === null) return null;
+  return {
+    subject: { title: textOr(body.subject.title), description: textOr(body.subject.description) },
+    category: isCategory(category) ? category : 'other_crime',
+    aiLevel: isInterestLabel(aiLevel) ? aiLevel : 'none',
+    aiLevelReason: textOr(body.aiLevelReason),
+    speakers: tolerantList(body.speakers, parseSpeakerProfile),
+    topics: tolerantList(body.topics, parseAiTopic),
+    codeSuggestions: tolerantList(body.codeSuggestions, parseAiTopic),
+    places: tolerantList(body.places, parseMention),
+    times: tolerantList(body.times, parseMention),
+    discarded: isCount(discarded) ? discarded : 0,
+  };
+}
+
+/**
+ * Revisa la forma de una palabra dudosa (F7). Tolerante: una que no cuadra
+ * se ignora (solo es una ayuda para revisar).
+ *
+ * @returns La duda, o `null` si no tiene la forma esperada.
+ */
+export function parseDoubt(body: unknown): Doubt | null {
+  if (!isObject(body)) return null;
+  const { start, end, probability } = body;
+  if (!isCount(start) || !isCount(end) || end <= start) return null;
+  if (typeof probability !== 'number' || !(probability >= 0 && probability <= 1)) return null;
+  return { start, end, probability };
+}
+
 /**
  * Revisa la forma del análisis de un audio.
  *
@@ -343,6 +594,7 @@ export function parseAnalysis(body: unknown): AudioAnalysis | null {
     topics: listOf(body.topics, parseTopicResult),
     findings: listOf(body.findings, parseFinding),
     analyzedAt: analyzedAt ?? null,
+    insight: parseInsight(body.insight),
   };
 }
 
@@ -389,6 +641,9 @@ export function parseAudio(body: unknown): Audio {
     topics: listOf(body.topics, parseTopicResult),
     findingCount: isCount(body.findingCount) ? body.findingCount : 0,
     analysisRequested: body.analysisRequested === true,
+    subject: textOr(body.subject),
+    category: isCategory(body.category) ? body.category : null,
+    redoPending: body.redoPending === true,
   };
 }
 
@@ -402,7 +657,8 @@ export function parseSegment(body: unknown): Segment {
   const { speaker, start, end, text } = body;
   if (typeof speaker !== 'string' || typeof text !== 'string') throw badFormat();
   if (!isSeconds(start) || !isSeconds(end)) throw badFormat();
-  return { speaker, start, end, text };
+  // Un servidor de antes de la F7 no manda `doubts`: queda vacío.
+  return { speaker, start, end, text, doubts: tolerantList(body.doubts, parseDoubt) };
 }
 
 /**
@@ -421,6 +677,7 @@ export function parseLimits(body: unknown): AudioLimits {
     extensions: body.extensions
       .filter((ext): ext is string => typeof ext === 'string')
       .map((ext) => ext.toLowerCase()),
+    engine: textOr(body.engine),
   };
 }
 
@@ -553,6 +810,22 @@ export async function retryAudio(id: number): Promise<Audio> {
  */
 export async function analyzeAudio(id: number): Promise<Audio> {
   return parseAudio(await requestJson(apiUrl(audioPath(id, '/analyze')), { method: 'POST' }));
+}
+
+/**
+ * Pide volver a transcribir un audio listo con el motor de hoy (F7), y luego
+ * volver a analizarlo. A la dueña se le cobra como un audio nuevo; a un
+ * superusuario, en un audio ajeno, no. Si falla, se queda la transcripción
+ * de antes y no se cobra.
+ *
+ * @returns El audio, otra vez en la cola y con `redoPending` encendido (202).
+ * @throws {ApiError} 403 `audio_forbidden` si no es tuyo (y no eres
+ *   superusuario); 404 `audio_not_found`; 409 `audio_not_retranscribable`
+ *   si no está listo, `audio_file_gone` si ya se borró su archivo, o
+ *   `insufficient_credits`.
+ */
+export async function retranscribeAudio(id: number): Promise<Audio> {
+  return parseAudio(await requestJson(apiUrl(audioPath(id, '/retranscribe')), { method: 'POST' }));
 }
 
 /**

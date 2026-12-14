@@ -97,7 +97,9 @@ describe('hallazgos', () => {
   });
 
   it('lo que se dijo sale del texto; si no cuadra, la palabra del diccionario', () => {
-    const segments: Segment[] = [{ speaker: 'A', start: 0, end: 2, text: 'Ya llegó del pollo.' }];
+    const segments: Segment[] = [
+      { speaker: 'A', start: 0, end: 2, text: 'Ya llegó del pollo.', doubts: [] },
+    ];
     expect(spokenText(segments, finding(9, 18))).toBe('del pollo');
     expect(spokenText(segments, finding(40, 50))).toBe('el pollo');
     expect(spokenText(segments, finding(0, 2, { segment: 5 }))).toBe('el pollo');

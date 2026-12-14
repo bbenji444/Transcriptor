@@ -38,12 +38,15 @@ const AUDIO: Audio = {
   topics: [],
   findingCount: 1,
   analysisRequested: false,
+  subject: '',
+  category: null,
+  redoPending: false,
 };
 
 const SEGMENTS: Segment[] = [
-  { speaker: 'A', start: 0, end: 2, text: 'Bueno.' },
-  { speaker: 'B', start: 2.5, end: 6, text: '¿Ya está?' },
-  { speaker: 'A', start: 20, end: 25, text: 'El jueves.' },
+  { speaker: 'A', start: 0, end: 2, text: 'Bueno.', doubts: [] },
+  { speaker: 'B', start: 2.5, end: 6, text: '¿Ya está?', doubts: [] },
+  { speaker: 'A', start: 20, end: 25, text: 'El jueves.', doubts: [] },
 ];
 
 const FINDING: Finding = {
@@ -171,7 +174,9 @@ describe('AudioPlayback', () => {
     const { container } = render(
       <AudioPlayback
         audio={AUDIO}
-        segments={[{ speaker: 'A', start: 20, end: 25, text: 'El jueves llega el pollo.' }]}
+        segments={[
+          { speaker: 'A', start: 20, end: 25, text: 'El jueves llega el pollo.', doubts: [] },
+        ]}
         status="done"
         retentionDays={90}
         findings={[FINDING]}
