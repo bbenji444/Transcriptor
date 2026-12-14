@@ -2,7 +2,9 @@
  * El cliente de `/audios` (F3): la forma de lo que llega, la dirección de la
  * lista con sus filtros, y la subida con su avance (el nombre del archivo va
  * en el encabezado `X-Audio-Name`, nunca en la dirección) y, desde la F4,
- * el análisis, el filtro por interés y «Volver a analizar».
+ * el análisis, el filtro por interés y «Volver a analizar». F7: lo que dijo
+ * la IA (leído con tolerancia), las palabras dudosas, el motor de hoy y
+ * «Volver a transcribir».
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -19,7 +21,11 @@ import {
   MAX_PAGE,
   parseAnalysis,
   parseAudio,
+  parseDoubt,
   parseFinding,
+  parseInsight,
+  parseSegment,
+  retranscribeAudio,
   retryAudio,
   updateAudio,
   uploadAudio,
@@ -52,6 +58,9 @@ const AUDIO = {
   topics: [{ topicId: 1, name: 'Narcotráfico', color: 'violet', hits: 2, distinct: 1, score: 82 }],
   findingCount: 2,
   analysisRequested: false,
+  subject: '',
+  category: null,
+  redoPending: false,
 };
 
 const NO_FILTERS: AudioFilters = { status: null, caseId: null, mine: false, q: '' };
@@ -89,6 +98,10 @@ describe('parseAudio', () => {
     expect(parseAudio(AUDIO)).toEqual(AUDIO);
   });
 
+  it('acepta la etapa «Separando hablantes» (F7)', () => {
+    expect(parseAudio({ ...AUDIO, status: 'diarizing' }).status).toBe('diarizing');
+  });
+
   it('rechaza un estado que no conoce', () => {
     expect(() => parseAudio({ ...AUDIO, status: 'perdido' })).toThrow(ApiError);
   });
@@ -121,6 +134,30 @@ describe('parseAudio', () => {
     });
   });
 
+  it('trae el tema, la categoría de la IA y si se está volviendo a transcribir (F7)', () => {
+    const audio = parseAudio({
+      ...AUDIO,
+      subject: 'Entrega de diez kilos',
+      category: 'drug_trafficking',
+      redoPending: true,
+    });
+    expect(audio).toMatchObject({
+      subject: 'Entrega de diez kilos',
+      category: 'drug_trafficking',
+      redoPending: true,
+    });
+  });
+
+  it('de un servidor de antes de la F7, sin tema, sin categoría y sin pedido', () => {
+    const audio = parseAudio({
+      ...AUDIO,
+      subject: undefined,
+      category: 'piratería',
+      redoPending: 'sí',
+    });
+    expect(audio).toMatchObject({ subject: '', category: null, redoPending: false });
+  });
+
   it('un nivel fuera de 0 a 100 o una etiqueta que no conoce no se muestran', () => {
     expect(parseAudio({ ...AUDIO, interestLevel: 120, interestLabel: 'enorme' })).toMatchObject({
       interestLevel: null,
@@ -149,11 +186,73 @@ const ANALYSIS = {
   topics: AUDIO.topics,
   findings: [FINDING],
   analyzedAt: '2026-12-09T18:01:00Z',
+  insight: null,
+};
+
+/** Lo que dijo la IA de una llamada sintética, como lo manda la API (B.4 de la F7). */
+const EVIDENCE = { segment: 4, seconds: 11.2, quote: '¿y la merca viene limpia?' };
+const INSIGHT = {
+  subject: {
+    title: 'Entrega de diez kilos en una bodega',
+    description: 'B avisa a A que la mercancía llega el jueves.',
+  },
+  category: 'drug_trafficking',
+  aiLevel: 'high',
+  aiLevelReason: 'Hablan de recibir y repartir diez kilos evitando a la policía.',
+  speakers: [
+    {
+      label: 'A',
+      role: 'callee',
+      description: 'Pregunta por la mercancía.',
+      alias: 'Chuy',
+      aliasConfidence: 'medium',
+      evidence: { segment: 0, seconds: 0.54, quote: '¿qué onda, Chuy?' },
+    },
+    {
+      label: 'B',
+      role: 'caller',
+      description: 'Avisa de la entrega.',
+      alias: null,
+      aliasConfidence: 'low',
+      evidence: null,
+    },
+  ],
+  topics: [
+    {
+      category: 'drug_trafficking',
+      term: 'la merca',
+      meaning: 'Probablemente droga.',
+      confidence: 'high',
+      evidence: EVIDENCE,
+    },
+  ],
+  codeSuggestions: [
+    {
+      category: 'drug_trafficking',
+      term: 'cortar',
+      meaning: 'Diluir la droga.',
+      confidence: 'medium',
+      evidence: EVIDENCE,
+    },
+  ],
+  places: [{ text: 'la bodega de la colonia Industrial', segment: 2, seconds: 6.1 }],
+  times: [{ text: 'a las seis', segment: 9, seconds: 31 }],
+  discarded: 1,
 };
 
 describe('parseAnalysis', () => {
   it('acepta un análisis completo', () => {
     expect(parseAnalysis(ANALYSIS)).toEqual(ANALYSIS);
+  });
+
+  it('de un servidor de antes de la F7 (sin insight), la IA queda en null', () => {
+    const old: Record<string, unknown> = { ...ANALYSIS };
+    delete old.insight;
+    expect(parseAnalysis(old)?.insight).toBeNull();
+  });
+
+  it('trae lo que dijo la IA', () => {
+    expect(parseAnalysis({ ...ANALYSIS, insight: INSIGHT })?.insight).toEqual(INSIGHT);
   });
 
   it('todavía sin análisis es null', () => {
@@ -174,6 +273,93 @@ describe('parseAnalysis', () => {
     });
     expect(() => parseFinding({ ...FINDING, start: -1 })).toThrow(ApiError);
     expect(() => parseFinding({ ...FINDING, term: 3 })).toThrow(ApiError);
+  });
+});
+
+describe('parseInsight', () => {
+  it('acepta un análisis de la IA completo', () => {
+    expect(parseInsight(INSIGHT)).toEqual(INSIGHT);
+  });
+
+  it('sin objeto, sin tema o sin categoría no hay análisis de la IA', () => {
+    expect(parseInsight(null)).toBeNull();
+    expect(parseInsight('texto')).toBeNull();
+    expect(parseInsight({ ...INSIGHT, subject: undefined })).toBeNull();
+    expect(parseInsight({ ...INSIGHT, category: undefined })).toBeNull();
+    expect(parseInsight({ ...INSIGHT, category: null })).toBeNull();
+  });
+
+  it('un elemento con mala forma se salta sin romper lo demás', () => {
+    const insight = parseInsight({
+      ...INSIGHT,
+      speakers: [INSIGHT.speakers[0], { label: 'C', role: 'jefe', aliasConfidence: 'low' }, 7],
+      topics: [
+        INSIGHT.topics[0],
+        { ...INSIGHT.topics[0], category: 'piratería' },
+        { ...INSIGHT.topics[0], confidence: 'total' },
+        { ...INSIGHT.topics[0], evidence: { segment: -1, seconds: 0, quote: 'x' } },
+        { ...INSIGHT.topics[0], term: '' },
+      ],
+      codeSuggestions: 'no es lista',
+      places: [{ text: '', segment: 0, seconds: 0 }, INSIGHT.places[0]],
+      times: [{ text: 'a las seis', segment: 'nueve', seconds: 31 }],
+    });
+    expect(insight?.speakers).toEqual([INSIGHT.speakers[0]]);
+    expect(insight?.topics).toEqual(INSIGHT.topics);
+    expect(insight?.codeSuggestions).toEqual([]);
+    expect(insight?.places).toEqual(INSIGHT.places);
+    expect(insight?.times).toEqual([]);
+  });
+
+  it('una categoría que no conoce queda como «otro posible delito»', () => {
+    expect(parseInsight({ ...INSIGHT, category: 'piratería' })?.category).toBe('other_crime');
+  });
+
+  it('lo que falta queda vacío; una cita rota deja al hablante sin cita', () => {
+    const insight = parseInsight({
+      subject: { title: 7 },
+      category: 'none',
+      aiLevel: 'altísimo',
+      speakers: [{ ...INSIGHT.speakers[0], alias: '', evidence: { quote: 3 } }],
+      discarded: -2,
+    });
+    expect(insight).toEqual({
+      subject: { title: '', description: '' },
+      category: 'none',
+      aiLevel: 'none',
+      aiLevelReason: '',
+      speakers: [{ ...INSIGHT.speakers[0], alias: null, evidence: null }],
+      topics: [],
+      codeSuggestions: [],
+      places: [],
+      times: [],
+      discarded: 0,
+    });
+  });
+});
+
+describe('palabras dudosas', () => {
+  const SEGMENT = { speaker: 'A', start: 0.54, end: 2.54, text: 'Bueno, ¿qué onda, Chuy?' };
+
+  it('un renglón sin doubts (de antes de la F7) queda con la lista vacía', () => {
+    expect(parseSegment(SEGMENT)).toEqual({ ...SEGMENT, doubts: [] });
+  });
+
+  it('lee las dudas y salta las que no cuadran', () => {
+    const doubt = { start: 18, end: 22, probability: 0.42 };
+    expect(
+      parseSegment({
+        ...SEGMENT,
+        doubts: [
+          doubt,
+          { start: 5, end: 5, probability: 0.3 },
+          { start: 1, end: 3, probability: 1.5 },
+          { start: -1, end: 3, probability: 0.2 },
+          'x',
+        ],
+      }).doubts,
+    ).toEqual([doubt]);
+    expect(parseDoubt({ start: 0, end: 4, probability: Number.NaN })).toBeNull();
   });
 });
 
@@ -216,7 +402,14 @@ describe('llamadas', () => {
       maxMinutes: 30,
       retentionDays: 90,
       extensions: ['opus', 'mp3'],
+      engine: '',
     });
+  });
+
+  it('los límites dicen con qué motor se transcribe hoy (F7)', async () => {
+    const engine = 'openai/gpt-transcribe+gpt-4o-transcribe-diarize';
+    reply({ maxMb: 25, maxMinutes: 60, retentionDays: 90, extensions: ['mp3'], engine });
+    await expect(getAudioLimits()).resolves.toMatchObject({ engine });
   });
 
   it('pide una página y su cursor', async () => {
@@ -234,7 +427,7 @@ describe('llamadas', () => {
     });
     const detail = await getAudio(7);
     expect(sent(spy).url).toBe(apiUrl('audios/7'));
-    expect(detail.segments).toEqual([{ speaker: 'A', start: 0, end: 2, text: 'Hola' }]);
+    expect(detail.segments).toEqual([{ speaker: 'A', start: 0, end: 2, text: 'Hola', doubts: [] }]);
     expect(detail.analysis).toBeNull();
   });
 
@@ -253,6 +446,35 @@ describe('llamadas', () => {
     expect(sent(spy)).toMatchObject({ url: apiUrl('audios/analyze'), method: 'POST' });
     reply({ count: 'muchos' });
     await expect(analyzeAllAudios()).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('volver a transcribir se pide con POST y regresa el audio en la cola (F7)', async () => {
+    const spy = reply({ ...AUDIO, status: 'queued', redoPending: true }, 202);
+    await expect(retranscribeAudio(7)).resolves.toMatchObject({
+      status: 'queued',
+      redoPending: true,
+    });
+    expect(sent(spy)).toEqual({
+      url: apiUrl('audios/7/retranscribe'),
+      method: 'POST',
+      body: undefined,
+    });
+  });
+
+  it('volver a transcribir uno que no está listo llega con el mensaje del servidor', async () => {
+    reply(
+      {
+        error: {
+          code: 'audio_not_retranscribable',
+          message: 'Solo se vuelve a transcribir un audio ya transcrito y con su archivo.',
+        },
+      },
+      409,
+    );
+    await expect(retranscribeAudio(7)).rejects.toMatchObject({
+      code: 'audio_not_retranscribable',
+      status: 409,
+    });
   });
 
   it('renombra o mueve con PATCH y solo lo que cambia', async () => {

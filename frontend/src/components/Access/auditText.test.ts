@@ -174,6 +174,27 @@ describe('frases de la bitácora', () => {
     );
   });
 
+  it('volver a transcribir (F7): con cobro, o sin cobro si fue un superusuario', () => {
+    expect(
+      describeAudit(
+        event('audio.retranscribe_requested', { name: 'nota.ogg', charged: true }),
+        PEOPLE,
+      ),
+    ).toMatchObject({
+      text: 'Benjamín pidió volver a transcribir «nota.ogg»',
+      group: 'audios',
+    });
+    expect(
+      describeAudit(
+        event('audio.retranscribe_requested', { name: 'nota.ogg', charged: false }),
+        PEOPLE,
+      ).text,
+    ).toBe('Benjamín pidió volver a transcribir «nota.ogg» (sin cobro)');
+    expect(describeAudit(event('audio.retranscribe_requested'), PEOPLE).text).toBe(
+      'Benjamín pidió volver a transcribir un audio',
+    );
+  });
+
   it('los créditos dicen a quién, cuántos y de cuánto a cuánto', () => {
     expect(
       describeAudit(event('credit.topped_up', { amount: 50, before: 10, after: 60 }), PEOPLE),

@@ -2,7 +2,7 @@
  * Los audios con TanStack Query (F3): los límites de subida, la lista por
  * páginas, la cola «En proceso», un audio con su texto, y renombrar, mover,
  * reintentar, borrar y subir. F4: su análisis y «Volver a analizar» (uno o
- * todos).
+ * todos). F7: «Volver a transcribir».
  *
  * Las llaves empiezan con `AUDIOS_KEY` (`liveKeys.ts`): cada aviso en vivo
  * de un audio las vuelve a pedir, así la cola avanza sola. Quien ve una
@@ -35,6 +35,7 @@ import {
   getAudioLimits,
   listAudios,
   MAX_PAGE,
+  retranscribeAudio,
   retryAudio,
   updateAudio,
 } from '../services/audios';
@@ -184,6 +185,19 @@ export function useAnalyzeAudio() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => analyzeAudio(id),
+    onSuccess: () => refreshAudios(client),
+  });
+}
+
+/**
+ * Pide volver a transcribir un audio listo con el motor de hoy (F7). Al
+ * salir bien vuelve a pedir lo mismo que «Reintentar»: el audio, la lista y
+ * la cola (vuelve a «En proceso»).
+ */
+export function useRetranscribeAudio() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => retranscribeAudio(id),
     onSuccess: () => refreshAudios(client),
   });
 }

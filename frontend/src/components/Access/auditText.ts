@@ -10,7 +10,8 @@
  * reportes, casos y diccionario. Cada fase agrega las frases de lo suyo (F3:
  * subir, escuchar, renombrar, mover, reintentar y borrar audios, el borrado
  * por antigüedad, y las carpetas; F4: el diccionario y «Volver a analizar»;
- * F5: los reportes de un audio y de una carpeta).
+ * F5: los reportes de un audio y de una carpeta; F7: «Volver a transcribir»,
+ * con o sin cobro).
  *
  * No hace: no pide datos al servidor ni decide qué se ve (solo superusuarios).
  */
@@ -393,6 +394,12 @@ export function describeAudit(event: AuditEvent, people: readonly AuditPerson[])
           ? `${who} pidió volver a analizar todos los audios`
           : `${who} pidió volver a analizar sus audios`,
       );
+    }
+    // F7: un superusuario en un audio ajeno no cobra («charged: false»).
+    case 'audio.retranscribe_requested': {
+      const name = quoted(text(d.name)) || 'un audio';
+      const free = d.charged === false ? ' (sin cobro)' : '';
+      return line(`${who} pidió volver a transcribir ${name}${free}`);
     }
     // Diccionario (F4).
     case 'dictionary.topic_created':

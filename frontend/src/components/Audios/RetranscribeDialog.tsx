@@ -1,0 +1,59 @@
+/**
+ * «¿Volver a transcribir?» (F7, ADR-0007): antes de mandar otra vez el audio
+ * al motor de hoy se dice con qué motor, que se separan hablantes y se
+ * vuelve a analizar, y cuánto cuesta: a la dueña, como un audio nuevo (se
+ * cobra al terminar; si falla, no se cobra y se queda la transcripción de
+ * ahora); a un superusuario en un audio ajeno, nada.
+ *
+ * La abre `AudioView`, que manda la petición (`onConfirm`) y muestra sus
+ * errores junto a los de las demás acciones. No hace: no decide quién puede
+ * pedirlo (el botón solo se ofrece a quien puede, y el servidor lo revisa).
+ */
+import { engineLabel } from '../../ui/audios';
+import { AUDIO_TEXTS } from '../../ui/texts';
+import { Modal } from '../Deliveries/Modal';
+import { HudButton } from '../ui/HudButton';
+
+interface RetranscribeDialogProps {
+  /** El motor que transcribe hoy (`AudioLimits.engine`), o vacío si no se sabe. */
+  engine: string;
+  /** Lo que costó el audio (lo mismo que cuesta transcribirlo de nuevo). */
+  cost: number;
+  /** Un superusuario en un audio ajeno: no se le cobra a nadie. */
+  free: boolean;
+  /** Mientras se manda la petición. */
+  pending: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}
+
+export function RetranscribeDialog({
+  engine,
+  cost,
+  free,
+  pending,
+  onConfirm,
+  onClose,
+}: RetranscribeDialogProps) {
+  const confirm = () => {
+    if (!pending) onConfirm();
+  };
+  return (
+    <Modal title={AUDIO_TEXTS.retranscribeTitle} onClose={onClose} onEnter={confirm}>
+      <p className="text-sm text-slate-300">
+        {AUDIO_TEXTS.retranscribeBody(engineLabel(engine) || AUDIO_TEXTS.engineToday)}
+      </p>
+      <p className="tr-campo-nota">
+        {free ? AUDIO_TEXTS.retranscribeFree : AUDIO_TEXTS.retranscribeCost(cost)}
+      </p>
+      <div className="flex justify-end gap-2">
+        <HudButton variant="ghost" size="sm" onClick={onClose}>
+          {AUDIO_TEXTS.retranscribeCancel}
+        </HudButton>
+        <HudButton variant="solid" size="sm" disabled={pending} onClick={confirm}>
+          {pending ? '…' : AUDIO_TEXTS.retranscribeConfirm}
+        </HudButton>
+      </div>
+    </Modal>
+  );
+}

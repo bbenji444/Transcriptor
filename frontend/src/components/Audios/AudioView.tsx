@@ -20,6 +20,19 @@
  * F5: «Generar reporte» junto a «Volver a analizar» (`ReportButton`, PDF o
  * HTML); se prende con el audio listo y, si no, dice por qué.
  *
+ * F7: si el análisis lo hizo la IA, una banda «Tema de la conversación»
+ * (`SubjectCard`) entre el encabezado y el texto; tocar un lugar o una hora
+ * lleva el audio y el texto a ese momento. En el texto, cada hablante con su
+ * papel según la IA. A un lado, los temas que vio la IA y sus posibles claves
+ * (con «Agregar al diccionario» a quien puede volver a analizar).
+ *
+ * F7: «Volver a transcribir» después de «Volver a analizar» (la dueña o un
+ * superusuario, con el audio listo y su archivo): pregunta antes
+ * (`RetranscribeDialog`, con el costo o «no se cobra»). Mientras tanto se
+ * avisa y se sigue viendo la transcripción anterior; si falla, se dice y
+ * se conserva. En «Datos», los motores con su nombre y el del análisis.
+ * Mientras carga, la silueta del audio (`AudioSkeleton`), no «Cargando…».
+ *
  * No hace: no sube audios ni decide a dónde se va al borrar (`onDeleted`).
  */
 import { type CSSProperties, useCallback, useId, useRef, useState } from 'react';
@@ -30,6 +43,7 @@ import {
   useAudioLimits,
   useDeleteAudio,
   useIsSuperuser,
+  useRetranscribeAudio,
   useRetryAudio,
 } from '../../hooks/useAudios';
 import { useCases } from '../../hooks/useCases';
@@ -38,6 +52,7 @@ import { ApiError } from '../../services/http';
 import { useLiveStore } from '../../store/live';
 import { INTEREST_TONE, isReanalyzing } from '../../ui/analysis';
 import {
+  engineLabel,
   formatDate,
   formatSeconds,
   formatSize,
@@ -48,22 +63,20 @@ import {
   statusLabel,
 } from '../../ui/audios';
 import { formatMexicoCity } from '../../ui/dates';
+import { profilesBySpeaker } from '../../ui/insight';
 import { audioHref, caseHref } from '../../ui/route';
-import {
-  ANALYSIS_TEXTS,
-  AUDIO_TEXTS,
-  COMMON_TEXTS,
-  REPORT_TEXTS,
-  TRANSCRIBE_TEXTS,
-} from '../../ui/texts';
+import { ANALYSIS_TEXTS, AUDIO_TEXTS, REPORT_TEXTS, TRANSCRIBE_TEXTS } from '../../ui/texts';
 import { ConfirmDelete } from '../ConfirmDelete';
 import { ReportButton } from '../Reports/ReportButton';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { Icon } from '../ui/Icon';
 import { AnalysisPanel } from './AnalysisPanel';
+import { AudioSkeleton } from './AudioSkeleton';
 import { MoveDialog, RenameDialog } from './AudioDialogs';
 import { AudioPlayback, type PlaybackHandle } from './AudioPlayback';
+import { RetranscribeDialog } from './RetranscribeDialog';
+import { SubjectCard } from './SubjectCard';
 
 /** Lo que dice el renglón «Costo» según en qué va el audio. */
 function costText(audio: Audio, status: AudioStatus): string {
@@ -105,12 +118,16 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
   const retry = useRetryAudio();
   const remove = useDeleteAudio();
   const analyze = useAnalyzeAudio();
+  const retranscribe = useRetranscribeAudio();
   const superuser = useIsSuperuser();
   const live = useLiveStore((state) => state.stages[id]);
-  const [dialog, setDialog] = useState<'rename' | 'move' | null>(null);
+  const [dialog, setDialog] = useState<'rename' | 'move' | 'retranscribe' | null>(null);
   const playback = useRef<PlaybackHandle>(null);
   const jump = useCallback((finding: Finding) => {
     playback.current?.jumpTo(finding.segment, finding.seconds);
+  }, []);
+  const jumpTo = useCallback((segment: number, seconds: number) => {
+    playback.current?.jumpTo(segment, seconds);
   }, []);
 
   const closeButton = onClose && (
@@ -125,21 +142,23 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
     </button>
   );
 
+  if (!detail.data && !detail.error) {
+    return (
+      <section className="hud-panel tr-result tr-result--carga">
+        <AudioSkeleton kind="view" />
+        {closeButton}
+      </section>
+    );
+  }
+
   if (!detail.data) {
     const missing =
       detail.error instanceof ApiError &&
       (detail.error.status === 404 || detail.error.status === 403);
     return (
-      <section className="hud-panel tr-result tr-result--aviso" aria-busy={detail.isPending}>
-        <p
-          role={detail.error ? 'alert' : 'status'}
-          className={detail.error ? 'tr-error' : undefined}
-        >
-          {detail.error
-            ? missing
-              ? AUDIO_TEXTS.notFound
-              : detail.error.message
-            : COMMON_TEXTS.loading}
+      <section className="hud-panel tr-result tr-result--aviso">
+        <p role="alert" className="tr-error">
+          {missing ? AUDIO_TEXTS.notFound : detail.error.message}
         </p>
         {closeButton}
       </section>
@@ -152,11 +171,15 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
   const speakerCount = new Set(segments.map((segment) => segment.speaker)).size;
   const canRetry = audio.mine && status === 'failed' && audio.playable;
   const reanalyzing = isReanalyzing(audio, live);
+  const profiles = profilesBySpeaker(analysis?.insight ?? null);
   const canReanalyze = status === 'done' && (audio.mine || superuser);
   const reanalyze = () => {
     analyze.mutate(audio.id);
   };
-  const actionError = retry.error ?? remove.error ?? analyze.error;
+  const canRetranscribe =
+    status === 'done' && audio.playable && !audio.redoPending && (audio.mine || superuser);
+  const engineToday = engineLabel(limits.data?.engine ?? '') || AUDIO_TEXTS.engineToday;
+  const actionError = retry.error ?? remove.error ?? analyze.error ?? retranscribe.error;
 
   return (
     <article
@@ -217,6 +240,22 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
             >
               <Icon name="refresh" />
               {reanalyzing ? ANALYSIS_TEXTS.analyzing : ANALYSIS_TEXTS.reanalyze}
+            </HudButton>
+          )}
+          {canRetranscribe && (
+            <HudButton
+              size="sm"
+              variant="ghost"
+              className="tr-btn"
+              aria-label={AUDIO_TEXTS.retranscribeLabel(audio.name)}
+              title={AUDIO_TEXTS.retranscribeBody(engineToday)}
+              disabled={retranscribe.isPending}
+              onClick={() => {
+                setDialog('retranscribe');
+              }}
+            >
+              <Icon name="record_voice_over" />
+              {AUDIO_TEXTS.retranscribe}
             </HudButton>
           )}
           <ReportButton
@@ -300,11 +339,27 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
           </div>
         </div>
       )}
+      {audio.redoPending && (
+        <p className="tr-banner tr-banner--rehacer" role="status">
+          <span aria-hidden="true" className="hud-radar tr-q-radar" />
+          <span>{AUDIO_TEXTS.redoBanner(engineToday)}</span>
+        </p>
+      )}
+      {status === 'done' && audio.error && (
+        <div className="tr-banner tr-banner--falla" role="status">
+          <Icon name="warning" />
+          <span>{AUDIO_TEXTS.redoFailed(audio.error)}</span>
+        </div>
+      )}
       {actionError && (
         <p role="alert" className="tr-banner tr-banner--falla">
           <Icon name="warning" />
           <span>{actionError.message}</span>
         </p>
+      )}
+
+      {analysis?.insight && !reanalyzing && (
+        <SubjectCard insight={analysis.insight} engine={analysis.summaryEngine} onJump={jumpTo} />
       )}
 
       <div className="tr-body">
@@ -315,6 +370,8 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
           status={status}
           retentionDays={limits.data?.retentionDays}
           findings={analysis?.findings}
+          profiles={profiles}
+          redoPending={audio.redoPending}
         />
         <aside className="tr-side" aria-label={AUDIO_TEXTS.sideLabel}>
           <AnalysisPanel
@@ -326,12 +383,18 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
             requesting={analyze.isPending}
             onReanalyze={reanalyze}
             onJump={jump}
+            onJumpTo={jumpTo}
+            canAddSuggestions={canReanalyze}
           />
           <div className="tr-side-block">
             <p className="hud-kicker">{AUDIO_TEXTS.dataTitle}</p>
             <dl className="tr-datos">
               <Datum label={AUDIO_TEXTS.duration} value={formatSeconds(audio.durationSeconds)} />
-              <Datum label={AUDIO_TEXTS.engine} value={audio.engine} />
+              <Datum label={AUDIO_TEXTS.engine} value={engineLabel(audio.engine) || audio.engine} />
+              <Datum
+                label={AUDIO_TEXTS.analysisEngine}
+                value={analysis ? engineLabel(analysis.summaryEngine) : ''}
+              />
               <Datum
                 label={AUDIO_TEXTS.language}
                 value={audio.language ? languageName(audio.language) : ''}
@@ -365,6 +428,24 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
       {dialog === 'rename' && (
         <RenameDialog
           audio={audio}
+          onClose={() => {
+            setDialog(null);
+          }}
+        />
+      )}
+      {dialog === 'retranscribe' && (
+        <RetranscribeDialog
+          engine={limits.data?.engine ?? ''}
+          cost={audio.cost}
+          free={superuser && !audio.mine}
+          pending={retranscribe.isPending}
+          onConfirm={() => {
+            retranscribe.mutate(audio.id, {
+              onSettled: () => {
+                setDialog(null);
+              },
+            });
+          }}
           onClose={() => {
             setDialog(null);
           }}

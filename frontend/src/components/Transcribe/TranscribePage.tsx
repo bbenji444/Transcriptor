@@ -2,7 +2,7 @@
  * «Transcribir» (maqueta aprobada el 09/12/2026): arriba, la zona para
  * soltar o elegir audios con lo que está por subir (`StagedFiles`) y, a un
  * lado, «En proceso» (`QueuePanel`); abajo, el resultado abierto
- * (`AudioView`).
+ * (`AudioView`) o, si no hay ninguno, su silueta quieta con una frase.
  *
  * Un archivo soltado fuera de la zona no se abre en el navegador (eso
  * saldría de la página y cortaría las subidas): toda la página lo ignora.
@@ -96,7 +96,17 @@ export function TranscribePage() {
       </div>
       <section ref={result} aria-label={TRANSCRIBE_TEXTS.resultTitle} className="tr-result-zona">
         {selectedId === null ? (
-          <p className="hud-empty tr-result-vacio">{TRANSCRIBE_TEXTS.resultEmpty}</p>
+          // F7 (3.9): sin audio abierto, la silueta quieta de un resultado
+          // (la onda y tres renglones) con la frase encima.
+          <div className="tr-result-vacio">
+            <div aria-hidden="true" className="tr-vacio-silueta">
+              <span className="tr-vacio-onda" />
+              <span />
+              <span />
+              <span />
+            </div>
+            <p>{TRANSCRIBE_TEXTS.resultEmpty}</p>
+          </div>
         ) : (
           <AudioView key={selectedId} id={selectedId} onClose={close} onDeleted={close} />
         )}
