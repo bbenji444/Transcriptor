@@ -60,16 +60,24 @@ afterEach(() => {
   cleanup();
 });
 
-function renderBlock(canAdd: boolean, onReanalyze = vi.fn(), onJump = vi.fn()) {
-  render(
+function renderBlock(canAdd: boolean, onReanalyze = vi.fn(), onJump = vi.fn(), busy = false) {
+  const block = (isBusy: boolean) => (
     <CodeSuggestionsBlock
       suggestions={[SUGGESTION]}
       canAdd={canAdd}
+      busy={isBusy}
       onJump={onJump}
       onReanalyze={onReanalyze}
-    />,
+    />
   );
-  return { onReanalyze, onJump };
+  const { rerender } = render(block(busy));
+  return {
+    onReanalyze,
+    onJump,
+    setBusy: (isBusy: boolean) => {
+      rerender(block(isBusy));
+    },
+  };
 }
 
 describe('CodeSuggestionsBlock', () => {
@@ -119,5 +127,21 @@ describe('CodeSuggestionsBlock', () => {
     expect(screen.queryByRole('button', { name: /al diccionario/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Volver a analizar' }));
     expect(onReanalyze).toHaveBeenCalledOnce();
+  });
+
+  it('mientras se vuelve a analizar el botón se apaga y no pide otra vez', () => {
+    added.mutate.mockImplementation((_variables: unknown, options: { onSuccess: () => void }) => {
+      options.onSuccess();
+    });
+    const { onReanalyze, setBusy } = renderBlock(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar «las muchachas» al diccionario' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
+
+    setBusy(true);
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Analizando…' });
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(onReanalyze).not.toHaveBeenCalled();
   });
 });

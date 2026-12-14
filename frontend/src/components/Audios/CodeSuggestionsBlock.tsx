@@ -6,7 +6,9 @@
  * diccionario», que abre `AddSuggestionDialog`.
  *
  * Al agregarla, el renglón lo dice («Agregada a “Narcotráfico”…») con una
- * palomita y ofrece «Volver a analizar», para que se marque en este audio.
+ * palomita y ofrece «Volver a analizar», para que se marque en este audio;
+ * mientras se pide o corre el análisis (`busy`), ese botón se apaga y dice
+ * «Analizando…», como el principal.
  * Lo agregado se recuerda mientras el bloque está abierto (un conjunto de
  * términos).
  *
@@ -27,6 +29,8 @@ interface CodeSuggestionsBlockProps {
   suggestions: readonly AiTopic[];
   /** Solo quien puede volver a analizar: la dueña o un superusuario. */
   canAdd: boolean;
+  /** Se está pidiendo o corriendo «Volver a analizar»: no se pide otra vez. */
+  busy: boolean;
   onJump: (segment: number, seconds: number) => void;
   onReanalyze: () => void;
 }
@@ -34,6 +38,7 @@ interface CodeSuggestionsBlockProps {
 export function CodeSuggestionsBlock({
   suggestions,
   canAdd,
+  busy,
   onJump,
   onReanalyze,
 }: CodeSuggestionsBlockProps) {
@@ -100,9 +105,9 @@ export function CodeSuggestionsBlock({
                     <Icon name="check_circle" className="tr-pop" />
                     <span>{INSIGHT_TEXTS.added(topicName)}</span>
                   </p>
-                  <HudButton size="sm" className="tr-btn" onClick={onReanalyze}>
+                  <HudButton size="sm" className="tr-btn" disabled={busy} onClick={onReanalyze}>
                     <Icon name="refresh" />
-                    {ANALYSIS_TEXTS.reanalyze}
+                    {busy ? ANALYSIS_TEXTS.analyzing : ANALYSIS_TEXTS.reanalyze}
                   </HudButton>
                 </div>
               )}
