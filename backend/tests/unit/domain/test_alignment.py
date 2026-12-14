@@ -196,6 +196,27 @@ def test_tramo_que_falta_en_el_texto_se_conserva_del_diarize() -> None:
     assert result.orphan_words == 5
 
 
+def test_frase_saltada_junto_a_un_reemplazo_se_conserva_en_su_lugar() -> None:
+    # El texto se saltó la frase de B y además escribió «Ándale» donde el
+    # diarize oyó «Órale»: el diff da un solo «replace» de 10 contra 1.
+    phrases = [
+        Segment("A", 0.0, 1.0, "Ya llegó el pollo."),
+        Segment("B", 1.2, 4.0, "Llegaron diez kilos a la bodega de la colonia Industrial."),
+        Segment("A", 4.5, 6.0, "Órale, nos vemos a las seis."),
+    ]
+    text = words("Ya", "llegó", "el", "pollo.", "Ándale,", "nos", "vemos", "a", "las", "seis.")
+
+    result = merge_hybrid(phrases, text)
+
+    assert texts(result) == [
+        ("A", "Ya llegó el pollo."),
+        ("B", "Llegaron diez kilos a la bodega de la colonia Industrial."),
+        ("A", "Ándale, nos vemos a las seis."),
+    ]
+    assert result.orphan_words == 10
+    assert result.matched_ratio == pytest.approx(10 / 20)
+
+
 def test_borrado_corto_se_descarta() -> None:
     result = merge_hybrid(
         PHRASES,
