@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { createRef } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { Audio, Finding, Segment } from '../../services/audios';
+import { type Audio, type Finding, NOT_EDITED, type Segment } from '../../services/audios';
 import { AudioPlayback, type PlaybackHandle } from './AudioPlayback';
 
 const AUDIO: Audio = {
@@ -44,9 +44,9 @@ const AUDIO: Audio = {
 };
 
 const SEGMENTS: Segment[] = [
-  { speaker: 'A', start: 0, end: 2, text: 'Bueno.', doubts: [] },
-  { speaker: 'B', start: 2.5, end: 6, text: '¿Ya está?', doubts: [] },
-  { speaker: 'A', start: 20, end: 25, text: 'El jueves.', doubts: [] },
+  { speaker: 'A', start: 0, end: 2, text: 'Bueno.', doubts: [], ...NOT_EDITED },
+  { speaker: 'B', start: 2.5, end: 6, text: '¿Ya está?', doubts: [], ...NOT_EDITED },
+  { speaker: 'A', start: 20, end: 25, text: 'El jueves.', doubts: [], ...NOT_EDITED },
 ];
 
 const FINDING: Finding = {
@@ -175,7 +175,14 @@ describe('AudioPlayback', () => {
       <AudioPlayback
         audio={AUDIO}
         segments={[
-          { speaker: 'A', start: 20, end: 25, text: 'El jueves llega el pollo.', doubts: [] },
+          {
+            speaker: 'A',
+            start: 20,
+            end: 25,
+            text: 'El jueves llega el pollo.',
+            doubts: [],
+            ...NOT_EDITED,
+          },
         ]}
         status="done"
         retentionDays={90}
@@ -215,9 +222,9 @@ describe('AudioPlayback', () => {
 
   it('F7: si sigue hablando el mismo, el renglón no repite su nombre', () => {
     renderDone(AUDIO, [
-      { speaker: 'A', start: 0, end: 2, text: 'Bueno.', doubts: [] },
-      { speaker: 'A', start: 2, end: 4, text: '¿Me oyes?', doubts: [] },
-      { speaker: 'B', start: 4, end: 6, text: 'Sí.', doubts: [] },
+      { speaker: 'A', start: 0, end: 2, text: 'Bueno.', doubts: [], ...NOT_EDITED },
+      { speaker: 'A', start: 2, end: 4, text: '¿Me oyes?', doubts: [], ...NOT_EDITED },
+      { speaker: 'B', start: 4, end: 6, text: 'Sí.', doubts: [], ...NOT_EDITED },
     ]);
     expect(rows()[0]?.className).toBe('tr-seg');
     expect(rows()[1]?.className).toBe('tr-seg tr-seg--sigue');
@@ -270,6 +277,7 @@ describe('AudioPlayback', () => {
               { start: 3, end: 9, probability: 0.42 },
               { start: 19, end: 24, probability: 0.3 },
             ],
+            ...NOT_EDITED,
           },
         ]}
         status="done"
@@ -289,9 +297,9 @@ describe('AudioPlayback', () => {
 
   it('F7: la tira de turnos junta los renglones seguidos del mismo hablante', () => {
     const { container } = renderDone(AUDIO, [
-      { speaker: 'A', start: 0, end: 3, text: 'Uno.', doubts: [] },
-      { speaker: 'A', start: 3, end: 6, text: 'Dos.', doubts: [] },
-      { speaker: 'B', start: 15, end: 30, text: 'Tres.', doubts: [] },
+      { speaker: 'A', start: 0, end: 3, text: 'Uno.', doubts: [], ...NOT_EDITED },
+      { speaker: 'A', start: 3, end: 6, text: 'Dos.', doubts: [], ...NOT_EDITED },
+      { speaker: 'B', start: 15, end: 30, text: 'Tres.', doubts: [], ...NOT_EDITED },
     ]);
     const turns = container.querySelectorAll('.tr-turnos i');
     expect(turns).toHaveLength(2);

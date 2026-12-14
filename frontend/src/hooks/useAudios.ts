@@ -2,7 +2,8 @@
  * Los audios con TanStack Query (F3): los límites de subida, la lista por
  * páginas, la cola «En proceso», un audio con su texto, y renombrar, mover,
  * reintentar, borrar y subir. F4: su análisis y «Volver a analizar» (uno o
- * todos). F7: «Volver a transcribir».
+ * todos). F7: «Volver a transcribir»; y (parte 2) corregir a mano un
+ * renglón y restaurar su original.
  *
  * Las llaves empiezan con `AUDIOS_KEY` (`liveKeys.ts`): cada aviso en vivo
  * de un audio las vuelve a pedir, así la cola avanza sola. Quien ve una
@@ -28,15 +29,21 @@ import {
   analyzeAllAudios,
   analyzeAudio,
   type Audio,
+  type AudioDetail,
   type AudioFilters,
   type AudioPatch,
+  changedSegment,
+  type CorrectedSegment,
   deleteAudio,
+  editSegment,
   getAudio,
   getAudioLimits,
   listAudios,
   MAX_PAGE,
+  restoreSegment,
   retranscribeAudio,
   retryAudio,
+  type SegmentEditInput,
   updateAudio,
 } from '../services/audios';
 import type { Me } from '../services/auth';
@@ -199,6 +206,70 @@ export function useRetranscribeAudio() {
   return useMutation({
     mutationFn: (id: number) => retranscribeAudio(id),
     onSuccess: () => refreshAudios(client),
+  });
+}
+
+/**
+ * Pone en lo ya cargado el renglón como quedó, sin esperar a volver a
+ * pedir el audio: la pantalla sale del modo edición con el texto nuevo y
+ * avisa que el análisis se está actualizando (`analysisRequested`).
+ */
+function applyCorrection(client: QueryClient, id: number, result: CorrectedSegment): void {
+  client.setQueryData<AudioDetail>([AUDIOS_KEY, 'detail', id], (detail) => {
+    if (!detail || result.position >= detail.segments.length) return detail;
+    const before = detail.segments[result.position];
+    const segments = detail.segments.map((segment, index) =>
+      index === result.position ? result.segment : segment,
+    );
+    // La cuenta que avisa al volver a transcribir sigue al renglón.
+    const delta = Number(result.segment.edited) - Number(before?.edited ?? false);
+    return {
+      ...detail,
+      segments,
+      editedSegments: Math.max(0, detail.editedSegments + delta),
+      audio: {
+        ...detail.audio,
+        analysisRequested: detail.audio.analysisRequested || result.analysisPending,
+      },
+    };
+  });
+}
+
+/** Lo que se manda al corregir un renglón. */
+export interface SegmentEditRequest {
+  position: number;
+  input: SegmentEditInput;
+}
+
+/**
+ * Corrige a mano un renglón del audio (F7, parte 2). Al salir bien pone el
+ * renglón en lo cargado y vuelve a pedir el audio (el análisis se rehace);
+ * si alguien más lo cambió (`segment_changed`) también lo vuelve a pedir,
+ * para que la pantalla tenga lo que dice ahora.
+ */
+export function useEditSegment(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ position, input }: SegmentEditRequest) => editSegment(id, position, input),
+    onSuccess: (result) => {
+      applyCorrection(client, id, result);
+      return refreshAudios(client);
+    },
+    onError: (error) => {
+      if (changedSegment(error)) void refreshAudios(client);
+    },
+  });
+}
+
+/** Regresa un renglón a lo que escribió la máquina (F7, parte 2). */
+export function useRestoreSegment(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (position: number) => restoreSegment(id, position),
+    onSuccess: (result) => {
+      applyCorrection(client, id, result);
+      return refreshAudios(client);
+    },
   });
 }
 

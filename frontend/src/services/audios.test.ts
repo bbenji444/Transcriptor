@@ -4,7 +4,8 @@
  * en el encabezado `X-Audio-Name`, nunca en la dirección) y, desde la F4,
  * el análisis, el filtro por interés y «Volver a analizar». F7: lo que dijo
  * la IA (leído con tolerancia), las palabras dudosas, el motor de hoy y
- * «Volver a transcribir».
+ * «Volver a transcribir»; y (parte 2) corregir a mano un renglón y
+ * restaurar su original.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,18 +14,22 @@ import {
   analyzeAllAudios,
   analyzeAudio,
   type AudioFilters,
+  changedSegment,
   deleteAudio,
+  editSegment,
   getAudio,
   getAudioLimits,
   listAudios,
   listUrl,
   MAX_PAGE,
+  NOT_EDITED,
   parseAnalysis,
   parseAudio,
   parseDoubt,
   parseFinding,
   parseInsight,
   parseSegment,
+  restoreSegment,
   retranscribeAudio,
   retryAudio,
   updateAudio,
@@ -342,7 +347,7 @@ describe('palabras dudosas', () => {
   const SEGMENT = { speaker: 'A', start: 0.54, end: 2.54, text: 'Bueno, ¿qué onda, Chuy?' };
 
   it('un renglón sin doubts (de antes de la F7) queda con la lista vacía', () => {
-    expect(parseSegment(SEGMENT)).toEqual({ ...SEGMENT, doubts: [] });
+    expect(parseSegment(SEGMENT)).toEqual({ ...SEGMENT, doubts: [], ...NOT_EDITED });
   });
 
   it('lee las dudas y salta las que no cuadran', () => {
@@ -427,7 +432,10 @@ describe('llamadas', () => {
     });
     const detail = await getAudio(7);
     expect(sent(spy).url).toBe(apiUrl('audios/7'));
-    expect(detail.segments).toEqual([{ speaker: 'A', start: 0, end: 2, text: 'Hola', doubts: [] }]);
+    expect(detail.segments).toEqual([
+      { speaker: 'A', start: 0, end: 2, text: 'Hola', doubts: [], ...NOT_EDITED },
+    ]);
+    expect(detail).toMatchObject({ editedSegments: 0, canEdit: false });
     expect(detail.analysis).toBeNull();
   });
 
@@ -502,6 +510,93 @@ describe('llamadas', () => {
       message: 'No te alcanzan los créditos.',
       status: 409,
     });
+  });
+});
+
+describe('corrección a mano (F7, parte 2)', () => {
+  const EDITED = {
+    speaker: 'B',
+    start: 2,
+    end: 4,
+    text: '¿Ya llegó el pollo?',
+    doubts: [],
+    edited: true,
+    editedBy: 'Ana López',
+    editedAt: '2026-12-14T19:05:00Z',
+    originalText: '¿Ya llegó el polo?',
+    originalSpeaker: 'A',
+  };
+
+  it('un renglón corregido trae quién, cuándo y lo de la máquina', () => {
+    expect(parseSegment(EDITED)).toEqual(EDITED);
+  });
+
+  it('uno sin corregir (o de un servidor de antes) queda sin corrección', () => {
+    expect(parseSegment({ ...EDITED, edited: false })).toMatchObject(NOT_EDITED);
+    expect(parseSegment({ ...EDITED, edited: 'sí' }).edited).toBe(false);
+  });
+
+  it('un dato de la corrección con mala forma queda vacío, sin romper el renglón', () => {
+    expect(parseSegment({ ...EDITED, editedBy: 3, editedAt: 5, originalText: null })).toMatchObject(
+      { edited: true, editedBy: null, editedAt: null, originalText: null },
+    );
+  });
+
+  it('el detalle dice cuántos renglones se corrigieron y si se puede corregir', async () => {
+    reply({ audio: { ...AUDIO, editedSegments: 2, canEdit: true }, segments: [EDITED] });
+    const detail = await getAudio(7);
+    expect(detail).toMatchObject({ editedSegments: 2, canEdit: true });
+    expect(detail.segments[0]?.edited).toBe(true);
+  });
+
+  it('corregir manda PATCH al renglón con el texto de la pantalla', async () => {
+    const spy = reply({ ...EDITED, position: 3, analysisPending: true });
+    const result = await editSegment(7, 3, { text: '¿Ya llegó el pollo?', baseText: 'x' });
+    expect(sent(spy)).toEqual({
+      url: apiUrl('audios/7/segments/3'),
+      method: 'PATCH',
+      body: { text: '¿Ya llegó el pollo?', baseText: 'x' },
+    });
+    expect(result).toEqual({ position: 3, segment: EDITED, analysisPending: true });
+  });
+
+  it('restaurar manda POST a …/restore', async () => {
+    const spy = reply({ ...EDITED, ...NOT_EDITED, position: 0, analysisPending: true });
+    const result = await restoreSegment(7, 0);
+    expect(sent(spy)).toEqual({
+      url: apiUrl('audios/7/segments/0/restore'),
+      method: 'POST',
+      body: undefined,
+    });
+    expect(result.segment.edited).toBe(false);
+  });
+
+  it('una respuesta sin su número de renglón no se acepta', async () => {
+    reply({ ...EDITED, analysisPending: true });
+    await expect(restoreSegment(7, 0)).rejects.toMatchObject({ code: 'bad_format' });
+  });
+
+  it('si alguien más lo cambió, dice lo que dice ahora', async () => {
+    reply(
+      {
+        error: {
+          code: 'segment_changed',
+          message: 'Alguien más cambió este renglón mientras lo editabas.',
+          details: { current_text: 'Ya cambió.', current_speaker: 'B' },
+        },
+      },
+      409,
+    );
+    const error: unknown = await editSegment(7, 0, { text: 'Mío', baseText: 'Antes' }).catch(
+      (caught: unknown) => caught,
+    );
+    expect(changedSegment(error)).toEqual({ text: 'Ya cambió.', speaker: 'B' });
+    expect(changedSegment(new ApiError('Ocupado', 'audio_busy', {}, 409))).toBeNull();
+    expect(changedSegment(new ApiError('x', 'segment_changed', {}, 409))).toBeNull();
+    expect(
+      changedSegment(new ApiError('x', 'segment_changed', { current_text: 'y' }, 409)),
+    ).toEqual({ text: 'y', speaker: null });
+    expect(changedSegment(new Error('x'))).toBeNull();
   });
 });
 
