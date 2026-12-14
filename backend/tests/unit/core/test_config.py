@@ -1,4 +1,4 @@
-"""La configuración de OpenAI (F7): sin llave o con audios de más de 60 minutos no arranca."""
+"""La configuración de OpenAI (F7): sin llave (motor o análisis) o más de 60 min no arranca."""
 
 from typing import Any
 
@@ -12,7 +12,11 @@ FAKE_KEY = "llave-de-prueba-de-openai"
 
 def settings(**values: Any) -> Settings:
     # Explícito: el .env de la máquina puede pedir otro motor o traer llaves.
-    base: dict[str, Any] = {"transcriber": "fixture", "openai_api_key": None}
+    base: dict[str, Any] = {
+        "transcriber": "fixture",
+        "summarizer": "extractive",
+        "openai_api_key": None,
+    }
     return Settings(postgres_password="x", auth_mode="dev", **{**base, **values})
 
 
@@ -24,6 +28,16 @@ def test_openai_sin_llave_no_arranca() -> None:
     configured = settings(transcriber="openai", openai_api_key=FAKE_KEY)
     assert configured.openai_transcribe_mode == "hybrid"
     assert configured.transcription_hints is True
+    # El análisis con IA también la pide.
+    with pytest.raises(ValidationError, match="SUMMARIZER=openai necesita OPENAI_API_KEY"):
+        settings(summarizer="openai")
+    analysis = settings(summarizer="openai", openai_api_key=FAKE_KEY)
+    assert (analysis.openai_analysis_model, analysis.openai_analysis_effort) == (
+        "gpt-6-luna",
+        "low",
+    )
+    with pytest.raises(ValidationError):
+        settings(summarizer="openai", openai_api_key=FAKE_KEY, openai_analysis_effort="max")
 
 
 def test_openai_con_mas_de_60_minutos_no_arranca() -> None:

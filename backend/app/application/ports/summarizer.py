@@ -7,7 +7,10 @@ Los adaptadores viven en ``app/adapters/analysis/`` y se eligen con
   más hallazgos (siempre disponible, no sale de la máquina);
 - ``claude``: Claude por su API (el texto sale de la red: requiere llave y
   la aprobación de Benji, CLAUDE.md §2.6);
-- ``ollama``: un modelo en la propia máquina.
+- ``ollama``: un modelo en la propia máquina;
+- ``openai`` (F7): el resumen lo da el analista con IA (puerto
+  ``CallAnalyst``), junto con el resto de su análisis; este puerto queda
+  con el resumen sin IA como respaldo.
 
 No hace: no busca palabras ni calcula el nivel (``domain/analysis.py``).
 """

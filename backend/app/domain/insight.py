@@ -1,0 +1,434 @@
+"""Lo que la IA dice de una llamada, ya revisado contra el texto (F7, ADR-0007).
+
+La IA propone (``Proposed*``, tal como llega: sus renglones empiezan en 1);
+aquí se descarta lo que no está en la transcripción y queda lo que se guarda
+y se muestra (``AiInsight``: los renglones empiezan en 0, como los hallazgos).
+Es el «aterrizaje» que impide que la IA meta en el expediente algo que nadie
+dijo:
+
+- una cita tiene que estar palabra por palabra (sin acentos ni mayúsculas,
+  con ``phrase_found``) en el renglón que dice la IA o en uno vecino, porque
+  a veces se equivoca de renglón por uno;
+- el papel de un hablante solo vale si su letra existe en la transcripción,
+  y su apodo, si aparece en el texto;
+- un tema vale si su cita aterriza y su término está en la cita o en el
+  renglón;
+- una clave sugerida además no puede estar ya en el diccionario.
+
+Lo que no aterriza se cuenta en ``discarded`` para mostrarlo. Un hablante
+cuya cita no aterriza se conserva sin cita (y la cita cuenta como
+descartada). Lo repetido y lo que pasa de los topes se quita sin contarlo:
+no es algo que la IA haya inventado.
+
+No hace: no llama a la IA ni guarda nada.
+"""
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from enum import StrEnum
+
+from app.domain.analysis import InterestLabel
+from app.domain.dictionary import MAX_MEANING_CHARS, MAX_TERM_CHARS, MAX_TERM_WORDS
+from app.domain.transcription import Segment, normalize_words, phrase_found
+
+# La forma del JSON que se guarda en analyses.insight (migración 0004).
+INSIGHT_VERSION = 1
+# Topes de lo que se muestra (decisión de la F7): el título cabe en una línea
+# de la tarjeta del tema; lo demás, en un párrafo corto.
+MAX_SUBJECT_TITLE_CHARS = 80
+MAX_SUBJECT_DESCRIPTION_CHARS = 400
+MAX_ROLE_DESCRIPTION_CHARS = 120
+MAX_ALIAS_CHARS = 60
+MAX_REASON_CHARS = 300
+# El significado de un tema de la IA puede ser más largo que el de una clave
+# del diccionario (MAX_MEANING_CHARS): explica el contexto de la llamada.
+MAX_TOPIC_MEANING_CHARS = 300
+MAX_AI_TOPICS = 12
+MAX_CODE_SUGGESTIONS = 10
+MAX_MENTIONS = 10  # por lista (lugares, horas)
+MAX_QUOTE_WORDS = 40  # una cita más larga no es una cita
+QUOTE_NEIGHBORS = 1  # la IA a veces se equivoca de renglón por uno
+_ELLIPSIS = "…"
+
+
+class CrimeCategory(StrEnum):
+    """La categoría de la conversación o de un tema (la que propone la IA)."""
+
+    DRUG_TRAFFICKING = "drug_trafficking"
+    EXTORTION_KIDNAPPING = "extortion_kidnapping"
+    HOMICIDE_WEAPONS = "homicide_weapons"
+    LAUNDERING_FRAUD = "laundering_fraud"
+    FUEL_THEFT = "fuel_theft"
+    HUMAN_TRAFFICKING = "human_trafficking"
+    CORRUPTION = "corruption"
+    OTHER_CRIME = "other_crime"
+    NONE = "none"
+
+
+class SpeakerRole(StrEnum):
+    """El papel de una voz en la llamada."""
+
+    CALLER = "caller"
+    CALLEE = "callee"
+    PARTICIPANT = "participant"
+    UNKNOWN = "unknown"
+
+
+class Confidence(StrEnum):
+    """Qué tan segura está la IA de lo que dice."""
+
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+
+
+# --- Lo que propone la IA (tal como llega; «segment» empieza en 1) ---
+
+
+@dataclass(frozen=True, slots=True)
+class ProposedEvidence:
+    """Una cita que da la IA: el renglón (desde 1) y el texto copiado."""
+
+    segment: int
+    quote: str
+
+
+@dataclass(frozen=True, slots=True)
+class ProposedSpeaker:
+    """El papel de una voz según la IA."""
+
+    label: str
+    role: str
+    description: str
+    alias: str | None
+    alias_confidence: str
+    evidence: ProposedEvidence
+
+
+@dataclass(frozen=True, slots=True)
+class ProposedTopic:
+    """Un tema de interés o una clave sugerida (tienen la misma forma)."""
+
+    category: str
+    term: str
+    meaning: str
+    confidence: str
+    evidence: ProposedEvidence
+
+
+@dataclass(frozen=True, slots=True)
+class ProposedMention:
+    """Un lugar o una hora mencionados, con su renglón (desde 1)."""
+
+    text: str
+    segment: int
+
+
+@dataclass(frozen=True, slots=True)
+class ProposedInsight:
+    """Todo lo que propone la IA de una llamada, todavía sin revisar."""
+
+    subject_title: str
+    subject_description: str
+    category: str
+    ai_level: str
+    ai_level_reason: str
+    speakers: tuple[ProposedSpeaker, ...]
+    topics: tuple[ProposedTopic, ...]
+    code_suggestions: tuple[ProposedTopic, ...]
+    places: tuple[ProposedMention, ...]
+    times: tuple[ProposedMention, ...]
+
+
+# --- Lo que se guarda y se muestra («segment» empieza en 0, como los hallazgos) ---
+
+
+@dataclass(frozen=True, slots=True)
+class Evidence:
+    """Una cita que sí está en la transcripción.
+
+    Attributes:
+        segment: El renglón donde está (desde 0).
+        seconds: El inicio de ese renglón, para saltar ahí.
+        quote: La cita, como la copió la IA.
+    """
+
+    segment: int
+    seconds: float
+    quote: str
+
+
+@dataclass(frozen=True, slots=True)
+class ConversationSubject:
+    """El tema de la conversación: un título corto y una explicación."""
+
+    title: str
+    description: str
+
+
+@dataclass(frozen=True, slots=True)
+class SpeakerProfile:
+    """El papel de una voz, revisado (sin cita si la de la IA no aterrizó)."""
+
+    label: str
+    role: SpeakerRole
+    description: str
+    alias: str | None
+    alias_confidence: Confidence
+    evidence: Evidence | None
+
+
+@dataclass(frozen=True, slots=True)
+class AiTopic:
+    """Un tema de interés o una clave sugerida, con su cita revisada."""
+
+    category: CrimeCategory
+    term: str
+    meaning: str
+    confidence: Confidence
+    evidence: Evidence
+
+
+@dataclass(frozen=True, slots=True)
+class Mention:
+    """Un lugar o una hora que sí se dijeron, con su renglón (desde 0) y su segundo."""
+
+    text: str
+    segment: int
+    seconds: float
+
+
+@dataclass(frozen=True, slots=True)
+class AiInsight:
+    """Lo que la IA dijo de la llamada, ya revisado contra el texto.
+
+    Attributes:
+        version: La forma del JSON guardado (``INSIGHT_VERSION``).
+        subject: El tema de la conversación (título vacío si la IA no lo dijo).
+        category: La categoría principal.
+        ai_level: La valoración propia de la IA (misma escala que el nivel del
+            diccionario, otra fuente).
+        ai_level_reason: Por qué.
+        speakers: El papel de cada letra, en orden de letra.
+        topics: Los temas de interés, de lo más grave a lo menos.
+        code_suggestions: Posibles claves que no están en el diccionario.
+        places: Los lugares mencionados.
+        times: Las fechas u horas mencionadas.
+        discarded: Datos de la IA que no se pudieron aterrizar.
+    """
+
+    version: int
+    subject: ConversationSubject
+    category: CrimeCategory
+    ai_level: InterestLabel
+    ai_level_reason: str
+    speakers: tuple[SpeakerProfile, ...]
+    topics: tuple[AiTopic, ...]
+    code_suggestions: tuple[AiTopic, ...]
+    places: tuple[Mention, ...]
+    times: tuple[Mention, ...]
+    discarded: int
+
+
+def clip(text: str, limit: int) -> str:
+    """El texto en una línea, cortado en palabra con «…» si pasa del tope.
+
+    Args:
+        text: Lo que escribió la IA.
+        limit: Cuántas letras caben como máximo (con el «…»).
+
+    Returns:
+        El texto sin espacios repetidos ni en las orillas, de ``limit`` letras o menos.
+
+    Example:
+        >>> clip("  Entrega   de diez kilos en la bodega ", 20)
+        'Entrega de diez…'
+    """
+    clean = " ".join(text.split())
+    if len(clean) <= limit:
+        return clean
+    cut = clean.rfind(" ", 0, limit - 1)
+    if cut <= 0:
+        cut = limit - 1
+    return clean[:cut].rstrip() + _ELLIPSIS
+
+
+def _key(text: str) -> str:
+    return " ".join(normalize_words(text))
+
+
+class _Grounder:
+    """Revisa una propuesta contra los renglones y cuenta lo que descarta."""
+
+    def __init__(self, segments: Sequence[Segment]) -> None:
+        self.segments = segments
+        self.discarded = 0
+
+    def drop(self) -> None:
+        self.discarded += 1
+
+    def locate(self, evidence: ProposedEvidence) -> Evidence | None:
+        """La cita en su renglón o en uno vecino; ``None`` si no está o no es una cita."""
+        quote = evidence.quote
+        if not 1 <= len(normalize_words(quote)) <= MAX_QUOTE_WORDS:
+            return None
+        index = evidence.segment - 1
+        candidates = [index]
+        for distance in range(1, QUOTE_NEIGHBORS + 1):
+            candidates += [index - distance, index + distance]
+        for position in candidates:
+            if 0 <= position < len(self.segments) and phrase_found(
+                quote, self.segments[position].text
+            ):
+                return Evidence(position, self.segments[position].start, quote.strip())
+        return None
+
+    def category(self, value: str) -> CrimeCategory:
+        try:
+            return CrimeCategory(value)
+        except ValueError:
+            self.drop()
+            return CrimeCategory.OTHER_CRIME
+
+    def level(self, value: str) -> InterestLabel:
+        try:
+            return InterestLabel(value)
+        except ValueError:
+            self.drop()
+            return InterestLabel.NONE
+
+    def speakers(self, proposed: Iterable[ProposedSpeaker]) -> tuple[SpeakerProfile, ...]:
+        labels = {s.speaker for s in self.segments}
+        profiles: dict[str, SpeakerProfile] = {}
+        for speaker in proposed:
+            label = speaker.label.strip()
+            if label not in labels:
+                self.drop()
+                continue
+            if label in profiles:
+                continue
+            alias = " ".join((speaker.alias or "").split())[:MAX_ALIAS_CHARS].strip() or None
+            if alias is not None and not any(phrase_found(alias, s.text) for s in self.segments):
+                self.drop()
+                alias = None
+            evidence = self.locate(speaker.evidence)
+            if evidence is None:
+                self.drop()
+            profiles[label] = SpeakerProfile(
+                label=label,
+                role=_enum(SpeakerRole, speaker.role, SpeakerRole.UNKNOWN),
+                description=clip(speaker.description, MAX_ROLE_DESCRIPTION_CHARS),
+                alias=alias,
+                alias_confidence=_enum(Confidence, speaker.alias_confidence, Confidence.LOW),
+                evidence=evidence,
+            )
+        return tuple(profiles[label] for label in sorted(profiles))
+
+    def topics(self, proposed: Iterable[ProposedTopic], *, meaning_chars: int) -> list[AiTopic]:
+        """Los temas que aterrizan, sin repetir por (término, renglón), en el orden de la IA."""
+        topics: list[AiTopic] = []
+        seen: set[tuple[str, int]] = set()
+        for topic in proposed:
+            evidence = self.locate(topic.evidence)
+            term = " ".join(topic.term.split())
+            if evidence is None or not (
+                phrase_found(term, evidence.quote)
+                or phrase_found(term, self.segments[evidence.segment].text)
+            ):
+                self.drop()
+                continue
+            key = (_key(term), evidence.segment)
+            if key in seen:
+                continue
+            seen.add(key)
+            topics.append(
+                AiTopic(
+                    category=_enum(CrimeCategory, topic.category, CrimeCategory.OTHER_CRIME),
+                    term=term,
+                    meaning=clip(topic.meaning, meaning_chars),
+                    confidence=_enum(Confidence, topic.confidence, Confidence.LOW),
+                    evidence=evidence,
+                )
+            )
+        return topics
+
+    def suggestions(
+        self, proposed: Iterable[ProposedTopic], known_terms: Iterable[str]
+    ) -> tuple[AiTopic, ...]:
+        """Las claves sugeridas que aterrizan, no están en el diccionario y caben en él."""
+        known = {_key(term) for term in known_terms}
+        kept: list[AiTopic] = []
+        for topic in self.topics(proposed, meaning_chars=MAX_MEANING_CHARS):
+            if (
+                _key(topic.term) in known
+                or len(topic.term) > MAX_TERM_CHARS
+                or len(normalize_words(topic.term)) > MAX_TERM_WORDS
+            ):
+                self.drop()
+                continue
+            kept.append(topic)
+        return tuple(kept[:MAX_CODE_SUGGESTIONS])
+
+    def mentions(self, proposed: Iterable[ProposedMention]) -> tuple[Mention, ...]:
+        """Los lugares u horas que sí se dijeron, sin repetir, hasta ``MAX_MENTIONS``."""
+        mentions: list[Mention] = []
+        seen: set[tuple[str, int]] = set()
+        for mention in proposed:
+            evidence = self.locate(ProposedEvidence(mention.segment, mention.text))
+            if evidence is None:
+                self.drop()
+                continue
+            key = (_key(evidence.quote), evidence.segment)
+            if key in seen:
+                continue
+            seen.add(key)
+            mentions.append(Mention(evidence.quote, evidence.segment, evidence.seconds))
+        return tuple(mentions[:MAX_MENTIONS])
+
+
+def _enum[E: StrEnum](kind: type[E], value: str, default: E) -> E:
+    try:
+        return kind(value)
+    except ValueError:
+        return default
+
+
+def ground_insight(
+    proposal: ProposedInsight, segments: Sequence[Segment], known_terms: Iterable[str]
+) -> AiInsight:
+    """Revisa lo que propone la IA contra la transcripción (el «aterrizaje»).
+
+    Args:
+        proposal: Lo que respondió la IA.
+        segments: La transcripción que analizó, en orden.
+        known_terms: Las palabras del diccionario que aplican al audio (para no
+            sugerir las que ya están).
+
+    Returns:
+        Solo lo que está en el texto, con los topes aplicados y la cuenta de
+        lo descartado.
+    """
+    grounder = _Grounder(segments)
+    category = grounder.category(proposal.category)
+    ai_level = grounder.level(proposal.ai_level)
+    speakers = grounder.speakers(proposal.speakers)
+    topics = grounder.topics(proposal.topics, meaning_chars=MAX_TOPIC_MEANING_CHARS)
+    suggestions = grounder.suggestions(proposal.code_suggestions, known_terms)
+    places = grounder.mentions(proposal.places)
+    times = grounder.mentions(proposal.times)
+    return AiInsight(
+        version=INSIGHT_VERSION,
+        subject=ConversationSubject(
+            title=clip(proposal.subject_title, MAX_SUBJECT_TITLE_CHARS),
+            description=clip(proposal.subject_description, MAX_SUBJECT_DESCRIPTION_CHARS),
+        ),
+        category=category,
+        ai_level=ai_level,
+        ai_level_reason=clip(proposal.ai_level_reason, MAX_REASON_CHARS),
+        speakers=speakers,
+        topics=tuple(topics[:MAX_AI_TOPICS]),
+        code_suggestions=suggestions,
+        places=places,
+        times=times,
+        discarded=grounder.discarded,
+    )

@@ -1,0 +1,33 @@
+{
+ "object": "response",
+ "status": "completed",
+ "model": "gpt-6-luna",
+ "incomplete_details": null,
+ "store": false,
+ "output": [
+  {
+   "type": "reasoning",
+   "summary": []
+  },
+  {
+   "type": "message",
+   "role": "assistant",
+   "status": "completed",
+   "content": [
+    {
+     "type": "output_text",
+     "annotations": [],
+     "text": "{\"subject\": {\"title\": \"Coordinación de recepción y distribución de una sustancia aparentemente narcótica.\", \"description\": \"Los interlocutores hablan de la llegada de diez kilos a una bodega ubicada en la colonia Industrial.\"}, \"category\": \"drug_trafficking\", \"summary\": \"Los interlocutores hablan de la llegada de diez kilos a una bodega ubicada en la colonia Industrial. A pregunta si la mercancía está pura o requiere ser cortada, y B afirma que viene pura y que el patrón quiere que la repartan al día siguiente temprano. También coordinan vigilar la cercanía de una patrulla y acuerdan reunirse en la bodega a las seis. La conversación incluye una indicación de usar otra línea para tratar el asunto.\", \"speakers\": [{\"label\": \"A\", \"role\": \"callee\", \"description\": \"Interlocutor que pregunta por la mercancía, coordina vigilancia y acuerda la reunión.\", \"alias\": \"sweet\", \"alias_confidence\": \"low\", \"segment\": 3, \"quote\": \"¿qué honda, sweet?\"}, {\"label\": \"B\", \"role\": \"caller\", \"description\": \"Interlocutor que informa sobre la llegada, pureza y distribución de la mercancía.\", \"alias\": \"rey\", \"alias_confidence\": \"low\", \"segment\": 6, \"quote\": \"Ya, rey; llegaron diez kilos a la bodega de la colonia Industrial.\"}], \"topics\": [{\"category\": \"drug_trafficking\", \"term\": \"el pollo\", \"meaning\": \"Podría ser una clave para referirse a una persona, un cargamento o una sustancia; el contexto inmediato sugiere un vínculo con la mercancía, pero no permite determinarlo con certeza.\", \"confidence\": \"medium\", \"segment\": 4, \"quote\": \"Ya llegó el pollo.\"}, {\"category\": \"drug_trafficking\", \"term\": \"diez kilos\", \"meaning\": \"Cantidad de mercancía recibida; por el contexto de pureza, corte y distribución, probablemente se refiere a una sustancia narcótica.\", \"confidence\": \"high\", \"segment\": 6, \"quote\": \"rey; llegaron diez kilos a la bodega de la colonia Industrial.\"}, {\"category\": \"drug_trafficking\", \"term\": \"la merca\", \"meaning\": \"Jerga para mercancía; en este contexto probablemente se refiere a una droga, ya que se pregunta si está limpia o si deben cortarla.\", \"confidence\": \"high\", \"segment\": 8, \"quote\": \"¿y la merca viene limpia o la tienen que cortar?\"}, {\"category\": \"drug_trafficking\", \"term\": \"cortar\", \"meaning\": \"Podría referirse a mezclar o diluir una sustancia antes de distribuirla.\", \"confidence\": \"high\", \"segment\": 8, \"quote\": \"¿y la merca viene limpia o la tienen que cortar?\"}, {\"category\": \"drug_trafficking\", \"term\": \"repartan\", \"meaning\": \"Indicación de distribuir la mercancía entre distintos puntos o destinatarios.\", \"confidence\": \"high\", \"segment\": 9, \"quote\": \"Viene pura; el patrón quiere que la repartan mañana temprano,\"}, {\"category\": \"drug_trafficking\", \"term\": \"los verdes\", \"meaning\": \"Podría aludir a policías u otra autoridad, aunque la expresión por sí sola es ambigua.\", \"confidence\": \"medium\", \"segment\": 10, \"quote\": \"antes de que pasen los verdes.\"}, {\"category\": \"drug_trafficking\", \"term\": \"halcones\", \"meaning\": \"En este contexto, probablemente son personas que vigilan y avisan si se acerca una patrulla.\", \"confidence\": \"high\", \"segment\": 11, \"quote\": \"Manda los halcones a la esquina para que avisen si se acerca una patrulla.\"}, {\"category\": \"drug_trafficking\", \"term\": \"la otra línea\", \"meaning\": \"Posible línea telefónica alternativa para evitar hablar del asunto por el canal actual.\", \"confidence\": \"medium\", \"segment\": 13, \"quote\": \"mejor por la otra línea.\"}], \"code_suggestions\": [], \"ai_level\": \"high\", \"ai_level_reason\": \"Hablan de diez kilos de merca pura, de repartirla y de vigilar a la policía.\", \"places\": [{\"text\": \"bodega de la colonia Industrial\", \"segment\": 6}, {\"text\": \"esquina\", \"segment\": 11}], \"times\": [{\"text\": \"mañana temprano\", \"segment\": 9}, {\"text\": \"a las seis\", \"segment\": 16}]}"
+    }
+   ]
+  }
+ ],
+ "usage": {
+  "input_tokens": 766,
+  "output_tokens": 1184,
+  "output_tokens_details": {
+   "reasoning_tokens": 97
+  },
+  "total_tokens": 1950
+ }
+}

@@ -3,7 +3,8 @@
 Un proceso aparte de la API (especificación §5): la API solo deja el audio
 en la cola; aquí se transcribe con el motor de ``TRANSCRIBER`` (con las
 palabras del diccionario como pistas si ``TRANSCRIPTION_HINTS``), se cobra, se
-analiza con el diccionario y el resumen de ``SUMMARIZER`` y se avisa a la
+analiza con el diccionario y el resumen de ``SUMMARIZER`` (con ``openai``, la
+IA lee la llamada y propone tema, papeles y temas, F7) y se avisa a la
 pantalla. Así una transcripción larga (Whisper en CPU tarda
 minutos) nunca frena a la API.
 
@@ -35,7 +36,7 @@ import httpx2
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.adapters.analysis import build_summarizer
+from app.adapters.analysis import build_analyst, build_summarizer
 from app.adapters.analysis.extractive import ExtractiveSummarizer
 from app.adapters.cache.redis_changes import RedisChangeBus
 from app.adapters.persistence.audios_repository import PostgresAudioJobs
@@ -96,6 +97,7 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
                     dictionary,
                     build_summarizer(settings, client),
                     ExtractiveSummarizer(),
+                    analyst=build_analyst(settings, client),
                 ),
                 changes=RedisChangeBus(redis),
                 clock=_utc_now,

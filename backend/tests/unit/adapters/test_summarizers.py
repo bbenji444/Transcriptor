@@ -11,7 +11,7 @@ from typing import Any
 import httpx2
 import pytest
 
-from app.adapters.analysis import build_summarizer
+from app.adapters.analysis import build_analyst, build_summarizer
 from app.adapters.analysis.extractive import ExtractiveSummarizer
 from app.adapters.analysis.llm import (
     ANTHROPIC_VERSION,
@@ -19,6 +19,7 @@ from app.adapters.analysis.llm import (
     ClaudeSummarizer,
     OllamaSummarizer,
 )
+from app.adapters.analysis.openai import OpenAIAnalyst
 from app.adapters.analysis.prompt import MAX_TRANSCRIPT_CHARS, SYSTEM_PROMPT, user_prompt
 from app.application.ports.summarizer import SummaryInput
 from app.core.config import Settings
@@ -59,6 +60,7 @@ def settings(**values: Any) -> Settings:
         "anthropic_api_key": None,
         "assemblyai_api_key": None,
         "elevenlabs_api_key": None,
+        "openai_api_key": None,
     }
     return Settings(postgres_password="x", auth_mode="dev", **{**base, **values})
 
@@ -235,3 +237,27 @@ def test_elige_el_motor_de_la_configuracion() -> None:
 def test_claude_sin_llave_no_arranca() -> None:
     with pytest.raises(ValueError, match="ANTHROPIC_API_KEY"):
         settings(summarizer="claude")
+
+
+def test_build_summarizer_openai_da_extractivo() -> None:
+    client = client_with(lambda _: httpx2.Response(200))
+    configured = settings(summarizer="openai", openai_api_key=KEY)
+
+    # El resumen lo hace el analista; este es solo el respaldo.
+    assert isinstance(build_summarizer(configured, client), ExtractiveSummarizer)
+
+
+def test_build_analyst_solo_con_openai() -> None:
+    client = client_with(lambda _: httpx2.Response(200))
+
+    assert build_analyst(settings(), client) is None
+    assert build_analyst(settings(summarizer="claude", anthropic_api_key=KEY), client) is None
+    analyst = build_analyst(
+        settings(summarizer="openai", openai_api_key=KEY, openai_analysis_model="otro"), client
+    )
+    assert isinstance(analyst, OpenAIAnalyst)
+    assert analyst.name == "openai/otro"
+    # Si alguien arma la configuración sin validarla, tampoco arranca sin llave.
+    unchecked = Settings.model_construct(summarizer="openai", openai_api_key=None)
+    with pytest.raises(ValueError, match="OPENAI_API_KEY"):
+        build_analyst(unchecked, client)

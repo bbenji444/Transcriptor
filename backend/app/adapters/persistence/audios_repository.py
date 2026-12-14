@@ -17,11 +17,16 @@ no puede leer; se pide aparte, como el sistema, y solo el nombre.
 
 Cada cambio deja su registro en ``audit_log`` en la misma transacción.
 
+El análisis de la IA (``analyses.insight``) y las palabras dudosas
+(``transcript_segments.doubts``) van como JSONB (F7, migración 0004); su forma
+vive en ``insight_json.py``.
+
 No hace: no decide quién puede qué ni toca los archivos (casos de uso y
 ``AudioVault``).
 """
 
 import json
+import logging
 from collections.abc import Iterable, Sequence
 from datetime import datetime
 from typing import Any
@@ -30,6 +35,12 @@ from sqlalchemy import RowMapping, bindparam, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.adapters.persistence.access_scope import as_system
+from app.adapters.persistence.insight_json import (
+    doubts_from_json,
+    doubts_to_json,
+    insight_from_json,
+    insight_to_json,
+)
 from app.application.audit import AuditEntry
 from app.application.ports.audios import AudioFile, AudioFilter, ExpiredFile
 from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
@@ -44,6 +55,8 @@ from app.domain.audios import (
 )
 from app.domain.transcription import Segment, Transcript
 
+logger = logging.getLogger(__name__)
+
 ENTITY_AUDIO = "audios"
 # Lo que se busca por nombre: los comodines de LIKE se toman literales.
 _LIKE_ESCAPE = str.maketrans({"%": r"\%", "_": r"\_", "\\": r"\\"})
@@ -54,14 +67,17 @@ _AUDIT = text(
     "CAST(:ip AS inet))"
 )
 
-# El análisis (F4) se une a cada audio: la lista muestra su nivel y sus temas.
+# El análisis (F4) se une a cada audio: la lista muestra su nivel y sus temas,
+# y el título y la categoría de la IA (F7, sin índice: no se filtra por ellos).
 # La política de analyses deja leerlo si se ve su audio.
 _COLUMNS = """
     a.id, a.user_id, a.case_id, a.name, a.mime_type, a.size_bytes, a.duration_seconds,
     a.status, a.cost, a.engine, a.language, a.speakers, a.error, a.attempts,
     a.created_at, a.finished_at, a.purge_at, a.file_deleted_at, a.analysis_requested_at,
     an.level AS interest_level, an.label AS interest_label, an.topics AS interest_topics,
-    coalesce(an.finding_count, 0) AS finding_count
+    coalesce(an.finding_count, 0) AS finding_count,
+    coalesce(an.insight #>> '{subject,title}', '') AS subject,
+    an.insight ->> 'category' AS category
 """
 _FROM = "audios a LEFT JOIN analyses an ON an.audio_id = a.id"
 
@@ -102,7 +118,7 @@ _LIST = text(
 
 _ANALYSIS = text(
     """
-    SELECT level, label, summary, summary_engine, topics, analyzed_at
+    SELECT level, label, summary, summary_engine, topics, analyzed_at, insight
     FROM analyses WHERE audio_id = :id
     """
 )
@@ -136,7 +152,7 @@ _REQUEST_ANALYSIS_ALL = text(
 
 _SEGMENTS = text(
     """
-    SELECT speaker, start_seconds, end_seconds, text
+    SELECT speaker, start_seconds, end_seconds, text, doubts
     FROM transcript_segments
     WHERE audio_id = :id
     ORDER BY position
@@ -204,8 +220,9 @@ _CLEAR_SEGMENTS = text("DELETE FROM transcript_segments WHERE audio_id = :id")
 
 _ADD_SEGMENT = text(
     """
-    INSERT INTO transcript_segments (audio_id, position, speaker, start_seconds, end_seconds, text)
-    VALUES (:audio_id, :position, :speaker, :start, :end, :text)
+    INSERT INTO transcript_segments (audio_id, position, speaker, start_seconds, end_seconds,
+                                     text, doubts)
+    VALUES (:audio_id, :position, :speaker, :start, :end, :text, CAST(:doubts AS jsonb))
     """
 )
 
@@ -258,13 +275,14 @@ _CLEAR_FINDINGS = text("DELETE FROM findings WHERE audio_id = :id")
 _SAVE_ANALYSIS = text(
     """
     INSERT INTO analyses (audio_id, level, label, summary, summary_engine, topics,
-                          finding_count, analyzed_at)
+                          finding_count, analyzed_at, insight)
     VALUES (:id, :level, :label, :summary, :summary_engine, CAST(:topics AS jsonb),
-            :finding_count, now())
+            :finding_count, now(), CAST(:insight AS jsonb))
     ON CONFLICT (audio_id) DO UPDATE
     SET level = EXCLUDED.level, label = EXCLUDED.label, summary = EXCLUDED.summary,
         summary_engine = EXCLUDED.summary_engine, topics = EXCLUDED.topics,
-        finding_count = EXCLUDED.finding_count, analyzed_at = EXCLUDED.analyzed_at
+        finding_count = EXCLUDED.finding_count, analyzed_at = EXCLUDED.analyzed_at,
+        insight = EXCLUDED.insight
     """
 )
 
@@ -334,6 +352,8 @@ def _audio(row: RowMapping, names: dict[int, str]) -> Audio:
         topics=_topics(row["interest_topics"]),
         finding_count=row["finding_count"],
         analysis_requested=row["analysis_requested_at"] is not None,
+        subject=row["subject"],
+        category=row["category"],
     )
 
 
@@ -390,6 +410,9 @@ async def _analysis_of(conn: AsyncConnection, audio_id: int) -> AudioAnalysis | 
         )
         for f in (await conn.execute(_FINDINGS, {"id": audio_id})).mappings()
     )
+    insight = insight_from_json(row["insight"])
+    if insight is None and row["insight"] is not None:
+        logger.warning("Análisis de IA ilegible", extra={"audio_id": audio_id})
     return AudioAnalysis(
         level=row["level"],
         label=InterestLabel(row["label"]),
@@ -398,6 +421,7 @@ async def _analysis_of(conn: AsyncConnection, audio_id: int) -> AudioAnalysis | 
         topics=_topics(row["topics"]),
         findings=findings,
         analyzed_at=row["analyzed_at"],
+        insight=insight,
     )
 
 
@@ -630,6 +654,7 @@ class PostgresAudioJobs:
                         "summary_engine": analysis.summary_engine,
                         "topics": _topics_json(analysis.topics),
                         "finding_count": len(analysis.findings),
+                        "insight": insight_to_json(analysis.insight),
                     },
                 )
                 if analysis.findings:
@@ -689,7 +714,13 @@ class PostgresAudioJobs:
 
 async def _segments_of(conn: AsyncConnection, audio_id: int) -> tuple[Segment, ...]:
     return tuple(
-        Segment(s["speaker"], s["start_seconds"], s["end_seconds"], s["text"])
+        Segment(
+            s["speaker"],
+            s["start_seconds"],
+            s["end_seconds"],
+            s["text"],
+            doubts_from_json(s["doubts"]),
+        )
         for s in (await conn.execute(_SEGMENTS, {"id": audio_id})).mappings()
     )
 
@@ -722,6 +753,7 @@ def _segment_rows(audio_id: int, segments: Sequence[Segment]) -> list[dict[str, 
             "start": segment.start,
             "end": max(segment.end, segment.start),
             "text": segment.text,
+            "doubts": doubts_to_json(segment.doubts),
         }
         for position, segment in enumerate(segments)
     ]

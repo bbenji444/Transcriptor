@@ -221,10 +221,15 @@ class Settings(BaseSettings):
     worker_poll_seconds: float = Field(default=_DEFAULT_WORKER_POLL_SECONDS, gt=0)
     worker_purge_minutes: int = Field(default=_DEFAULT_WORKER_PURGE_MINUTES, ge=1)
 
-    # --- Resumen (F4, ADR-0002) ---
+    # --- Resumen (F4 y F7, ADR-0002 y ADR-0007) ---
     # extractive: sin IA (siempre disponible); claude: por su API, el texto sale
-    # de la red (aprobación de Benji, CLAUDE.md §2.6); ollama: en esta máquina.
-    summarizer: Literal["extractive", "claude", "ollama"] = "extractive"
+    # de la red (aprobación de Benji, CLAUDE.md §2.6); ollama: en esta máquina;
+    # openai: OpenAI analiza la llamada (tema, papeles, temas y claves sugeridas).
+    summarizer: Literal["extractive", "claude", "ollama", "openai"] = "extractive"
+    # gpt-6-luna con effort low: ~0.0007 USD y ~8 s por una llamada de 37 s, y
+    # encontró más temas que con none (medido el 14/12/2026, ADR-0007).
+    openai_analysis_model: str = "gpt-6-luna"
+    openai_analysis_effort: Literal["none", "low", "medium", "high"] = "low"
     summary_timeout_seconds: float = Field(
         default=_DEFAULT_SUMMARY_TIMEOUT_SECONDS, gt=0, le=_MAX_SUMMARY_TIMEOUT_SECONDS
     )
@@ -251,6 +256,10 @@ class Settings(BaseSettings):
         claude_key = self.anthropic_api_key.get_secret_value() if self.anthropic_api_key else ""
         if self.summarizer == "claude" and not claude_key:
             msg = "SUMMARIZER=claude necesita ANTHROPIC_API_KEY en .env."
+            raise ValueError(msg)
+        openai_key = self.openai_api_key.get_secret_value() if self.openai_api_key else ""
+        if self.summarizer == "openai" and not openai_key:
+            msg = "SUMMARIZER=openai necesita OPENAI_API_KEY en .env."
             raise ValueError(msg)
         return self
 

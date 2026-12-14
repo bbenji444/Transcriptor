@@ -4,15 +4,21 @@
   las de otras personas;
 - el resumen con IA, si falla, se cambia por el resumen sin IA y se anota;
 - un tema borrado entre que se buscan las palabras y se guarda se muestra
-  como «Tema borrado».
+  como «Tema borrado»;
+- con el analista de IA (F7) su propuesta se aterriza contra el texto; si
+  falla o responde vacío se usa el resumen sin IA, y el log solo lleva conteos.
 """
+
+import logging
 
 import pytest
 
 from app.adapters.analysis.extractive import ExtractiveSummarizer
+from app.application.ports.call_analyst import CallReading
 from app.application.ports.summarizer import SummaryInput
 from app.application.use_cases.analysis import FALLBACK_SUFFIX, AnalyzeTranscript
 from app.domain.analysis import InterestLabel, SummarizerUnavailableError
+from app.domain.insight import ProposedEvidence, ProposedInsight, ProposedSpeaker, ProposedTopic
 from app.domain.transcription import Segment
 from tests.unit.fake_dictionary import FakeDictionary
 
@@ -123,3 +129,126 @@ async def test_un_tema_borrado_a_medio_analisis() -> None:
     )
 
     assert {(f.topic_name, f.color) for f in result.findings} == {("Tema borrado", "cyan")}
+
+
+# --- con el analista de IA (F7) ----------------------------------------------------
+
+
+def _proposal(alias: str | None = "Chuy") -> ProposedInsight:
+    return ProposedInsight(
+        subject_title="Entrega de diez kilos",
+        subject_description="B avisa que trae diez kilos.",
+        category="drug_trafficking",
+        ai_level="high",
+        ai_level_reason="Hablan de una entrega.",
+        speakers=(
+            ProposedSpeaker(
+                "A", "caller", "Pregunta.", alias, "low", ProposedEvidence(1, "Ya llegó el pollo")
+            ),
+        ),
+        topics=(
+            ProposedTopic(
+                "drug_trafficking",
+                "la blanca",
+                "Cocaína",
+                "high",
+                ProposedEvidence(2, "diez kilos y la blanca"),
+            ),
+            ProposedTopic(
+                "drug_trafficking", "el cuerno", "Arma", "low", ProposedEvidence(2, "el cuerno")
+            ),
+        ),
+        code_suggestions=(
+            # «kilos» ya está en el diccionario del equipo; «el fierro» es de Pepe,
+            # así que para Ana sí es una sugerencia.
+            ProposedTopic("none", "kilos", "", "low", ProposedEvidence(2, "diez kilos")),
+            ProposedTopic(
+                "homicide_weapons", "el fierro", "Arma", "medium", ProposedEvidence(2, "el fierro")
+            ),
+        ),
+        places=(),
+        times=(),
+    )
+
+
+class _Analyst:
+    def __init__(self, summary: str = "A pregunta; B responde.", *, broken: bool = False) -> None:
+        self.summary = summary
+        self.broken = broken
+        self.seen: list[SummaryInput] = []
+
+    @property
+    def name(self) -> str:
+        return "openai/gpt-6-luna"
+
+    async def read(self, source: SummaryInput) -> CallReading:
+        self.seen.append(source)
+        if self.broken:
+            msg = "OpenAI no respondió."
+            raise SummarizerUnavailableError(msg)
+        return CallReading(self.summary, _proposal())
+
+
+async def test_con_analista_guarda_el_insight_aterrizado() -> None:
+    analyst = _Analyst("  A pregunta; B responde.  ")
+    analyze = AnalyzeTranscript(_dictionary(), _Broken(), ExtractiveSummarizer(), analyst=analyst)
+
+    result = await analyze.analyze(1, ANA, SEGMENTS)
+
+    # El analista va en lugar del resumen (_Broken nunca se llama).
+    assert (result.summary, result.summary_engine) == (
+        "A pregunta; B responde.",
+        "openai/gpt-6-luna",
+    )
+    assert analyst.seen[0].segments == SEGMENTS
+    assert [f.term for f in analyst.seen[0].findings] == ["el pollo", "kilos", "la blanca"]
+    insight = result.insight
+    assert insight is not None
+    assert insight.subject.title == "Entrega de diez kilos"
+    assert [(t.term, t.evidence.segment) for t in insight.topics] == [("la blanca", 1)]
+    assert [t.term for t in insight.code_suggestions] == ["el fierro"]
+    # La cita del hablante aterriza, el apodo no está en el texto y el
+    # «cuerno» tampoco: 2 descartados, más la sugerencia que ya está.
+    assert insight.speakers[0].alias is None
+    assert insight.discarded == 3
+    assert result.level == 78
+
+
+async def test_analista_falla_usa_extractivo_sin_insight() -> None:
+    analyst = _Analyst(broken=True)
+    analyze = AnalyzeTranscript(_dictionary(), _Fixed(), ExtractiveSummarizer(), analyst=analyst)
+
+    result = await analyze.analyze(1, ANA, SEGMENTS)
+
+    assert result.insight is None
+    assert result.summary_engine == "extractivo" + FALLBACK_SUFFIX
+    assert result.summary.startswith("Conversación de 2 hablantes")
+
+
+async def test_analista_resumen_vacio_usa_extractivo() -> None:
+    analyze = AnalyzeTranscript(
+        _dictionary(), _Fixed(), ExtractiveSummarizer(), analyst=_Analyst("   ")
+    )
+
+    result = await analyze.analyze(1, ANA, SEGMENTS)
+
+    assert result.insight is None
+    assert result.summary_engine == "extractivo" + FALLBACK_SUFFIX
+
+
+async def test_log_del_analisis_no_lleva_texto(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    analyze = AnalyzeTranscript(_dictionary(), _Fixed(), ExtractiveSummarizer(), analyst=_Analyst())
+
+    await analyze.analyze(7, ANA, SEGMENTS)
+    await AnalyzeTranscript(
+        _dictionary(), _Fixed(), ExtractiveSummarizer(), analyst=_Analyst(broken=True)
+    ).analyze(8, ANA, SEGMENTS)
+
+    (reviewed,) = [r for r in caplog.records if r.getMessage() == "Análisis con IA revisado"]
+    counts = ("audio_id", "speakers", "topics", "suggestions", "discarded")
+    assert [getattr(reviewed, name) for name in counts] == [7, 1, 1, 1, 3]
+    forbidden = ("pollo", "blanca", "fierro", "Entrega", "drug_trafficking", "kilos", "Chuy")
+    for record in caplog.records:
+        logged = record.getMessage() + str(record.__dict__)
+        assert not any(word in logged for word in forbidden), record.getMessage()

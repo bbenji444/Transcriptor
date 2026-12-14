@@ -292,6 +292,8 @@ class Audio:
         topics: Los temas que salieron, del más alto al más bajo.
         finding_count: Cuántas palabras del diccionario salieron.
         analysis_requested: Si alguien pidió «Volver a analizar» y aún no se hace.
+        subject: El título del tema de la conversación según la IA (vacío sin IA, F7).
+        category: El código de la categoría de la IA (``None`` sin IA, F7).
     """
 
     id: int
@@ -318,6 +320,8 @@ class Audio:
     topics: tuple[TopicResult, ...] = ()
     finding_count: int = 0
     analysis_requested: bool = False
+    subject: str = ""
+    category: str | None = None
 
     @property
     def playable(self) -> bool:

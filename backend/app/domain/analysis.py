@@ -18,7 +18,8 @@ total (``interest``). Las cuentas están en las constantes de abajo; son una
 decisión de la F4, no una medición: se ajustan cuando Benji las vea con
 audios de verdad.
 
-No hace: no lee la base ni llama a la IA (el resumen es otro puerto).
+No hace: no lee la base ni llama a la IA (el resumen es otro puerto; lo que
+dice la IA se revisa en ``domain/insight.py``).
 """
 
 import math
@@ -27,10 +28,15 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from app.domain.dictionary import Keyword
 from app.domain.errors import ServiceUnavailableError
 from app.domain.transcription import Segment
+
+if TYPE_CHECKING:
+    # Solo para la anotación: insight.py importa InterestLabel de aquí.
+    from app.domain.insight import AiInsight
 
 # Artículos que pueden faltar al inicio de una clave: «el pollo» marca
 # también «del pollo» y «pollo».
@@ -357,6 +363,8 @@ class AudioAnalysis:
         topics: Los temas que salieron, del más alto al más bajo.
         findings: Los hallazgos en orden.
         analyzed_at: Cuándo (``None`` antes de guardarlo).
+        insight: Lo que dijo la IA, ya revisado contra el texto (F7); ``None``
+            sin ``SUMMARIZER=openai`` o si la IA falló.
     """
 
     level: int
@@ -366,3 +374,4 @@ class AudioAnalysis:
     topics: tuple[TopicResult, ...]
     findings: tuple[FindingView, ...]
     analyzed_at: datetime | None = None
+    insight: "AiInsight | None" = None

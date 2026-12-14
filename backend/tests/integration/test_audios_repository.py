@@ -11,7 +11,8 @@ Con la seguridad por filas de verdad:
   respeta la hora del reintento y recupera lo que quedó a medias;
 - el borrado por antigüedad deja la transcripción;
 - las carpetas: compartir, dejar de compartir y borrar (los audios quedan sueltos);
-- cada cambio deja su registro en ``audit_log``.
+- cada cambio deja su registro en ``audit_log``;
+- las palabras dudosas de cada renglón se guardan y se leen (F7, migración 0004).
 """
 
 from collections.abc import AsyncIterator, Iterator
@@ -35,7 +36,7 @@ from app.core.config import Settings
 from app.domain.access import AuthUser, Role
 from app.domain.audios import AudioJob, AudioStatus, NewAudio
 from app.domain.cases import CaseDraft, CaseStatus
-from app.domain.transcription import Segment, Transcript
+from app.domain.transcription import Doubt, Segment, Transcript
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio]
 
@@ -387,3 +388,37 @@ async def test_carpetas_compartir_y_borrar(
     assert after is None
     assert loose is not None
     assert loose.audio.case_id is None
+
+
+async def test_segmentos_guardan_y_leen_dudas(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana, _, _ = people
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    audio_id = await _upload(store, ana, 1)
+    await jobs.claim(NOW)
+    doubtful = Transcript(
+        segments=(
+            Segment("A", 0, 1.5, "¿Qué onda, Chuy?", (Doubt(11, 15, 0.42),)),
+            Segment("B", 1.6, 3, "Ya."),
+        ),
+        language="es",
+        duration_seconds=3,
+        engine="openai/gpt-transcribe+gpt-4o-transcribe-diarize",
+    )
+
+    await jobs.finish(audio_id, doubtful)
+    with as_user(ana):
+        detail = await store.get(audio_id)
+
+    assert detail is not None
+    assert [s.doubts for s in detail.segments] == [(Doubt(11, 15, 0.42),), ()]
+    assert [(s.text, s.doubts) for s in await jobs.segments_of(audio_id)] == [
+        (s.text, s.doubts) for s in doubtful.segments
+    ]
+    with sync_engine.connect() as conn:
+        stored = conn.execute(
+            text("SELECT doubts FROM transcript_segments WHERE audio_id = :id ORDER BY position"),
+            {"id": audio_id},
+        ).scalars()
+        assert list(stored) == [[{"start": 11, "end": 15, "probability": 0.42}], []]
