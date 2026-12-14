@@ -91,6 +91,13 @@ def no_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("app.adapters.transcription.assemblyai._POLL_SECONDS", 0)
 
 
+def test_la_llave_no_sale_en_el_repr_de_las_opciones() -> None:
+    options = CloudOptions("llave-inventada-123", "https://aai.test", "universal", "es", 30)
+
+    assert "llave-inventada" not in repr(options)
+    assert "aai.test" in repr(options)
+
+
 async def test_assemblyai_sube_pide_espera_y_borra(no_wait: None) -> None:
     calls: list[tuple[str, str]] = []
     polls = iter(["queued", "processing", "completed"])

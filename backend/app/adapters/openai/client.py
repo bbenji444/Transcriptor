@@ -31,7 +31,7 @@ import asyncio
 import logging
 import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from enum import StrEnum
@@ -133,13 +133,15 @@ class OpenAIOptions:
     """Configuración del cliente.
 
     Attributes:
-        api_key: La llave (``OPENAI_API_KEY``, secreta).
+        api_key: La llave (``OPENAI_API_KEY``, secreta; no sale en el ``repr``).
         base_url: Dirección de la API.
         max_concurrency: Peticiones simultáneas por proceso.
         max_attempts: Intentos en total (1 = sin reintentos).
     """
 
-    api_key: str
+    # repr=False: un log, un assert o un traceback con variables locales no
+    # la imprime (la llave solo viaja en el encabezado Authorization).
+    api_key: str = field(repr=False)
     base_url: str = "https://api.openai.com"
     max_concurrency: int = 4
     max_attempts: int = _DEFAULT_MAX_ATTEMPTS

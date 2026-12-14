@@ -280,6 +280,14 @@ async def test_respeta_el_tope_de_simultaneas() -> None:
     assert most == 2
 
 
+def test_la_llave_no_sale_en_el_repr_de_las_opciones() -> None:
+    options = OpenAIOptions("sk-prueba-inventada")
+
+    assert "sk-prueba" not in repr(options)
+    assert "sk-prueba" not in f"{options}"
+    assert "openai.com" in repr(options)
+
+
 async def test_error_no_trae_mensaje_ni_llave(caplog: pytest.LogCaptureFixture) -> None:
     handler, _ = replies(httpx2.Response(401, json=recorded("error-401.json")))
     caplog.set_level(logging.DEBUG)
