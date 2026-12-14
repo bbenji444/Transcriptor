@@ -2264,6 +2264,82 @@ button.tr-dict-topic:focus-visible,
   }
 }
 
+/* 3.9 «Transcribir» sin audio abierto: en vez de la caja punteada que
+   respiraba, la silueta quieta de un resultado (la onda y tres renglones)
+   y la frase encima. No se anima: no hay nada que esperar. */
+.tr-result-vacio {
+  position: relative;
+  display: grid;
+  min-height: 9.5rem;
+  place-items: center;
+  overflow: hidden;
+  padding: 24px 20px;
+  border: 1px solid rgb(0 210 255 / 0.08);
+  border-radius: 2px;
+  text-align: center;
+}
+.tr-vacio-silueta {
+  position: absolute;
+  inset: 20px 20px auto;
+  display: grid;
+  gap: 12px;
+}
+.tr-vacio-silueta > span {
+  height: 10px;
+  border-radius: 2px;
+  background: rgb(0 210 255 / 0.05);
+}
+.tr-vacio-silueta > span:nth-child(3) {
+  width: 84%;
+}
+.tr-vacio-silueta > span:nth-child(4) {
+  width: 62%;
+}
+.tr-vacio-silueta > .tr-vacio-onda {
+  height: 40px;
+  margin-bottom: 4px;
+}
+.tr-result-vacio > p {
+  position: relative;
+  max-width: 34rem;
+  margin: 0;
+  color: var(--hud-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+/* 3.8 Microinteracciones: el botón cede 1 px al apretarlo y el de
+   reproducir se encoge un poco; los colores cambian suave. Solo sin
+   «Reducir movimiento» (hud.css apaga sus transiciones en ese caso y esta
+   hoja va después: fuera de la consulta las volvería a prender). */
+@media (prefers-reduced-motion: no-preference) {
+  .hud-btn {
+    transition:
+      background-color 0.2s var(--hud-ease),
+      border-color 0.2s var(--hud-ease),
+      color 0.2s var(--hud-ease),
+      translate 0.08s ease-out;
+  }
+  .hud-btn:active:not(:disabled) {
+    translate: 0 1px;
+  }
+  .tr-play {
+    transition:
+      background-color 0.2s,
+      scale 0.12s ease-out;
+  }
+  .tr-play:active:not(:disabled) {
+    scale: 0.94;
+  }
+  .tr-play .hud-icon {
+    transition: opacity 0.15s;
+  }
+}
+/* Al pasar por un hallazgo, su tiempo se aclara junto con el renglón. */
+button.tr-find:hover .tr-find-time {
+  color: var(--hud-ink);
+}
+
 /* D14: con «Reducir movimiento», nada se repite ni se mueve. index.css deja
    cada animación en 1 ms, pero las infinitas (la onda de la zona para
    soltar, el radar, el destello) seguían corriendo cada milisegundo: un
