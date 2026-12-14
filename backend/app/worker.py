@@ -34,11 +34,11 @@ from datetime import UTC, datetime, timedelta
 
 import httpx2
 from redis.asyncio import Redis
-from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.adapters.analysis import build_analyst, build_summarizer
 from app.adapters.analysis.extractive import ExtractiveSummarizer
 from app.adapters.cache.redis_changes import RedisChangeBus
+from app.adapters.persistence.access_scope import create_worker_engine
 from app.adapters.persistence.audios_repository import PostgresAudioJobs
 from app.adapters.persistence.credits_repository import PostgresCredits
 from app.adapters.persistence.dictionary_repository import PostgresDictionary
@@ -79,7 +79,7 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
         settings: Configuración.
         stop: Se activa con SIGTERM o SIGINT.
     """
-    engine = create_async_engine(settings.database_url(), pool_pre_ping=True)
+    engine = create_worker_engine(settings.database_url())
     redis = Redis.from_url(
         settings.redis_url,
         socket_timeout=settings.health_check_timeout_seconds,

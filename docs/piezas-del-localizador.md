@@ -109,7 +109,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/app/application/use_cases/login.py` | `28277de9e561` | `28277de9e561` | idéntico | |
 | `backend/app/core/__init__.py` | `704af0cffb31` | `704af0cffb31` | idéntico | |
 | `backend/app/core/config.py` | `72a084cbb9e9` | `72a084cbb9e9` | adaptado | Sin fuentes, consultas, automáticas, correo, IMEI ni calles; F7: dice «ADR-0007 del localizador» |
-| `backend/app/core/logging.py` | `a62e35843a0a` | `a62e35843a0a` | idéntico | |
+| `backend/app/core/logging.py` | `a62e35843a0a` | `a62e35843a0a` | adaptado | F7: los errores de SQLAlchemy y psycopg salen sin su mensaje (el DETAIL trae los datos del renglón): solo tipo, SQLSTATE y restricción |
 | `backend/app/domain/__init__.py` | `16ffd9086831` | `16ffd9086831` | idéntico | |
 | `backend/app/domain/access.py` | `3299e5f9d9ee` | `3299e5f9d9ee` | idéntico | |
 | `backend/app/domain/audit_trail.py` | `dd2e7506c661` | `dd2e7506c661` | adaptado | Grupos de la bitácora: acceso, audios, reportes, carpetas y diccionario |
@@ -151,7 +151,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/tests/unit/application/test_credits_use_case.py` | `58ec6432a4c5` | `58ec6432a4c5` | adaptado | Cobro por minuto de audio |
 | `backend/tests/unit/application/test_login_use_case.py` | `ccf0336d02cd` | `ccf0336d02cd` | idéntico | |
 | `backend/tests/unit/core/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
-| `backend/tests/unit/core/test_logging.py` | `40de34087c09` | `40de34087c09` | idéntico | |
+| `backend/tests/unit/core/test_logging.py` | `40de34087c09` | `40de34087c09` | adaptado | F7: prueba de que un error de la base (y su causa) sale sin los datos del renglón |
 | `backend/tests/unit/domain/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
 | `backend/tests/unit/domain/test_access.py` | `f0ce04e036e2` | `f0ce04e036e2` | idéntico | |
 | `backend/tests/unit/domain/test_audit_trail.py` | `a32f147e26c1` | `a32f147e26c1` | idéntico | |
