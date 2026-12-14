@@ -215,6 +215,18 @@ def test_frase_saltada_junto_a_un_reemplazo_se_conserva_en_su_lugar() -> None:
     ]
     assert result.orphan_words == 10
     assert result.matched_ratio == pytest.approx(10 / 20)
+    # Una palabra del texto que no se parece a ninguna del tramo va con la
+    # frase anterior, como una inserción, y el tramo entero queda del diarize.
+    longer = [*phrases[:2], Segment("A", 4.5, 6.0, "Órale, nos vemos a las seis en la bodega.")]
+    unlike = merge_hybrid(
+        longer, [*text[:4], TextWord("qqq"), *text[5:-1], *words("seis", "en", "la", "bodega.")]
+    )
+    assert texts(unlike) == [
+        ("A", "Ya llegó el pollo. qqq"),
+        ("B", "Llegaron diez kilos a la bodega de la colonia Industrial."),
+        ("A", "Órale, nos vemos a las seis en la bodega."),
+    ]
+    assert unlike.orphan_words == 11
 
 
 def test_borrado_corto_se_descarta() -> None:
