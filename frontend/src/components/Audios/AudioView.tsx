@@ -23,7 +23,8 @@
  * F7: si el análisis lo hizo la IA, una banda «Tema de la conversación»
  * (`SubjectCard`) entre el encabezado y el texto; tocar un lugar o una hora
  * lleva el audio y el texto a ese momento. En el texto, cada hablante con su
- * papel según la IA.
+ * papel según la IA. A un lado, los temas que vio la IA y sus posibles claves
+ * (con «Agregar al diccionario» a quien puede volver a analizar).
  *
  * No hace: no sube audios ni decide a dónde se va al borrar (`onDeleted`).
  */
@@ -342,6 +343,8 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
             requesting={analyze.isPending}
             onReanalyze={reanalyze}
             onJump={jump}
+            onJumpTo={jumpTo}
+            canAddSuggestions={canReanalyze}
           />
           <div className="tr-side-block">
             <p className="hud-kicker">{AUDIO_TEXTS.dataTitle}</p>

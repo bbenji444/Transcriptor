@@ -16,10 +16,18 @@
  * si el audio está listo y todavía no tiene análisis, se dice y se ofrece
  * «Volver a analizar» (`onReanalyze`, solo a quien puede: `canReanalyze`).
  *
+ * F7: lo del diccionario se marca como tal («Diccionario», bajo el nivel) y,
+ * si el análisis lo hizo la IA, después de los hallazgos van sus temas para
+ * la fiscalía (`AiTopicsBlock`) y sus posibles claves
+ * (`CodeSuggestionsBlock`, con «Agregar al diccionario» a quien puede volver
+ * a analizar); tocar uno lleva el audio a ese momento (`onJumpTo`). Lo de la
+ * IA nunca cambia el nivel: es aparte. Mientras el audio se analiza (por
+ * primera vez o de nuevo) se dice «Analizando…».
+ *
  * Lo usa `AudioView`. No hace: no pide nada al servidor ni mueve el
- * reproductor (avisa con `onJump`).
+ * reproductor (avisa con `onJump` y `onJumpTo`).
  */
-import type { CSSProperties } from 'react';
+import { type CSSProperties, useCallback, useMemo } from 'react';
 
 import type { AudioAnalysis, AudioStatus, Finding, Segment } from '../../services/audios';
 import {
@@ -32,9 +40,12 @@ import {
 } from '../../ui/analysis';
 import { formatSeconds, isActive } from '../../ui/audios';
 import { formatMexicoCity } from '../../ui/dates';
+import { profilesBySpeaker, speakerTitle } from '../../ui/insight';
 import { ANALYSIS_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { Icon } from '../ui/Icon';
+import { AiTopicsBlock } from './AiTopicsBlock';
+import { CodeSuggestionsBlock } from './CodeSuggestionsBlock';
 
 /** Radio del círculo del medidor dentro de su caja de 36 × 36 (la maqueta). */
 const GAUGE_RADIUS = 15.9;
@@ -125,6 +136,10 @@ interface AnalysisPanelProps {
   requesting: boolean;
   onReanalyze: () => void;
   onJump: (finding: Finding) => void;
+  /** Lleva el audio y el texto a ese renglón y segundo (lo de la IA; F7). */
+  onJumpTo: (segment: number, seconds: number) => void;
+  /** Si se ofrece «Agregar al diccionario» en las posibles claves (F7). */
+  canAddSuggestions: boolean;
 }
 
 export function AnalysisPanel({
@@ -136,8 +151,19 @@ export function AnalysisPanel({
   requesting,
   onReanalyze,
   onJump,
+  onJumpTo,
+  canAddSuggestions,
 }: AnalysisPanelProps) {
-  const analyzingNote = reanalyzing && (
+  const insight = analysis?.insight ?? null;
+  const profiles = useMemo(() => profilesBySpeaker(insight), [insight]);
+  const speakersBySegment = useCallback(
+    (segment: number) => {
+      const speaker = segments[segment]?.speaker;
+      return speaker === undefined ? '' : speakerTitle(speaker, profiles.get(speaker));
+    },
+    [segments, profiles],
+  );
+  const analyzingNote = (reanalyzing || status === 'analyzing') && (
     <p className="tr-analizando" role="status">
       <span aria-hidden="true" className="hud-radar tr-q-radar" />
       <span>{ANALYSIS_TEXTS.analyzingNote}</span>
@@ -176,6 +202,8 @@ export function AnalysisPanel({
           <Gauge analysis={analysis} />
           <div>
             <p className="hud-kpi-label">{ANALYSIS_TEXTS.levelLabel}</p>
+            {/* F7: el nivel sale del diccionario; la valoración de la IA va aparte. */}
+            <p className="tr-level-fuente">{ANALYSIS_TEXTS.dictionaryTag}</p>
             <p
               className="hud-kpi-value tr-level-word"
               data-label={analysis.label}
@@ -235,6 +263,21 @@ export function AnalysisPanel({
             ))}
           </ul>
         </div>
+      )}
+      {insight && (
+        <AiTopicsBlock
+          topics={insight.topics}
+          speakersBySegment={speakersBySegment}
+          onJump={onJumpTo}
+        />
+      )}
+      {insight && insight.codeSuggestions.length > 0 && (
+        <CodeSuggestionsBlock
+          suggestions={insight.codeSuggestions}
+          canAdd={canAddSuggestions}
+          onJump={onJumpTo}
+          onReanalyze={onReanalyze}
+        />
       )}
       <div className="tr-side-block">
         <p className="hud-kicker tr-side-kicker">{ANALYSIS_TEXTS.summaryTitle}</p>
