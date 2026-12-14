@@ -538,6 +538,7 @@ export const INSIGHT_TEXTS = {
     role ? `${letter} · ${role}` : `Hablante ${letter}`,
   alias: (alias: string) => `«${alias}»`,
   aliasDoubt: 'Apodo dudoso: puede ser un error de la transcripción.',
+  voicesLabel: 'Hablantes según la IA',
   shareTitle: (who: string, percent: number) => `${who} habla el ${String(percent)} % del tiempo`,
   topicsTitle: 'Temas para la fiscalía',
   topicsLabel: 'Temas que detectó la IA (toca uno para ir a ese momento)',

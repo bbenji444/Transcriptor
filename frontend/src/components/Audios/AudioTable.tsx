@@ -13,6 +13,9 @@
  * adelanta con los avisos en vivo (`shownStatus`); uno que se está volviendo
  * a analizar dice «Analizando…» en su interés.
  *
+ * F7: bajo el nombre, el tema de la conversación que dio la IA (cortado a
+ * un renglón; completo al pasar el ratón).
+ *
  * La usan «Audios» (con filtros) y una carpeta de «Casos» (sus audios).
  *
  * No hace: no decide los filtros (los recibe).
@@ -148,6 +151,11 @@ export function AudioTable({ filters, showFolder = true, emptyText }: AudioTable
                     <a href={audioHref(audio.id)} title={audio.name}>
                       {audio.name}
                     </a>
+                    {audio.subject && (
+                      <small className="tr-tabla-tema" title={audio.subject}>
+                        {audio.subject}
+                      </small>
+                    )}
                   </td>
                   <td className="tr-col-opcional tr-tabla-fecha">
                     {formatMexicoCity(audio.createdAt)}

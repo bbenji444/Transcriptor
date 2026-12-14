@@ -20,6 +20,10 @@
  * F5: «Generar reporte» junto a «Volver a analizar» (`ReportButton`, PDF o
  * HTML); se prende con el audio listo y, si no, dice por qué.
  *
+ * F7: si el análisis lo hizo la IA, una banda «Tema de la conversación»
+ * (`SubjectCard`) entre el encabezado y el texto; tocar un lugar o una hora
+ * lleva el audio y el texto a ese momento.
+ *
  * No hace: no sube audios ni decide a dónde se va al borrar (`onDeleted`).
  */
 import { type CSSProperties, useCallback, useId, useRef, useState } from 'react';
@@ -64,6 +68,7 @@ import { Icon } from '../ui/Icon';
 import { AnalysisPanel } from './AnalysisPanel';
 import { MoveDialog, RenameDialog } from './AudioDialogs';
 import { AudioPlayback, type PlaybackHandle } from './AudioPlayback';
+import { SubjectCard } from './SubjectCard';
 
 /** Lo que dice el renglón «Costo» según en qué va el audio. */
 function costText(audio: Audio, status: AudioStatus): string {
@@ -111,6 +116,9 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
   const playback = useRef<PlaybackHandle>(null);
   const jump = useCallback((finding: Finding) => {
     playback.current?.jumpTo(finding.segment, finding.seconds);
+  }, []);
+  const jumpTo = useCallback((segment: number, seconds: number) => {
+    playback.current?.jumpTo(segment, seconds);
   }, []);
 
   const closeButton = onClose && (
@@ -305,6 +313,10 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
           <Icon name="warning" />
           <span>{actionError.message}</span>
         </p>
+      )}
+
+      {analysis?.insight && !reanalyzing && (
+        <SubjectCard insight={analysis.insight} engine={analysis.summaryEngine} onJump={jumpTo} />
       )}
 
       <div className="tr-body">

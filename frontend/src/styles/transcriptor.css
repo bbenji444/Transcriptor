@@ -1626,3 +1626,160 @@ button.tr-dict-topic {
     animation: none;
   }
 }
+
+/* Marca «IA»: un rótulo chico y cuadrado junto a lo que escribió la IA. */
+.tr-ia {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border: 1px solid rgb(0 210 255 / 0.35);
+  border-radius: 2px;
+  color: var(--hud-cyan);
+  font: 500 10.5px/1.5 var(--font-display);
+  letter-spacing: 1px;
+  vertical-align: 1px;
+}
+
+/* 3.2 Tema de la conversación: banda a todo lo ancho con el color de su
+   categoría a la izquierda. */
+.tr-tema {
+  --t: var(--tema, var(--hud-cyan));
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px 24px;
+  margin: 14px 0 0;
+  padding: 14px 16px 12px 18px;
+  border: 1px solid rgb(0 210 255 / 0.12);
+  border-left: 2px solid var(--t);
+  border-radius: 2px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--t) 9%, transparent), transparent 70%);
+}
+@media (min-width: 860px) {
+  .tr-tema {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+}
+.tr-tema h3 {
+  margin: 4px 0 0;
+  color: var(--hud-ink);
+  font: 400 1rem/1.35 var(--font-display);
+  letter-spacing: 1px;
+  text-shadow: none;
+  overflow-wrap: anywhere;
+}
+.tr-tema h3.tr-tema-largo {
+  font: 500 1rem/1.4 var(--font-sans);
+  letter-spacing: 0.2px;
+}
+.tr-tema-main > p {
+  margin: 6px 0 0;
+  color: #cbd5e1;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+.tr-tema-main > p.hud-kicker {
+  margin: 0;
+}
+.tr-menciones-rotulo {
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+}
+.tr-tema-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  gap: 6px;
+}
+.tr-tema-cat .color-3d {
+  --color-3d: var(--t);
+}
+.tr-tema-voces {
+  display: grid;
+  flex-basis: 100%;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+}
+.tr-tema-pie {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  color: var(--hud-muted);
+  font-size: 0.72rem;
+}
+.tr-mencion {
+  margin: 4px 6px 0 0;
+  padding: 1px 6px;
+  border: 1px solid rgb(0 210 255 / 0.18);
+  border-radius: 2px;
+  background: none;
+  color: #cbd5e1;
+  font: 400 0.78rem/1.5 var(--font-sans);
+  cursor: pointer;
+  transition:
+    border-color 0.2s var(--hud-ease),
+    color 0.2s var(--hud-ease);
+}
+.tr-mencion small {
+  color: var(--hud-muted);
+  font-variant-numeric: tabular-nums;
+}
+.tr-mencion:hover {
+  border-color: var(--hud-cyan);
+  color: var(--hud-ink);
+}
+.tr-mencion:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 1px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-tema {
+    animation: tr-tema-in 0.55s var(--hud-ease) 0.15s both;
+  }
+  .tr-tema h3 {
+    animation: hud-rise 0.5s var(--hud-ease) 0.35s both;
+  }
+  .tr-tema-side > * {
+    animation: hud-rise 0.4s var(--hud-ease) both;
+    animation-delay: calc(0.45s + var(--i, 0) * 60ms);
+  }
+}
+@keyframes tr-tema-in {
+  from {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0);
+  }
+}
+
+/* Las voces (en la tarjeta del tema y en la leyenda del texto). */
+.tr-voz {
+  --hab: var(--hud-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+.tr-voz-alias {
+  color: color-mix(in srgb, var(--hab) 40%, var(--hud-ink));
+}
+.tr-voz-alias--duda {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+/* D2: el tema bajo el nombre del audio, en la lista. */
+.tr-tabla-tema {
+  display: block;
+  overflow: hidden;
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
