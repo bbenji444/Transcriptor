@@ -11,7 +11,7 @@
  * subir, escuchar, renombrar, mover, reintentar y borrar audios, el borrado
  * por antigüedad, y las carpetas; F4: el diccionario y «Volver a analizar»;
  * F5: los reportes de un audio y de una carpeta; F7: «Volver a transcribir»,
- * con o sin cobro).
+ * con o sin cobro, y la corrección a mano de un renglón y su restauración).
  *
  * No hace: no pide datos al servidor ni decide qué se ve (solo superusuarios).
  */
@@ -150,6 +150,28 @@ function change(details: Record<string, unknown>): string | null {
   return typeof before === 'number' && typeof after === 'number'
     ? `de ${before.toLocaleString('es-MX')} a ${after.toLocaleString('es-MX')}`
     : null;
+}
+
+/**
+ * «el renglón 13» (o, con `of`, «del renglón 13»), contado desde 1 como lo
+ * cuenta una persona (la bitácora guarda la posición desde 0, como los
+ * hallazgos); si no viene, «un renglón» («de un renglón»).
+ */
+function row(position: unknown, of = false): string {
+  if (typeof position === 'number' && Number.isInteger(position) && position >= 0) {
+    return `${of ? 'del' : 'el'} renglón ${String(position + 1)}`;
+  }
+  return of ? 'de un renglón' : 'un renglón';
+}
+
+/** Lo que se corrigió de un renglón: «texto», «hablante» o «texto y hablante». */
+function editedFields(value: unknown): string | null {
+  const fields = Array.isArray(value) ? value : [];
+  const names = [
+    fields.includes('text') ? 'texto' : null,
+    fields.includes('speaker') ? 'hablante' : null,
+  ].filter((name): name is string => name !== null);
+  return names.length > 0 ? names.join(' y ') : null;
 }
 
 type Line = (sentence: string, extra?: string | null, alert?: boolean) => AuditLine;
@@ -400,6 +422,19 @@ export function describeAudit(event: AuditEvent, people: readonly AuditPerson[])
       const name = quoted(text(d.name)) || 'un audio';
       const free = d.charged === false ? ' (sin cobro)' : '';
       return line(`${who} pidió volver a transcribir ${name}${free}`);
+    }
+    // F7, parte 2: la corrección a mano guarda el renglón y qué se cambió,
+    // nunca el texto (CLAUDE.md §6.1).
+    case 'audio.segment_edited': {
+      const fields = editedFields(d.fields);
+      const audio = quoted(text(d.name)) || 'sin nombre';
+      return line(
+        `${who} corrigió ${row(d.position)}${fields ? ` (${fields})` : ''} del audio ${audio}`,
+      );
+    }
+    case 'audio.segment_restored': {
+      const audio = quoted(text(d.name)) || 'sin nombre';
+      return line(`${who} restauró el original ${row(d.position, true)} del audio ${audio}`);
     }
     // Diccionario (F4).
     case 'dictionary.topic_created':

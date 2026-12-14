@@ -195,6 +195,50 @@ describe('frases de la bitácora', () => {
     );
   });
 
+  it('la corrección a mano (F7, parte 2) dice el renglón, qué cambió y el audio', () => {
+    expect(
+      describeAudit(
+        event('audio.segment_edited', { name: 'nota.ogg', position: 11, fields: ['text'] }),
+        PEOPLE,
+      ),
+    ).toMatchObject({
+      text: 'Benjamín corrigió el renglón 12 (texto) del audio «nota.ogg»',
+      group: 'audios',
+    });
+    expect(
+      describeAudit(
+        event('audio.segment_edited', {
+          name: 'nota.ogg',
+          position: 11,
+          fields: ['text', 'speaker'],
+        }),
+        PEOPLE,
+      ).text,
+    ).toBe('Benjamín corrigió el renglón 12 (texto y hablante) del audio «nota.ogg»');
+    expect(
+      describeAudit(
+        event('audio.segment_edited', { name: 'nota.ogg', position: 0, fields: ['speaker'] }),
+        PEOPLE,
+      ).text,
+    ).toBe('Benjamín corrigió el renglón 1 (hablante) del audio «nota.ogg»');
+    expect(describeAudit(event('audio.segment_edited'), PEOPLE).text).toBe(
+      'Benjamín corrigió un renglón del audio sin nombre',
+    );
+  });
+
+  it('restaurar el original (F7, parte 2) dice el renglón y el audio', () => {
+    expect(
+      describeAudit(event('audio.segment_restored', { name: 'nota.ogg', position: 11 }), PEOPLE),
+    ).toMatchObject({
+      text: 'Benjamín restauró el original del renglón 12 del audio «nota.ogg»',
+      group: 'audios',
+    });
+    expect(
+      describeAudit(event('audio.segment_restored', { name: 'nota.ogg', position: -1 }), PEOPLE)
+        .text,
+    ).toBe('Benjamín restauró el original de un renglón del audio «nota.ogg»');
+  });
+
   it('los créditos dicen a quién, cuántos y de cuánto a cuánto', () => {
     expect(
       describeAudit(event('credit.topped_up', { amount: 50, before: 10, after: 60 }), PEOPLE),
