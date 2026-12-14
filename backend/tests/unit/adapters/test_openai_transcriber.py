@@ -8,6 +8,7 @@ audio es el tono sintético de ``test_recode`` (11 s, silencios a los 3 y 8 s).
 import asyncio
 import json
 import logging
+import threading
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -319,6 +320,31 @@ async def test_audio_largo_parte_el_texto_y_no_el_diarize(
     assert starts[0] == 0.0
     assert 3.0 <= starts[1] <= 3.5
     assert 8.0 <= starts[2] <= 8.5
+
+
+async def test_buscar_silencios_y_cortar_no_detienen_el_ciclo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Recorrer el PCM es lento en Python (B.4): va en un hilo, no en el ciclo.
+    monkeypatch.setattr(engine, "TEXT_WINDOW_SECONDS", 6.0)
+    loop_thread = threading.get_ident()
+    threads: dict[str, set[int]] = {"silence_cuts": set(), "slice_pcm": set()}
+
+    def spy(name: str, original: Callable[..., Any]) -> Callable[..., Any]:
+        def wrapper(*args: Any) -> Any:
+            threads[name].add(threading.get_ident())
+            return original(*args)
+
+        return wrapper
+
+    for name in threads:
+        monkeypatch.setattr(engine, name, spy(name, getattr(engine, name)))
+    server = FakeOpenAI(text=[ok({"text": "hola"})])
+
+    await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
+
+    assert len(server.of(TEXT)) == 3
+    assert all(seen and loop_thread not in seen for seen in threads.values())
 
 
 # --- pistas -----------------------------------------------------------------------

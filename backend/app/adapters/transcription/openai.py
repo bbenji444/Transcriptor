@@ -40,6 +40,7 @@ from typing import Any, Literal
 
 from app.adapters.media.recode import (
     DecodedAudio,
+    EncodedAudio,
     decode,
     encode_mp3,
     prepare,
@@ -398,15 +399,16 @@ class OpenAITranscriber:
         self, file: FormFile, decoded: DecodedAudio, hints: Sequence[str], timeout: float
     ) -> _TextResult:
         # Un audio corto va en el mismo archivo que el diarize; uno largo se
-        # recodifica por ventana.
-        windows = silence_cuts(decoded.pcm, TEXT_WINDOW_SECONDS)
+        # recodifica por ventana. Buscar silencios recorre las muestras en
+        # Python: va en un hilo para no detener el ciclo (ni al diarize).
+        windows = await asyncio.to_thread(silence_cuts, decoded.pcm, TEXT_WINDOW_SECONDS)
         if len(windows) == 1:
             files = [file]
         else:
             stem = Path(file.filename).stem
             files = []
             for number, (start, end) in enumerate(windows, start=1):
-                piece = await asyncio.to_thread(encode_mp3, slice_pcm(decoded.pcm, start, end))
+                piece = await asyncio.to_thread(_encode_window, decoded.pcm, start, end)
                 files.append(
                     FormFile(f"{stem}-p{number}.{piece.extension}", piece.content, piece.mime_type)
                 )
@@ -482,6 +484,11 @@ class OpenAITranscriber:
             for label, (_, start, end, text) in zip(labels, spoken, strict=True)
         )
         return _Diarized(phrases, duration)
+
+
+def _encode_window(pcm: bytes, start: float, end: float) -> EncodedAudio:
+    """El MP3 de una ventana (corta y codifica en el mismo hilo)."""
+    return encode_mp3(slice_pcm(pcm, start, end))
 
 
 async def _announce(on_diarizing: StageCallback | None) -> None:
