@@ -121,6 +121,7 @@ def transcriber(server: FakeOpenAI, **changes: Any) -> OpenAITranscriber:
         "timeout_seconds": 30.0,
         "max_keywords": 50,
         "diarize_fallback": "text",
+        "max_audio_seconds": 3600.0,
     }
     return OpenAITranscriber(api, OpenAITranscribeOptions(**{**values, **changes}))
 
@@ -444,6 +445,23 @@ async def test_audio_ilegible_o_enorme(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(TranscriptionFailedError, match="pesa demasiado"):
         await transcriber(server).transcribe(AUDIO)
     assert server.sent == []
+
+
+async def test_audio_mas_largo_que_el_tope_no_sale_aunque_el_metadato_diga_menos() -> None:
+    # Al subir se revisó la duración del metadato; aquí se mide al leerlo.
+    # El tono dura 11 s: con tope de 9 s (más el 10 %) no se manda a OpenAI.
+    server = FakeOpenAI(text=[ok({"text": "hola"})])
+
+    with pytest.raises(TranscriptionFailedError, match="dura más de lo permitido"):
+        await transcriber(server, mode=TranscribeMode.TEXT, max_audio_seconds=9.0).transcribe(AUDIO)
+    assert server.sent == []
+
+    # Con 10.5 s de tope cabe por el margen: el metadato y la lectura
+    # difieren unas décimas.
+    transcript = await transcriber(
+        server, mode=TranscribeMode.TEXT, max_audio_seconds=10.5
+    ).transcribe(AUDIO)
+    assert transcript.text == "hola"
 
 
 async def test_diarize_que_responde_raro() -> None:

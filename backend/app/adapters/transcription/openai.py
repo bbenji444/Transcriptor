@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from app.adapters.media.recode import (
+    AudioTooLongError,
     DecodedAudio,
     EncodedAudio,
     decode,
@@ -79,6 +80,10 @@ _KEYWORD_MODELS_PREFIX = "gpt-transcribe"
 # Lo que dice que el diarize ya no sirve para este audio o esta cuenta.
 _DIARIZE_GONE = frozenset({OpenAIFailure.NOT_FOUND, OpenAIFailure.BAD_REQUEST})
 _ONLY_SPEAKER = "A"
+# La duración real puede pasar unas décimas la del metadato que se revisó al
+# subir; con 10 % de margen no se rechaza un audio que sí cabía, y uno que
+# miente sobre su duración no llega a OpenAI (que cobra lo que dure).
+_DURATION_MARGIN = 1.1
 
 _MESSAGES: dict[OpenAIFailure, tuple[type[DomainError], str]] = {
     OpenAIFailure.NETWORK: (
@@ -117,6 +122,7 @@ _MESSAGES: dict[OpenAIFailure, tuple[type[DomainError], str]] = {
     ),
 }
 _UNREADABLE = "No se pudo leer el audio (¿está dañado?)."
+_TOO_LONG = "El audio dura más de lo permitido (AUDIO_MAX_MINUTES), aunque su archivo decía menos."
 
 
 class TranscribeMode(StrEnum):
@@ -140,6 +146,8 @@ class OpenAITranscribeOptions:
         max_keywords: Cuántas pistas se mandan como mucho (0 = ninguna).
         diarize_fallback: Qué hacer si el diarize ya no sirve: seguir sin
             hablantes (``text``) o fallar (``fail``).
+        max_audio_seconds: Lo más que puede durar el audio
+            (``AUDIO_MAX_MINUTES``); se mide al leerlo, no con el metadato.
     """
 
     mode: TranscribeMode
@@ -149,6 +157,7 @@ class OpenAITranscribeOptions:
     timeout_seconds: float
     max_keywords: int
     diarize_fallback: Literal["text", "fail"]
+    max_audio_seconds: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -279,13 +288,19 @@ class OpenAITranscriber:
             La transcripción; vacía si el audio no tiene voz.
 
         Raises:
-            TranscriptionFailedError: Si el audio no se pudo leer, pesa de más
-                o OpenAI no pudo con él.
+            TranscriptionFailedError: Si el audio no se pudo leer, dura o pesa
+                de más, u OpenAI no pudo con él.
             TranscriberUnavailableError: Si OpenAI no respondió, rechazó la
                 llave, no tiene saldo o ya no tiene el modelo.
         """
         try:
-            decoded = await asyncio.to_thread(decode, audio.content)
+            decoded = await asyncio.to_thread(
+                decode,
+                audio.content,
+                max_seconds=self._options.max_audio_seconds * _DURATION_MARGIN,
+            )
+        except AudioTooLongError:
+            raise TranscriptionFailedError(_TOO_LONG) from None
         except ValueError:
             raise TranscriptionFailedError(_UNREADABLE) from None
         try:

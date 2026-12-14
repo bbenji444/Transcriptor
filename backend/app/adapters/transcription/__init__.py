@@ -36,6 +36,7 @@ from app.core.config import Settings
 
 # Las transcripciones de los audios sintéticos de las pruebas (F2).
 DEFAULT_FIXTURE_DIR = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "transcripciones"
+_SECONDS_PER_MINUTE = 60
 
 
 def _key(value: SecretStr | None, name: str) -> str:
@@ -122,6 +123,7 @@ def build_transcriber(
                 timeout_seconds=settings.transcription_timeout_seconds,
                 max_keywords=settings.openai_max_keywords,
                 diarize_fallback=settings.openai_diarize_fallback,
+                max_audio_seconds=settings.audio_max_minutes * _SECONDS_PER_MINUTE,
             ),
         )
     msg = f"Motor de transcripción desconocido: {chosen}."
