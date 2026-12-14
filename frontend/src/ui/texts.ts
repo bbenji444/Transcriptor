@@ -3,7 +3,8 @@
  * §6.2). Las del localizador que siguen sirviendo (créditos, el selector de
  * hora) vienen de su `ui/texts.ts`; cada fase agrega aquí las de su pantalla
  * (F3: Transcribir, Audios y Casos; F4: el análisis y el Diccionario; F5: los
- * reportes).
+ * reportes; F7: la etapa «Separando hablantes», lo que dijo la IA y «Volver a
+ * transcribir»).
  */
 
 /** Frases del selector de hora (`HudTimePicker`, del localizador). */
@@ -482,6 +483,70 @@ export const ANALYSIS_TEXTS = {
   waiting: 'El análisis aparece aquí cuando termine de transcribirse.',
   failed: 'No hay análisis: la transcripción falló.',
   analyzedAt: (date: string) => `Analizado el ${date}`,
+  // F7: la etiqueta de lo que salió del diccionario, junto a lo de la IA.
+  dictionaryTag: 'Diccionario',
+} as const;
+
+/**
+ * Lo que dijo la IA (F7): el tema de la conversación, la categoría, la
+ * valoración propia de la IA, los hablantes con su papel, los temas para la
+ * fiscalía, las posibles claves y las palabras dudosas. Siempre se aclara
+ * que lo hizo una IA y que hay que revisarlo contra el audio.
+ */
+export const INSIGHT_TEXTS = {
+  aiBadge: 'IA',
+  aiBadgeTitle: 'Lo hizo una IA a partir del texto. Revísalo contra el audio.',
+  subjectKicker: 'Tema de la conversación',
+  subjectMissing: 'La IA no pudo decir de qué trata esta conversación.',
+  subjectFoot: (engine: string) => `Análisis por IA (${engine}) · revísalo contra el audio`,
+  categories: {
+    drug_trafficking: 'Narcotráfico',
+    extortion_kidnapping: 'Extorsión y secuestro',
+    homicide_weapons: 'Homicidio y armas',
+    laundering_fraud: 'Lavado y fraude',
+    fuel_theft: 'Robo de combustible',
+    human_trafficking: 'Trata de personas',
+    corruption: 'Corrupción',
+    other_crime: 'Otro posible delito',
+    none: 'Sin relación con delitos',
+  },
+  aiLevelLabel: 'Valoración de la IA',
+  aiLevelChip: (word: string) => `IA: ${word}`,
+  aiLevelHint: 'Es aparte del nivel del diccionario.',
+  placesLabel: 'Lugares',
+  timesLabel: 'Fechas y horas',
+  mentionGo: (text: string, time: string) => `Ir a «${text}» en ${time}`,
+  roles: { caller: 'Quien llama', callee: 'Quien contesta', participant: 'Participa', unknown: '' },
+  speakerTitle: (letter: string, role: string) =>
+    role ? `${letter} · ${role}` : `Hablante ${letter}`,
+  alias: (alias: string) => `«${alias}»`,
+  aliasDoubt: 'Apodo dudoso: puede ser un error de la transcripción.',
+  shareTitle: (who: string, percent: number) => `${who} habla el ${String(percent)} % del tiempo`,
+  topicsTitle: 'Temas para la fiscalía',
+  topicsLabel: 'Temas que detectó la IA (toca uno para ir a ese momento)',
+  topicsEmpty: 'La IA no encontró nada de interés para la fiscalía.',
+  confidence: { high: 'Confianza alta', medium: 'Confianza media', low: 'Confianza baja' },
+  quote: (text: string) => `«${text}»`,
+  topicGo: (term: string, time: string) => `Ir a «${term}» en ${time}`,
+  suggestionsTitle: 'Posibles claves',
+  suggestionsHint:
+    'La IA cree que están en clave y no están en tu diccionario. No se agregan solas.',
+  addToDictionary: 'Agregar al diccionario',
+  addLabel: (term: string) => `Agregar «${term}» al diccionario`,
+  added: (topic: string) => `Agregada a «${topic}». Vuelve a analizar para marcarla en este audio.`,
+  addTitle: 'Agregar clave al diccionario',
+  addTopic: 'Tema',
+  addTerm: 'Palabra o frase',
+  addMeaning: 'Qué significa',
+  addShared: 'Para todo el equipo',
+  addSubmit: 'Agregar',
+  cancel: 'Cancelar',
+  discarded: (count: number) =>
+    count === 1
+      ? 'Se descartó 1 dato de la IA que no estaba en el texto.'
+      : `Se descartaron ${String(count)} datos de la IA que no estaban en el texto.`,
+  doubt: (percent: number) => `Palabra dudosa (${String(percent)} %): revísala en el audio`,
+  doubtsLegend: 'Subrayado punteado: palabra dudosa',
 } as const;
 
 /**
