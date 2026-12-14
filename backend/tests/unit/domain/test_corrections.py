@@ -64,7 +64,27 @@ def test_el_texto_se_limpia(raw: str, clean: str) -> None:
 
 @pytest.mark.parametrize(
     "raw",
-    ["", "   ", "\n\n", "x" * (MAX_SEGMENT_CHARS + 1), "Ya\x00llegó", "Ya\x1bllegó", "Ya\x7f"],
+    [
+        "",
+        "   ",
+        "\n\n",
+        "x" * (MAX_SEGMENT_CHARS + 1),
+        "Ya\x00llegó",
+        "Ya\x1bllegó",
+        "Ya\x7f",
+        # Un surrogado suelto (JSON acepta "\ud800"): no se puede guardar en UTF-8.
+        "Ya\ud800llegó",
+        # La inversión bidi y los invisibles: en pantalla se vería otra cosa.
+        "Ya\u202ellegó",
+        "Ya\u2066llegó\u2069",
+        "Ya\u200bllegó",
+        "Ya\u200fllegó",
+        "Ya\u2060llegó",
+        "\ufeffYa llegó",
+        # Uso privado y sin asignar.
+        "Ya\ue000",
+        "Ya\U000e0080",
+    ],
 )
 def test_el_texto_que_no_sirve(raw: str) -> None:
     with pytest.raises(InvalidSegmentTextError) as error:

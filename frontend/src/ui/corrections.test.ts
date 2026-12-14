@@ -70,6 +70,27 @@ describe('el texto', () => {
     expect(cleanSegmentText('hola\u0090 mundo')).toMatchObject({ ok: false });
     expect(cleanSegmentText('¿Qué onda, Chuy?')).toMatchObject({ ok: true });
   });
+
+  it('sin caracteres invisibles: formato, bidi, surrogados sueltos, uso privado', () => {
+    for (const raw of [
+      'Ya\u202ellegó',
+      'Ya\u2066llegó\u2069',
+      'Ya\u200bllegó',
+      'Ya\u200fllegó',
+      'Ya\u2060llegó',
+      'Ya\ufeff llegó',
+      'Ya\ud800llegó',
+      'Ya\ue000',
+      'Ya\u{e0080}',
+    ]) {
+      expect(cleanSegmentText(raw)).toEqual({
+        ok: false,
+        error: 'El renglón trae caracteres que no se pueden guardar; vuelve a escribirlo.',
+      });
+    }
+    // Un emoji o una letra con acento sí.
+    expect(cleanSegmentText('Ya llegó \u{1f600}')).toMatchObject({ ok: true });
+  });
 });
 
 describe('por qué el lápiz está apagado', () => {

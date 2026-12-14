@@ -294,6 +294,25 @@ async def test_422(
     assert response.json()["error"]["code"] == code
 
 
+async def test_un_surrogado_suelto_es_422_y_no_500(
+    world: World, as_ana: httpx2.AsyncClient
+) -> None:
+    audio_id = await world.audio()
+    # Escrito a mano: JSON acepta "\ud800" aunque no sea un carácter que se pueda guardar.
+    # Hoy lo rechaza el lector del cuerpo (invalid_request); si eso cambiara, lo
+    # rechaza el dominio (invalid_segment_text). Nunca debe llegar a la base (500).
+    body = '{"text": "Ya\\ud800llegó", "baseText": "Ya.", "baseSpeaker": "B"}'
+
+    response = await as_ana.patch(
+        f"{BASE}/{audio_id}/segments/1",
+        content=body.encode(),
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] in {"invalid_request", "invalid_segment_text"}
+
+
 async def test_posicion_negativa_es_422(world: World, as_ana: httpx2.AsyncClient) -> None:
     audio_id = await world.audio()
 

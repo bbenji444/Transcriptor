@@ -28,10 +28,13 @@ const SPEAKER_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
  * tabulador (`_TO_SPACE` del servidor).
  */
 const TO_SPACE: ReadonlySet<string> = new Set(['\n', '\r', '\t', '\v', '\f', '\u0085', ' ', ' ']);
-/** Los caracteres de control (la categoría Unicode «Cc»: C0, DEL y C1). */
-const C0_END = 0x1f;
-const DEL = 0x7f;
-const C1_END = 0x9f;
+/**
+ * Los caracteres invisibles (`_INVISIBLE` del servidor): las categorías
+ * Unicode «Otro» (C): control, formato (U+202E invierte el texto en
+ * pantalla, U+200B no se ve), surrogado suelto, uso privado y sin asignar. En
+ * un texto que es evidencia, lo que se ve tiene que ser lo que se guarda.
+ */
+const INVISIBLE = /\p{C}/u;
 
 /**
  * La letra del hablante número `index` (0 → «A»); después de la Z, «A2»,
@@ -60,15 +63,10 @@ export function allowedSpeakers(segments: readonly Segment[]): string[] {
 /** El texto limpio, o por qué no se puede guardar. */
 export type CleanText = { ok: true; text: string } | { ok: false; error: string };
 
-function isControl(char: string): boolean {
-  const code = char.codePointAt(0) ?? 0;
-  return code <= C0_END || (code >= DEL && code <= C1_END);
-}
-
 /**
  * El texto corregido como lo guarda el servidor: los saltos de línea y
  * tabuladores vueltos espacio, sin espacios en los extremos, de 1 a
- * `MAX_SEGMENT_CHARS` letras y sin otros caracteres de control.
+ * `MAX_SEGMENT_CHARS` letras y sin caracteres invisibles.
  *
  * @example cleanSegmentText('  Ya\nllegó  ') // { ok: true, text: 'Ya llegó' }
  */
@@ -82,7 +80,7 @@ export function cleanSegmentText(raw: string): CleanText {
   if (Array.from(text).length > MAX_SEGMENT_CHARS) {
     return { ok: false, error: CORRECTION_TEXTS.tooLong(MAX_SEGMENT_CHARS) };
   }
-  if (Array.from(text).some(isControl)) return { ok: false, error: CORRECTION_TEXTS.badChars };
+  if (INVISIBLE.test(text)) return { ok: false, error: CORRECTION_TEXTS.badChars };
   return { ok: true, text };
 }
 

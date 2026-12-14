@@ -14,7 +14,9 @@ Aquí vive lo que no depende de la base ni de HTTP:
   se volvió a pedir a medias;
 - el texto: sin espacios en los extremos, de 1 a ``MAX_SEGMENT_CHARS``
   letras, con los saltos de línea y tabuladores vueltos espacio y sin otros
-  caracteres de control;
+  caracteres invisibles (de control, de formato como la inversión bidi o el
+  espacio de ancho cero, surrogados sueltos, de uso privado o sin asignar):
+  en un texto que es evidencia, lo que se ve tiene que ser lo que se guarda;
 - el hablante: uno de los que ya tiene el audio o, para una persona que la
   máquina no separó, la letra siguiente que esté libre (una a la vez).
 
@@ -34,8 +36,11 @@ from app.domain.transcription import Segment, speaker_label
 MAX_SEGMENT_CHARS = 2000
 # Lo que se vuelve espacio: saltos de línea (también los de Unicode) y el tabulador.
 _TO_SPACE = str.maketrans(dict.fromkeys("\n\r\t\v\f\x85  ", " "))
-# La categoría Unicode de los caracteres de control.
-_CONTROL = "Cc"
+# Las categorías Unicode «Otro» (C): control (Cc), formato (Cf: U+202E
+# invierte el texto en pantalla, U+200B no se ve), surrogado suelto (Cs: no
+# se puede guardar en UTF-8 y la base fallaría), uso privado (Co) y sin
+# asignar (Cn). Ninguna hace falta para escribir lo que se dijo.
+_INVISIBLE = frozenset({"Cc", "Cf", "Cs", "Co", "Cn"})
 
 
 class AudioBusyError(ConflictError):
@@ -60,7 +65,7 @@ class SegmentChangedError(ConflictError):
 
 
 class InvalidSegmentTextError(InvalidRequestError):
-    """El texto corregido está vacío, es muy largo o trae caracteres de control."""
+    """El texto corregido está vacío, es muy largo o trae caracteres invisibles."""
 
     code = "invalid_segment_text"
 
@@ -92,7 +97,7 @@ def clean_segment_text(raw: str) -> str:
 
     Raises:
         InvalidSegmentTextError: Si queda vacío, pasa de ``MAX_SEGMENT_CHARS``
-            o trae otro carácter de control.
+            o trae un carácter invisible (control, formato, surrogado suelto…).
 
     Example:
         >>> clean_segment_text("  ¿Ya llegó el pollo?  ")
@@ -105,7 +110,7 @@ def clean_segment_text(raw: str) -> str:
     if len(text) > MAX_SEGMENT_CHARS:
         msg = f"El renglón puede tener hasta {MAX_SEGMENT_CHARS:,} letras."
         raise InvalidSegmentTextError(msg, {"field": "text", "max_chars": MAX_SEGMENT_CHARS})
-    if any(unicodedata.category(char) == _CONTROL for char in text):
+    if any(unicodedata.category(char) in _INVISIBLE for char in text):
         msg = "El renglón trae caracteres que no se pueden guardar; vuelve a escribirlo."
         raise InvalidSegmentTextError(msg, {"field": "text"})
     return text
