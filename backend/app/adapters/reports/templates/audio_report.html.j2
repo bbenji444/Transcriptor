@@ -2,7 +2,9 @@
   El PDF del reporte de un audio o de una carpeta (F5). Lo llena
   render.ReportRenderer.pdf_markup; el estilo está en audio-report.css.
   Todo el texto entra escapado; solo los medidores (SVG con cifras,
-  view.gauge_svg) pasan por el filtro «svg».
+  view.gauge_svg) pasan por el filtro «svg». Lo de la IA (F7: tema,
+  hablantes, temas para la fiscalía y posibles claves) solo se dibuja si
+  el audio lo tiene (view.has_insight); los hablantes, siempre.
 #}
 <!doctype html>
 <html lang="es">
@@ -56,12 +58,13 @@
   <h2 class="block-title">Audios de la carpeta</h2>
   {% if views %}
   <table class="grid">
-    <thead><tr><th class="num">#</th><th>Audio</th><th>Subido</th><th class="num">Duración</th><th>Temas</th><th>Interés</th><th>Estado</th></tr></thead>
+    <thead><tr><th class="num">#</th><th>Audio</th><th>Tema</th><th>Subido</th><th class="num">Duración</th><th>Temas</th><th>Interés</th><th>Estado</th></tr></thead>
     <tbody>
     {% for view in views %}
       <tr>
         <td class="num">{{ loop.index }}</td>
         <td>{{ view.detail.audio.name }}<br><small>{{ view.detail.audio.owner_name }}</small></td>
+        <td>{{ view.subject_title or "—" }}</td>
         <td class="time">{{ view.detail.audio.created_at | mx_datetime }}</td>
         <td class="num">{{ view.detail.audio.duration_seconds | clock }}</td>
         <td>{% for topic in view.topics %}<span class="t-{{ topic.color | topic_color }}"><span class="swatch"></span></span>{% else %}<span class="muted">—</span>{% endfor %}</td>
@@ -96,6 +99,18 @@
     </tr>
   </table>
 
+  {% if view.has_insight %}
+  <div class="keep tema t-{{ view.category_color }}">
+    <span class="fact-label">Tema de la conversación <span class="ia">IA</span></span>
+    <p class="tema-title">{{ view.subject_title or "La IA no pudo decir de qué trata esta conversación." }}</p>
+    {% if view.subject_description %}<p class="tema-text">{{ view.subject_description }}</p>{% endif %}
+    <p class="tema-text"><span class="chip">{{ view.category_name }}</span> <b>{{ view.ai_level_text }}</b>{% if view.ai_level_reason %}: {{ view.ai_level_reason }}{% endif %} <span class="muted">(aparte del nivel del diccionario)</span></p>
+    {% if view.places %}<p class="tema-text"><b>Lugares:</b> {% for item in view.places %}{{ item.text }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+    {% if view.times %}<p class="tema-text"><b>Fechas y horas:</b> {% for item in view.times %}{{ item.text }}{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+    <p class="summary-note">Análisis hecho por IA ({{ view.insight_engine }}). Revísalo contra el audio.{% if view.discarded %} {{ view.discarded | discarded }}{% endif %}</p>
+  </div>
+  {% endif %}
+
   <table class="level keep">
     <tr>
       <td class="gauge-cell"><div class="gauge">{{ view.gauge_paper | svg }}<b>{{ view.level if view.level is not none else "—" }}</b></div></td>
@@ -103,6 +118,7 @@
         <span class="fact-label">Nivel de interés</span>
         <span class="level-name">{{ view.level_text.split(" · ")[0] }}</span>
         <span class="level-note">{{ view.level_note }}</span>
+        <span class="level-note">Nivel calculado con el diccionario</span>
       </td>
       <td>
         <span class="fact-label">Temas</span>
@@ -122,6 +138,24 @@
       </td>
     </tr>
   </table>
+
+  {% if view.speakers %}
+  <h2 class="block-title">Hablantes</h2>
+  <table class="grid keep">
+    <thead><tr><th>Hablante</th><th>Papel</th><th>Nombre o apodo</th><th class="num">Habla</th><th>Qué hace</th></tr></thead>
+    <tbody>
+    {% for speaker in view.speakers %}
+      <tr>
+        <td class="speaker-letter"><span class="voz" style="background: {{ speaker.color }}"></span>{{ speaker.letter }}</td>
+        <td>{{ speaker.role or "—" }}</td>
+        <td>{% if speaker.alias %}«{{ speaker.alias }}»{% if speaker.alias_doubtful %} <span class="muted">(dudoso)</span>{% endif %}{% else %}—{% endif %}</td>
+        <td class="num">{{ speaker.share }}</td>
+        <td>{{ speaker.description or "—" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
 
   <h2 class="block-title">Resumen</h2>
   {% if view.detail.analysis and view.detail.analysis.summary %}
@@ -153,6 +187,48 @@
   <p class="empty">No se encontraron palabras ni claves del diccionario.</p>
   {% endif %}
 
+  {% if view.has_insight %}
+  <h2 class="block-title">Temas para la fiscalía (IA)</h2>
+  {% if view.ai_topics %}
+  <table class="grid">
+    <thead><tr><th>Minuto</th><th>Hablante</th><th>Lo que se dijo</th><th>Significado probable</th><th>Categoría</th><th>Confianza</th></tr></thead>
+    <tbody>
+    {% for row in view.ai_topics %}
+      <tr class="t-{{ row.color }} topic-row keep">
+        <td class="time">{{ row.time }}</td>
+        <td>{{ row.speaker }}</td>
+        <td class="term">{{ row.term }}</td>
+        <td>{{ row.meaning or "—" }}</td>
+        <td><span class="swatch"></span>{{ row.category }}</td>
+        <td>{{ row.confidence }}</td>
+      </tr>
+      <tr class="t-{{ row.color }} quote-row"><td></td><td colspan="5" class="cita">«{{ row.quote }}»</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">La IA no encontró nada de interés para la fiscalía.</p>
+  {% endif %}
+
+  {% if view.suggestions %}
+  <h2 class="block-title">Posibles claves (sugerencias de la IA)</h2>
+  <table class="grid">
+    <thead><tr><th>Minuto</th><th>Palabra</th><th>Significado probable</th><th>Cita</th></tr></thead>
+    <tbody>
+    {% for row in view.suggestions %}
+      <tr>
+        <td class="time">{{ row.time }}</td>
+        <td class="suggestion">{{ row.term }}</td>
+        <td>{{ row.meaning or "—" }}</td>
+        <td class="cita">«{{ row.quote }}»</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="block-sub">No están en el diccionario; nadie las ha revisado.</p>
+  {% endif %}
+  {% endif %}
+
   <h2 class="block-title">Transcripción por hablante</h2>
   {% if view.lines %}
   <table class="grid transcript">
@@ -160,12 +236,15 @@
     {% for line in view.lines %}
       <tr{% if line.marked %} class="marked"{% endif %}>
         <td class="time">{{ line.time }}</td>
-        <td class="speaker">{{ line.speaker }}</td>
-        <td class="said">{% for piece in line.pieces %}{% if piece.finding %}<span class="mark t-{{ piece.finding.color | topic_color }}">{{ piece.text }}</span>{% else %}{{ piece.text }}{% endif %}{% endfor %}</td>
+        <td class="speaker"><span class="voz" style="background: {{ line.color }}"></span>{{ line.speaker }}</td>
+        <td class="said">{% for piece in line.pieces %}{% if piece.doubt %}<span class="duda">{% endif %}{% if piece.finding %}<span class="mark t-{{ piece.finding.color | topic_color }}">{{ piece.text }}</span>{% else %}{{ piece.text }}{% endif %}{% if piece.doubt %}</span>{% endif %}{% endfor %}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
+  {% if view.lines | selectattr("doubtful") | list %}
+  <p class="block-sub">Subrayado punteado: palabra dudosa según el motor.</p>
+  {% endif %}
   {% else %}
   <p class="empty">El motor no encontró habla en este audio.</p>
   {% endif %}
@@ -180,6 +259,7 @@
     <li>Las palabras resaltadas son las del diccionario de temas y claves del equipo, con el color de su tema. Se buscan sin acentos y con sus plurales; el significado de cada clave está en «Hallazgos».</li>
     <li>El nivel de interés va de 0 a 100: sube con cada palabra distinta del diccionario y un poco menos con las que se repiten. Alto desde 70, medio desde 40.</li>
     <li>El resumen extractivo junta las frases con más hallazgos; el que hace una IA se revisa contra el audio antes de usarlo.</li>
+    <li>Lo marcado con «IA» (tema, papeles, temas para la fiscalía y posibles claves) lo propone una IA a partir del texto. Cada cita se buscó en la transcripción y lo que no estaba se descartó; aun así, se revisa contra el audio. La valoración de la IA va aparte del nivel del diccionario.</li>
     <li>El audio se guarda 90 días; el texto, el análisis y este reporte se pueden volver a generar después.</li>
   </ul>
 </section>

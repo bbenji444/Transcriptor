@@ -2,16 +2,21 @@
 
 Los rótulos son los de ``frontend/src/ui/texts.ts`` («Hablante A»,
 «Listo», «Alto · 82»), para que el reporte diga lo mismo que la pantalla.
-Las fechas van en hora de la Ciudad de México.
+Las fechas van en hora de la Ciudad de México. Lo de la IA (F7): las
+categorías, los papeles, la confianza y el color de cada hablante, con los
+textos de ``INSIGHT_TEXTS`` y los colores de ``ui/insight.ts`` y
+``ui/audios.ts``.
 
 No hace: no decide qué va en el reporte ni lo dibuja.
 """
 
+import math
 from datetime import datetime
 
 from app.application.clock import MEXICO_CITY
 from app.domain.analysis import InterestLabel
 from app.domain.audios import AudioStatus
+from app.domain.insight import Confidence, CrimeCategory, SpeakerProfile, SpeakerRole
 
 _SECONDS_PER_MINUTE = 60
 _SECONDS_PER_HOUR = 3600
@@ -47,7 +52,57 @@ _ENGINES = {
     "fixture": "Respuesta grabada (pruebas)",
     "claude": "Claude",
     "ollama": "Ollama local",
+    "openai": "OpenAI",
 }
+
+# Las categorías de la IA, como ``INSIGHT_TEXTS.categories`` de la pantalla.
+CATEGORY_NAMES = {
+    CrimeCategory.DRUG_TRAFFICKING: "Narcotráfico",
+    CrimeCategory.EXTORTION_KIDNAPPING: "Extorsión y secuestro",
+    CrimeCategory.HOMICIDE_WEAPONS: "Homicidio y armas",
+    CrimeCategory.LAUNDERING_FRAUD: "Lavado y fraude",
+    CrimeCategory.FUEL_THEFT: "Robo de combustible",
+    CrimeCategory.HUMAN_TRAFFICKING: "Trata de personas",
+    CrimeCategory.CORRUPTION: "Corrupción",
+    CrimeCategory.OTHER_CRIME: "Otro posible delito",
+    CrimeCategory.NONE: "Sin relación con delitos",
+}
+
+# El color de cada categoría, el mismo mapa que ``CATEGORY_COLOR`` de la
+# pantalla (los colores de los temas del diccionario).
+CATEGORY_COLORS = {
+    CrimeCategory.DRUG_TRAFFICKING: "violet",
+    CrimeCategory.EXTORTION_KIDNAPPING: "amber",
+    CrimeCategory.HOMICIDE_WEAPONS: "red",
+    CrimeCategory.LAUNDERING_FRAUD: "green",
+    CrimeCategory.FUEL_THEFT: "cyan",
+    CrimeCategory.HUMAN_TRAFFICKING: "red",
+    CrimeCategory.CORRUPTION: "amber",
+    CrimeCategory.OTHER_CRIME: "slate",
+    CrimeCategory.NONE: "slate",
+}
+
+# El papel de cada voz, como ``INSIGHT_TEXTS.roles``; «unknown» no se escribe.
+ROLE_NAMES = {
+    SpeakerRole.CALLER: "Quien llama",
+    SpeakerRole.CALLEE: "Quien contesta",
+    SpeakerRole.PARTICIPANT: "Participa",
+    SpeakerRole.UNKNOWN: "",
+}
+
+# La confianza de la IA en palabras.
+CONFIDENCE_NAMES = {
+    Confidence.HIGH: "Alta",
+    Confidence.MEDIUM: "Media",
+    Confidence.LOW: "Baja",
+}
+
+# Los colores de los hablantes, iguales a la pantalla (``SPEAKER_COLORS`` de
+# ``frontend/src/ui/audios.ts``): mate, azul acero y ocre los dos primeros.
+SPEAKER_COLORS = ("#4a90b8", "#b8864a", "#6f9e6a", "#8f7bb8", "#b86a6a", "#7d9aa3")
+# Bytes de una unidad UTF-16 (lo que cuenta ``charCodeAt`` en JavaScript).
+_UTF16_UNIT = 2
+_PERCENT = 100
 
 # El resumen que no hace una IA (arma frases con los hallazgos). Cuando la IA
 # no responde, el motor guardado es «extractivo (sin IA: …)»: por eso se
@@ -132,6 +187,72 @@ def speaker_name(letter: str) -> str:
     return f"Hablante {letter}"
 
 
+def speaker_title(letter: str, profile: SpeakerProfile | None) -> str:
+    """El hablante con su papel si la IA lo dijo: «A · Quien llama»; si no, «Hablante A».
+
+    Args:
+        letter: La letra del hablante.
+        profile: Lo que dijo la IA de esa voz, si dijo algo.
+
+    Returns:
+        El título, como ``speakerTitle`` de la pantalla.
+    """
+    role = ROLE_NAMES[profile.role] if profile else ""
+    return f"{letter} · {role}" if role else speaker_name(letter)
+
+
+def speaker_color(letter: str) -> str:
+    """El color de un hablante, con la regla de ``speakerColor`` de la pantalla.
+
+    «A» el primero, «B» el segundo…; uno que no sea una letra (o pase de los
+    colores) toma uno fijo por la suma de sus códigos.
+
+    Args:
+        letter: La letra (o el texto) del hablante.
+
+    Returns:
+        El color ``#rrggbb``.
+    """
+    key = letter.strip().upper()
+    index = ord(key) - ord("A") if len(key) == 1 else -1
+    if index < 0 or index >= len(SPEAKER_COLORS):
+        # La suma de sus unidades UTF-16, como ``charCodeAt`` en la pantalla.
+        units = key.encode("utf-16-le")
+        index = sum(
+            int.from_bytes(units[i : i + _UTF16_UNIT], "little")
+            for i in range(0, len(units), _UTF16_UNIT)
+        )
+    return SPEAKER_COLORS[index % len(SPEAKER_COLORS)]
+
+
+def category_name(code: CrimeCategory) -> str:
+    """La categoría de la IA en palabras («Narcotráfico»)."""
+    return CATEGORY_NAMES[code]
+
+
+def percent_text(share: float) -> str:
+    """Una parte (de 0 a 1) como «58 %», redondeada como la pantalla.
+
+    ``Math.round`` sube los medios («0.5» da 1); ``round`` de Python los
+    lleva al par, así que se suma medio y se corta.
+    """
+    return f"{math.floor(min(max(share, 0.0), 1.0) * _PERCENT + 0.5)} %"
+
+
+def discarded_text(count: int) -> str:
+    """Cuántos datos de la IA se descartaron, como ``INSIGHT_TEXTS.discarded``.
+
+    Args:
+        count: Cuántos (1 o más).
+
+    Returns:
+        «Se descartó 1 dato de la IA que no estaba en el texto.» o su plural.
+    """
+    if count == 1:
+        return "Se descartó 1 dato de la IA que no estaba en el texto."
+    return f"Se descartaron {count} datos de la IA que no estaban en el texto."
+
+
 def speakers_text(count: int) -> str:
     """«1 hablante» o «2 hablantes»."""
     return "1 hablante" if count == 1 else f"{count} hablantes"
@@ -145,6 +266,9 @@ def language_name(code: str) -> str:
 def engine_name(engine: str) -> str:
     """El motor como se lee: «Whisper local (large-v3)».
 
+    Los dos modelos del híbrido de OpenAI se separan con espacios:
+    «OpenAI (gpt-transcribe + gpt-4o-transcribe-diarize)».
+
     Args:
         engine: Como lo guarda la base («whisper/large-v3», «claude/…»).
 
@@ -157,6 +281,7 @@ def engine_name(engine: str) -> str:
         return "Extractivo (sin IA)"
     prefix, _, model = engine.partition("/")
     name = _ENGINES.get(prefix, prefix)
+    model = model.replace("+", " + ")
     return f"{name} ({model})" if model else name
 
 

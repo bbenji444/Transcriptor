@@ -6,7 +6,10 @@
 - el de una carpeta lista todos sus audios y solo dibuja los que tienen texto;
 - el HTML no pide nada afuera: letras en ``data:`` y el script con su huella
   en la política de contenido;
-- lo que escribió una persona (nombres, notas) entra escapado.
+- lo que escribió una persona (nombres, notas) entra escapado;
+- F7: con la IA, el tema, los hablantes con su papel, los temas para la
+  fiscalía, las posibles claves y las palabras dudosas; sin la IA, ninguno
+  de sus bloques.
 """
 
 import io
@@ -17,23 +20,31 @@ import pytest
 from pypdf import PdfReader
 
 from app.adapters.reports.labels import (
+    SPEAKER_COLORS,
+    category_name,
     clock_text,
+    discarded_text,
     engine_name,
     interest_text,
     language_name,
     mexico_datetime,
+    percent_text,
     size_text,
+    speaker_color,
+    speaker_title,
     summary_by_ai,
 )
 from app.adapters.reports.render import ReportRenderer, csp_hash, inline_safe
 from app.adapters.reports.view import audio_view, case_topics, gauge_svg
 from app.application.use_cases.analysis import FALLBACK_SUFFIX
 from app.domain.analysis import InterestLabel
+from app.domain.insight import Confidence, CrimeCategory, SpeakerProfile, SpeakerRole
 from tests.unit.report_data import (
     WHEN,
     audio_report,
     case_report,
     detail,
+    with_insight,
     without_analysis,
 )
 
@@ -41,6 +52,11 @@ from tests.unit.report_data import (
 @pytest.fixture(scope="module")
 def renderer() -> ReportRenderer:
     return ReportRenderer()
+
+
+def _body(markup: str) -> str:
+    """Lo que va después de la hoja de estilo (sus comentarios nombran los bloques)."""
+    return markup.split("</style>", 1)[1]
 
 
 def _pdf_text(content: bytes) -> str:
@@ -204,3 +220,106 @@ def test_las_palabras_del_reporte() -> None:
     assert (engine_name("extractivo"), engine_name("")) == ("Extractivo (sin IA)", "—")
     assert summary_by_ai("ollama/qwen2.5:3b")
     assert not summary_by_ai("extractivo")
+
+
+def test_pdf_lleva_tema_hablantes_temas_ia_y_claves(renderer: ReportRenderer) -> None:
+    markup = renderer.pdf_markup(audio_report(with_insight()))
+
+    assert '<div class="keep tema t-amber">' in markup
+    assert "Cobro de cuota por una entrega" in markup
+    assert "IA: Alto" in markup
+    assert "Análisis hecho por IA (OpenAI (gpt-6-luna))" in markup
+    assert "Se descartaron 2 datos de la IA que no estaban en el texto." in markup
+    assert "<b>Lugares:</b> la casa de seguridad (00:04)" in markup
+    assert "Nivel calculado con el diccionario" in markup
+    # Hablantes: A con su papel y apodo dudoso; B sin perfil.
+    assert "A · Quien llama" in markup
+    assert '«Chuy» <span class="muted">(dudoso)</span>' in markup
+    assert f'<span class="voz" style="background: {SPEAKER_COLORS[1]}"></span>B' in markup
+    assert "Temas para la fiscalía (IA)" in markup
+    assert 'class="cita">«Mañana pagas la cuota.»</td>' in markup
+    assert "Posibles claves (sugerencias de la IA)" in markup
+    assert '<td class="suggestion">el pollo</td>' in markup
+    assert '<span class="duda">Sí</span>' in markup
+    assert "Subrayado punteado: palabra dudosa según el motor." in markup
+    text = _pdf_text(renderer.pdf(audio_report(with_insight())))
+    assert "Cobro de cuota por una entrega" in text
+    assert "TEMAS PARA LA FISCALÍA" in text.upper()
+
+
+def test_html_lleva_banda_de_tema_y_leyenda(renderer: ReportRenderer) -> None:
+    page = renderer.html(audio_report(with_insight()))
+
+    assert '<section class="tr-tema t-amber"' in page
+    assert '<span class="hud-chip t-amber">Extorsión y secuestro</span>' in page
+    assert '<span class="hud-chip t-red" title="Habla de cobrar una cuota.' in page
+    assert 'class="tr-mencion" data-goto="audio-1-l1">la casa de seguridad (00:04)' in page
+    assert '<ul class="tr-voces" aria-label="Hablantes">' in page
+    assert f'style="--hab: {SPEAKER_COLORS[0]}"' in page
+    assert 'class="tr-voz-alias tr-voz-alias--duda"' in page
+    assert '<span class="tr-duda" title="Palabra dudosa">Sí</span>' in page
+    assert 'class="tr-find tr-ai-tema t-amber" data-goto="audio-1-l0"' in page
+    assert '<span class="tr-conf" data-level="high"' in page
+    assert '<q class="tr-cita">Mañana pagas la cuota.</q>' in page
+    assert '<li class="tr-sugerencia">' in page
+    assert "Se descartaron 2 datos" in page
+    # La carpeta muestra el tema en su tabla de audios.
+    found = with_insight()
+    folder = replace(case_report(), audios=(found,), total_audios=1)
+    assert "<td>Cobro de cuota por una entrega</td>" in renderer.html(folder)
+    assert "<td>Cobro de cuota por una entrega</td>" in renderer.pdf_markup(folder)
+
+
+def test_sin_insight_no_dibuja_bloques_de_ia(renderer: ReportRenderer) -> None:
+    pdf = _body(renderer.pdf_markup(audio_report()))
+    page = _body(renderer.html(audio_report()))
+
+    for markup in (pdf, page):
+        assert "Tema de la conversación" not in markup
+        assert "Temas para la fiscalía" not in markup
+        assert "Posibles claves" not in markup
+        assert "Subrayado punteado" not in markup
+    assert '<section class="tr-tema' not in page
+    assert 'class="tr-ia"' not in page
+    # Los hablantes sí salen, con su letra y su color.
+    assert '<h2 class="block-title">Hablantes</h2>' in pdf
+    assert '<ul class="tr-voces" aria-label="Hablantes">' in page
+
+
+def test_la_vista_con_la_ia() -> None:
+    view = audio_view(with_insight())
+
+    assert view.has_insight
+    assert (view.category_name, view.category_color) == ("Extorsión y secuestro", "amber")
+    assert (view.ai_level_text, view.ai_level_color) == ("IA: Alto", "red")
+    assert [(s.title, s.role, s.alias, s.alias_doubtful) for s in view.speakers] == [
+        ("A · Quien llama", "Quien llama", "Chuy", True),
+        ("Hablante B", "", "", False),
+    ]
+    assert [row.speaker for row in view.findings] == ["A · Quien llama"] * 2 + ["Hablante B"]
+    assert [(r.time, r.speaker, r.confidence, r.level) for r in view.ai_topics] == [
+        ("00:00", "A · Quien llama", "Alta", "high")
+    ]
+    assert [m.text for m in view.places] == ["la casa de seguridad (00:04)"]
+    assert [line.doubtful for line in view.lines] == [False, True]
+    assert view.insight_engine == "OpenAI (gpt-6-luna)"
+
+
+def test_las_palabras_de_la_ia() -> None:
+    assert engine_name("openai/gpt-transcribe+gpt-4o-transcribe-diarize") == (
+        "OpenAI (gpt-transcribe + gpt-4o-transcribe-diarize)"
+    )
+    caller = SpeakerProfile("A", SpeakerRole.CALLER, "", None, Confidence.HIGH, None)
+    unknown = SpeakerProfile("B", SpeakerRole.UNKNOWN, "", None, Confidence.HIGH, None)
+    assert speaker_title("A", caller) == "A · Quien llama"
+    assert speaker_title("B", unknown) == "Hablante B"
+    assert speaker_title("C", None) == "Hablante C"
+    assert (speaker_color("A"), speaker_color(" b ")) == SPEAKER_COLORS[:2]
+    # Fuera de la A-F: la suma de sus códigos, como charCodeAt en la pantalla.
+    assert speaker_color("G") == SPEAKER_COLORS[ord("G") % len(SPEAKER_COLORS)]
+    assert speaker_color("AB") == SPEAKER_COLORS[(ord("A") + ord("B")) % len(SPEAKER_COLORS)]
+    assert category_name(CrimeCategory.NONE) == "Sin relación con delitos"
+    # Math.round sube los medios: 0.125 da 13 %, no 12 %.
+    assert (percent_text(0.125), percent_text(1.7), percent_text(-1)) == ("13 %", "100 %", "0 %")
+    assert discarded_text(1) == "Se descartó 1 dato de la IA que no estaba en el texto."
+    assert discarded_text(3) == "Se descartaron 3 datos de la IA que no estaban en el texto."

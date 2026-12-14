@@ -6,7 +6,9 @@
  * - «Buscar en el texto» deja solo los renglones que dicen lo que se
  *   escribe (sin acentos ni mayúsculas) y lo marca;
  * - los botones de cada tema prenden o apagan sus palabras resaltadas;
- * - tocar un hallazgo lleva a su renglón y lo ilumina un momento.
+ * - tocar un hallazgo (desde la F7 también un tema de la IA, una posible
+ *   clave o un lugar u hora mencionados) lleva a su renglón y lo ilumina
+ *   un momento.
  *
  * Solo lee y escribe texto (textContent) y clases: no arma HTML.
  */

@@ -15,7 +15,12 @@ PDF con WeasyPrint sin acceso a internet. Lo que cambia es el contenido:
   en un solo archivo que se abre sin servidor y sin internet: las letras
   van en ``data:`` y su política de contenido no deja conectarse a nadie.
   El script solo filtra por tema, busca en el texto y salta al renglón de
-  un hallazgo.
+  un hallazgo, de un tema de la IA o de un lugar u hora mencionados.
+
+Desde la F7, si la IA analizó la llamada, los dos llevan además el tema de
+la conversación, los temas para la fiscalía y las posibles claves, con la
+marca «IA»; y siempre, los hablantes (con su papel si la IA lo dijo, su color
+y cuánto hablan) y las palabras dudosas del motor subrayadas con puntos.
 
 Lo único que entra a las plantillas sin escapar son los medidores (SVG con
 cifras y colores de ``view.PALETTE``), el CSS y el script del repositorio.
@@ -38,6 +43,7 @@ from app.adapters.reports.labels import (
     INTEREST_NAMES,
     clock_text,
     count_text,
+    discarded_text,
     mexico_datetime,
 )
 from app.adapters.reports.view import (
@@ -163,6 +169,7 @@ class ReportRenderer:
                 "mx_datetime": mexico_datetime,
                 "clock": clock_text,
                 "count": count_text,
+                "discarded": discarded_text,
                 "topic_color": topic_color,
                 "svg": trusted_svg,
             }

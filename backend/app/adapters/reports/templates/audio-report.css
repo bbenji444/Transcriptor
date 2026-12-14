@@ -509,12 +509,13 @@ table.transcript td.time {
   width: 34pt;
 }
 
+/* Más ancha desde la F7: «A · Quien contesta» parte en dos renglones en
+   vez de salirse de la columna. */
 table.transcript td.speaker {
-  width: 62pt;
+  width: 84pt;
   font: 700 5.6pt/1.9 var(--title);
   letter-spacing: var(--caps-spacing);
   text-transform: uppercase;
-  white-space: nowrap;
   color: var(--label);
 }
 
@@ -550,6 +551,83 @@ table.transcript tr.marked td:first-child {
 td.term {
   font-weight: 500;
   color: var(--tema);
+}
+
+/* ------------------------------------------- F7: hablantes, tema e IA
+   Igual que la pantalla, en papel: sin animaciones, sin color-mix ni
+   flex (WeasyPrint). */
+
+/* La marca «IA». */
+.ia {
+  display: inline-block;
+  margin-left: 3pt;
+  padding: 0 2.5pt;
+  border: 0.6pt solid var(--accent);
+  border-radius: var(--corner);
+  font: 700 5.8pt var(--title);
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  vertical-align: 0.5pt;
+}
+
+/* «Tema de la conversación»: raya del color de la categoría. */
+.tema {
+  margin: 8pt 0 0;
+  padding: 6pt 8pt;
+  border-left: 2pt solid var(--tema);
+  background: #f6f8fb;
+}
+
+.tema-title {
+  margin: 2pt 0 0;
+  font: 700 10pt/1.35 var(--title);
+  color: var(--ink);
+}
+
+.tema-text {
+  margin: 3pt 0 0;
+  font-size: 8.6pt;
+  line-height: 1.5;
+}
+
+/* La cuenta de color de cada hablante (6 pt, plana). */
+.voz {
+  display: inline-block;
+  width: 6pt;
+  height: 6pt;
+  margin-right: 3pt;
+  border-radius: 50%;
+  vertical-align: -0.5pt;
+}
+
+td.speaker-letter {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Palabra dudosa según el motor. */
+.duda {
+  text-decoration: underline dotted #b8864a;
+}
+
+/* La cita de la IA. */
+.cita {
+  font-style: italic;
+  color: var(--muted);
+}
+
+/* El tema de la IA y su cita van juntos: sin raya entre los dos renglones. */
+table.grid tr.topic-row td {
+  padding-bottom: 1pt;
+  border-bottom: 0;
+}
+
+table.grid tr.quote-row td {
+  padding-top: 0;
+}
+
+td.suggestion {
+  font-weight: 500;
 }
 
 /* ------------------------------------------------------------ Cierre */
