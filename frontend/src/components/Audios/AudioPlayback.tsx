@@ -28,6 +28,9 @@
  *   nombre. Las palabras de las que el motor no estaba seguro van
  *   subrayadas con puntos y dicen qué tan seguro estaba.
  *
+ * - F7: mientras se vuelve a transcribir (`redoPending`), se sigue viendo y
+ *   escuchando la transcripción anterior.
+ *
  * Separan hablantes los motores en la nube (OpenAI, AssemblyAI y
  * ElevenLabs); Whisper local no: con él todo sale como «Hablante A».
  *
@@ -302,10 +305,20 @@ interface AudioPlaybackProps {
   findings?: readonly Finding[];
   /** Lo que dijo la IA de cada hablante, por su letra (`profilesBySpeaker`; F7). */
   profiles?: ReadonlyMap<string, SpeakerProfile>;
+  /** Se está volviendo a transcribir: el texto de antes se queda a la vista (F7). */
+  redoPending?: boolean;
 }
 
 export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(function AudioPlayback(
-  { audio, segments, status, retentionDays, findings = NO_FINDINGS, profiles = NO_PROFILES },
+  {
+    audio,
+    segments,
+    status,
+    retentionDays,
+    findings = NO_FINDINGS,
+    profiles = NO_PROFILES,
+    redoPending = false,
+  },
   ref,
 ) {
   const media = useRef<HTMLAudioElement>(null);
@@ -444,8 +457,10 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
   const progress = total > 0 ? Math.min(1, current / total) : 0;
   const reached = Math.round(progress * WAVE_BARS);
   // Mientras se analiza, el texto ya está transcrito: se muestra (sin marcas
-  // todavía). Sin texto aún, se avisa en qué va.
-  const textReady = status === 'done' || status === 'analyzing';
+  // todavía). Al volver a transcribir, el de antes sigue sirviendo. Sin texto
+  // aún, se avisa en qué va.
+  const textReady =
+    status === 'done' || status === 'analyzing' || (redoPending && segments.length > 0);
   const showText = textReady && segments.length > 0;
   const note = status === 'done' || showText ? null : waitingNote(status);
 

@@ -1990,3 +1990,14 @@ button.tr-dict-topic {
     animation-delay: calc(min(var(--i, 0), 12) * 40ms + 120ms);
   }
 }
+
+/* Volviendo a transcribir: aviso cian (no de falla) con el radar de la cola. */
+.tr-banner--rehacer {
+  align-items: center;
+  border-color: rgb(0 210 255 / 0.3);
+}
+.tr-banner--rehacer .tr-q-radar {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}

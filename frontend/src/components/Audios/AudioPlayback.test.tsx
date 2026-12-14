@@ -299,6 +299,20 @@ describe('AudioPlayback', () => {
     expect(turns[1]?.getAttribute('style')).toContain('--x: 50%');
   });
 
+  it('F7: al volver a transcribir, el texto de antes se queda a la vista', () => {
+    render(
+      <AudioPlayback
+        audio={{ ...AUDIO, status: 'transcribing', redoPending: true }}
+        segments={SEGMENTS}
+        status="transcribing"
+        retentionDays={90}
+        redoPending
+      />,
+    );
+    expect(rows()).toHaveLength(3);
+    expect(screen.queryByText(/Se está transcribiendo/)).toBeNull();
+  });
+
   it('F7: mientras se separan hablantes, lo dice', () => {
     render(
       <AudioPlayback

@@ -296,6 +296,8 @@ export const AUDIO_TEXTS = {
   sideLabel: 'Análisis y datos del audio',
   duration: 'Duración',
   engine: 'Motor',
+  // F7: el motor que hizo el análisis, en «Datos».
+  analysisEngine: 'Análisis',
   // F7: el resumen extractivo, en `engineLabel` (ui/audios.ts).
   engineNoAi: 'Sin IA',
   language: 'Idioma',
@@ -343,6 +345,8 @@ export const AUDIO_TEXTS = {
   retranscribeFree: 'Lo pides como superusuario: no se le cobra a nadie.',
   retranscribeConfirm: 'Volver a transcribir',
   retranscribeCancel: 'Cancelar',
+  // Si todavía no se sabe qué motor transcribe hoy (`audios/limits` sin cargar).
+  engineToday: 'el motor de hoy',
   redoBanner: (engine: string) =>
     `Volviendo a transcribir con ${engine}. Mientras, ves la transcripción anterior.`,
   redoFailed: (reason: string) =>
