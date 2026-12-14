@@ -230,6 +230,8 @@ function CopyButton({ segments }: { segments: readonly Segment[] }) {
 function waitingNote(status: AudioStatus): string | null {
   if (status === 'queued') return AUDIO_TEXTS.queuedNote;
   if (status === 'transcribing') return AUDIO_TEXTS.transcribingNote;
+  // F7: el texto ya llegó, pero se guarda junto con los hablantes.
+  if (status === 'diarizing') return AUDIO_TEXTS.diarizingNote;
   // Ya transcrito: el texto llega con la siguiente vuelta de la lista.
   if (status === 'analyzing') return AUDIO_TEXTS.analyzingNote;
   return null;

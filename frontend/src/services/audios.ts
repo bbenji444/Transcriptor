@@ -38,13 +38,31 @@
 import { apiUrl } from '../config/api';
 import { badFormat, requestJson, sendFile } from './http';
 
-/** En qué va un audio: en cola, transcribiendo, analizando, listo o falló. */
-export type AudioStatus = 'queued' | 'transcribing' | 'analyzing' | 'done' | 'failed';
+/**
+ * En qué va un audio: en cola, transcribiendo, separando hablantes (F7: el
+ * texto ya llegó y falta saber quién dijo qué), analizando, listo o falló.
+ */
+export type AudioStatus = 'queued' | 'transcribing' | 'diarizing' | 'analyzing' | 'done' | 'failed';
 
-const STATUSES: readonly string[] = ['queued', 'transcribing', 'analyzing', 'done', 'failed'];
+const STATUSES: readonly string[] = [
+  'queued',
+  'transcribing',
+  'diarizing',
+  'analyzing',
+  'done',
+  'failed',
+];
 
-/** Las etapas en que el audio sigue en la cola (`ACTIVE_STATUSES` del servidor). */
-export const ACTIVE_STATUSES: readonly AudioStatus[] = ['queued', 'transcribing', 'analyzing'];
+/**
+ * Las etapas en que el audio sigue en la cola (`ACTIVE_STATUSES` del
+ * servidor), en el orden en que avanzan.
+ */
+export const ACTIVE_STATUSES: readonly AudioStatus[] = [
+  'queued',
+  'transcribing',
+  'diarizing',
+  'analyzing',
+];
 
 /** El nivel de interés en palabras (`InterestLabel` del servidor). */
 export type InterestLabel = 'none' | 'low' | 'medium' | 'high';

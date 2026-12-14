@@ -52,12 +52,13 @@ export const SPEAKER_COLORS: readonly string[] = [
 export const STATUS_TONE: Readonly<Record<AudioStatus, ChipTone>> = {
   queued: 'slate',
   transcribing: 'cyan',
+  diarizing: 'cyan',
   analyzing: 'cyan',
   done: 'green',
   failed: 'rose',
 };
 
-/** Si el audio sigue en la cola (en cola, transcribiendo o analizando). */
+/** Si el audio sigue en la cola (en cola, transcribiendo, separando hablantes o analizando). */
 export function isActive(status: AudioStatus): boolean {
   return ACTIVE_STATUSES.includes(status);
 }
@@ -213,14 +214,18 @@ export function segmentAt(segments: readonly Segment[], seconds: number): number
   return seconds <= segment.end + SEGMENT_TAIL_SECONDS ? found : -1;
 }
 
-/** Los pasos de la cola: subir, transcribir y analizar (F4). */
-export const QUEUE_STEP_COUNT = 3;
+/**
+ * Los pasos de la cola: subir, transcribir, separar hablantes, analizar y
+ * listo (F7; `TRANSCRIBE_TEXTS.stepNames`).
+ */
+export const QUEUE_STEP_COUNT = 5;
 
 /**
- * Cuántos pasos de la cola ya se cumplieron (subir, transcribir y
- * analizar): sirve para las rayitas de avance de «En proceso».
+ * Cuántos pasos de la cola ya se cumplieron: sirve para las rayitas de
+ * avance de «En proceso». «Listo» solo se cumple al terminar.
  *
- * @returns `done` = pasos terminados; `current` = el que va (o -1).
+ * @returns `done` = pasos terminados; `current` = el que va (o -1 si no va
+ *   ninguno: en cola esperando turno, listo o falló).
  */
 export function queueSteps(status: AudioStatus): { done: number; current: number } {
   switch (status) {
@@ -228,8 +233,10 @@ export function queueSteps(status: AudioStatus): { done: number; current: number
       return { done: 1, current: -1 };
     case 'transcribing':
       return { done: 1, current: 1 };
-    case 'analyzing':
+    case 'diarizing':
       return { done: 2, current: 2 };
+    case 'analyzing':
+      return { done: 3, current: 3 };
     case 'done':
       return { done: QUEUE_STEP_COUNT, current: -1 };
     case 'failed':

@@ -13,6 +13,7 @@ import {
   extensionOf,
   formatDate,
   formatSize,
+  isActive,
   languageName,
   QUEUE_STEP_COUNT,
   queueSteps,
@@ -22,9 +23,12 @@ import {
   SPEAKER_COLORS,
   speakerColor,
   splitName,
+  STATUS_TONE,
+  statusLabel,
   transcriptText,
   waveHeights,
 } from './audios';
+import { TRANSCRIBE_TEXTS } from './texts';
 
 const LIMITS: AudioLimits = { maxMb: 25, maxMinutes: 30, retentionDays: 90, extensions: ['opus'] };
 const MB = 1024 * 1024;
@@ -146,13 +150,26 @@ it('el texto para copiar lleva tiempo y hablante', () => {
 });
 
 describe('cola', () => {
-  it('cuántos pasos lleva', () => {
+  it('son cinco pasos, cada uno con su nombre', () => {
+    expect(QUEUE_STEP_COUNT).toBe(5);
+    expect(TRANSCRIBE_TEXTS.stepNames).toHaveLength(QUEUE_STEP_COUNT);
+    expect(TRANSCRIBE_TEXTS.stepTitles).toHaveLength(QUEUE_STEP_COUNT);
+  });
+
+  it('cuántos pasos lleva en cada uno de los seis estados', () => {
     expect(queueSteps('queued')).toEqual({ done: 1, current: -1 });
     expect(queueSteps('transcribing')).toEqual({ done: 1, current: 1 });
-    // F4: «Analizando» va entre «Transcribiendo» y «Listo».
-    expect(queueSteps('analyzing')).toEqual({ done: 2, current: 2 });
+    // F7: «Separando hablantes» va entre «Transcribiendo» y «Analizando».
+    expect(queueSteps('diarizing')).toEqual({ done: 2, current: 2 });
+    expect(queueSteps('analyzing')).toEqual({ done: 3, current: 3 });
     expect(queueSteps('done')).toEqual({ done: QUEUE_STEP_COUNT, current: -1 });
     expect(queueSteps('failed')).toEqual({ done: 1, current: -1 });
+  });
+
+  it('separar hablantes sigue en la cola, en cian, con su nombre', () => {
+    expect(isActive('diarizing')).toBe(true);
+    expect(STATUS_TONE.diarizing).toBe('cyan');
+    expect(statusLabel('diarizing')).toBe('Separando hablantes');
   });
 
   it('el aviso en vivo solo adelanta dentro de la cola', () => {
@@ -161,5 +178,13 @@ describe('cola', () => {
     expect(shownStatus('queued', 'done')).toBe('queued');
     expect(shownStatus('done', 'queued')).toBe('done');
     expect(shownStatus('queued', undefined)).toBe('queued');
+  });
+
+  it('el aviso de separar hablantes adelanta a transcribiendo, no a analizando', () => {
+    expect(shownStatus('transcribing', 'diarizing')).toBe('diarizing');
+    expect(shownStatus('queued', 'diarizing')).toBe('diarizing');
+    expect(shownStatus('diarizing', 'analyzing')).toBe('analyzing');
+    expect(shownStatus('analyzing', 'diarizing')).toBe('analyzing');
+    expect(shownStatus('diarizing', 'transcribing')).toBe('diarizing');
   });
 });

@@ -88,6 +88,8 @@ function statusLine(audio: Audio, status: AudioStatus, now: number): string {
       return TRANSCRIBE_TEXTS.queued(elapsed);
     case 'transcribing':
       return TRANSCRIBE_TEXTS.transcribing(elapsed, formatSeconds(audio.durationSeconds));
+    case 'diarizing':
+      return TRANSCRIBE_TEXTS.diarizing(elapsed);
     case 'analyzing':
       return TRANSCRIBE_TEXTS.analyzing(elapsed);
     case 'done':

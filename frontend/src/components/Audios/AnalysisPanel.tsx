@@ -30,7 +30,7 @@ import {
   summaryNote,
   topicStyle,
 } from '../../ui/analysis';
-import { formatSeconds } from '../../ui/audios';
+import { formatSeconds, isActive } from '../../ui/audios';
 import { formatMexicoCity } from '../../ui/dates';
 import { ANALYSIS_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
@@ -146,9 +146,7 @@ export function AnalysisPanel({
 
   if (!analysis) {
     let note: string = ANALYSIS_TEXTS.notAnalyzed;
-    if (status === 'queued' || status === 'transcribing' || status === 'analyzing') {
-      note = ANALYSIS_TEXTS.waiting;
-    }
+    if (isActive(status)) note = ANALYSIS_TEXTS.waiting;
     if (status === 'failed') note = ANALYSIS_TEXTS.failed;
     const offer = status === 'done' && !reanalyzing && canReanalyze;
     return (

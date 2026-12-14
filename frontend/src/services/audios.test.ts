@@ -89,6 +89,10 @@ describe('parseAudio', () => {
     expect(parseAudio(AUDIO)).toEqual(AUDIO);
   });
 
+  it('acepta la etapa «Separando hablantes» (F7)', () => {
+    expect(parseAudio({ ...AUDIO, status: 'diarizing' }).status).toBe('diarizing');
+  });
+
   it('rechaza un estado que no conoce', () => {
     expect(() => parseAudio({ ...AUDIO, status: 'perdido' })).toThrow(ApiError);
   });

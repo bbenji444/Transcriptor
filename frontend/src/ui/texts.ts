@@ -214,7 +214,16 @@ export const TRANSCRIBE_TEXTS = {
   queueActive: (count: number) => (count === 1 ? '1 activo' : `${String(count)} activos`),
   queueEmpty: 'Aquí aparecen tus audios mientras se suben, se transcriben y se analizan.',
   queueHint: 'La transcripción tarda casi lo mismo que dura el audio. No hace falta recargar.',
-  steps: 'Subir · Transcribir · Analizar',
+  steps: 'Subir · Transcribir · Separar hablantes · Analizar · Listo',
+  // F7: los cinco pasos con nombre (`QUEUE_STEP_COUNT`), en el mismo orden.
+  stepNames: ['Subir', 'Transcribir', 'Hablantes', 'Analizar', 'Listo'],
+  stepTitles: [
+    'Subido al servidor',
+    'Transcribiendo el audio',
+    'Separando a quién habla',
+    'Analizando con el diccionario y la IA',
+    'Listo',
+  ],
   waiting: 'Esperando turno para subir',
   uploading: (percent: number) => `Subiendo · ${String(percent)} %`,
   uploadFailed: (reason: string) => `No se subió · ${reason}`,
@@ -223,6 +232,7 @@ export const TRANSCRIBE_TEXTS = {
   queued: (elapsed: string) => `En cola · ${elapsed}`,
   transcribing: (elapsed: string, duration: string) =>
     `Transcribiendo · ${elapsed} · audio de ${duration}`,
+  diarizing: (elapsed: string) => `Separando hablantes · ${elapsed}`,
   analyzing: (elapsed: string) => `Analizando · ${elapsed}`,
   done: (ago: string) => `Listo · ${ago}`,
   failed: (reason: string) => `Falló · ${reason}`,
@@ -251,6 +261,7 @@ export const AUDIO_TEXTS = {
   status: {
     queued: 'En cola',
     transcribing: 'Transcribiendo',
+    diarizing: 'Separando hablantes',
     analyzing: 'Analizando',
     done: 'Listo',
     failed: 'Falló',
@@ -270,6 +281,7 @@ export const AUDIO_TEXTS = {
   queuedNote:
     'Está en la cola. El texto aparece aquí en cuanto se transcriba; no hace falta recargar.',
   transcribingNote: 'Se está transcribiendo. El texto aparece aquí en cuanto termine.',
+  diarizingNote: 'Ya está el texto; se está separando a quién habla. Aparece aquí en un momento.',
   analyzingNote: 'Ya se transcribió y se está analizando. El texto aparece aquí en un momento.',
   failedTitle: 'La transcripción falló',
   failedNoCharge: 'No se cobró nada por este intento.',
