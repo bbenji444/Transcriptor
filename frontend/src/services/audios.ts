@@ -29,7 +29,7 @@
  *   transcribirlo con el motor de hoy (F7; la dueña o un superusuario, y
  *   solo si está listo y tiene su archivo; si no, 403 o 409);
  * - `DELETE audios/{id}` → 204;
- * - `PATCH  audios/{id}/segments/{position}` `{text?, speaker?, baseText}` →
+ * - `PATCH  audios/{id}/segments/{position}` `{text?, speaker?, baseText, baseSpeaker}` →
  *   el renglón corregido a mano (F7, parte 2; `position` desde 0). Errores:
  *   403 `audio_forbidden`, 404 `audio_not_found` o `segment_not_found`, 409
  *   `audio_busy` o `segment_changed` (con `details.current_text` y
@@ -357,8 +357,13 @@ export interface SegmentEditInput {
   text?: string;
   /** La letra del hablante: uno del audio o la siguiente libre. */
   speaker?: string;
-  /** El texto que la persona tenía en pantalla al empezar (choque optimista). */
+  /**
+   * El texto y el hablante que la persona tenía en pantalla al empezar: si
+   * cualquiera de los dos ya es otro, el servidor responde `segment_changed`
+   * (choque optimista; así un cambio de hablante tampoco pisa otro).
+   */
   baseText: string;
+  baseSpeaker: string;
 }
 
 /** Un renglón después de corregirlo o restaurarlo. */
@@ -848,7 +853,8 @@ function segmentPath(id: number, position: number, rest = ''): string {
  *
  * @param id El audio.
  * @param position El renglón (desde 0).
- * @param input Lo que cambia y el texto que había en pantalla (`baseText`).
+ * @param input Lo que cambia y el texto y el hablante que había en pantalla
+ *   (`baseText`, `baseSpeaker`).
  * @returns El renglón como quedó.
  * @throws {ApiError} 409 `segment_changed` si alguien más lo cambió (en
  *   `details.current_text` lo que dice ahora) o `audio_busy` si el audio no

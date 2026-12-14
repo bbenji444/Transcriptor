@@ -133,7 +133,12 @@ async def test_corregir_y_ver_el_detalle(world: World, as_ana: httpx2.AsyncClien
 
     response = await as_ana.patch(
         f"{BASE}/{audio_id}/segments/0",
-        json={"text": "¿Ya llegó el pollito?", "speaker": "c", "baseText": "¿Ya llegó el pollo?"},
+        json={
+            "text": "¿Ya llegó el pollito?",
+            "speaker": "c",
+            "baseText": "¿Ya llegó el pollo?",
+            "baseSpeaker": "A",
+        },
     )
     detail = (await as_ana.get(f"{BASE}/{audio_id}")).json()
 
@@ -170,7 +175,8 @@ async def test_corregir_y_ver_el_detalle(world: World, as_ana: httpx2.AsyncClien
 async def test_restaurar(world: World, as_jefa: httpx2.AsyncClient) -> None:
     audio_id = await world.audio()
     await as_jefa.patch(
-        f"{BASE}/{audio_id}/segments/1", json={"text": "Ya, ya.", "baseText": "Ya."}
+        f"{BASE}/{audio_id}/segments/1",
+        json={"text": "Ya, ya.", "baseText": "Ya.", "baseSpeaker": "B"},
     )
 
     response = await as_jefa.post(f"{BASE}/{audio_id}/segments/1/restore")
@@ -187,7 +193,8 @@ async def test_sin_cambios_responde_200(world: World, as_ana: httpx2.AsyncClient
     audio_id = await world.audio()
 
     response = await as_ana.patch(
-        f"{BASE}/{audio_id}/segments/1", json={"text": " Ya. ", "baseText": "Ya."}
+        f"{BASE}/{audio_id}/segments/1",
+        json={"text": " Ya. ", "baseText": "Ya.", "baseSpeaker": "B"},
     )
 
     assert response.status_code == 200
@@ -199,11 +206,13 @@ async def test_404(world: World, as_ana: httpx2.AsyncClient, as_luis: httpx2.Asy
     audio_id = await world.audio()
 
     hidden = await as_luis.patch(
-        f"{BASE}/{audio_id}/segments/0", json={"text": "x", "baseText": "Ya."}
+        f"{BASE}/{audio_id}/segments/0", json={"text": "x", "baseText": "Ya.", "baseSpeaker": "B"}
     )
-    no_audio = await as_ana.patch(f"{BASE}/999/segments/0", json={"text": "x", "baseText": "x"})
+    no_audio = await as_ana.patch(
+        f"{BASE}/999/segments/0", json={"text": "x", "baseText": "x", "baseSpeaker": "A"}
+    )
     no_segment = await as_ana.patch(
-        f"{BASE}/{audio_id}/segments/5", json={"text": "x", "baseText": "x"}
+        f"{BASE}/{audio_id}/segments/5", json={"text": "x", "baseText": "x", "baseSpeaker": "A"}
     )
     no_restore = await as_luis.post(f"{BASE}/{audio_id}/segments/0/restore")
 
@@ -219,7 +228,7 @@ async def test_403_a_quien_lo_ve_por_carpeta_compartida(
 
     detail = (await as_pepe.get(f"{BASE}/{audio_id}")).json()
     response = await as_pepe.patch(
-        f"{BASE}/{audio_id}/segments/1", json={"text": "x", "baseText": "Ya."}
+        f"{BASE}/{audio_id}/segments/1", json={"text": "x", "baseText": "Ya.", "baseSpeaker": "B"}
     )
     restore = await as_pepe.post(f"{BASE}/{audio_id}/segments/1/restore")
 
@@ -233,7 +242,7 @@ async def test_409_audio_ocupado(world: World, as_ana: httpx2.AsyncClient) -> No
 
     detail = (await as_ana.get(f"{BASE}/{audio_id}")).json()
     response = await as_ana.patch(
-        f"{BASE}/{audio_id}/segments/1", json={"text": "x", "baseText": "Ya."}
+        f"{BASE}/{audio_id}/segments/1", json={"text": "x", "baseText": "Ya.", "baseSpeaker": "B"}
     )
 
     assert detail["audio"]["canEdit"] is False
@@ -246,11 +255,13 @@ async def test_409_alguien_mas_lo_cambio(
 ) -> None:
     audio_id = await world.audio()
     await as_jefa.patch(
-        f"{BASE}/{audio_id}/segments/1", json={"text": "Ya, jefa.", "baseText": "Ya."}
+        f"{BASE}/{audio_id}/segments/1",
+        json={"text": "Ya, jefa.", "baseText": "Ya.", "baseSpeaker": "B"},
     )
 
     response = await as_ana.patch(
-        f"{BASE}/{audio_id}/segments/1", json={"text": "Ya, Ana.", "baseText": "Ya."}
+        f"{BASE}/{audio_id}/segments/1",
+        json={"text": "Ya, Ana.", "baseText": "Ya.", "baseSpeaker": "B"},
     )
 
     assert response.status_code == 409
@@ -262,13 +273,14 @@ async def test_409_alguien_mas_lo_cambio(
 @pytest.mark.parametrize(
     ("body", "code"),
     [
-        ({"text": "   ", "baseText": "Ya."}, "invalid_segment_text"),
-        ({"text": "Ya\u0000", "baseText": "Ya."}, "invalid_segment_text"),
-        ({"text": "x" * 2001, "baseText": "Ya."}, "invalid_segment_text"),
-        ({"speaker": "D", "baseText": "Ya."}, "invalid_speaker"),
-        ({"baseText": "Ya."}, "empty_segment_edit"),
+        ({"text": "   ", "baseText": "Ya.", "baseSpeaker": "B"}, "invalid_segment_text"),
+        ({"text": "Ya\u0000", "baseText": "Ya.", "baseSpeaker": "B"}, "invalid_segment_text"),
+        ({"text": "x" * 2001, "baseText": "Ya.", "baseSpeaker": "B"}, "invalid_segment_text"),
+        ({"speaker": "D", "baseText": "Ya.", "baseSpeaker": "B"}, "invalid_speaker"),
+        ({"baseText": "Ya.", "baseSpeaker": "B"}, "empty_segment_edit"),
         ({"text": "Ya"}, "invalid_request"),
-        ({"text": "x" * 4001, "baseText": "Ya."}, "invalid_request"),
+        ({"text": "Ya", "baseText": "Ya."}, "invalid_request"),
+        ({"text": "x" * 4001, "baseText": "Ya.", "baseSpeaker": "B"}, "invalid_request"),
     ],
 )
 async def test_422(
@@ -286,7 +298,7 @@ async def test_posicion_negativa_es_422(world: World, as_ana: httpx2.AsyncClient
     audio_id = await world.audio()
 
     response = await as_ana.patch(
-        f"{BASE}/{audio_id}/segments/-1", json={"text": "x", "baseText": "Ya."}
+        f"{BASE}/{audio_id}/segments/-1", json={"text": "x", "baseText": "Ya.", "baseSpeaker": "B"}
     )
 
     assert response.status_code == 422

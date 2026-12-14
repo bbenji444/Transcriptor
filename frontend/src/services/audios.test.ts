@@ -551,11 +551,15 @@ describe('corrección a mano (F7, parte 2)', () => {
 
   it('corregir manda PATCH al renglón con el texto de la pantalla', async () => {
     const spy = reply({ ...EDITED, position: 3, analysisPending: true });
-    const result = await editSegment(7, 3, { text: '¿Ya llegó el pollo?', baseText: 'x' });
+    const result = await editSegment(7, 3, {
+      text: '¿Ya llegó el pollo?',
+      baseText: 'x',
+      baseSpeaker: 'A',
+    });
     expect(sent(spy)).toEqual({
       url: apiUrl('audios/7/segments/3'),
       method: 'PATCH',
-      body: { text: '¿Ya llegó el pollo?', baseText: 'x' },
+      body: { text: '¿Ya llegó el pollo?', baseText: 'x', baseSpeaker: 'A' },
     });
     expect(result).toEqual({ position: 3, segment: EDITED, analysisPending: true });
   });
@@ -587,9 +591,11 @@ describe('corrección a mano (F7, parte 2)', () => {
       },
       409,
     );
-    const error: unknown = await editSegment(7, 0, { text: 'Mío', baseText: 'Antes' }).catch(
-      (caught: unknown) => caught,
-    );
+    const error: unknown = await editSegment(7, 0, {
+      text: 'Mío',
+      baseText: 'Antes',
+      baseSpeaker: 'A',
+    }).catch((caught: unknown) => caught);
     expect(changedSegment(error)).toEqual({ text: 'Ya cambió.', speaker: 'B' });
     expect(changedSegment(new ApiError('Ocupado', 'audio_busy', {}, 409))).toBeNull();
     expect(changedSegment(new ApiError('x', 'segment_changed', {}, 409))).toBeNull();

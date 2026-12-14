@@ -283,7 +283,7 @@ describe('corregir el texto', () => {
       {
         method: 'PATCH',
         url: expect.stringMatching(/audios\/7\/segments\/1$/) as unknown,
-        body: { baseText: '¿Ya llegó el polo?', text: '¿Ya llegó el pollo?' },
+        body: { baseText: '¿Ya llegó el polo?', baseSpeaker: 'B', text: '¿Ya llegó el pollo?' },
       },
     ]);
     expect(correction.onCorrected).toHaveBeenCalledWith(1);
@@ -346,7 +346,11 @@ describe('corregir el texto', () => {
     await waitFor(() => {
       expect(server.writes()).toHaveLength(1);
     });
-    expect(server.writes()[0]?.body).toEqual({ baseText: 'El jueves.', text: 'El viernes.' });
+    expect(server.writes()[0]?.body).toEqual({
+      baseText: 'El jueves.',
+      baseSpeaker: 'A',
+      text: 'El viernes.',
+    });
   });
 
   it('Esc y «Cancelar» cierran sin mandar nada', async () => {
@@ -440,7 +444,11 @@ describe('corregir el hablante', () => {
     await waitFor(() => {
       expect(server.writes()).toHaveLength(1);
     });
-    expect(server.writes()[0]?.body).toEqual({ baseText: '¿Ya llegó el polo?', speaker: 'C' });
+    expect(server.writes()[0]?.body).toEqual({
+      baseText: '¿Ya llegó el polo?',
+      baseSpeaker: 'B',
+      speaker: 'C',
+    });
   });
 });
 
@@ -482,6 +490,7 @@ describe('alguien más lo cambió', () => {
     });
     expect(server.writes()[1]?.body).toEqual({
       baseText: '¿Ya llegó el pollo, jefe?',
+      baseSpeaker: 'B',
       text: '¿Ya llegó el pollo?',
     });
   });

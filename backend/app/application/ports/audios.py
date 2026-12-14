@@ -74,20 +74,21 @@ class SegmentChange:
     """Una corrección a mano de un renglón, ya revisada (F7, parte 2).
 
     Attributes:
-        text: El texto vigente que queda.
-        speaker: El hablante que queda.
-        base_text: El texto que la persona tenía en pantalla al corregir: si
-            el de la base ya es otro, no se escribe (choque optimista).
+        text: El texto nuevo, o ``None`` si no cambia. Cuando cambia se
+            borran las palabras dudosas (eran del texto de la máquina).
+        speaker: El hablante nuevo, o ``None`` si no cambia.
+        base_text: El texto que la persona tenía en pantalla al corregir.
+        base_speaker: El hablante que tenía en pantalla. Si el texto o el
+            hablante de la base ya son otros, no se escribe (choque
+            optimista): así un cambio de hablante tampoco pisa otro.
         editor_id: Quién corrige.
-        clear_doubts: Si se borran las palabras dudosas (eran del texto de la
-            máquina: se borran cuando cambia el texto).
     """
 
-    text: str
-    speaker: str
+    text: str | None
+    speaker: str | None
     base_text: str
+    base_speaker: str
     editor_id: int
-    clear_doubts: bool
 
 
 class AudioStore(Protocol):

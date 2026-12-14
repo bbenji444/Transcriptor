@@ -209,14 +209,20 @@ _EDIT_AUDIO = text(
 
 # A la derecha del SET las columnas tienen el valor de antes: la primera
 # corrección (edited_at vacío) copia lo de la máquina; las demás no lo tocan.
+# Lo que no se corrige llega en NULL y se queda como está en la base (no
+# como se leyó antes): así no se revierte un cambio que entró en medio. El
+# choque optimista revisa el texto y el hablante que había en pantalla.
 _EDIT_SEGMENT = text(
     f"""
     UPDATE transcript_segments
     SET original_text = CASE WHEN edited_at IS NULL THEN text ELSE original_text END,
         original_speaker = CASE WHEN edited_at IS NULL THEN speaker ELSE original_speaker END,
-        text = :text, speaker = :speaker, edited_by = :editor, edited_at = now(),
-        doubts = CASE WHEN CAST(:clear_doubts AS boolean) THEN '[]'::jsonb ELSE doubts END
-    WHERE audio_id = :id AND position = :position AND text = :base_text
+        text = coalesce(CAST(:text AS text), text),
+        speaker = coalesce(CAST(:speaker AS text), speaker),
+        edited_by = :editor, edited_at = now(),
+        doubts = CASE WHEN CAST(:text AS text) IS NULL THEN doubts ELSE '[]'::jsonb END
+    WHERE audio_id = :id AND position = :position
+      AND text = :base_text AND speaker = :base_speaker
     RETURNING {_SEGMENT_COLUMNS}
     """  # noqa: S608 — _SEGMENT_COLUMNS es texto fijo de este módulo
 )
@@ -739,8 +745,8 @@ class PostgresAudioStore:
             "text": change.text,
             "speaker": change.speaker,
             "editor": change.editor_id,
-            "clear_doubts": change.clear_doubts,
             "base_text": change.base_text,
+            "base_speaker": change.base_speaker,
         }
         try:
             async with self._engine.begin() as conn:

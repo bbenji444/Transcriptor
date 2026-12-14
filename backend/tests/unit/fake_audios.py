@@ -245,14 +245,14 @@ class FakeAudios:
         self, audio_id: int, position: int, change: SegmentChange, audit: AuditEntry
     ) -> Segment | None:
         old = self._writable_segment(audio_id, position)
-        if old is None or old.text != change.base_text:
+        if old is None or (old.text, old.speaker) != (change.base_text, change.base_speaker):
             return None
         first = old.edit or ManualEdit(0, "", WHEN, old.text, old.speaker)
         edited = replace(
             old,
-            text=change.text,
-            speaker=change.speaker,
-            doubts=() if change.clear_doubts else old.doubts,
+            text=old.text if change.text is None else change.text,
+            speaker=old.speaker if change.speaker is None else change.speaker,
+            doubts=old.doubts if change.text is None else (),
             edit=ManualEdit(
                 change.editor_id,
                 f"Persona {change.editor_id}",

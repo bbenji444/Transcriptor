@@ -500,7 +500,7 @@ async def test_tras_una_correccion_el_analisis_rehecho_cuadra_con_el_texto_nuevo
     new_text = "Oye, ¿ya llegó el pollo o no?"
 
     await CorrectTranscript(world.jobs, world.changes).edit(
-        owner, audio_id, 0, SegmentEdit(new_text, None, "¿Ya llegó el pollo?"), None
+        owner, audio_id, 0, SegmentEdit(new_text, None, "¿Ya llegó el pollo?", "A"), None
     )
     assert world.jobs.audios[audio_id].analysis_requested is True
     assert await world.worker.run_once() is True

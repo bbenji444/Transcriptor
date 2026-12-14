@@ -81,8 +81,8 @@ def _no_audit() -> AuditEntry:
     return AuditEntry(Actor("prueba"), "audio.uploaded", {})
 
 
-def _text(text: str, base: str = SECRET) -> SegmentEdit:
-    return SegmentEdit(text=text, speaker=None, base_text=base)
+def _text(text: str, base: str = SECRET, speaker: str = "A") -> SegmentEdit:
+    return SegmentEdit(text=text, speaker=None, base_text=base, base_speaker=speaker)
 
 
 async def test_la_duena_corrige_el_texto() -> None:
@@ -126,7 +126,11 @@ async def test_el_superusuario_corrige_un_audio_ajeno() -> None:
     audio_id = await world.audio()
 
     result = await world.as_(JEFA).edit(
-        JEFA, audio_id, 1, SegmentEdit(text=None, speaker="c", base_text="Ya."), IP
+        JEFA,
+        audio_id,
+        1,
+        SegmentEdit(text=None, speaker="c", base_text="Ya.", base_speaker="B"),
+        IP,
     )
 
     assert (result.segment.text, result.segment.speaker) == ("Ya.", "C")
@@ -141,7 +145,7 @@ async def test_texto_y_hablante_a_la_vez() -> None:
     world = World()
     audio_id = await world.audio()
 
-    await world.as_(ANA).edit(ANA, audio_id, 0, SegmentEdit("Otro", "B", SECRET), IP)
+    await world.as_(ANA).edit(ANA, audio_id, 0, SegmentEdit("Otro", "B", SECRET, "A"), IP)
 
     assert world.store.audits[0][1].payload["fields"] == ["text", "speaker"]
 
@@ -206,7 +210,7 @@ async def test_varias_correcciones_seguidas_no_se_bloquean() -> None:
 
     await world.as_(ANA).edit(ANA, audio_id, 0, _text("Uno"), IP)
     # El análisis quedó pendiente por la corrección anterior: se puede seguir.
-    await world.as_(ANA).edit(ANA, audio_id, 1, _text("Dos", base="Ya."), IP)
+    await world.as_(ANA).edit(ANA, audio_id, 1, _text("Dos", base="Ya.", speaker="B"), IP)
 
     assert [s.text for s in world.store.segments[audio_id]] == ["Uno", "Dos"]
 
@@ -244,6 +248,40 @@ async def test_choque_entre_la_lectura_y_la_escritura() -> None:
     assert world.store.audits == []
 
 
+async def test_un_cambio_de_hablante_no_pisa_otro() -> None:
+    world = World()
+    audio_id = await world.audio()
+    # La jefa cambia el hablante del renglón 0 de «A» a «C» sin tocar el texto.
+    await world.as_(JEFA).edit(JEFA, audio_id, 0, SegmentEdit(None, "C", SECRET, "A"), IP)
+
+    # Ana tenía el editor abierto desde antes (texto igual, hablante «A») y elige «B».
+    with pytest.raises(SegmentChangedError) as error:
+        await world.as_(ANA).edit(ANA, audio_id, 0, SegmentEdit(None, "B", SECRET, "A"), IP)
+
+    assert error.value.details == {"current_text": SECRET, "current_speaker": "C"}
+    assert world.store.segments[audio_id][0].speaker == "C"
+
+
+async def test_corregir_el_texto_no_revierte_un_hablante_que_entro_en_medio() -> None:
+    world = World()
+    audio_id = await world.audio()
+
+    def someone_else() -> None:
+        segments = list(world.store.segments[audio_id])
+        segments[0] = replace(segments[0], speaker="C")
+        world.store.segments[audio_id] = tuple(segments)
+
+    world.store.before_write = someone_else
+
+    with pytest.raises(SegmentChangedError) as error:
+        await world.as_(ANA).edit(ANA, audio_id, 0, _text("Lo de Ana"), IP)
+
+    # No se escribió el texto de Ana sobre el hablante de la otra persona.
+    assert error.value.details == {"current_text": SECRET, "current_speaker": "C"}
+    assert world.store.segments[audio_id][0].text == SECRET
+    assert world.store.audits == []
+
+
 async def test_el_audio_se_ocupa_entre_la_lectura_y_la_escritura() -> None:
     world = World()
     audio_id = await world.audio()
@@ -261,8 +299,8 @@ async def test_la_primera_correccion_conserva_el_original_y_la_segunda_no_lo_pis
     world = World()
     audio_id = await world.audio()
 
-    await world.as_(ANA).edit(ANA, audio_id, 0, SegmentEdit("Uno", "B", SECRET), IP)
-    second = await world.as_(JEFA).edit(JEFA, audio_id, 0, SegmentEdit("Dos", "A", "Uno"), IP)
+    await world.as_(ANA).edit(ANA, audio_id, 0, SegmentEdit("Uno", "B", SECRET, "A"), IP)
+    second = await world.as_(JEFA).edit(JEFA, audio_id, 0, SegmentEdit("Dos", "A", "Uno", "B"), IP)
 
     assert second.segment.edit is not None
     assert (second.segment.edit.original_text, second.segment.edit.original_speaker) == (
@@ -277,7 +315,7 @@ async def test_sin_cambios_no_escribe_ni_anota() -> None:
     audio_id = await world.audio()
 
     result = await world.as_(ANA).edit(
-        ANA, audio_id, 0, SegmentEdit(f"  {SECRET} ", "a", SECRET), IP
+        ANA, audio_id, 0, SegmentEdit(f"  {SECRET} ", "a", SECRET, "A"), IP
     )
 
     assert result.segment == SEGMENTS[0]
@@ -293,11 +331,11 @@ async def test_validaciones() -> None:
     correct = world.as_(ANA)
 
     with pytest.raises(EmptySegmentEditError):
-        await correct.edit(ANA, audio_id, 0, SegmentEdit(None, None, SECRET), IP)
+        await correct.edit(ANA, audio_id, 0, SegmentEdit(None, None, SECRET, "A"), IP)
     with pytest.raises(InvalidSegmentTextError):
         await correct.edit(ANA, audio_id, 0, _text("   "), IP)
     with pytest.raises(InvalidSpeakerError):
-        await correct.edit(ANA, audio_id, 0, SegmentEdit(None, "D", SECRET), IP)
+        await correct.edit(ANA, audio_id, 0, SegmentEdit(None, "D", SECRET, "A"), IP)
     with pytest.raises(SegmentNotFoundError):
         await correct.edit(ANA, audio_id, 2, _text("Otro"), IP)
     with pytest.raises(SegmentNotFoundError):
@@ -311,7 +349,7 @@ async def test_validaciones() -> None:
 async def test_restaurar_el_original() -> None:
     world = World()
     audio_id = await world.audio()
-    await world.as_(ANA).edit(ANA, audio_id, 0, SegmentEdit("Uno", "C", SECRET), IP)
+    await world.as_(ANA).edit(ANA, audio_id, 0, SegmentEdit("Uno", "C", SECRET, "A"), IP)
     world.store.audits.clear()
     world.changes.published.clear()
 

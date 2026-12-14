@@ -360,7 +360,7 @@ export function SegmentEditor({
       return;
     }
     setInvalid(null);
-    const input: SegmentEditInput = { baseText: against.text };
+    const input: SegmentEditInput = { baseText: against.text, baseSpeaker: against.speaker };
     if (clean.text !== against.text) input.text = clean.text;
     if (speaker !== against.speaker) input.speaker = speaker;
     if (input.text === undefined && input.speaker === undefined) {

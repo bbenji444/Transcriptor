@@ -305,12 +305,14 @@ class CorrectedSegmentOut(SegmentOut):
 class SegmentEditIn(_CamelModel):
     """Lo que se corrige de un renglón: el texto, el hablante o los dos.
 
-    ``baseText`` es el texto que la persona tenía en pantalla al empezar.
+    ``baseText`` y ``baseSpeaker`` son el texto y el hablante que la persona
+    tenía en pantalla al empezar (el choque optimista revisa los dos).
     """
 
     text: str | None = Field(default=None, max_length=_MAX_EDIT_CHARS)
     speaker: str | None = Field(default=None, max_length=_MAX_SPEAKER_CHARS)
     base_text: str = Field(max_length=_MAX_BASE_CHARS)
+    base_speaker: str = Field(max_length=_MAX_SPEAKER_CHARS)
 
 
 class EvidenceOut(_CamelModel):
@@ -835,7 +837,12 @@ async def edit_segment(  # noqa: PLR0913 - la ruta, el cuerpo y las dependencias
     409 ``segment_changed`` si alguien más lo cambió (``details`` trae
     ``current_text`` y ``current_speaker``) o ``audio_busy`` si no está listo.
     """
-    wanted = SegmentEdit(text=body.text, speaker=body.speaker, base_text=body.base_text)
+    wanted = SegmentEdit(
+        text=body.text,
+        speaker=body.speaker,
+        base_text=body.base_text,
+        base_speaker=body.base_speaker,
+    )
     result = await correct.edit(user, audio_id, position, wanted, client_ip(request))
     return CorrectedSegmentOut.of_result(result)
 

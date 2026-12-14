@@ -9,9 +9,10 @@
    ``audio_busy``); un «Volver a analizar» pendiente no bloquea, así se
    corrigen varios renglones seguidos;
 4. el renglón (404 ``segment_not_found``), el texto y el hablante (422);
-5. el choque optimista: si el texto de la base ya no es el que la persona
-   tenía en pantalla (``base_text``), 409 ``segment_changed`` con lo que
-   dice ahora, para que dos analistas no se pisen;
+5. el choque optimista: si el texto o el hablante de la base ya no son los
+   que la persona tenía en pantalla (``base_text``, ``base_speaker``), 409
+   ``segment_changed`` con lo que dice ahora, para que dos analistas no se
+   pisen (tampoco con un cambio de hablante);
 6. si no cambió nada, se responde sin escribir ni anotar;
 7. si cambió, el repositorio guarda en una transacción: el original de la
    máquina (solo la primera vez), quién y cuándo, borra las dudas si cambió
@@ -75,11 +76,13 @@ class SegmentEdit:
         text: El texto nuevo (``None``: no lo cambia).
         speaker: El hablante nuevo (``None``: no lo cambia).
         base_text: El texto que tenía en pantalla al empezar a corregir.
+        base_speaker: El hablante que tenía en pantalla.
     """
 
     text: str | None
     speaker: str | None
     base_text: str
+    base_speaker: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,7 +147,7 @@ class CorrectTranscript:
             if wanted.speaker is not None
             else current.speaker
         )
-        if current.text != wanted.base_text:
+        if current.text != wanted.base_text or current.speaker != wanted.base_speaker:
             raise _changed(current)
         fields = [FIELD_TEXT] if text != current.text else []
         if speaker != current.speaker:
@@ -157,12 +160,13 @@ class CorrectTranscript:
             ACTION_SEGMENT_EDITED,
             {"name": audio.name, "position": position, "fields": fields},
         )
+        # Lo que no cambia va en None: la base deja lo que tenga en ese momento.
         change = SegmentChange(
-            text=text,
-            speaker=speaker,
+            text=text if FIELD_TEXT in fields else None,
+            speaker=speaker if FIELD_SPEAKER in fields else None,
             base_text=wanted.base_text,
+            base_speaker=wanted.base_speaker,
             editor_id=user.user_id,
-            clear_doubts=FIELD_TEXT in fields,
         )
         saved = await self._store.edit_segment(audio_id, position, change, audit)
         if saved is None:

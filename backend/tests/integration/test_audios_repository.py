@@ -701,13 +701,15 @@ _DOUBTFUL = Transcript(
 )
 
 
-def _change(text_: str, speaker: str, base: str, editor: AuthUser) -> SegmentChange:
+def _change(
+    text_: str | None, speaker: str | None, base: str, editor: AuthUser, base_speaker: str = "A"
+) -> SegmentChange:
     return SegmentChange(
         text=text_,
         speaker=speaker,
         base_text=base,
+        base_speaker=base_speaker,
         editor_id=editor.user_id,
-        clear_doubts=text_ != base,
     )
 
 
@@ -769,12 +771,12 @@ async def test_corregir_un_renglon(
         detail = await store.get(audio_id)
     with as_user(jefa):
         boss = await store.edit_segment(
-            audio_id, 0, _change("Lo de la jefa", "A", edited, jefa), _audit(jefa, "x")
+            audio_id, 0, _change("Lo de la jefa", "A", edited, jefa, "C"), _audit(jefa, "x")
         )
     with as_user(jefa):
         # Solo el hablante: las dudas del renglón se quedan.
         speaker_only = await store.edit_segment(
-            audio_id, 1, _change("Ya.", "A", "Ya.", jefa), _audit(jefa, "x")
+            audio_id, 1, _change(None, "A", "Ya.", jefa, "B"), _audit(jefa, "x")
         )
     worker_sees = await jobs.segments_of(audio_id)
     after_edits = _segment_row(sync_engine, audio_id, 0)
@@ -809,6 +811,35 @@ async def test_corregir_un_renglon(
     assert voices == 1
 
 
+async def test_el_choque_tambien_revisa_el_hablante(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser]
+) -> None:
+    ana, pepe, jefa = people
+    store = PostgresAudioStore(engine)
+    audio_id = await _shared_with_doubts(engine, ana, pepe)
+    base = _DOUBTFUL.segments[0].text
+
+    with as_user(jefa):
+        # La jefa pasa el renglón de «A» a «C» sin tocar el texto.
+        moved = await store.edit_segment(
+            audio_id, 0, _change(None, "C", base, jefa), _audit(jefa, "x")
+        )
+    with as_user(ana):
+        # Ana tenía en pantalla «A»: su cambio a «B» choca aunque el texto sea igual.
+        clash = await store.edit_segment(
+            audio_id, 0, _change(None, "B", base, ana), _audit(ana, "x")
+        )
+        # Solo el texto, con lo que hay ahora: el hablante de la jefa se queda.
+        text_only = await store.edit_segment(
+            audio_id, 0, _change("Otro texto", None, base, ana, "C"), _audit(ana, "x")
+        )
+
+    assert moved is not None
+    assert clash is None
+    assert text_only is not None
+    assert (text_only.text, text_only.speaker, text_only.doubts) == ("Otro texto", "C", ())
+
+
 async def test_restaurar_un_renglon(
     engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
 ) -> None:
@@ -823,7 +854,9 @@ async def test_restaurar_un_renglon(
             _audit(jefa, "audio.segment_edited"),
         )
         # Solo el hablante: las dudas del renglón se quedan.
-        await store.edit_segment(audio_id, 1, _change("Ya.", "A", "Ya.", jefa), _audit(jefa, "x"))
+        await store.edit_segment(
+            audio_id, 1, _change(None, "A", "Ya.", jefa, "B"), _audit(jefa, "x")
+        )
 
     with as_user(pepe):
         assert await store.restore_segment(audio_id, 0, _audit(pepe, "x")) is None
