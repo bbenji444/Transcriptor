@@ -48,8 +48,10 @@ _ENGINES = {
     "ollama": "Ollama local",
 }
 
-# Los resúmenes que no hace una IA (el extractivo arma frases con los hallazgos).
-_NOT_AI = frozenset({"extractivo", ""})
+# El resumen que no hace una IA (arma frases con los hallazgos). Cuando la IA
+# no responde, el motor guardado es «extractivo (sin IA: …)»: por eso se
+# compara el principio y no la cadena entera (A14-1).
+_EXTRACTIVE = "extractivo"
 
 
 def clock_text(seconds: float) -> str:
@@ -150,7 +152,7 @@ def engine_name(engine: str) -> str:
     """
     if not engine:
         return "—"
-    if engine == "extractivo":
+    if engine == _EXTRACTIVE:
         return "Extractivo (sin IA)"
     prefix, _, model = engine.partition("/")
     name = _ENGINES.get(prefix, prefix)
@@ -158,8 +160,17 @@ def engine_name(engine: str) -> str:
 
 
 def summary_by_ai(engine: str) -> bool:
-    """Si el resumen lo hizo una IA (Claude u Ollama) y hay que revisarlo."""
-    return engine not in _NOT_AI
+    """Si el resumen lo hizo una IA y hay que revisarlo.
+
+    Args:
+        engine: El motor del resumen como lo guarda la base («claude/…»,
+            «extractivo» o el respaldo «extractivo (sin IA: …)»).
+
+    Returns:
+        ``False`` si no hay motor o si es el extractivo, también cuando
+        quedó como respaldo porque la IA no respondió.
+    """
+    return engine != "" and not engine.startswith(_EXTRACTIVE)
 
 
 def count_text(count: int, one: str, many: str) -> str:

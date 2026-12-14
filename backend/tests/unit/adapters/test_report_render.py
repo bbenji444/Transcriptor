@@ -11,6 +11,7 @@
 
 import io
 import re
+from dataclasses import replace
 
 import pytest
 from pypdf import PdfReader
@@ -26,6 +27,7 @@ from app.adapters.reports.labels import (
 )
 from app.adapters.reports.render import ReportRenderer, csp_hash, inline_safe
 from app.adapters.reports.view import audio_view, case_topics, gauge_svg
+from app.application.use_cases.analysis import FALLBACK_SUFFIX
 from app.domain.analysis import InterestLabel
 from tests.unit.report_data import (
     WHEN,
@@ -81,6 +83,24 @@ def test_el_pdf_de_una_carpeta_lista_todos_y_dibuja_los_que_tienen_texto(
     assert "Llamadas del 8 de diciembre." in markup
     assert "El reporte trae los primeros 2 de 5 audios" in markup
     assert _pdf_text(renderer.pdf(case_report())).count("Extorsión y secuestro") >= 1
+
+
+def test_resumen_de_respaldo_no_dice_ia(renderer: ReportRenderer) -> None:
+    # Si la IA no respondió, el resumen es el extractivo con la nota del
+    # respaldo en su motor; antes se anunciaba como «hecho por IA» (A14-1).
+    found = detail()
+    assert found.analysis is not None
+    fallback = replace(
+        found, analysis=replace(found.analysis, summary_engine="extractivo" + FALLBACK_SUFFIX)
+    )
+
+    for page in (
+        renderer.pdf_markup(audio_report(fallback)),
+        renderer.html(audio_report(fallback)),
+    ):
+        assert "Resumen hecho por IA" not in page
+        assert "sin IA: el motor no respondió" in page
+    assert not summary_by_ai("extractivo" + FALLBACK_SUFFIX)
 
 
 def test_un_audio_sin_analisis_lo_dice(renderer: ReportRenderer) -> None:
