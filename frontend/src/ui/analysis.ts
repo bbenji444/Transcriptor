@@ -1,8 +1,9 @@
 /**
  * Reglas de presentación del análisis (F4) que comparten varias pantallas:
  * el color de cada tema, el nivel de interés en palabras y su color, el
- * texto partido para resaltar los hallazgos, la nota del resumen y si un
- * audio se está volviendo a analizar.
+ * texto partido para resaltar los hallazgos (y, desde la F7, subrayar las
+ * palabras dudosas), la nota del resumen y si un audio se está volviendo a
+ * analizar.
  *
  * Lo usan el audio abierto («Transcribir» y «Audios»), la tabla de
  * «Audios», el «Diccionario» y la bitácora. No hace: no pide nada al
@@ -11,7 +12,7 @@
 import type { CSSProperties } from 'react';
 
 import type { ChipTone } from '../components/ui/HudChip';
-import type { Audio, Finding, InterestLabel, Segment } from '../services/audios';
+import type { Audio, Doubt, Finding, InterestLabel, Segment } from '../services/audios';
 import type { AudioStage } from '../services/events';
 import { ANALYSIS_TEXTS } from './texts';
 
@@ -116,6 +117,68 @@ export interface TextPart {
   text: string;
   /** El hallazgo de ese pedazo, o `null` si es texto suelto. */
   finding: Finding | null;
+  /** La palabra dudosa de ese pedazo (F7), si la hay; puede ir dentro de un hallazgo. */
+  doubt?: Doubt;
+}
+
+/** Un tramo del texto en letras, ya recortado al renglón. */
+interface Span<T> {
+  item: T;
+  start: number;
+  end: number;
+}
+
+/**
+ * Los tramos dentro del texto, en orden y sin encimarse: lo que se sale se
+ * recorta, lo vacío se ignora y, si dos se enciman, se queda el que empieza
+ * antes (o el más largo si empiezan juntos).
+ */
+function cleanSpans<T extends { start: number; end: number }>(
+  items: readonly T[],
+  length: number,
+): Span<T>[] {
+  const spans = items
+    .map((item) => ({
+      item,
+      start: Math.max(0, Math.min(Math.trunc(item.start), length)),
+      end: Math.max(0, Math.min(Math.trunc(item.end), length)),
+    }))
+    .filter((span) => Number.isFinite(span.start) && span.end > span.start)
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+  const kept: Span<T>[] = [];
+  let cursor = 0;
+  for (const span of spans) {
+    // Encimado con el anterior: se queda el anterior.
+    if (span.start < cursor) continue;
+    kept.push(span);
+    cursor = span.end;
+  }
+  return kept;
+}
+
+/**
+ * Parte el pedazo `[from, to)` de un renglón por las dudas que caen en él.
+ * Un pedazo de duda conserva el hallazgo del pedazo de donde sale.
+ */
+function splitByDoubts(
+  letters: readonly string[],
+  from: number,
+  to: number,
+  finding: Finding | null,
+  doubts: readonly Span<Doubt>[],
+): TextPart[] {
+  const parts: TextPart[] = [];
+  let cursor = from;
+  for (const span of doubts) {
+    const start = Math.max(span.start, from);
+    const end = Math.min(span.end, to);
+    if (end <= start) continue;
+    if (start > cursor) parts.push({ text: letters.slice(cursor, start).join(''), finding });
+    parts.push({ text: letters.slice(start, end).join(''), finding, doubt: span.item });
+    cursor = end;
+  }
+  if (cursor < to) parts.push({ text: letters.slice(cursor, to).join(''), finding });
+  return parts;
 }
 
 /**
@@ -129,37 +192,38 @@ export interface TextPart {
  * No se rompe con datos raros: lo que se sale del texto se recorta, lo
  * vacío se ignora y, si dos hallazgos se enciman (el servidor no los
  * encima, pero un texto editado podría), se queda el que empieza antes (o
- * el más largo si empiezan juntos) y el otro no se resalta.
+ * el más largo si empiezan juntos) y el otro no se resalta. Con las dudas
+ * (F7) pasa lo mismo entre ellas.
+ *
+ * Primero se parte por los hallazgos, como antes, y luego cada pedazo por
+ * las palabras dudosas: una duda que cruza el borde de un hallazgo queda en
+ * dos pedazos, uno dentro y otro fuera, los dos con su `doubt`.
  *
  * @param text El texto del renglón.
  * @param findings Los hallazgos de ese renglón, en cualquier orden.
+ * @param doubts Las palabras dudosas de ese renglón (F7), en cualquier orden.
  * @returns Los pedazos en orden; juntos dan el texto completo.
  */
-export function highlightParts(text: string, findings: readonly Finding[]): TextPart[] {
+export function highlightParts(
+  text: string,
+  findings: readonly Finding[],
+  doubts: readonly Doubt[] = [],
+): TextPart[] {
   const letters = Array.from(text);
   const length = letters.length;
-  const spans = findings
-    .map((finding) => ({
-      finding,
-      start: Math.max(0, Math.min(Math.trunc(finding.start), length)),
-      end: Math.max(0, Math.min(Math.trunc(finding.end), length)),
-    }))
-    .filter((span) => Number.isFinite(span.start) && span.end > span.start)
-    .sort((a, b) => a.start - b.start || b.end - a.end);
+  const doubtSpans = cleanSpans(doubts, length);
   const parts: TextPart[] = [];
   let cursor = 0;
-  for (const span of spans) {
-    // Encimado con el anterior: se queda el anterior.
-    if (span.start < cursor) continue;
+  for (const span of cleanSpans(findings, length)) {
     if (span.start > cursor) {
-      parts.push({ text: letters.slice(cursor, span.start).join(''), finding: null });
+      parts.push(...splitByDoubts(letters, cursor, span.start, null, doubtSpans));
     }
-    parts.push({ text: letters.slice(span.start, span.end).join(''), finding: span.finding });
+    parts.push(...splitByDoubts(letters, span.start, span.end, span.item, doubtSpans));
     cursor = span.end;
   }
-  if (cursor < length || parts.length === 0) {
-    parts.push({ text: letters.slice(cursor).join(''), finding: null });
-  }
+  if (cursor < length) parts.push(...splitByDoubts(letters, cursor, length, null, doubtSpans));
+  // Un renglón vacío da un solo pedazo vacío (quien dibuja siempre tiene uno).
+  if (parts.length === 0) parts.push({ text: '', finding: null });
   return parts;
 }
 
