@@ -331,6 +331,23 @@ export const AUDIO_TEXTS = {
   back: 'Audios',
   notFound: 'Ese audio ya no existe o no tienes acceso.',
   readOnly: (owner: string) => `Lo subió ${owner}: solo esa persona lo cambia o lo borra.`,
+  // F7: «Volver a transcribir» (la dueña paga como un audio nuevo; un
+  // superusuario en un audio ajeno, no) y la carga del audio abierto.
+  retranscribe: 'Volver a transcribir',
+  retranscribeLabel: (name: string) => `Volver a transcribir «${name}»`,
+  retranscribeTitle: '¿Volver a transcribir?',
+  retranscribeBody: (engine: string) =>
+    `Se transcribe otra vez con ${engine}, separando hablantes, y se vuelve a analizar.`,
+  retranscribeCost: (cost: number) =>
+    `Cuesta ${credits(cost)}, como un audio nuevo. Se cobra al terminar; si falla, no se cobra y se queda la transcripción de ahora.`,
+  retranscribeFree: 'Lo pides como superusuario: no se le cobra a nadie.',
+  retranscribeConfirm: 'Volver a transcribir',
+  retranscribeCancel: 'Cancelar',
+  redoBanner: (engine: string) =>
+    `Volviendo a transcribir con ${engine}. Mientras, ves la transcripción anterior.`,
+  redoFailed: (reason: string) =>
+    `No se pudo volver a transcribir${reason ? `: ${reason}` : ''}. Se conserva la transcripción anterior y no se cobró.`,
+  loadingAudio: 'Cargando audio…',
 } as const;
 
 /** «Audios»: el historial con sus filtros. */
@@ -476,7 +493,7 @@ export const ANALYSIS_TEXTS = {
   summaryEmpty: 'Sin resumen.',
   reanalyze: 'Volver a analizar',
   reanalyzeLabel: (name: string) => `Volver a analizar «${name}»`,
-  reanalyzeHint: 'Con el diccionario de hoy. No se vuelve a transcribir ni cobra créditos.',
+  reanalyzeHint: 'Con el diccionario de hoy y la IA. No se vuelve a transcribir ni cobra créditos.',
   analyzing: 'Analizando…',
   analyzingNote: 'Se está analizando con el diccionario de hoy. No hace falta recargar.',
   notAnalyzed: 'Este audio todavía no se analiza.',
