@@ -406,6 +406,8 @@ export const CASE_TEXTS = {
   updated: (date: string) => `Actualizada ${date}`,
   created: (date: string) => `Creada ${date}`,
   back: 'Carpetas',
+  /** Rótulo sobre el nombre de una carpeta abierta (como «Audio» en un audio). */
+  kicker: 'Carpeta',
   breadcrumb: 'Ruta',
   edit: 'Editar',
   share: 'Compartir',

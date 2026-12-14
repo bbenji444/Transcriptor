@@ -1524,6 +1524,145 @@ button.tr-dict-topic {
 /* Solo se anima transform, opacity, clip-path y colores, entre 0.08 y 0.6 s;
    esquinas de 1 a 4 px; títulos sin brillo; letra de 10.5 px como mínimo. */
 
+/* Defectos de la auditoría de la F7 (D1–D3, D5–D9, D13–D16). Van antes que
+   lo nuevo para que lo nuevo pueda apoyarse en ellos. */
+
+/* D1, D8: las columnas de arriba no se desbordan (un `1fr` suelto crece con
+   el nombre más largo de la cola) y la zona para soltar llega a la altura de
+   la cola. */
+.tr-top {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 860px) {
+  .tr-top {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+}
+.tr-drop {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tr-col > .tr-drop {
+  flex: 1;
+}
+
+/* D2: en la lista, el nombre toma lo que sobra y cede espacio (con
+   `max-width: 0` la celda deja de empujar a las demás y el texto se corta
+   con «…»); el tema va debajo, en gris. */
+.tr-tabla td.tr-tabla-nombre {
+  width: 100%;
+  max-width: 0;
+}
+.tr-tabla-tema {
+  display: block;
+  overflow: hidden;
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* D3: con las cinco secciones, el menú cabe a 375 px sin deslizarse. */
+@media (max-width: 419px) {
+  .encabezado .hud-dock-link {
+    padding: 2px;
+  }
+  .encabezado .hud-dock-icon {
+    width: 32px;
+    height: 32px;
+    font-size: 16px;
+  }
+}
+
+/* D5: el rojo de hud.css (#ff3333) sobre el negro no se leía en un chip
+   chico; uno más claro del mismo tono. */
+.hud-chip--rose {
+  --chip: #ff7070;
+}
+/* D6: ningún rótulo ni chip baja de 10.5 px (se leían de 9). */
+.hud-kicker,
+.hud-chip {
+  font-size: max(0.6rem, 10.5px);
+} /* D7: los tiempos en letra de texto con cifras del mismo ancho: en Orbitron
+   el 1 y el 7 se confundían y la columna bailaba al avanzar. */
+.tr-seg-time,
+.tr-find-time,
+.tr-time {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3px;
+}
+.tr-find-time {
+  min-width: 3.4em;
+  text-align: right;
+}
+
+/* D9: «Borrar» se aparta de las demás acciones; en el celular, dos columnas
+   parejas en lugar de una escalera de botones de distinto ancho. */
+@media (min-width: 640px) {
+  .tr-actions > .hud-btn--danger {
+    margin-left: auto;
+  }
+}
+@media (max-width: 639px) {
+  .tr-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Un rótulo largo («Volver a transcribir») se parte en dos renglones en
+     vez de salirse de su columna. */
+  .tr-actions > .hud-btn {
+    min-width: 0;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+  }
+  /* La confirmación de borrar («¿Borrar? · Sí · Cancelar») ocupa el renglón. */
+  .tr-actions > [role='group'] {
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+  }
+}
+
+/* D13: el foco de teclado se ve igual de claro en todo lo que se toca. */
+button.tr-find:focus-visible,
+button.tr-dict-topic:focus-visible,
+.tr-mencion:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: -2px;
+}
+
+/* D15: al arrastrar encima, la zona se marca con un borde y un marco
+   interior, sin brillo; la onda se acelera. */
+.tr-drop.is-over {
+  border-color: var(--hud-cyan);
+  background: rgb(0 210 255 / 0.06);
+  box-shadow: none;
+  outline: 1px solid rgb(0 210 255 / 0.45);
+  outline-offset: -6px;
+}
+.tr-drop.is-over .tr-drop-wave i {
+  animation-duration: 0.7s;
+}
+
+/* D16: en una carpeta abierta, las migas van arriba y el rótulo con el
+   nombre grande en su propio renglón, como en «Audios»; lo demás, debajo. */
+.tr-carpeta-arriba > .caso-migas,
+.tr-carpeta-arriba .caso-encabezado-texto {
+  flex-basis: 100%;
+}
+.tr-carpeta-arriba .caso-encabezado-texto {
+  display: block;
+  margin-top: 6px;
+}
+.tr-carpeta-titulo {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.tr-carpeta-arriba .caso-encabezado-meta {
+  margin-top: 6px;
+}
+
 /* 3.1 Etapas con nombre: una rayita y su nombre por paso; la que va corre. */
 .tr-steps {
   display: grid;
@@ -1722,10 +1861,6 @@ button.tr-dict-topic {
   border-color: var(--hud-cyan);
   color: var(--hud-ink);
 }
-.tr-mencion:focus-visible {
-  outline: 2px solid var(--hud-cyan);
-  outline-offset: 1px;
-}
 @media (prefers-reduced-motion: no-preference) {
   .tr-tema {
     animation: tr-tema-in 0.55s var(--hud-ease) 0.15s both;
@@ -1764,16 +1899,6 @@ button.tr-dict-topic {
   text-decoration: underline dotted;
   text-underline-offset: 3px;
   cursor: help;
-}
-
-/* D2: el tema bajo el nombre del audio, en la lista. */
-.tr-tabla-tema {
-  display: block;
-  overflow: hidden;
-  color: var(--hud-muted);
-  font-size: 0.75rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* 3.3 Hablantes: el color de cada uno a la izquierda de su renglón; si sigue
@@ -2136,5 +2261,18 @@ button.tr-dict-topic {
   .tr-level-gauge .fill {
     animation: none;
     stroke-dashoffset: var(--gauge-offset, 18);
+  }
+}
+
+/* D14: con «Reducir movimiento», nada se repite ni se mueve. index.css deja
+   cada animación en 1 ms, pero las infinitas (la onda de la zona para
+   soltar, el radar, el destello) seguían corriendo cada milisegundo: un
+   parpadeo. Aquí corren una sola vez y quedan en su último cuadro. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
   }
 }
