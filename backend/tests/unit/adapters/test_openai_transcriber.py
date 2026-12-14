@@ -62,6 +62,7 @@ class Sent:
     fields: list[tuple[str, str]]
     filename: str
     timeout: float
+    content_type: str = ""
 
     def values(self, name: str) -> list[str]:
         return [value for key, value in self.fields if key == name]
@@ -70,16 +71,17 @@ class Sent:
 def parse(request: httpx2.Request) -> Sent:
     boundary = request.headers["content-type"].split("boundary=")[1]
     fields: list[tuple[str, str]] = []
-    filename = ""
+    filename = content_type = ""
     for part in request.content.split(b"--" + boundary.encode())[1:-1]:
         head, _, value = part.strip(b"\r\n").partition(b"\r\n\r\n")
         headers = head.decode("latin-1")
         name = headers.split('name="')[1].split('"')[0]
         if 'filename="' in headers:
             filename = headers.split('filename="')[1].split('"')[0]
+            content_type = headers.lower().split("content-type:")[1].split()[0]
         else:
             fields.append((name, value.decode("utf-8")))
-    return Sent(fields, filename, float(request.extensions["timeout"]["read"]))
+    return Sent(fields, filename, float(request.extensions["timeout"]["read"]), content_type)
 
 
 Reply = httpx2.Response | Callable[[Sent], Awaitable[httpx2.Response]]
@@ -400,10 +402,20 @@ async def test_modelo_gpt4o_usa_language_y_no_keywords() -> None:
 # --- sin diarize, sin voz y errores ----------------------------------------------------
 
 
-async def test_diarize_que_ya_no_existe_cae_a_texto(caplog: pytest.LogCaptureFixture) -> None:
+@pytest.mark.parametrize(
+    "gone",
+    [
+        httpx2.Response(404, json={"error": {"code": "model_not_found"}}),
+        # El diarize rechaza este audio (400): también sigue sin hablantes.
+        httpx2.Response(400, json={"error": {"type": "invalid_request_error", "param": "file"}}),
+    ],
+    ids=["404", "400"],
+)
+async def test_diarize_que_ya_no_existe_cae_a_texto(
+    gone: httpx2.Response, caplog: pytest.LogCaptureFixture
+) -> None:
     server = FakeOpenAI(
-        text=[ok({"text": "Ya llegó.", "languages": [{"code": "es"}]})],
-        diarize=[httpx2.Response(404, json={"error": {"code": "model_not_found"}})],
+        text=[ok({"text": "Ya llegó.", "languages": [{"code": "es"}]})], diarize=[gone]
     )
 
     transcript = await transcriber(server).transcribe(AUDIO)
@@ -421,6 +433,40 @@ async def test_diarize_que_ya_no_existe_con_fail_falla() -> None:
 
     with pytest.raises(TranscriberUnavailableError, match="OPENAI_DIARIZE_MODEL"):
         await transcriber(server, diarize_fallback="fail").transcribe(AUDIO)
+
+
+@pytest.mark.parametrize(
+    ("status", "name", "message"),
+    [(401, "error-401.json", "rechazó la llave"), (429, "error-429-quota.json", "no tiene saldo")],
+    ids=["llave", "sin-saldo"],
+)
+async def test_diarize_sin_llave_o_sin_saldo_no_cae_a_texto(
+    status: int, name: str, message: str
+) -> None:
+    # Caer a texto ocultaría una llave rechazada o la falta de saldo.
+    server = FakeOpenAI(
+        text=[ok({"text": "Ya llegó."})], diarize=[httpx2.Response(status, json=recorded(name))]
+    )
+
+    with pytest.raises(TranscriberUnavailableError, match=message):
+        await transcriber(server).transcribe(AUDIO)
+
+
+async def test_audio_que_no_cabe_se_manda_como_mp3_a_los_dos(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Entre el MP3 del tono (~66 KB) y su WAV (~176 KB): hay que recodificar.
+    monkeypatch.setattr(engine, "MAX_UPLOAD_BYTES", 100_000)
+    assert len(WAV) > engine.MAX_UPLOAD_BYTES
+    server = FakeOpenAI(
+        text=[ok({"text": "Ya llegó."})], diarize=[diarized(("A", 0.5, 7.0, "ya llegó"))]
+    )
+
+    await transcriber(server).transcribe(AUDIO)
+
+    sent = server.of(TEXT) + server.of(DIARIZE)
+    assert len(sent) == 2
+    assert {(s.filename, s.content_type) for s in sent} == {("audio-7.mp3", "audio/mpeg")}
 
 
 async def test_silencio_es_transcripcion_vacia() -> None:
