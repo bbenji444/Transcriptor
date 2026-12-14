@@ -3,6 +3,7 @@
 import pytest
 
 from app.domain.transcription import (
+    Doubt,
     Segment,
     Transcript,
     normalize_words,
@@ -62,3 +63,10 @@ def test_texto_y_hablantes_de_la_transcripcion() -> None:
 
     assert transcript.text == "Hola. Sí."
     assert transcript.speakers == ("A", "B")
+
+
+def test_segmento_sin_dudas_por_omision() -> None:
+    # Las llamadas de antes de la F7 (cuatro campos) siguen sirviendo.
+    assert Segment("A", 0, 1, "Hola").doubts == ()
+    doubtful = Segment("A", 0, 1, "Ya llegó", (Doubt(3, 8, 0.42),))
+    assert doubtful.text[doubtful.doubts[0].start : doubtful.doubts[0].end] == "llegó"

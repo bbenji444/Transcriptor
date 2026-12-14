@@ -22,6 +22,7 @@ _BYTES_PER_MB = 1024 * 1024
 STATUS_NAMES = {
     AudioStatus.QUEUED: "En cola",
     AudioStatus.TRANSCRIBING: "Transcribiendo",
+    AudioStatus.DIARIZING: "Separando hablantes",
     AudioStatus.ANALYZING: "Analizando",
     AudioStatus.DONE: "Listo",
     AudioStatus.FAILED: "Falló",

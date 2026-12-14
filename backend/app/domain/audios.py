@@ -2,8 +2,12 @@
 
 Un audio pasa por estas etapas (``audios.status``)::
 
-    en cola → transcribiendo → analizando → listo
+    en cola → transcribiendo → separando hablantes → analizando → listo
                      ↘ falló (se puede volver a intentar)
+
+«Separando hablantes» (F7) solo aparece con un motor que separa a los
+hablantes en un paso aparte, cuando ya tiene el texto (OpenAI híbrido); los
+demás pasan directo de transcribiendo a analizando.
 
 Aquí viven las reglas que no dependen de la base, del disco ni de HTTP:
 
@@ -33,6 +37,7 @@ class AudioStatus(StrEnum):
 
     QUEUED = "queued"
     TRANSCRIBING = "transcribing"
+    DIARIZING = "diarizing"
     ANALYZING = "analyzing"
     DONE = "done"
     FAILED = "failed"
@@ -40,7 +45,14 @@ class AudioStatus(StrEnum):
 
 # Los que todavía no terminan: cuentan para apartar créditos (ADR-0005) y se
 # muestran en «En proceso».
-ACTIVE_STATUSES = frozenset({AudioStatus.QUEUED, AudioStatus.TRANSCRIBING, AudioStatus.ANALYZING})
+ACTIVE_STATUSES = frozenset(
+    {
+        AudioStatus.QUEUED,
+        AudioStatus.TRANSCRIBING,
+        AudioStatus.DIARIZING,
+        AudioStatus.ANALYZING,
+    }
+)
 
 # Formatos que se aceptan: lo que graba un celular, WhatsApp, una grabadora o
 # un sistema de intervención. La extensión manda; el tipo que dice el

@@ -12,6 +12,9 @@ cuentas que no dependen de ningún motor:
 - ``word_error_rate``: la tasa de error por palabra (WER) contra el texto
   real, la medida estándar para comparar motores.
 
+``Doubt`` marca una palabra que el motor escribió con poca seguridad (F7):
+se subraya en pantalla para revisarla en el audio, nunca se corrige sola.
+
 No hace: no llama a ningún motor ni lee archivos.
 """
 
@@ -37,6 +40,22 @@ class TranscriberUnavailableError(ServiceUnavailableError):
 
 
 @dataclass(frozen=True, slots=True)
+class Doubt:
+    """Una palabra que el motor escribió con poca seguridad (F7).
+
+    Attributes:
+        start: Letra donde empieza dentro del texto de su segmento (como ``str``
+            de Python: puntos de código, igual que los hallazgos).
+        end: Letra donde termina (sin incluirla).
+        probability: Qué tan seguro estaba el motor, de 0 a 1.
+    """
+
+    start: int
+    end: int
+    probability: float
+
+
+@dataclass(frozen=True, slots=True)
 class Segment:
     """Un tramo del audio dicho por una persona.
 
@@ -45,12 +64,15 @@ class Segment:
         start: Segundo en que empieza.
         end: Segundo en que termina.
         text: Lo que dijo, tal como lo escribió el motor.
+        doubts: Las palabras de ``text`` que el motor escribió con poca
+            seguridad (F7); vacío si el motor no lo dice.
     """
 
     speaker: str
     start: float
     end: float
     text: str
+    doubts: tuple[Doubt, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
