@@ -43,6 +43,10 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: 'node',
       include: ['src/**/*.test.{ts,tsx}'],
+      // Vitest no carga el CSS (llega vacío, también con `?raw`); esta hoja
+      // sí, para revisar como texto lo que jsdom no puede medir
+      // (src/styles/correccion.test.ts). Ninguna pantalla probada la importa.
+      css: { include: [/transcriptor\.css/] },
     },
   };
 });

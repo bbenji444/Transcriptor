@@ -2649,6 +2649,16 @@ button.tr-find:hover .tr-find-time {
     align-items: center;
     gap: 4px 8px;
   }
+  /* A 375 px, «¿Restaurar? · Sí, restaurar · Cancelar» no cabe en una
+     línea junto a «Ver original»: baja de renglón en vez de salirse. */
+  .tr-seg-extras .hud-reveal {
+    flex-wrap: wrap;
+  }
+  /* Los botones del renglón y del aviso de choque («Usar el mío de todos
+     modos») parten su texto antes que desbordar la pantalla. */
+  .tr-seg :is(.tr-seg-botones, .tr-seg-extras) .hud-btn {
+    white-space: normal;
+  }
 }
 
 /* «Volver a transcribir» con correcciones a mano: lo que se perdería. */
