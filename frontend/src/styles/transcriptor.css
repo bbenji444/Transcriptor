@@ -2564,7 +2564,12 @@ button.tr-find:hover .tr-find-time {
   color: var(--hud-amber);
   font: 400 0.58rem/1.25 var(--font-sans);
   letter-spacing: 0.3px;
-  cursor: help;
+  text-align: left;
+  cursor: pointer;
+}
+.tr-corregido:hover,
+.tr-corregido[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--hud-amber) 16%, transparent);
 }
 /* Para el lector de pantalla (quién y cuándo, por qué está apagado): no se ve. */
 .tr-solo-lector {
@@ -2611,6 +2616,12 @@ button.tr-find:hover .tr-find-time {
   margin-top: 6px;
   padding: 4px 0 4px 10px;
   border-left: 2px solid color-mix(in srgb, var(--hud-muted) 40%, transparent);
+}
+/* Quién corrigió y cuándo: lo que en la pantalla táctil no da el `title`. */
+.tr-seg .tr-seg-original-quien {
+  margin: 0 0 4px;
+  color: var(--hud-amber);
+  font-size: 0.75rem;
 }
 .tr-seg .tr-seg-original-kicker {
   margin: 0 0 2px;

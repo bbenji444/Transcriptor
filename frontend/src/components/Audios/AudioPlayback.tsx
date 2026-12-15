@@ -61,6 +61,7 @@ import {
   useState,
 } from 'react';
 
+import { useOriginalPanel } from '../../hooks/useOriginalPanel';
 import {
   type Audio,
   type AudioStatus,
@@ -263,6 +264,8 @@ const SegmentRow = memo(function SegmentRow({
   onCorrected,
 }: SegmentRowProps) {
   const time = formatSeconds(segment.start);
+  // El bloque del original lo abren la etiqueta y «Ver original».
+  const original = useOriginalPanel();
   const color = speakerColor(segment.speaker);
   const classes = [
     'tr-seg',
@@ -311,7 +314,7 @@ const SegmentRow = memo(function SegmentRow({
       {segment.edited ? (
         <span className="tr-seg-cabeza">
           {timeCell}
-          <EditedTag segment={segment} />
+          <EditedTag segment={segment} panel={original} />
         </span>
       ) : (
         timeCell
@@ -346,6 +349,7 @@ const SegmentRow = memo(function SegmentRow({
                 segment={segment}
                 time={time}
                 profiles={profiles}
+                panel={original}
                 restore={
                   correctable
                     ? { audioId, position: index, lockedReason, onRestored: onCorrected }

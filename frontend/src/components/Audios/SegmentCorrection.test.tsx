@@ -230,6 +230,30 @@ describe('solo lectura', () => {
     fireEvent.click(within(row(1)).getByRole('button', { name: 'Ocultar original' }));
     expect(within(row(1)).queryByText('¿Ya llegó el polo?')).toBeNull();
   });
+
+  it('tocar la etiqueta dice quién y cuándo (sin ratón) y no mueve el audio', async () => {
+    fakeServer([FIRST, EDITED]);
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    await renderHarness();
+    const tag = within(row(1)).getByRole('button', {
+      name: 'Corregido a mano. Por Ana López el 14/12/2026 13:05',
+    });
+    expect(tag.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(tag);
+
+    expect(play).not.toHaveBeenCalled();
+    expect(tag.getAttribute('aria-expanded')).toBe('true');
+    // A la vista, no solo en el `title`: en táctil no hay ratón que lo muestre.
+    const panel = document.getElementById(tag.getAttribute('aria-controls') ?? '');
+    expect(panel?.textContent).toContain('Por Ana López el 14/12/2026 13:05');
+    expect(panel?.textContent).toContain('¿Ya llegó el polo?');
+    expect(
+      within(row(1))
+        .getByRole('button', { name: 'Ocultar original' })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
+  });
 });
 
 describe('el lápiz', () => {

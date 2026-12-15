@@ -11,10 +11,11 @@
  *   que no sirve se dice junto al texto. Si alguien más cambió el renglón a
  *   la vez, lo dice y deja elegir: «Usar el mío de todos modos» o
  *   «Descartar el mío».
- * - `EditedTag`: la etiqueta «Corregido a mano», que al pasar el ratón (o
- *   con el foco) dice quién y cuándo.
- * - `EditedExtras`: «Ver original» (lo que escribió la máquina, en gris
- *   tenue) y «Restaurar original», que pregunta antes (`ConfirmDelete`).
+ * - `EditedTag`: la etiqueta «Corregido a mano», un botón que abre quién,
+ *   cuándo y el original (al pasar el ratón también lo dice su `title`).
+ * - `EditedExtras`: «Ver original» (quién, cuándo y lo que escribió la
+ *   máquina, en gris tenue; el mismo bloque que abre la etiqueta) y
+ *   «Restaurar original», que pregunta antes (`ConfirmDelete`).
  *
  * La transcripción es evidencia: el original nunca se pierde en el
  * servidor, y aquí siempre se puede ver.
@@ -35,6 +36,7 @@ import {
 } from 'react';
 
 import { useEditSegment, useRestoreSegment } from '../../hooks/useAudios';
+import type { OriginalPanel } from '../../hooks/useOriginalPanel';
 import {
   changedSegment,
   type Segment,
@@ -97,15 +99,28 @@ export function EditButton({ time, lockedReason, onEdit, buttonRef }: EditButton
   );
 }
 
-/** La etiqueta «Corregido a mano»: al pasar el ratón o con el foco, quién y cuándo. */
-export function EditedTag({ segment }: { segment: Segment }) {
+/**
+ * La etiqueta «Corregido a mano». Es un botón: al tocarla (también en
+ * pantallas táctiles, donde no hay `title`) abre el bloque con quién,
+ * cuándo y el original, y no mueve el audio.
+ */
+export function EditedTag({ segment, panel }: { segment: Segment; panel: OriginalPanel }) {
   const who = editedTooltip(segment);
   return (
-    // Con foco para que el teclado también llegue al «quién y cuándo».
-    <span className="tr-corregido" tabIndex={0} title={who}>
+    <button
+      type="button"
+      className="tr-corregido"
+      title={who}
+      aria-expanded={panel.open}
+      aria-controls={panel.id}
+      onClick={(event) => {
+        event.stopPropagation();
+        panel.toggle();
+      }}
+    >
       {CORRECTION_TEXTS.editedTag}
       <span className="tr-solo-lector">. {who}</span>
-    </span>
+    </button>
   );
 }
 
@@ -114,6 +129,8 @@ interface EditedExtrasProps {
   time: string;
   /** Lo que dijo la IA de cada hablante (para nombrar al de la máquina). */
   profiles: ReadonlyMap<string, SpeakerProfile>;
+  /** El bloque del original (lo comparte con la etiqueta). */
+  panel: OriginalPanel;
   /** Si se ofrece «Restaurar original» (quien puede corregir). */
   restore: {
     audioId: number;
@@ -124,9 +141,7 @@ interface EditedExtrasProps {
 }
 
 /** «Ver original» y «Restaurar original» de un renglón corregido. */
-export function EditedExtras({ segment, time, profiles, restore }: EditedExtrasProps) {
-  const [open, setOpen] = useState(false);
-  const originalId = useId();
+export function EditedExtras({ segment, time, profiles, panel, restore }: EditedExtrasProps) {
   const text = segment.originalText ?? segment.text;
   const speaker = segment.originalSpeaker ?? segment.speaker;
   return (
@@ -136,18 +151,17 @@ export function EditedExtras({ segment, time, profiles, restore }: EditedExtrasP
         <button
           type="button"
           className="tr-seg-enlace"
-          aria-expanded={open}
-          aria-controls={originalId}
-          onClick={() => {
-            setOpen((value) => !value);
-          }}
+          aria-expanded={panel.open}
+          aria-controls={panel.id}
+          onClick={panel.toggle}
         >
-          {open ? CORRECTION_TEXTS.hideOriginal : CORRECTION_TEXTS.showOriginal}
+          {panel.open ? CORRECTION_TEXTS.hideOriginal : CORRECTION_TEXTS.showOriginal}
         </button>
         {restore && <RestoreControl {...restore} time={time} />}
       </div>
-      {open && (
-        <div id={originalId} className="tr-seg-original">
+      {panel.open && (
+        <div id={panel.id} className="tr-seg-original">
+          <p className="tr-seg-original-quien">{editedTooltip(segment)}</p>
           <p className="tr-seg-original-kicker">
             {CORRECTION_TEXTS.originalKicker} ·{' '}
             <span style={{ '--hab': speakerColor(speaker) } as CSSProperties}>
