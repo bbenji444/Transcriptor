@@ -512,7 +512,8 @@ describe('las pantallas', () => {
     expect(offenders(shownTexts(dialog))).toEqual([]);
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Unir' }));
-    expect(screen.getByText('B se unió con A.')).toBeTruthy();
+    // Lo dicen el aviso y la región del lector de pantalla.
+    expect(screen.getAllByText('B se unió con A.')).toHaveLength(2);
     expect(offenders(shownTexts(document.body))).toEqual([]);
   });
 

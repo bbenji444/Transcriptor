@@ -210,6 +210,18 @@ function dialog() {
   return screen.getByRole('dialog', { name: 'Unir letras' });
 }
 
+/** El aviso de abajo (con «Deshacer»), que se dibuja sobre body. */
+function toast() {
+  const region = screen.getByRole('button', { name: 'Deshacer' }).closest('[role="status"]');
+  if (!(region instanceof HTMLElement)) throw new Error('sin aviso');
+  return region;
+}
+
+/** Lo que oye el lector de pantalla: la región propia de `SpeakerMerge`, no la del aviso. */
+function announced() {
+  return document.querySelector('.tr-unir > [role="status"]')?.textContent ?? '';
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -386,7 +398,9 @@ describe('unir', () => {
     // Los renglones unidos salen corregidos a mano y avisan para rehacer el análisis.
     expect(screen.getAllByText('Corregido a mano')).toHaveLength(2);
     expect(correction.onCorrected.mock.calls).toEqual([[2], [4]]);
-    expect(screen.getByText('C se unió con A.')).toBeTruthy();
+    expect(within(toast()).getByText('C se unió con A.')).toBeTruthy();
+    // Un aviso que llega ya escrito no siempre se lee: la región de siempre lo dice.
+    expect(announced()).toBe('C se unió con A.');
     const separate = screen.getByRole('button', {
       name: 'Separar C: sus renglones regresan a C',
     });
@@ -515,6 +529,39 @@ describe('deshacer y separar', () => {
     await waitFor(() => {
       expect(letters()).toEqual(['A', 'B', 'C', 'D']);
     });
+  });
+
+  it('una segunda unión antes de que se vaya el aviso trae su aviso con su tiempo completo', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const server = fakeServer();
+    await renderHarness(options());
+    fireEvent.click(chooseButton('C'));
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Unir' }));
+    await screen.findByRole('button', { name: 'Deshacer' });
+    act(() => {
+      vi.advanceTimersByTime(UNDO_TOAST_MS / 2);
+    });
+
+    fireEvent.click(chooseButton('D'));
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Unir' }));
+    await waitFor(() => {
+      expect(within(toast()).queryByText('D se unió con A.')).not.toBeNull();
+    });
+    expect(announced()).toBe('D se unió con A.');
+    // Pasado el tiempo de la primera, el aviso de la segunda sigue.
+    act(() => {
+      vi.advanceTimersByTime((UNDO_TOAST_MS * 3) / 4);
+    });
+    expect(screen.queryByRole('button', { name: 'Deshacer' })).not.toBeNull();
+    act(() => {
+      vi.advanceTimersByTime(UNDO_TOAST_MS / 4);
+    });
+    vi.useRealTimers();
+    expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull();
+    expect(server.writes().map((call) => call.body)).toEqual([
+      { from: 'C', into: 'A' },
+      { from: 'D', into: 'A' },
+    ]);
   });
 
   it('una corrección del texto se queda al separar', async () => {

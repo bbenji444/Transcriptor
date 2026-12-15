@@ -134,7 +134,9 @@ export function SpeakerMerge({
   const own = useRef<HTMLDivElement>(null);
   const focusWhenShown = useFocusWhenShown(own);
   const [asking, setAsking] = useState<Asking | null>(null);
-  const [undo, setUndo] = useState<{ from: string; into: string } | null>(null);
+  const [undo, setUndo] = useState<{ from: string; into: string; round: number } | null>(null);
+  // Cuántas veces se ha unido: cada unión dibuja su propio aviso, con sus 8 s.
+  const merges = useRef(0);
   const [said, setSaid] = useState('');
   const busy = merge.isPending || split.isPending;
   const present = useMemo(() => presentSpeakers(segments), [segments]);
@@ -169,8 +171,9 @@ export function SpeakerMerge({
         onSuccess: (result) => {
           setAsking(null);
           onChanged(result.positions);
-          setUndo({ from, into });
-          setSaid('');
+          merges.current += 1;
+          setUndo({ from, into, round: merges.current });
+          setSaid(MERGE_TEXTS.merged(from, into));
           focusWhenShown([splitButtonId(idPrefix, from)]);
         },
       },
@@ -213,7 +216,9 @@ export function SpeakerMerge({
           <span>{split.error.message}</span>
         </p>
       )}
-      {/* Lo que pasó al separar, para el lector de pantalla (al unir lo dice el aviso). */}
+      {/* Lo que pasó al unir o separar, para el lector de pantalla: el aviso
+          de abajo llega ya escrito, y una región que aparece llena no
+          siempre se lee. */}
       <p role="status" className="sr-only">
         {said}
       </p>
@@ -235,6 +240,9 @@ export function SpeakerMerge({
       {undo &&
         createPortal(
           <UndoToast
+            // Otra unión antes de que se vaya el aviso: uno nuevo, con su
+            // tiempo completo (el mismo aviso heredaba el reloj de la anterior).
+            key={undo.round}
             message={MERGE_TEXTS.merged(undo.from, undo.into)}
             busy={split.isPending}
             onUndo={() => {
