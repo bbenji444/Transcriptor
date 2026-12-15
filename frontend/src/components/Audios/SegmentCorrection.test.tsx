@@ -593,9 +593,10 @@ describe('alguien más lo cambió', () => {
     server.replies.push(conflict());
     await renderHarness(options());
     fireEvent.click(pencil('0:02'));
-    // La otra persona lo corrige mientras tanto.
+    // La otra persona lo corrige mientras tanto; como en el servidor, el
+    // texto nuevo ya no trae las palabras dudosas del de la máquina.
     const other = server.segments[1];
-    if (other) other.text = '¿Ya llegó el pollo, jefe?';
+    if (other) Object.assign(other, { text: '¿Ya llegó el pollo, jefe?', doubts: [] });
     fireEvent.click(screen.getByRole('radio', { name: 'Otra persona (C)' }));
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Usar el mío de todos modos' }));
@@ -609,9 +610,9 @@ describe('alguien más lo cambió', () => {
       speaker: 'C',
     });
     await waitFor(() => {
-      // Por partes: la palabra dudosa va marcada aparte, con su aviso para el
-      // lector de pantalla (el texto no cambió, así que la duda sigue).
-      expect(row(1).textContent).toContain('¿Ya llegó el pollo (palabra dudosa, 30 %), jefe?');
+      // El texto de la otra persona, sin la duda de «polo?» de la máquina: al
+      // cambiar el texto, el servidor la borró.
+      expect(row(1).querySelector('p')?.textContent).toBe('¿Ya llegó el pollo, jefe?');
     });
   });
 
