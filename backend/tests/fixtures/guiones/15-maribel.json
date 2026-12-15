@@ -1,6 +1,6 @@
 {
-  "id": "15-diana",
-  "title": "Buscan a Diana: lo tienen amarrado (privación de la libertad)",
+  "id": "15-maribel",
+  "title": "Buscan a Maribel: lo tienen amarrado (privación de la libertad)",
   "topic": "extorsión y secuestro",
   "note": "Inventado para las pruebas: ninguna persona, lugar, cuenta ni número es real. Imita una llamada donde el nombre que se pregunta es de un tercero (en una llamada real quedó como apodo de una letra) y una privación de la libertad subestimada (14/12/2026), sin copiar ninguna frase.",
   "turns": [
@@ -12,7 +12,7 @@
     {
       "speaker": "B",
       "voice": "Pablo",
-      "text": "¿Está Diana? Comuníqueme con Diana."
+      "text": "¿Está Maribel? Comuníqueme con Maribel."
     },
     {
       "speaker": "A",

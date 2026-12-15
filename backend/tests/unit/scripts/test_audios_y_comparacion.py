@@ -893,7 +893,7 @@ def test_un_guion_sin_audio_se_analiza_tal_cual() -> None:
         "12-vuelos",
         "13-subieron",
         "14-tia",
-        "15-diana",
+        "15-maribel",
     ]
     saludo = added[3].segments
     assert [(s.speaker, s.text) for s in saludo] == list(guiones["11-saludo"].turns)

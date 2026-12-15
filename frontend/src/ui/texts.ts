@@ -586,7 +586,7 @@ export const INSIGHT_TEXTS = {
     laundering_fraud: 'Lavado y fraude',
     fuel_theft: 'Robo de combustible',
     // El valor guardado sigue siendo `human_trafficking`; cubre también el
-    // tráfico de migrantes (revisión de 18 llamadas reales, 14/12/2026).
+    // tráfico de migrantes (revisión de 17 llamadas reales, 14/12/2026).
     human_trafficking: 'Trata o tráfico de personas',
     corruption: 'Corrupción',
     other_crime: 'Otro posible delito',

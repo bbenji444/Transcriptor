@@ -89,9 +89,9 @@ DISCARD_LISTS = (
 _CLOCK_SHAPE = re.compile(r"\(?(?:\d{1,2}:)?\d{1,2}:\d{2}\)?")
 # Lo que dice quien se presenta justo antes de su nombre, ya normalizado
 # («soy Beto», «soy yo, Lupe», «habla el Chato», «aquí el Flaco», «me llamo
-# Toño», «mi nombre es…», «le atiende Rosa»). Sin eso, un nombre que solo
+# Toño», «mi nombre es…», «le atiende Leti»). Sin eso, un nombre que solo
 # dice la propia letra es de a quien le habla o de quien habla. Medido con
-# 18 llamadas reales el 14/12/2026: de 10 apodos guardados, la regla quita
+# 17 llamadas reales el 14/12/2026: de 10 apodos guardados, la regla quita
 # 3 (2 que la letra le decía a la otra persona y 1 dicho en tercera persona)
 # y deja 7.
 _INTRODUCTIONS = (
@@ -433,7 +433,7 @@ def _signals_floor(
 ) -> tuple[CrimeCategory, InterestLabel]:
     """La categoría y la valoración, juntas: ante señales, al menos baja, nunca ninguna.
 
-    Medido el 14/12/2026: en 1 de 18 llamadas reales y en 1 de 15 guiones
+    Medido el 14/12/2026: en 1 de 17 llamadas reales y en 1 de 15 guiones
     la IA valoró «low» y dejó la categoría en «none».
 
     Args:

@@ -191,7 +191,7 @@ INTRODUCED = (
     Segment("B", 1.6, 4.0, "Quiubo, habla el Chato. Oye, dile a la Güera que ya voy."),
     Segment("A", 4.6, 5.5, "Sí, soy yo, Lupe. ¿Qué pasó?"),
     Segment("B", 6.0, 7.0, "Aquí el Flaco me dijo que mi nombre es Toño."),
-    Segment("A", 7.5, 9.0, "Le atiende Rosa, para servirle."),
+    Segment("A", 7.5, 9.0, "Le atiende Leti, para servirle."),
 )
 
 
@@ -203,7 +203,7 @@ INTRODUCED = (
         ("A", "Lupe", "Lupe"),
         ("B", "Toño", "Toño"),
         ("B", "Flaco", "Flaco"),
-        ("A", "Rosa", "Rosa"),
+        ("A", "Leti", "Leti"),
         # B habla de la Güera; A no la dice: no es apodo de B.
         ("B", "la Güera", None),
         # A no se presenta como el Chato: lo dice B (y B se presenta así).

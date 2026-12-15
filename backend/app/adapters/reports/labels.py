@@ -66,7 +66,7 @@ CATEGORY_NAMES = {
     CrimeCategory.LAUNDERING_FRAUD: "Lavado y fraude",
     CrimeCategory.FUEL_THEFT: "Robo de combustible",
     # El valor guardado sigue siendo HUMAN_TRAFFICKING; cubre también el
-    # tráfico de migrantes (revisión de 18 llamadas reales, 14/12/2026).
+    # tráfico de migrantes (revisión de 17 llamadas reales, 14/12/2026).
     CrimeCategory.HUMAN_TRAFFICKING: "Trata o tráfico de personas",
     CrimeCategory.CORRUPTION: "Corrupción",
     CrimeCategory.OTHER_CRIME: "Otro posible delito",

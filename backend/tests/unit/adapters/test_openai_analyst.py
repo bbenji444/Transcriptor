@@ -396,7 +396,7 @@ def _rule(number: int) -> str:
 
 
 def test_regla_4_papeles_por_como_contestan_y_apodo_solo_con_evidencia_directa() -> None:
-    # En 3 de 18 llamadas reales (14/12/2026) el apodo quedó en la letra que
+    # En 3 de 17 llamadas reales (14/12/2026) el apodo quedó en la letra que
     # lo decía, no en la persona a la que le hablaban.
     rule = _rule(4)
     alias = SCHEMA["properties"]["speakers"]["items"]["properties"]["alias"]["description"]

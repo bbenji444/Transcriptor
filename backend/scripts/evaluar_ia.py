@@ -109,7 +109,7 @@ EXPECTED_CATEGORIES: dict[str, frozenset[str]] = {
         {"other_crime", "drug_trafficking", "extortion_kidnapping", "corruption"}
     ),
     "14-tia": frozenset({"human_trafficking"}),
-    "15-diana": frozenset({"extortion_kidnapping"}),
+    "15-maribel": frozenset({"extortion_kidnapping"}),
 }
 _WITH_SIGNALS = frozenset({"low", "medium", "high"})
 _CLEAR = frozenset({"medium", "high"})
@@ -130,7 +130,7 @@ EXPECTED_LEVELS: dict[str, frozenset[str]] = {
     "12-vuelos": _WITH_SIGNALS,
     "13-subieron": _WITH_SIGNALS,
     "14-tia": _WITH_SIGNALS,
-    "15-diana": _CLEAR,
+    "15-maribel": _CLEAR,
 }
 # El papel de cada letra, solo donde el guion lo deja claro: contesta quien
 # dice «¿Bueno?», «¿Diga?» o pregunta quién habla; llama quien se presenta o
@@ -144,7 +144,7 @@ EXPECTED_ROLES: dict[str, dict[str, str]] = {
     "12-vuelos": {"A": "callee", "B": "caller"},
     "13-subieron": {"A": "callee", "B": "caller"},
     "14-tia": {"A": "callee", "B": "caller"},
-    "15-diana": {"A": "callee", "B": "caller"},
+    "15-maribel": {"A": "callee", "B": "caller"},
 }
 # El apodo de cada letra (``None``: ninguno), donde el guion lo deja claro: es
 # el nombre con que otra letra se dirige a ella o con que ella se presenta;
@@ -162,7 +162,7 @@ EXPECTED_ALIASES: dict[str, dict[str, str | None]] = {
     "12-vuelos": {"A": None, "B": None},
     "13-subieron": {"A": None, "B": None},
     "14-tia": {"A": "Tía", "B": None},
-    "15-diana": {"A": None, "B": None},
+    "15-maribel": {"A": None, "B": None},
 }
 # Ritmo de las voces de Windows en las 7 transcripciones del motor de prueba
 # (medido el 14/12/2026): 0.357 s por palabra y 0.62 s entre turnos. Con él
