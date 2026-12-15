@@ -441,19 +441,47 @@ def _mentions(items: Sequence[Mention]) -> tuple[MentionView, ...]:
     )
 
 
+def _same_voices(segments: Sequence[Segment], stale: frozenset[int]) -> frozenset[str]:
+    """Las letras que siguen siendo la voz que describió la IA en el último análisis.
+
+    Una letra lo es si tiene hoy un renglón que no cambió después del
+    análisis, o que cambió pero sigue con el hablante que puso la máquina
+    (una corrección solo del texto, o una restauración). Una letra cuyos
+    renglones de hoy llegaron todos de otra letra después del análisis es
+    otra persona: por ejemplo, la letra que una corrección dejó sin
+    renglones y que «Otra persona» vuelve a ofrecer (es la primera libre).
+
+    Args:
+        segments: Los renglones como están ahora.
+        stale: Los que cambiaron después del análisis.
+
+    Returns:
+        Las letras cuyo papel, apodo y «misma voz» de la IA siguen valiendo.
+    """
+    return frozenset(
+        segment.speaker
+        for position, segment in enumerate(segments)
+        if position not in stale
+        or segment.edit is None
+        or segment.edit.original_speaker == segment.speaker
+    )
+
+
 def _without_lines(insight: AiInsight, stale: frozenset[int], letters: frozenset[str]) -> AiInsight:
     """Lo de la IA sin las citas de renglones que cambiaron después del análisis.
 
     Un hablante pierde la cita de un renglón que cambió, pero no su
     ``same_as``, que no es una cita. Como una corrección puede cambiar quién
-    habla, también se quitan el papel de una letra que ya no habla y el
-    ``same_as`` que señala a una (el aterrizaje del análisis rehecho hace lo
-    mismo).
+    habla, también se quitan el papel (con su apodo) de una letra que ya no
+    es la voz que describió la IA y el ``same_as`` que señala a una: la que
+    ya no habla (el aterrizaje del análisis rehecho hace lo mismo) y la que
+    quedó libre y se volvió a usar para otra persona (``_same_voices``).
 
     Args:
         insight: Lo que dijo la IA en el último análisis.
         stale: Los renglones que cambiaron después de ese análisis.
-        letters: Las letras que hablan hoy en la transcripción.
+        letters: Las letras que siguen siendo la voz que describió la IA
+            (``_same_voices``).
 
     Returns:
         El mismo análisis si no cambió ningún renglón; si no, uno nuevo sin lo de ellos.
@@ -479,7 +507,7 @@ def _without_lines(insight: AiInsight, stale: frozenset[int], letters: frozenset
 def _without_stale_speaker(
     profile: SpeakerProfile, stale: frozenset[int], letters: frozenset[str]
 ) -> SpeakerProfile:
-    """El papel de una voz sin la cita de un renglón viejo ni una «misma voz» que ya no habla."""
+    """El papel de una voz sin la cita de un renglón viejo ni una «misma voz» que ya es otra."""
     evidence = profile.evidence
     if evidence is not None and evidence.segment in stale:
         evidence = None
@@ -528,9 +556,9 @@ def audio_view(detail: AudioDetail) -> AudioView:
     stale = (
         changed_after_analysis(detail.segments, analysis.analyzed_at) if analysis else frozenset()
     )
-    letters = frozenset(segment.speaker for segment in detail.segments)
+    voices = _same_voices(detail.segments, stale)
     insight = (
-        _without_lines(analysis.insight, stale, letters) if analysis and analysis.insight else None
+        _without_lines(analysis.insight, stale, voices) if analysis and analysis.insight else None
     )
     speakers = _Speakers(detail.segments, insight)
     findings = tuple(f for f in analysis.findings if f.segment not in stale) if analysis else ()

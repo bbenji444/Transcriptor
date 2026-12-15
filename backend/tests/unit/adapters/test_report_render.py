@@ -16,7 +16,8 @@
   cuándo) y el encabezado del audio dice cuántos se corrigieron; con
   «misma voz», las dos marcas conviven, y un renglón que cambió después
   del análisis le quita la cita al hablante pero no su «misma voz», salvo
-  que la otra letra ya no hable.
+  que la otra letra ya no hable o ya sea otra persona (la letra libre que
+  se volvió a usar no hereda el papel, el apodo ni la «misma voz»).
 """
 
 import io
@@ -52,7 +53,7 @@ from app.application.use_cases.analysis import FALLBACK_SUFFIX
 from app.domain.analysis import InterestLabel
 from app.domain.audios import AudioDetail
 from app.domain.insight import Confidence, CrimeCategory, Evidence, SpeakerProfile, SpeakerRole
-from app.domain.transcription import ManualEdit
+from app.domain.transcription import ManualEdit, Segment
 from tests.unit.report_data import (
     INSIGHT,
     WHEN,
@@ -613,3 +614,89 @@ def test_no_dice_misma_voz_que_una_letra_que_ya_no_habla(renderer: ReportRendere
     report = audio_report(found)
     assert "misma voz" not in _body(renderer.pdf_markup(report))
     assert "misma voz" not in _body(renderer.html(report))
+
+
+def _freed_letter_reused() -> AudioDetail:
+    """La IA dijo que B es la misma voz que C, y C «Participa» con apodo.
+
+    Después alguien pasó a B el único renglón de C y le dio a otro renglón
+    (de A) la letra libre, que otra vez es C: es otra persona, no la que
+    describió la IA.
+    """
+    found = with_insight()
+    assert found.analysis is not None and found.analysis.insight is not None
+    insight = found.analysis.insight
+    callee = SpeakerProfile(
+        "B", SpeakerRole.CALLEE, "Contesta.", None, Confidence.HIGH, None, same_as="C"
+    )
+    guest = SpeakerProfile(
+        "C",
+        SpeakerRole.PARTICIPANT,
+        "Solo dice que sí.",
+        "el Güero",
+        Confidence.HIGH,
+        Evidence(2, 8.0, "Sí."),
+    )
+    speakers = (*insight.speakers, callee, guest)
+    analysis = replace(found.analysis, insight=replace(insight, speakers=speakers))
+    first, second = found.segments
+    moved_at = WHEN + timedelta(minutes=5)
+    reused_at = WHEN + timedelta(minutes=6)
+    yes = Segment(
+        "B",
+        8.0,
+        8.5,
+        "Sí.",
+        edit=ManualEdit(4, "Luis Gómez", moved_at, "Sí.", "C"),
+        changed_at=moved_at,
+    )
+    handed = Segment(
+        "C",
+        9.0,
+        10.5,
+        "Pásale el teléfono.",
+        edit=ManualEdit(4, "Luis Gómez", reused_at, "Pásale el teléfono.", "A"),
+        changed_at=reused_at,
+    )
+    return replace(found, segments=(first, second, yes, handed), analysis=analysis)
+
+
+def test_la_letra_libre_que_se_vuelve_a_usar_no_hereda_lo_de_la_ia(
+    renderer: ReportRenderer,
+) -> None:
+    # Hasta que el análisis se rehaga (o si falla), el papel, el apodo y la
+    # «misma voz» de C son de la persona que ahora es B.
+    found = _freed_letter_reused()
+
+    view = audio_view(found)
+
+    assert [(s.letter, s.role, s.alias, s.same_as) for s in view.speakers] == [
+        ("A", "Quien llama", "Chuy", ""),
+        ("B", "Quien contesta", "", ""),
+        ("C", "", "", ""),
+    ]
+    assert view.lines[3].speaker == "Hablante C"
+    report = audio_report(found)
+    for markup in (renderer.pdf_markup(report), renderer.html(report)):
+        body = _body(markup)
+        assert "el Güero" not in body
+        assert "Participa" not in body
+        assert "misma voz" not in body
+
+
+def test_una_letra_con_su_texto_corregido_sigue_siendo_la_misma_persona() -> None:
+    # Corregir solo el texto del único renglón de C no la vuelve otra persona.
+    found = _freed_letter_reused()
+    first, second, yes, handed = found.segments
+    assert yes.edit is not None
+    fixed = replace(
+        yes, speaker="C", text="Sí, aquí estoy.", edit=replace(yes.edit, original_speaker="C")
+    )
+
+    view = audio_view(replace(found, segments=(first, second, fixed, replace(handed, speaker="A"))))
+
+    assert [(s.letter, s.role, s.alias, s.same_as) for s in view.speakers] == [
+        ("A", "Quien llama", "Chuy", ""),
+        ("B", "Quien contesta", "", "posiblemente la misma voz que C"),
+        ("C", "Participa", "el Güero", ""),
+    ]
