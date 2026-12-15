@@ -640,3 +640,76 @@ async def test_las_voces_dudosas_y_same_as_usan_los_hablantes_corregidos() -> No
     assert [(s.label, s.same_as) for s in third.speakers] == [("B", "C")]
     # Ni se transcribió ni se cobró otra vez.
     assert len(world.transcriber.seen) == 1
+
+
+# La máquina partió una voz: C solo se presenta («Soy Beto.», 1 s), así que
+# es dudosa, y la IA cree que es la misma voz que B y le pone ese apodo a B.
+SPLIT_VOICE = Transcript(
+    segments=(
+        Segment("A", 0, 10, "Bueno, ¿quién habla?"),
+        Segment("B", 10, 20, "Ya llegó el pollo a la bodega."),
+        Segment("A", 20, 30, "Va, mañana nos vemos."),
+        Segment("C", 30, 31, "Soy Beto."),
+    ),
+    language="es",
+    duration_seconds=31,
+    engine="fixture",
+)
+
+
+class SplitVoiceAnalyst(SameVoiceAnalyst):
+    """Siempre dice que B es la misma voz que C y que B es «Beto»."""
+
+    async def read(self, source: SummaryInput) -> CallReading:
+        reading = await super().read(source)
+        speaker = ProposedSpeaker(
+            "B",
+            "caller",
+            "Avisa que llegó.",
+            "Beto",
+            "high",
+            ProposedEvidence(1, "Ya llegó el pollo"),
+            same_as="C",
+        )
+        return CallReading(reading.summary, replace(reading.proposal, speakers=(speaker,)))
+
+
+async def test_unir_letras_y_volver_a_analizar_usa_las_letras_unidas() -> None:
+    analyst = SplitVoiceAnalyst()
+    world = World(analyst=analyst)
+    world.transcriber.result = SPLIT_VOICE
+    audio_id = await world.queue()
+    await world.worker.run_once()
+    world.jobs.viewer = ANA
+    owner = AuthUser(ANA, "ana", "Ana", Role.USER)
+    correct = CorrectTranscript(world.jobs, world.changes)
+
+    # De la máquina: C es dudosa y posiblemente la misma voz que B. El
+    # apodo no se queda: quien se presenta como «Beto» es otra letra.
+    first = world.jobs.analyses[audio_id].insight
+    assert first is not None
+    assert "C habla muy poco" in analyst.prompts[0]
+    assert [(s.label, s.alias, s.same_as) for s in first.speakers] == [("B", None, "C")]
+
+    # «Unir letras» C → B y el análisis se rehace con las letras unidas:
+    # nadie es dudoso, same_as a C se quita y la presentación ya es de B.
+    merged = await correct.merge(owner, audio_id, "C", "B", None)
+    assert merged.lines == 1
+    assert world.jobs.audios[audio_id].analysis_requested is True
+    assert await world.worker.run_once() is True
+    second = world.jobs.analyses[audio_id].insight
+    assert second is not None
+    assert "Hablantes que separó la máquina: A, B.\n" in analyst.prompts[1]
+    assert "habla muy poco" not in analyst.prompts[1]
+    assert [(s.label, s.alias, s.same_as) for s in second.speakers] == [("B", "Beto", None)]
+
+    # «Separar C» lo regresa todo como estaba, también tras analizar otra vez.
+    split = await correct.split(owner, audio_id, "C", None)
+    assert split.lines == 1
+    assert await world.worker.run_once() is True
+    third = world.jobs.analyses[audio_id].insight
+    assert third is not None
+    assert "C habla muy poco" in analyst.prompts[2]
+    assert [(s.label, s.alias, s.same_as) for s in third.speakers] == [("B", None, "C")]
+    # Ni se transcribió ni se cobró otra vez.
+    assert len(world.transcriber.seen) == 1
