@@ -228,6 +228,29 @@ def test_hibrido_nombre_del_motor() -> None:
     assert transcriber(server, mode=TranscribeMode.TEXT).name == f"openai/{TEXT}"
 
 
+async def test_hibrido_sin_huecos_en_las_letras_si_una_se_queda_sin_palabras() -> None:
+    # Inventada: el diarize oye una muletilla de una voz al inicio («eh») que
+    # gpt-transcribe no escribe. Esa frase se queda sin palabras y se quita:
+    # las letras que quedan se nombran otra vez desde «A», sin hueco.
+    phrases = (
+        ("A", 0.0, 0.4, "eh"),
+        ("B", 0.6, 2.5, "hola qué tal cómo estás"),
+        ("C", 2.7, 5.0, "bien gracias y tú qué cuentas"),
+        ("B", 5.2, 8.0, "pues aquí nada más trabajando"),
+    )
+    text = " ".join(p[3] for p in phrases[1:])
+    server = FakeOpenAI(text=[ok({"text": text})], diarize=[diarized(*phrases)])
+
+    transcript = await transcriber(server).transcribe(AUDIO)
+
+    assert [(s.speaker, s.text) for s in transcript.segments] == [
+        ("A", "hola qué tal cómo estás"),
+        ("B", "bien gracias y tú qué cuentas"),
+        ("A", "pues aquí nada más trabajando"),
+    ]
+    assert transcript.speakers == ("A", "B")
+
+
 async def test_si_falla_el_aviso_sigue(caplog: pytest.LogCaptureFixture) -> None:
     async def broken() -> None:
         msg = "la base no respondió"

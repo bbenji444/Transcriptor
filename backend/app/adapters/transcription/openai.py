@@ -454,7 +454,16 @@ class OpenAITranscriber:
             # renglón de 0 a 0 s sin tiempo de habla ni lugar en la tira.
             return self._text_only(text, decoded, self.name)
         result = merge_hybrid(diarized.phrases, text_words(text.text, text.tokens))
-        segments = merge_turns(result.segments)
+        # merge_hybrid quita las frases que no recibieron palabras (una
+        # muletilla que el texto no escribió): si era la única de una letra,
+        # quedaría un hueco («B, C» sin «A»). Se nombran otra vez.
+        labels = relabel_speakers([segment.speaker for segment in result.segments])
+        segments = merge_turns(
+            [
+                replace(segment, speaker=label)
+                for segment, label in zip(result.segments, labels, strict=True)
+            ]
+        )
         logger.info(
             "Híbrido armado",
             extra={
