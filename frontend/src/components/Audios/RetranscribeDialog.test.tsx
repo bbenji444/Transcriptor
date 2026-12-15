@@ -5,7 +5,7 @@
  * petición y, mientras va, el botón se apaga. F7, parte 2: si hay renglones
  * corregidos a mano, avisa que se perderán.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { RetranscribeDialog } from './RetranscribeDialog';
@@ -116,5 +116,26 @@ describe('RetranscribeDialog', () => {
     cleanup();
     renderDialog(false, { editedSegments: 0 });
     expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('un motor sin hablantes y correcciones a mano: se ven los dos avisos', () => {
+    renderDialog(false, {
+      engine: 'whisper/large-v3-turbo',
+      separatesSpeakers: false,
+      editedSegments: 2,
+    });
+    const dialog = screen.getByRole('dialog', { name: '¿Volver a transcribir?' });
+    // El de la parte 1 (no promete hablantes) y su costo…
+    expect(
+      within(dialog).getByText(
+        'Se transcribe otra vez con Whisper local, que no separa hablantes, y se vuelve a analizar.',
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).getByText(/^Cuesta 2 créditos, como un audio nuevo/)).toBeTruthy();
+    // …y el de la corrección a mano, en la misma ventana, antes de los botones.
+    const note = within(dialog).getByRole('note');
+    expect(note.textContent).toBe('Se perderán las 2 correcciones a mano de este audio.');
+    const confirm = within(dialog).getByRole('button', { name: 'Volver a transcribir' });
+    expect(note.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

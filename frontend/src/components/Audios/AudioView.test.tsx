@@ -3,6 +3,8 @@
  * «Volver a transcribir» en el audio abierto (F7, accesibilidad): `Modal`
  * (copia del localizador) no devuelve el foco al cerrarse y el botón que la
  * abrió desaparece en cuanto se pide; el foco no se puede quedar en `<body>`.
+ * F7, parte 2: la ventana junta el aviso del motor de hoy y el de las
+ * correcciones a mano que se perderían.
  * Los hooks de la API se simulan (sin servidor); el audio es inventado.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -43,16 +45,27 @@ const AUDIO: Audio = {
   redoPending: false,
 };
 
+/** El motor de hoy de fábrica (`audios/limits`). */
+const OPENAI = {
+  engine: 'openai/gpt-transcribe+gpt-4o-transcribe-diarize',
+  separatesSpeakers: true,
+};
+
 // Lo que devuelve la API simulada; «Volver a transcribir» lo cambia.
-const api = vi.hoisted(() => ({ audio: null as Audio | null }));
+const api = vi.hoisted(() => ({
+  audio: null as Audio | null,
+  limits: { engine: '', separatesSpeakers: null as boolean | null },
+  editedSegments: 0,
+}));
 
 vi.mock('../../hooks/useAudios', () => {
   const idle = () => ({ mutate: vi.fn(), isPending: false, error: null });
   return {
-    useAudio: () => ({ data: { audio: api.audio, segments: [], analysis: null }, error: null }),
-    useAudioLimits: () => ({
-      data: { engine: 'openai/gpt-transcribe+gpt-4o-transcribe-diarize', separatesSpeakers: true },
+    useAudio: () => ({
+      data: { audio: api.audio, segments: [], analysis: null, editedSegments: api.editedSegments },
+      error: null,
     }),
+    useAudioLimits: () => ({ data: api.limits }),
     useRetryAudio: idle,
     useDeleteAudio: idle,
     useAnalyzeAudio: idle,
@@ -92,6 +105,8 @@ function openDialog() {
 
 beforeEach(() => {
   api.audio = AUDIO;
+  api.limits = OPENAI;
+  api.editedSegments = 0;
 });
 
 afterEach(() => {
@@ -120,5 +135,21 @@ describe('AudioView: volver a transcribir', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(button);
+  });
+
+  it('con Whisper hoy y renglones corregidos, la ventana trae los dos avisos', () => {
+    api.limits = { engine: 'whisper/large-v3-turbo', separatesSpeakers: false };
+    api.editedSegments = 3;
+    renderView();
+    openDialog();
+    const dialog = screen.getByRole('dialog', { name: '¿Volver a transcribir?' });
+    expect(
+      within(dialog).getByText(
+        'Se transcribe otra vez con Whisper local, que no separa hablantes, y se vuelve a analizar.',
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).getByRole('note').textContent).toBe(
+      'Se perderán las 3 correcciones a mano de este audio.',
+    );
   });
 });
