@@ -2691,6 +2691,26 @@ button.tr-find:hover .tr-find-time {
     white-space: normal;
   }
 }
+/* En el celular todo lo que se toca mide 44 px (secciones-celular.css, como
+   .tr-mencion): esa hoja solo alcanza a los botones del HUD, y el lápiz
+   (28 px, la única entrada a la corrección; fallarlo por poco mueve el
+   audio), los hablantes del editor, «Ver original» y «Corregido a mano»
+   son botones sueltos de 19 a 28 px. */
+@media (max-width: 767px) {
+  .seccion-tactil .tr-seg-lapiz {
+    width: var(--seccion-toque);
+    height: var(--seccion-toque);
+  }
+  /* El texto no queda debajo del lápiz: 6 px de cada lado, como en escritorio. */
+  .seccion-tactil .tr-seg--corregible:not(.tr-seg--editando) {
+    padding-right: calc(var(--seccion-toque) + 12px);
+  }
+  .seccion-tactil :is(.tr-hablante, .tr-seg-enlace, .tr-corregido) {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--seccion-toque);
+  }
+}
 
 /* «Volver a transcribir» con correcciones a mano: lo que se perdería. */
 .tr-aviso-correcciones {
