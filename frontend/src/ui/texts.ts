@@ -413,9 +413,11 @@ export const CORRECTION_TEXTS = {
 export const MERGE_TEXTS = {
   // El botón directo, cuando el análisis cree que es la misma voz que otra letra.
   mergeWith: (into: string) => `Unir con ${into}`,
-  mergeWithLabel: (from: string, into: string) => `Unir ${from} con ${into}`,
+  // El nombre empieza con lo que se lee en el botón (WCAG 2.5.3, quien lo
+  // dice por voz) y después dice de qué letra es.
+  mergeWithLabel: (from: string, into: string) => `Unir con ${into}: letra ${from}`,
   choose: 'Unir con…',
-  chooseLabel: (from: string) => `Unir ${from} con otra letra`,
+  chooseLabel: (from: string) => `Unir con…: letra ${from}`,
   hint: 'Pasa todos sus renglones a otra letra; se puede deshacer.',
   // Una letra que agregó el lápiz («Otra persona»): no hay qué separar al deshacer.
   addedByHand: 'Esta letra se agregó a mano: pasa sus renglones con el lápiz.',

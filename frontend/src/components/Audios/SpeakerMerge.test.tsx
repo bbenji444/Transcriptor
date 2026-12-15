@@ -203,7 +203,7 @@ function letters() {
 }
 
 function chooseButton(letter: string) {
-  return screen.getByRole('button', { name: `Unir ${letter} con otra letra` });
+  return screen.getByRole('button', { name: `Unir con…: letra ${letter}` });
 }
 
 function dialog() {
@@ -234,16 +234,24 @@ describe('los botones de la leyenda', () => {
     fakeServer();
     await renderHarness(options(), new Map([['C', SAME_AS_A]]));
     for (const letter of ['A', 'B', 'C', 'D']) expect(chooseButton(letter)).toBeTruthy();
-    const direct = screen.getByRole('button', { name: 'Unir C con A' });
+    const direct = screen.getByRole('button', { name: 'Unir con A: letra C' });
     expect(direct.textContent).toBe('Unir con A');
-    expect(screen.queryByRole('button', { name: /^Unir [ABD] con [A-Z]$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Unir con [A-Z]: letra [ABD]$/ })).toBeNull();
+    // El nombre empieza con lo que se lee (WCAG 2.5.3): quien dice por voz
+    // «Unir con A» o «Unir con…» encuentra el botón.
+    const buttons = screen.getAllByRole('button', { name: /^Unir / });
+    expect(buttons).toHaveLength(5);
+    for (const button of buttons) {
+      expect(button.getAttribute('aria-label')).toMatch(/: letra [A-D]$/);
+      expect(button.getAttribute('aria-label')?.startsWith(`${button.textContent}: `)).toBe(true);
+    }
   });
 
   it('con dos letras y la «misma voz», solo el directo (no hay otra que elegir)', async () => {
     fakeServer([line('A', 0, 'Bueno.'), line('C', 2, 'Sí.')]);
     await renderHarness(options(), new Map([['C', SAME_AS_A]]));
-    expect(screen.getByRole('button', { name: 'Unir C con A' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Unir C con otra letra' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Unir con A: letra C' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Unir con…: letra C' })).toBeNull();
     expect(chooseButton('A')).toBeTruthy();
   });
 
@@ -261,7 +269,7 @@ describe('los botones de la leyenda', () => {
     expect(button.getAttribute('title')).toBe('Se corrige cuando el audio esté listo.');
     expect(
       screen.getByRole('button', {
-        name: 'Unir C con otra letra',
+        name: 'Unir con…: letra C',
         description: 'Se corrige cuando el audio esté listo.',
       }),
     ).toBe(button);
@@ -350,7 +358,7 @@ describe('la ventana «Unir letras»', () => {
   it('el directo pregunta solo si se une, sin elegir', async () => {
     fakeServer();
     await renderHarness(options(), new Map([['C', SAME_AS_A]]));
-    fireEvent.click(screen.getByRole('button', { name: 'Unir C con A' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unir con A: letra C' }));
     expect(within(dialog()).queryByRole('radiogroup')).toBeNull();
     expect(dialog().textContent).toContain('Los 2 renglones de C pasarán a A.');
   });
@@ -414,7 +422,7 @@ describe('unir', () => {
   it('Enter en la ventana une', async () => {
     const server = fakeServer();
     await renderHarness(options(), new Map([['C', SAME_AS_A]]));
-    fireEvent.click(screen.getByRole('button', { name: 'Unir C con A' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unir con A: letra C' }));
     fireEvent.keyDown(dialog(), { key: 'Enter' });
     await waitFor(() => {
       expect(server.writes()).toHaveLength(1);

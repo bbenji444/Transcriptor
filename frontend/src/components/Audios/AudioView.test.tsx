@@ -439,7 +439,7 @@ describe('unir letras', () => {
       { speaker: 'C', start: 4, end: 6, text: 'Va.', doubts: [], ...NOT_EDITED },
     ];
     renderView();
-    fireEvent.click(screen.getByRole('button', { name: 'Unir C con otra letra' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unir con…: letra C' }));
     fireEvent.click(
       within(screen.getByRole('dialog', { name: 'Unir letras' })).getByRole('button', {
         name: 'Unir',

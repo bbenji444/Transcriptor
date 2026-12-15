@@ -506,7 +506,7 @@ describe('las pantallas', () => {
       screen.getByRole('button', { name: 'Separar C: sus renglones regresan a C' }),
     ).toBeTruthy();
     // B es «la misma voz» que A: el botón directo.
-    fireEvent.click(screen.getByRole('button', { name: 'Unir B con A' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Unir con A: letra B' }));
     const dialog = screen.getByRole('dialog', { name: 'Unir letras' });
     expect(within(dialog).getByText(/pasará a A/)).toBeTruthy();
     expect(offenders(shownTexts(dialog))).toEqual([]);
