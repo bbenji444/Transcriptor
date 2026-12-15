@@ -52,6 +52,7 @@ function audio(id: number): Audio {
     analysisRequested: false,
     subject: '',
     category: null,
+    aiLevel: null,
     redoPending: false,
   };
 }

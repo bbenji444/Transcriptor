@@ -208,6 +208,7 @@ const AUDIO: Audio = {
   analysisRequested: false,
   subject: 'Entrega del jueves',
   category: 'drug_trafficking',
+  aiLevel: 'high',
   redoPending: false,
 };
 
@@ -348,6 +349,8 @@ const LISTED: Audio[] = [
     interestLevel: null,
     interestLabel: null,
     subject: '',
+    category: null,
+    aiLevel: null,
   })),
   {
     ...AUDIO,
@@ -358,7 +361,15 @@ const LISTED: Audio[] = [
     ],
   },
   { ...AUDIO, id: 211, name: 'reanalizando.opus', analysisRequested: true },
-  { ...AUDIO, id: 212, name: 'sin-interes.opus', interestLevel: null, interestLabel: null },
+  {
+    ...AUDIO,
+    id: 212,
+    name: 'sin-interes.opus',
+    interestLevel: null,
+    interestLabel: null,
+    category: null,
+    aiLevel: null,
+  },
   {
     ...AUDIO,
     id: 213,
@@ -368,6 +379,8 @@ const LISTED: Audio[] = [
     interestLevel: null,
     interestLabel: null,
     subject: '',
+    category: null,
+    aiLevel: null,
   },
 ];
 
@@ -587,6 +600,8 @@ describe('las pantallas', () => {
     expect(screen.getByText(texts.AUDIOS_PAGE_TEXTS.columns.owner)).toBeTruthy();
     expect(screen.getByText(texts.ANALYSIS_TEXTS.analyzing)).toBeTruthy();
     expect(screen.getByText(UNTRANSCRIBED)).toBeTruthy();
+    // La valoración del análisis bajo el nivel, con su categoría.
+    expect(screen.getAllByText('Valoración: Alta').length).toBeGreaterThan(0);
 
     expect(offenders(shownTexts(document.body))).toEqual([]);
   });

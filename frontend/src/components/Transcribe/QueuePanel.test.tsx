@@ -54,6 +54,7 @@ function audioIn(status: AudioStatus): Audio {
     analysisRequested: false,
     subject: '',
     category: null,
+    aiLevel: null,
     redoPending: false,
   };
 }

@@ -596,6 +596,9 @@ export const INSIGHT_TEXTS = {
   // diccionario sí es masculino: «Interés alto»).
   aiLevels: { high: 'Alta', medium: 'Media', low: 'Baja', none: 'Ninguna' },
   aiLevelChip: (word: string) => `Valoración: ${word}`,
+  // En la tabla de «Audios» y de una carpeta: la categoría junto a la
+  // valoración, para el `title` (el lector de pantalla la oye aparte).
+  listValuation: (category: string, valuation: string) => `${category} · ${valuation}`,
   aiLevelHint: 'Es aparte del nivel del diccionario.',
   placesLabel: 'Lugares',
   timesLabel: 'Fechas y horas',

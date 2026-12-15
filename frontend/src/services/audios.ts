@@ -44,7 +44,7 @@
  * detalle trae `editedSegments` y `canEdit` (van en `AudioDetail`: la lista
  * no los trae).
  *
- * F7: el detalle trae `audio.subject`, `audio.category`, `audio.redoPending`,
+ * F7: el detalle trae `audio.subject`, `audio.category`, `audio.aiLevel`, `audio.redoPending`,
  * las palabras dudosas de cada renglón (`segments[].doubts`) y lo que dijo
  * la IA (`analysis.insight`); los límites traen el motor de hoy (`engine`).
  * Lo de la IA se lee con tolerancia (`parseInsight`): un dato raro se salta.
@@ -304,6 +304,8 @@ export interface Audio {
   subject: string;
   /** La categoría que dio la IA (F7), o `null`. */
   category: CrimeCategory | null;
+  /** La valoración que dio la IA (F7), o `null` sin análisis de la IA. */
+  aiLevel: InterestLabel | null;
   /** Alguien pidió «Volver a transcribir» y todavía no termina (F7). */
   redoPending: boolean;
 }
@@ -730,6 +732,7 @@ export function parseAudio(body: unknown): Audio {
     analysisRequested: body.analysisRequested === true,
     subject: textOr(body.subject),
     category: isCategory(body.category) ? body.category : null,
+    aiLevel: isInterestLabel(body.aiLevel) ? body.aiLevel : null,
     redoPending: body.redoPending === true,
   };
 }

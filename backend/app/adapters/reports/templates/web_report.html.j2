@@ -78,7 +78,7 @@
             <td>{{ view.detail.audio.created_at | mx_datetime }}</td>
             <td>{{ view.detail.audio.duration_seconds | clock }}</td>
             <td>{% for topic in view.topics %}<span class="color-3d t-{{ topic.color | topic_color }}" title="{{ topic.name }}"></span> {% else %}<span class="muted">—</span>{% endfor %}</td>
-            <td><span class="hud-chip t-{{ view.level_color }}">{{ view.level_text }}</span></td>
+            <td><span class="hud-chip t-{{ view.level_color }}">{{ view.level_text }}</span>{% if view.has_insight %}<small class="tr-tabla-valoracion" title="{{ view.category_name }} · {{ view.ai_level_text }}"><span class="color-3d t-{{ view.category_color }}" aria-hidden="true"></span>{{ view.ai_level_text }}<span class="sr-only"> · {{ view.category_name }}</span></small>{% endif %}</td>
             <td>{{ view.status }}</td>
           </tr>
         {% endfor %}

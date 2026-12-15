@@ -9,12 +9,14 @@
   las direcciones quedan en los registros de nginx y del gateway. La
   carpeta, si se eligió, va como ``?caseId=``;
 - ``GET    /audios``: la lista, con filtros y cursor (``before``); cada audio
-  trae su nivel de interés y sus temas (F4); ``?interest=high`` o
-  ``?interest=none`` filtran por nivel;
+  trae su nivel de interés y sus temas (F4) y, desde la F7, el tema, la
+  categoría y la valoración de la IA (``subject``, ``category``,
+  ``aiLevel``); ``?interest=high`` o ``?interest=none`` filtran por el
+  nivel del diccionario (no por la valoración);
 - ``GET    /audios/{id}``: un audio con su transcripción y su análisis
   (hallazgos con sus letras y su segundo, temas, nivel y resumen). Desde la
-  F7, cada renglón trae sus palabras dudosas (``doubts``), el audio su tema y
-  categoría de la IA (``subject``, ``category``) y si espera volver a
+  F7, cada renglón trae sus palabras dudosas (``doubts``), el audio su tema,
+  categoría y valoración de la IA (``subject``, ``category``, ``aiLevel``) y si espera volver a
   transcribirse (``redoPending``), y el análisis lo que dijo la IA
   (``insight``, ``null`` sin IA);
 - ``GET    /audios/{id}/file``: el archivo para el reproductor; acepta
@@ -167,12 +169,23 @@ def _category(code: str | None) -> CrimeCategory | None:
         return CrimeCategory.OTHER_CRIME
 
 
+def _ai_level(code: str | None) -> InterestLabel | None:
+    # Una valoración que esta versión no conozca no se muestra: inventarle
+    # una sería decir algo que el análisis no dijo.
+    if code is None:
+        return None
+    try:
+        return InterestLabel(code)
+    except ValueError:
+        return None
+
+
 class AudioOut(_CamelModel):
     """Un audio de la lista.
 
-    ``subject`` y ``category`` son el tema y la categoría que propuso la IA
-    (vacío y ``null`` sin IA); ``redoPending``, si alguien pidió volver a
-    transcribirlo y aún no termina (F7).
+    ``subject``, ``category`` y ``aiLevel`` son el tema, la categoría y la
+    valoración que propuso la IA (vacío y ``null`` sin IA); ``redoPending``,
+    si alguien pidió volver a transcribirlo y aún no termina (F7).
     """
 
     id: int
@@ -202,6 +215,7 @@ class AudioOut(_CamelModel):
     analysis_requested: bool
     subject: str
     category: CrimeCategory | None
+    ai_level: InterestLabel | None
     redo_pending: bool
 
     @classmethod
@@ -235,6 +249,7 @@ class AudioOut(_CamelModel):
             analysis_requested=audio.analysis_requested,
             subject=audio.subject,
             category=_category(audio.category),
+            ai_level=_ai_level(audio.ai_level),
             redo_pending=audio.redo_pending,
         )
 

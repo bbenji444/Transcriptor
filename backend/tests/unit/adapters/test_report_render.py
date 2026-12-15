@@ -122,6 +122,30 @@ def test_el_pdf_de_una_carpeta_lista_todos_y_dibuja_los_que_tienen_texto(
     assert _pdf_text(renderer.pdf(case_report())).count("Extorsión y secuestro") >= 1
 
 
+def test_la_tabla_de_la_carpeta_lleva_la_valoracion(renderer: ReportRenderer) -> None:
+    # Como la tabla de «Audios»: bajo el nivel, la valoración con el color de
+    # su categoría; en el PDF, sin «title», también el nombre de la categoría.
+    # Un audio sin análisis de la IA no lleva nada.
+    folder = replace(
+        case_report(), audios=(with_insight(), detail(2, name="sin-ia.ogg")), total_audios=2
+    )
+
+    page = renderer.html(folder)
+    pdf = renderer.pdf_markup(folder)
+
+    assert (
+        '<small class="tr-tabla-valoracion" title="Extorsión y secuestro · Valoración: Alta">'
+        '<span class="color-3d t-amber" aria-hidden="true"></span>Valoración: Alta'
+        '<span class="sr-only"> · Extorsión y secuestro</span></small>'
+    ) in page
+    assert page.count('class="tr-tabla-valoracion"') == 1
+    assert (
+        '<small class="valoracion t-amber"><span class="swatch"></span>'
+        "Valoración: Alta<br>Extorsión y secuestro</small>"
+    ) in pdf
+    assert pdf.count('class="valoracion ') == 1
+
+
 def test_resumen_de_respaldo_no_dice_con_que_se_hizo(renderer: ReportRenderer) -> None:
     # Si la IA no respondió, el resumen es el extractivo con la nota del
     # respaldo en su motor; antes se anunciaba como «hecho por IA» (A14-1)

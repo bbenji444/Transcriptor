@@ -341,6 +341,7 @@ class FakeAudios:
             finding_count=0,
             subject="",
             category=None,
+            ai_level=None,
         )
 
     async def fail(self, audio_id: int, message: str) -> AudioStatus:
@@ -380,6 +381,7 @@ class FakeAudios:
             finding_count=len(analysis.findings),
             subject=analysis.insight.subject.title if analysis.insight else "",
             category=str(analysis.insight.category) if analysis.insight else None,
+            ai_level=str(analysis.insight.ai_level) if analysis.insight else None,
         )
         return True
 
