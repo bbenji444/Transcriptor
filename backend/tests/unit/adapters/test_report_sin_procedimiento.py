@@ -8,9 +8,11 @@ valoración, papeles, temas para la fiscalía, una posible clave, un lugar),
 una palabra dudosa, un renglón corregido a mano, un renglón que cambió
 después del análisis, el resumen de respaldo (el extractivo cuando la IA no
 respondió) y uno hecho por la IA; también el de una carpeta con un audio
-que falló. Las palabras salen de ``app/domain/technical_words.json``, la
-misma lista que revisan la pantalla (``frontend/src/ui/texts.guard.test.tsx``)
-y ``shown_error``.
+que falló, el de un audio sin habla y el de un análisis que no supo de qué
+trata la conversación ni dio temas para la fiscalía (los respaldos que
+antes decían «El motor…» y «La IA…»). Las palabras salen de
+``app/domain/technical_words.json``, la misma lista que revisan la pantalla
+(``frontend/src/ui/texts.guard.test.tsx``) y ``shown_error``.
 """
 
 import io
@@ -26,10 +28,18 @@ from app.adapters.reports.render import ReportRenderer
 from app.application.ports.reports import ReportData
 from app.application.use_cases.analysis import FALLBACK_SUFFIX
 from app.domain.audios import AudioDetail, AudioStatus
+from app.domain.insight import ConversationSubject
 from app.domain.reports import ReportKind
 from app.domain.technical_words import TECHNICAL_WORDS_FILE
 from app.domain.transcription import ManualEdit
-from tests.unit.report_data import WHEN, audio_report, case, detail, with_insight
+from tests.unit.report_data import (
+    WHEN,
+    audio_report,
+    case,
+    detail,
+    with_insight,
+    without_analysis,
+)
 
 # Lo que no puede leerse: la lista que revisan también la pantalla y los
 # errores (``technical_words.json``). Se lee aquí del archivo, no de la
@@ -63,6 +73,20 @@ def _everything() -> AudioDetail:
     return replace(found, segments=(corrected, stale), analysis=fallback)
 
 
+def _silent() -> AudioDetail:
+    """Un audio listo en el que no se encontró habla: sin renglones ni análisis."""
+    return replace(without_analysis(), segments=())
+
+
+def _no_subject() -> AudioDetail:
+    """Un análisis que no supo de qué trata la conversación ni dio temas para la fiscalía."""
+    found = with_insight()
+    assert found.analysis is not None
+    assert found.analysis.insight is not None
+    insight = replace(found.analysis.insight, subject=ConversationSubject("", ""), topics=())
+    return replace(found, analysis=replace(found.analysis, insight=insight))
+
+
 def _reports() -> dict[str, ReportData]:
     failed = detail(3, name="falló.ogg", status=AudioStatus.FAILED, minutes_later=5)
     folder = ReportData(
@@ -78,7 +102,25 @@ def _reports() -> dict[str, ReportData]:
         "respaldo": audio_report(_everything()),
         "resumen de la IA": audio_report(with_insight()),
         "carpeta": folder,
+        "sin habla": audio_report(_silent()),
+        "sin tema": audio_report(_no_subject()),
     }
+
+
+# Lo que cada reporte tiene que traer: si dejara de traerlo, la revisión de
+# abajo no lo estaría revisando. Los tres respaldos («sin habla» y «sin
+# tema») son los que antes decían «El motor no encontró habla…», «La IA no
+# encontró nada…» y «La IA no pudo decir…» (revisión del 14/12/2026).
+_SHOWS: dict[str, tuple[str, ...]] = {
+    "respaldo": ("Tema de la conversación", "Resumen breve: las frases con más hallazgos."),
+    "resumen de la IA": ("Tema de la conversación", "Revísalo contra el audio."),
+    "carpeta": ("Tema de la conversación", "Resumen breve: las frases con más hallazgos."),
+    "sin habla": ("No se encontró habla en este audio.",),
+    "sin tema": (
+        "No se pudo decir de qué trata esta conversación.",
+        "No se encontró nada de interés para la fiscalía.",
+    ),
+}
 
 
 def _pdf_text(content: bytes) -> str:
@@ -89,6 +131,11 @@ def _pdf_text(content: bytes) -> str:
 def _readable(html: str) -> str:
     """El HTML sin lo que va en base64."""
     return _CSP_HASH.sub("", _BASE64_DATA.sub("", html))
+
+
+def _one_line(text: str) -> str:
+    """El texto en un solo renglón: el PDF corta las frases largas."""
+    return " ".join(text.split())
 
 
 def test_la_expresion_atrapa_lo_que_no_se_dice() -> None:
@@ -123,25 +170,27 @@ def test_el_reporte_inventado_trae_todo_lo_que_puede_salir(renderer: ReportRende
     assert "Revísalo contra el audio." in renderer.html(_reports()["resumen de la IA"])
 
 
-@pytest.mark.parametrize("name", ["respaldo", "resumen de la IA", "carpeta"])
+@pytest.mark.parametrize("name", list(_SHOWS))
 def test_el_pdf_no_dice_como_se_hizo(renderer: ReportRenderer, name: str) -> None:
     report = _reports()[name]
 
     text = _pdf_text(renderer.pdf(report))
     markup = renderer.pdf_markup(report)
 
-    # Los rótulos del PDF van en mayúsculas (text-transform).
-    assert "TEMA DE LA CONVERSACIÓN" in text.upper()
+    for shown in _SHOWS[name]:
+        # Los rótulos del PDF van en mayúsculas (text-transform).
+        assert shown.upper() in _one_line(text).upper(), shown
     assert FORBIDDEN.findall(text) == []
     # El marcado también (los títulos y rótulos que el texto no muestra).
     assert FORBIDDEN.findall(_readable(markup)) == []
 
 
-@pytest.mark.parametrize("name", ["respaldo", "resumen de la IA", "carpeta"])
+@pytest.mark.parametrize("name", list(_SHOWS))
 def test_el_html_no_dice_como_se_hizo(renderer: ReportRenderer, name: str) -> None:
     page = renderer.html(_reports()[name])
 
-    assert "Tema de la conversación" in page
+    for shown in _SHOWS[name]:
+        assert shown in page, shown
     # Todo el archivo: el texto, los atributos y la hoja y el script que
     # lleva adentro (sin sus comentarios).
     assert FORBIDDEN.findall(_readable(page)) == []
