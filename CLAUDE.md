@@ -44,7 +44,7 @@ Viene del `CLAUDE.md` del localizador (`localizador@1da3622`), adaptado: lo que 
 
 > **Recordatorio fechado — 15/01/2027:** revisar el sucesor de gpt-4o-transcribe-diarize en la página de deprecaciones de OpenAI (lo apaga el 26/02/2027) y medir AssemblyAI y ElevenLabs con `make comparar-motores` (plan B del ADR-0007).
 
-> **Excepción vigente (09/12/2026):** Benji pidió avanzar en automático por todas las fases («no me pidas nada de momento»), con pruebas de funcionamiento al cerrar cada una. Sigue sin haber push, despliegue ni llamadas reales a motores en la nube: eso espera su aprobación.
+> **Excepción vigente (09/12/2026):** Benji pidió avanzar en automático por todas las fases («no me pidas nada de momento»), con pruebas de funcionamiento al cerrar cada una. Sigue sin haber push ni despliegue: eso espera su aprobación. Llamadas reales a motores en la nube, solo las que él pida: el 14/12/2026 pidió la prueba de punta a punta de la F7 en la app de desarrollo, y nueve llamadas reales salieron a OpenAI (ADR-0007).
 
 ---
 

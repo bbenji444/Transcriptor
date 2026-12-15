@@ -6,7 +6,7 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ## [0.7.0] - 2026-12-14
 
-Todavía no se despliega ni se ha mandado un audio real a OpenAI: las dos cosas esperan la aprobación de Benji (ADR-0007).
+Todavía no se despliega: espera la aprobación de Benji. El 14/12/2026, a pedido de Benji, la app de desarrollo hizo una prueba de punta a punta con nueve llamadas reales: su audio salió a OpenAI para transcribirlo y su texto para el análisis, y el texto de una se mandó varias veces más al análisis para medir los arreglos de «Corregido». Las llamadas siguen solo en la base de desarrollo, fuera del repositorio (ADR-0007).
 
 ### Agregado
 

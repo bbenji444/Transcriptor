@@ -1,6 +1,6 @@
 # ADR-0007: Motor de OpenAI y análisis con IA
 
-- **Estado:** propuesto (14/12/2026). Benji pidió OpenAI en el chat; falta que vea el costo y que apruebe el primer audio real (CLAUDE.md §2.6).
+- **Estado:** propuesto (14/12/2026). Benji pidió OpenAI en el chat; falta que vea el costo. El mismo 14/12/2026 pidió la prueba de punta a punta en la app de desarrollo con llamadas reales: nueve salieron a OpenAI (ver «Cambios del 14/12/2026»). Antes de mandar audios reales desde la VM se le vuelve a mostrar qué sale y a dónde (CLAUDE.md §2.6).
 - **Fase:** F7.
 - **No confundir** con el «ADR-0007 del localizador» (avisos en vivo), que el código cita con ese nombre.
 
@@ -57,7 +57,7 @@ Solo gpt-transcribe acepta claves (`keywords[]`): un apodo salió bien únicamen
 
 ## Cambios del 14/12/2026
 
-Con llamadas reales salieron fallas que las pruebas con audios cortos no mostraban. El diarize de audios largos se midió ese día con la API real y audios sintéticos (conversaciones largas armadas con los guiones); los ecos del reloj y las voces dudosas, con las llamadas reales de la base de desarrollo (medidas sin sacar su texto del equipo).
+Con llamadas reales salieron fallas que las pruebas con audios cortos no mostraban. El diarize de audios largos se midió ese día con la API real y audios sintéticos (conversaciones largas armadas con los guiones); los ecos del reloj y las voces dudosas, con las llamadas reales de la base de desarrollo. Su texto no entra al repositorio (las pruebas usan guiones sintéticos), pero sí salió a OpenAI: el audio de nueve llamadas para transcribirlas y su texto para el análisis, y el texto de una, varias veces más, para medir el prompt.
 
 ### El diarize de audios largos
 

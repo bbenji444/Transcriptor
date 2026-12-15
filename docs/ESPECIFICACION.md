@@ -142,7 +142,7 @@ Ver `docs/piezas-del-localizador.md` y ADR-0001.
 | **F4 Análisis** | Diccionario, detección normalizada, puerto `Summarizer` y resumen, nivel de interés, volver a analizar | Las claves nuevas se resaltan también en audios viejos |
 | **F5 Reportes** | PDF y HTML con el diseño de la pantalla | El reporte se ve igual que la pantalla |
 | **F6 VM e integración** | Scripts de despliegue, servicio systemd, `docs/gateway-oraculo.md` | Lista lista para desplegar (el despliegue espera a Benji) |
-| **F7 IA de OpenAI** (`v0.7.0`) | Motor `openai` con hablantes, etapa «Separando hablantes», análisis con IA y su aterrizaje, palabras dudosas, «Volver a transcribir», reportes con la IA, mejoras de diseño | Con audios sintéticos, los criterios de la evaluación (WER, atribución y categoría); el primer audio real espera a Benji |
+| **F7 IA de OpenAI** (`v0.7.0`) | Motor `openai` con hablantes, etapa «Separando hablantes», análisis con IA y su aterrizaje, palabras dudosas, «Volver a transcribir», reportes con la IA, mejoras de diseño | Con audios sintéticos, los criterios de la evaluación (WER, atribución y categoría); prueba de punta a punta con llamadas reales en la base de desarrollo el 14/12/2026, a pedido de Benji (ADR-0007) |
 
 Cada fase cierra con el tag `v0.<N>.0`.
 
