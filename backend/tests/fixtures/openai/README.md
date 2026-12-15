@@ -10,7 +10,8 @@ respuestas en lugar de llamar a la nube (CLAUDE.md §7).
   (guiones en `../guiones/`, voces generadas por Windows). Se guardó solo el
   cuerpo: sin encabezados, sin `x-request-id`, sin ids de organización ni de
   proyecto y sin los campos de la petición.
-- Los errores llevan el mensaje cambiado o son inventados con la forma
+- Los errores llevan el mensaje real si no dice nada de la cuenta ni de la llave
+  (los 400), el mensaje cambiado (el 401) o son inventados con la forma
   documentada `{"error": {"message", "type", "param", "code"}}`.
 
 | Archivo | Modelo | Audio | Notas |
@@ -22,6 +23,9 @@ respuestas en lugar de llamar a la nube (CLAUDE.md §7).
 | `responses-01-bodega-low.json` | gpt-6-luna (`/v1/responses`, `effort: low`) | la transcripción del diarize de 01-bodega, teléfono | **adaptado**: ver abajo |
 | `diarize-stream-corto-adaptado.sse` | gpt-4o-transcribe-diarize con `stream=true` | conversación sintética larga armada con los guiones | **adaptado** del stream real de 21 min: sus 12 primeros eventos `transcript.text.segment`, un `transcript.text.delta` y el `transcript.text.done` con el texto de esos 12 y el `usage` del original; termina sin `data: [DONE]` |
 | `error-400-duracion-1510s.json` | gpt-4o-transcribe-diarize | 25 min sintéticos | 400 real (`invalid_value`): el modelo no acepta más de 1400 s |
+| `error-400-diarize-sin-chunking.json` | gpt-4o-transcribe-diarize | 02-cuota | 400 real (`invalid_value`, `param: chunking_strategy`) por mandarlo sin `chunking_strategy` |
+| `error-400-diarize-con-prompt.json` | gpt-4o-transcribe-diarize | 02-cuota | 400 real (`invalid_value`, `param: prompt`) por mandarle `prompt` |
+| `error-400-language-y-languages.json` | gpt-transcribe | 02-cuota | 400 real (`invalid_value`, sin `param`) por mandar `language` y `languages[]` juntos |
 | `diarize-stream-largo-21min-tiempos.sse` | gpt-4o-transcribe-diarize con `stream=true` | 21 min sintéticos armados con los guiones (una sola petición) | **sin texto**: cada evento sin `text` (y el `done` solo con `usage`); quedan letras, tiempos e ids |
 | `diarize-largo-10-pieza2-sin-refs-tiempos.json` | gpt-4o-transcribe-diarize | la pieza 2 del de 10 min (empieza a los 314.475 s, lo que duró la 1), sin `known_speaker_references` | **sin texto**: igual que el anterior; `duration` y `usage` reales |
 | `responses-02-cuota-eco-reloj.json` | gpt-6-luna (`/v1/responses`) | las frases de `diarize-02-cuota.json` | **inventado** con la forma de la anterior: en `times` la IA copia el minuto de 5 renglones (el eco del reloj medido el 14/12/2026 con una llamada real), más una hora dicha y una con forma de reloj que no es la del renglón |

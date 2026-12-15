@@ -456,10 +456,12 @@ async def test_tope_de_cada_peticion_del_diarize_escala_con_su_duracion(
 
 @pytest.mark.parametrize("mode", [TranscribeMode.HYBRID, TranscribeMode.DIARIZE])
 async def test_400_por_duracion_no_cae_a_texto_sin_avisar(
-    mode: TranscribeMode, caplog: pytest.LogCaptureFixture
+    mode: TranscribeMode, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # No debería pasar (nada de más de 1400 s sale), pero si pasa no se
-    # disfraza de «sin hablantes»: es un error claro.
+    # disfraza de «sin hablantes»: es un error claro. El tono (11 s) hace de
+    # un audio que roza el tope.
+    monkeypatch.setattr(engine, "_DIARIZE_NEAR_MAX_SECONDS", 10.0)
     too_long = httpx2.Response(400, json=recorded("error-400-duracion-1510s.json"))
     server = FakeOpenAI(text=[ok({"text": "Ya llegó."})], diarize=[too_long])
 
@@ -469,6 +471,37 @@ async def test_400_por_duracion_no_cae_a_texto_sin_avisar(
     assert len(server.of(DIARIZE)) == 1
     assert "OpenAI rechazó la duración de un pedazo del diarize" in caplog.text
     assert "El diarize no está disponible" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "error-400-diarize-sin-chunking.json",
+        "error-400-diarize-con-prompt.json",
+        "error-400-language-y-languages.json",
+        "error-400-duracion-1510s.json",
+    ],
+    ids=["param-chunking_strategy", "param-prompt", "sin-param", "duracion-lejos-del-tope"],
+)
+async def test_otro_400_invalid_value_del_diarize_cae_a_texto(
+    body: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Las respuestas grabadas: el diarize también contesta 400 invalid_value
+    # por un parámetro (chunking_strategy, prompt), y gpt-transcribe sin param
+    # por language y languages juntos. Lejos del tope de 1400 s ninguno es
+    # «demasiado largo» (un sucesor del modelo podría rechazar así un
+    # parámetro, o tener otro tope): con OPENAI_DIARIZE_FALLBACK=text sigue
+    # sin hablantes, como cualquier rechazo del diarize.
+    server = FakeOpenAI(
+        text=[ok({"text": "Ya llegó."})], diarize=[httpx2.Response(400, json=recorded(body))]
+    )
+
+    transcript = await transcriber(server).transcribe(AUDIO)
+
+    assert transcript.engine == f"openai/{TEXT}"
+    assert transcript.text == "Ya llegó."
+    assert "El diarize no está disponible" in caplog.text
+    assert "OpenAI rechazó la duración" not in caplog.text
 
 
 async def test_nada_de_mas_de_1400_s_sale_al_diarize(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -115,6 +115,13 @@ _SEGMENT_EVENT = "transcript.text.segment"
 _DONE_EVENT = "transcript.text.done"
 # El código del 400 con que el diarize rechaza un audio demasiado largo.
 _INVALID_VALUE = "invalid_value"
+# Ese 400 (sin param) solo es «demasiado largo» si lo mandado roza el tope:
+# desde aquí el margen de _DIARIZE_SINGLE_MAX_SECONDS ya no alcanza. Más corto,
+# el mismo código es de otra cosa (respuestas grabadas del 14/12/2026: el
+# diarize contesta invalid_value por chunking_strategy o prompt, y
+# gpt-transcribe sin param por language y languages juntos) y cuenta como
+# cualquier rechazo del diarize.
+_DIARIZE_NEAR_MAX_SECONDS = _DIARIZE_SINGLE_MAX_SECONDS
 _MAX_KEYWORD_CHARS = 80  # MAX_TERM_CHARS del diccionario
 TEXT_PROMPT = "Llamada telefónica o nota de voz en español de México, con jerga y apodos."
 # Qué acepta cada modelo de texto (medido 14/12/2026): gpt-transcribe usa
@@ -419,7 +426,11 @@ class OpenAITranscriber:
             if text_error is None and fallback and diar_error.failure in _DIARIZE_GONE:
                 logger.warning(
                     "El diarize no está disponible; queda sin hablantes",
-                    extra={"failure": str(diar_error.failure), "code": diar_error.code},
+                    extra={
+                        "failure": str(diar_error.failure),
+                        "code": diar_error.code,
+                        "param": diar_error.param,
+                    },
                 )
                 text_name = mode_name(TranscribeMode.TEXT, self._options.text_model, "")
                 return self._text_only(text_task.result(), decoded, text_name)
@@ -609,7 +620,7 @@ class OpenAITranscriber:
                     elif kind == _DONE_EVENT:
                         done = True
         except OpenAIError as error:
-            if error.failure is OpenAIFailure.BAD_REQUEST and error.code == _INVALID_VALUE:
+            if _too_long(error, seconds):
                 logger.warning(
                     "OpenAI rechazó la duración de un pedazo del diarize",
                     extra={"seconds": round(seconds, 1), "code": error.code},
@@ -620,6 +631,22 @@ class OpenAITranscriber:
             # El flujo se cerró antes de terminar: faltaría el final de la llamada.
             raise OpenAIError(OpenAIFailure.BAD_RESPONSE)
         return phrases
+
+
+def _too_long(error: OpenAIError, seconds: float) -> bool:
+    """Si el diarize rechazó lo mandado por largo (el 400 grabado de 1510 s).
+
+    Ese 400 trae ``invalid_value`` y ningún ``param``, pero el mismo código
+    sale por otras cosas (un parámetro rechazado), y el mensaje no se lee
+    (``adapters/openai/client.py``): solo cuenta como duración si además lo
+    mandado roza el tope (``_DIARIZE_NEAR_MAX_SECONDS``).
+    """
+    return (
+        error.failure is OpenAIFailure.BAD_REQUEST
+        and error.code == _INVALID_VALUE
+        and not error.param
+        and seconds >= _DIARIZE_NEAR_MAX_SECONDS
+    )
 
 
 def _encode_window(pcm: bytes, start: float, end: float) -> EncodedAudio:
