@@ -30,7 +30,8 @@
  * superusuario, con el audio listo y su archivo): pregunta antes
  * (`RetranscribeDialog`, con el costo o «no se cobra»). Mientras tanto se
  * avisa y se sigue viendo la transcripción anterior; si falla, se dice y
- * se conserva. En «Datos», los motores con su nombre y el del análisis.
+ * se conserva. Al cerrar la ventana el foco va a ese aviso (o regresa al
+ * botón si se canceló), no al inicio de la página. En «Datos», los motores con su nombre y el del análisis.
  * Mientras carga, la silueta del audio (`AudioSkeleton`), no «Cargando…».
  *
  * No hace: no sube audios ni decide a dónde se va al borrar (`onDeleted`).
@@ -47,6 +48,7 @@ import {
   useRetryAudio,
 } from '../../hooks/useAudios';
 import { useCases } from '../../hooks/useCases';
+import { useFocusAfterRender } from '../../hooks/useFocusAfterRender';
 import type { Audio, AudioStatus, Finding } from '../../services/audios';
 import { ApiError } from '../../services/http';
 import { useLiveStore } from '../../store/live';
@@ -113,6 +115,11 @@ interface AudioViewProps {
 
 export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
   const titleId = useId();
+  const retranscribeId = useId();
+  const redoBannerId = useId();
+  // Modal (copia, no se toca) no devuelve el foco, y «Volver a transcribir»
+  // desaparece en cuanto se pide: el foco va al aviso, o al título.
+  const focusAfter = useFocusAfterRender();
   const detail = useAudio(id);
   const limits = useAudioLimits();
   const folders = useCases();
@@ -196,7 +203,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
           <p className="hud-kicker">
             {onClose ? TRANSCRIBE_TEXTS.resultTitle : AUDIO_TEXTS.kicker}
           </p>
-          <h3 id={titleId}>
+          <h3 id={titleId} tabIndex={-1}>
             <b>{audio.name}</b>
           </h3>
           <div className="tr-meta">
@@ -247,6 +254,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
           )}
           {canRetranscribe && (
             <HudButton
+              id={retranscribeId}
               size="sm"
               variant="ghost"
               className="tr-btn"
@@ -343,7 +351,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
         </div>
       )}
       {audio.redoPending && (
-        <p className="tr-banner tr-banner--rehacer" role="status">
+        <p id={redoBannerId} tabIndex={-1} className="tr-banner tr-banner--rehacer" role="status">
           <span aria-hidden="true" className="hud-radar tr-q-radar" />
           <span>{AUDIO_TEXTS.redoBanner(engineToday)}</span>
         </p>
@@ -447,11 +455,13 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
             retranscribe.mutate(audio.id, {
               onSettled: () => {
                 setDialog(null);
+                focusAfter([redoBannerId, titleId]);
               },
             });
           }}
           onClose={() => {
             setDialog(null);
+            focusAfter([retranscribeId, titleId]);
           }}
         />
       )}

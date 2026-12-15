@@ -129,6 +129,39 @@ describe('CodeSuggestionsBlock', () => {
     expect(onReanalyze).toHaveBeenCalledOnce();
   });
 
+  it('el aviso va en una región viva que ya estaba montada', () => {
+    added.mutate.mockImplementation((_variables: unknown, options: { onSuccess: () => void }) => {
+      options.onSuccess();
+    });
+    renderBlock(true);
+    // Montada desde antes y vacía: así el lector de pantalla anuncia el cambio.
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar «las muchachas» al diccionario' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
+
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent).toContain('Agregada a «Narcotráfico»');
+  });
+
+  it('al cerrar la ventana el foco no se pierde', () => {
+    added.mutate.mockImplementation((_variables: unknown, options: { onSuccess: () => void }) => {
+      options.onSuccess();
+    });
+    renderBlock(true);
+    const add = screen.getByRole('button', { name: 'Agregar «las muchachas» al diccionario' });
+
+    // Cancelar: regresa al botón que la abrió.
+    fireEvent.click(add);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(document.activeElement).toBe(add);
+
+    // Agregar: ese botón desaparece; el foco va a «Volver a analizar».
+    fireEvent.click(add);
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Volver a analizar' }));
+  });
+
   it('mientras se vuelve a analizar el botón se apaga y no pide otra vez', () => {
     added.mutate.mockImplementation((_variables: unknown, options: { onSuccess: () => void }) => {
       options.onSuccess();
