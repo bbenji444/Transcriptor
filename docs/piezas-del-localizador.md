@@ -47,7 +47,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/app/adapters/health/redis_probe.py` | `3c1a6c56d77b` | `3c1a6c56d77b` | idéntico | |
 | `backend/app/adapters/persistence/__init__.py` | `4eb92521f9db` | `4eb92521f9db` | idéntico | |
 | `backend/app/adapters/persistence/access_repository.py` | `24a665b779c8` | `24a665b779c8` | idéntico | |
-| `backend/app/adapters/persistence/access_scope.py` | `4081aaa1279c` | `4081aaa1279c` | adaptado | Docstring: las tablas con seguridad por filas del transcriptor |
+| `backend/app/adapters/persistence/access_scope.py` | `4081aaa1279c` | `4081aaa1279c` | adaptado | Docstring: las tablas con seguridad por filas del transcriptor; F7: `create_worker_engine` para el trabajador y los dos engines con `hide_parameters` (sus errores no traen el texto) |
 | `backend/app/adapters/persistence/audit_trail_repository.py` | `1f3002d3b739` | `1f3002d3b739` | idéntico | |
 | `backend/app/adapters/persistence/cases_repository.py` | `464ae91e362f` | `464ae91e362f` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma (dueña, compartir con personas, RLS); no queda nada del trayecto |
 | `backend/app/adapters/persistence/credits_repository.py` | `a6a13c3dd58c` | `a6a13c3dd58c` | adaptado | Un solo precio (minuto de audio): sin agregar ni quitar compañías |
@@ -109,7 +109,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/app/application/use_cases/login.py` | `28277de9e561` | `28277de9e561` | idéntico | |
 | `backend/app/core/__init__.py` | `704af0cffb31` | `704af0cffb31` | idéntico | |
 | `backend/app/core/config.py` | `72a084cbb9e9` | `72a084cbb9e9` | adaptado | Sin fuentes, consultas, automáticas, correo, IMEI ni calles; F7: dice «ADR-0007 del localizador» |
-| `backend/app/core/logging.py` | `a62e35843a0a` | `a62e35843a0a` | idéntico | |
+| `backend/app/core/logging.py` | `a62e35843a0a` | `a62e35843a0a` | adaptado | F7: los errores de SQLAlchemy y psycopg salen sin su mensaje (el DETAIL trae los datos del renglón): solo tipo, SQLSTATE y restricción |
 | `backend/app/domain/__init__.py` | `16ffd9086831` | `16ffd9086831` | idéntico | |
 | `backend/app/domain/access.py` | `3299e5f9d9ee` | `3299e5f9d9ee` | idéntico | |
 | `backend/app/domain/audit_trail.py` | `dd2e7506c661` | `dd2e7506c661` | adaptado | Grupos de la bitácora: acceso, audios, reportes, carpetas y diccionario |
@@ -151,7 +151,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/tests/unit/application/test_credits_use_case.py` | `58ec6432a4c5` | `58ec6432a4c5` | adaptado | Cobro por minuto de audio |
 | `backend/tests/unit/application/test_login_use_case.py` | `ccf0336d02cd` | `ccf0336d02cd` | idéntico | |
 | `backend/tests/unit/core/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
-| `backend/tests/unit/core/test_logging.py` | `40de34087c09` | `40de34087c09` | idéntico | |
+| `backend/tests/unit/core/test_logging.py` | `40de34087c09` | `40de34087c09` | adaptado | F7: prueba de que un error de la base (y su causa) sale sin los datos del renglón |
 | `backend/tests/unit/domain/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
 | `backend/tests/unit/domain/test_access.py` | `f0ce04e036e2` | `f0ce04e036e2` | idéntico | |
 | `backend/tests/unit/domain/test_audit_trail.py` | `a32f147e26c1` | `a32f147e26c1` | idéntico | |
@@ -201,8 +201,8 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/components/Access/TemporaryPasswordNotice.tsx` | `11e474a541fe` | `11e474a541fe` | adaptado | «el transcriptor le pedirá…» |
 | `frontend/src/components/Access/UserForm.tsx` | `be714cb9a016` | `be714cb9a016` | idéntico | |
 | `frontend/src/components/Access/UserKeys.tsx` | `151d462f080c` | `151d462f080c` | adaptado | «consulten el transcriptor» |
-| `frontend/src/components/Access/auditText.test.ts` | `ecaa637a5784` | `ecaa637a5784` | adaptado | Pruebas de los grupos del transcriptor y de las frases de créditos; F3: de audios y de carpetas («el caso» pasa a «la carpeta»); F4: del diccionario (`dictionary.*`) y de «Volver a analizar»; F5: de los reportes (`report.audio_generated`, `report.case_generated`); F7: de «Volver a transcribir», con y sin cobro |
-| `frontend/src/components/Access/auditText.ts` | `c64b9e44a97e` | `c64b9e44a97e` | adaptado | Grupos del transcriptor (audios, diccionario) y frases de créditos; F3: frases de audios (subir, escuchar, renombrar, mover, reintentar, borrar, borrado por antigüedad) y de carpetas; F4: el diccionario va con el prefijo `dictionary` (en lugar de `topic` y `keyword`) y sus frases (temas y palabras: crear, editar, borrar, pasar al equipo), y «Volver a analizar» (`audio.reanalysis_requested`); F5: los reportes de un audio y de una carpeta (`report.audio_generated`, `report.case_generated`), con el formato y cuántos audios; F7: «Volver a transcribir» (`audio.retranscribe_requested`), con «(sin cobro)» si no se cobró |
+| `frontend/src/components/Access/auditText.test.ts` | `ecaa637a5784` | `ecaa637a5784` | adaptado | Pruebas de los grupos del transcriptor y de las frases de créditos; F3: de audios y de carpetas («el caso» pasa a «la carpeta»); F4: del diccionario (`dictionary.*`) y de «Volver a analizar»; F5: de los reportes (`report.audio_generated`, `report.case_generated`); F7: de «Volver a transcribir», con y sin cobro, y de corregir y restaurar un renglón |
+| `frontend/src/components/Access/auditText.ts` | `c64b9e44a97e` | `c64b9e44a97e` | adaptado | Grupos del transcriptor (audios, diccionario) y frases de créditos; F3: frases de audios (subir, escuchar, renombrar, mover, reintentar, borrar, borrado por antigüedad) y de carpetas; F4: el diccionario va con el prefijo `dictionary` (en lugar de `topic` y `keyword`) y sus frases (temas y palabras: crear, editar, borrar, pasar al equipo), y «Volver a analizar» (`audio.reanalysis_requested`); F5: los reportes de un audio y de una carpeta (`report.audio_generated`, `report.case_generated`), con el formato y cuántos audios; F7: «Volver a transcribir» (`audio.retranscribe_requested`), con «(sin cobro)» si no se cobró, y corregir y restaurar un renglón (`audio.segment_edited`, `audio.segment_restored`), con el número de renglón y qué se cambió, sin el texto |
 | `frontend/src/components/Access/ownKey.ts` | `48da4e6517d9` | `48da4e6517d9` | idéntico | |
 | `frontend/src/components/Auth/ChangePasswordDialog.tsx` | `f1af8b7aed2f` | `f1af8b7aed2f` | adaptado | «el transcriptor abierto» |
 | `frontend/src/components/Auth/CodeField.tsx` | `4950434b03c3` | `4950434b03c3` | idéntico | |
@@ -317,7 +317,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/ui/notify.ts` | `ba8aba3956c0` | `ba8aba3956c0` | quitado | Avisos de consultas en curso |
 | `frontend/src/ui/select.test.ts` | `8244b48e96fb` | `8244b48e96fb` | idéntico | |
 | `frontend/src/ui/select.ts` | `ee8ce2cf5468` | `ee8ce2cf5468` | idéntico | |
-| `frontend/src/ui/texts.ts` | `db56dd6f14d7` | `db56dd6f14d7` | adaptado | Solo el selector de hora, las secciones y los créditos por minuto; cada fase agrega sus frases (F3: Transcribir, Audios y Casos; F4: el análisis, el diccionario y el interés en «Audios», y se quitan los avisos «llega en la F4»; F5: «Generar reporte»; F7: la nota del resumen de respaldo, la etapa «Separando hablantes», el nombre del motor, lo que dijo la IA (`INSIGHT_TEXTS`), «Volver a transcribir» y el rótulo de la carpeta abierta) |
+| `frontend/src/ui/texts.ts` | `db56dd6f14d7` | `db56dd6f14d7` | adaptado | Solo el selector de hora, las secciones y los créditos por minuto; cada fase agrega sus frases (F3: Transcribir, Audios y Casos; F4: el análisis, el diccionario y el interés en «Audios», y se quitan los avisos «llega en la F4»; F5: «Generar reporte»; F7: la nota del resumen de respaldo, la etapa «Separando hablantes», el nombre del motor, lo que dijo la IA (`INSIGHT_TEXTS`), «Volver a transcribir», el rótulo de la carpeta abierta y la corrección a mano de un renglón) |
 | `frontend/src/ui/timePicker.test.ts` | `acc79a680abe` | `acc79a680abe` | idéntico | |
 | `frontend/src/ui/timePicker.ts` | `0ccaf49a1fcd` | `0ccaf49a1fcd` | idéntico | |
 | `frontend/src/ui/waiting.ts` | `7bedc3f14631` | `7bedc3f14631` | quitado | Espera de consultas en curso |
@@ -350,7 +350,7 @@ El localizador no tiene scripts de servidor en su repositorio (su VM se armó a 
 
 ## Del monitor de noticias (F7, 14/12/2026)
 
-Fragmentos (no archivos enteros: dependen de piezas del monitor que el transcriptor no tiene, como `Provider`, su jerarquía de errores y sus prompts) de `monitor-noticias@9e78a4f`; commits de copia: `feat(transcription): cliente de OpenAI y recodificador de audio` (el cliente) y `feat(analysis): análisis de la llamada con OpenAI y su aterrizaje` (la API de respuestas y el analista). `make verificar-copia` no los revisa. Las huellas son `sha256` de `git show 9e78a4f:<archivo>`, en sus primeras 12 cifras.
+Fragmentos (no archivos enteros: dependen de piezas del monitor que el transcriptor no tiene, como `Provider`, su jerarquía de errores y sus prompts) de `monitor-noticias@9e78a4f`; commits de copia: `4eabb55` `feat(transcription): cliente de OpenAI y recodificador de audio` (el cliente) y `a271371` `feat(analysis): análisis de la llamada con OpenAI y su aterrizaje` (la API de respuestas y el analista). `make verificar-copia` no los revisa. Las huellas son `sha256` de `git show 9e78a4f:<archivo>`, en sus primeras 12 cifras.
 
 - `backend/app/adapters/providers/http.py` (último cambio `f64e847`, huella `833d851895f1`) → `backend/app/adapters/openai/client.py`: se tomaron `build_wait` (exponencial de 1 a 8 s con espera mínima tras un 429), el semáforo y la traducción por código. Se cambió: `Retry-After` (y `retry-after-ms`); falta de saldo por `error.code` en lugar de `no_credit_statuses`; multipart con campos repetidos; los mensajes y logs sin el cuerpo del error (el 401 de OpenAI repite la llave enmascarada); el cliente `httpx2` compartido en lugar de uno propio.
 - `backend/app/adapters/llm/openai.py` (último cambio `a9fb195`, huella `f25f93d4f001`) → `backend/app/adapters/openai/responses.py` y `backend/app/adapters/analysis/openai.py`: se tomaron `request_body` (ahora con `instructions`, `store: false` y `effort` configurable), `output_text`, `usage_of` (más las fichas de razonamiento) y el ciclo de `_complete` (2 intentos con el error de validación). Se agregó: `refusal_of`, `incomplete_reason` y el reintento con más fichas si la respuesta se cortó.

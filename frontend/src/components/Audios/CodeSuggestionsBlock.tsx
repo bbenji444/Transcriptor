@@ -6,15 +6,21 @@
  * diccionario», que abre `AddSuggestionDialog`.
  *
  * Al agregarla, el renglón lo dice («Agregada a “Narcotráfico”…») con una
- * palomita y ofrece «Volver a analizar», para que se marque en este audio.
+ * palomita y ofrece «Volver a analizar», para que se marque en este audio;
+ * mientras se pide o corre el análisis (`busy`), ese botón se apaga y dice
+ * «Analizando…», como el principal. El aviso se lee en una región viva que
+ * siempre está montada (una que aparece ya con texto no siempre se anuncia)
+ * y, al cerrar la ventana, el foco va a «Volver a analizar» (o regresa a
+ * «Agregar al diccionario» si se canceló): el botón que la abrió desaparece.
  * Lo agregado se recuerda mientras el bloque está abierto (un conjunto de
  * términos).
  *
  * Lo usa `AnalysisPanel`. No hace: no vuelve a analizar por su cuenta
  * (avisa con `onReanalyze`).
  */
-import { type CSSProperties, useState } from 'react';
+import { type CSSProperties, useId, useState } from 'react';
 
+import { useFocusAfterRender } from '../../hooks/useFocusAfterRender';
 import type { AiTopic } from '../../services/audios';
 import { formatSeconds } from '../../ui/audios';
 import { ANALYSIS_TEXTS, INSIGHT_TEXTS } from '../../ui/texts';
@@ -27,6 +33,8 @@ interface CodeSuggestionsBlockProps {
   suggestions: readonly AiTopic[];
   /** Solo quien puede volver a analizar: la dueña o un superusuario. */
   canAdd: boolean;
+  /** Se está pidiendo o corriendo «Volver a analizar»: no se pide otra vez. */
+  busy: boolean;
   onJump: (segment: number, seconds: number) => void;
   onReanalyze: () => void;
 }
@@ -34,18 +42,29 @@ interface CodeSuggestionsBlockProps {
 export function CodeSuggestionsBlock({
   suggestions,
   canAdd,
+  busy,
   onJump,
   onReanalyze,
 }: CodeSuggestionsBlockProps) {
   // Término → nombre del tema donde se agregó.
   const [added, setAdded] = useState<ReadonlyMap<string, string>>(new Map());
-  const [adding, setAdding] = useState<AiTopic | null>(null);
+  // La posición de la sugerencia que se está agregando.
+  const [adding, setAdding] = useState<number | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const blockId = useId();
+  const focusAfter = useFocusAfterRender();
+  const addId = (index: number) => `${blockId}-agregar-${String(index)}`;
+  const redoId = (index: number) => `${blockId}-analizar-${String(index)}`;
+  const suggestion = adding === null ? undefined : suggestions[adding];
   return (
     <div className="tr-side-block">
       <p className="hud-kicker tr-side-kicker">
         {INSIGHT_TEXTS.suggestionsTitle} <AiBadge />
       </p>
       <p className="tr-summary-note">{INSIGHT_TEXTS.suggestionsHint}</p>
+      <p role="status" className="sr-only">
+        {announcement}
+      </p>
       <ul className="tr-sugerencias">
         {suggestions.map((suggestion, index) => {
           const time = formatSeconds(suggestion.evidence.seconds);
@@ -78,13 +97,14 @@ export function CodeSuggestionsBlock({
                 </button>
                 {canAdd && topicName === undefined && (
                   <HudButton
+                    id={addId(index)}
                     size="sm"
                     variant="ghost"
                     className="tr-btn"
                     aria-label={INSIGHT_TEXTS.addLabel(suggestion.term)}
                     title={INSIGHT_TEXTS.addLabel(suggestion.term)}
                     onClick={() => {
-                      setAdding(suggestion);
+                      setAdding(index);
                     }}
                   >
                     {/* `playlist_add` no está en la lista cerrada de Icon (components/ui, copia
@@ -96,13 +116,19 @@ export function CodeSuggestionsBlock({
               </div>
               {topicName !== undefined && (
                 <div className="tr-sugerencia-hecha">
-                  <p role="status">
+                  <p>
                     <Icon name="check_circle" className="tr-pop" />
                     <span>{INSIGHT_TEXTS.added(topicName)}</span>
                   </p>
-                  <HudButton size="sm" className="tr-btn" onClick={onReanalyze}>
+                  <HudButton
+                    id={redoId(index)}
+                    size="sm"
+                    className="tr-btn"
+                    disabled={busy}
+                    onClick={onReanalyze}
+                  >
                     <Icon name="refresh" />
-                    {ANALYSIS_TEXTS.reanalyze}
+                    {busy ? ANALYSIS_TEXTS.analyzing : ANALYSIS_TEXTS.reanalyze}
                   </HudButton>
                 </div>
               )}
@@ -110,14 +136,16 @@ export function CodeSuggestionsBlock({
           );
         })}
       </ul>
-      {adding && (
+      {adding !== null && suggestion && (
         <AddSuggestionDialog
-          suggestion={adding}
+          suggestion={suggestion}
           onAdded={(topicName) => {
-            setAdded((previous) => new Map(previous).set(adding.term, topicName));
+            setAdded((previous) => new Map(previous).set(suggestion.term, topicName));
+            setAnnouncement(INSIGHT_TEXTS.added(topicName));
           }}
           onClose={() => {
             setAdding(null);
+            focusAfter([redoId(adding), addId(adding)]);
           }}
         />
       )}

@@ -16,6 +16,7 @@ const LIMITS: AudioLimits = {
   retentionDays: 90,
   extensions: ['opus', 'mp3'],
   engine: '',
+  separatesSpeakers: null,
 };
 
 function file(name: string, size = 10): File {

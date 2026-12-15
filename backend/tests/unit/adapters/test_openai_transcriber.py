@@ -8,6 +8,7 @@ audio es el tono sintético de ``test_recode`` (11 s, silencios a los 3 y 8 s).
 import asyncio
 import json
 import logging
+import threading
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -61,6 +62,7 @@ class Sent:
     fields: list[tuple[str, str]]
     filename: str
     timeout: float
+    content_type: str = ""
 
     def values(self, name: str) -> list[str]:
         return [value for key, value in self.fields if key == name]
@@ -69,16 +71,17 @@ class Sent:
 def parse(request: httpx2.Request) -> Sent:
     boundary = request.headers["content-type"].split("boundary=")[1]
     fields: list[tuple[str, str]] = []
-    filename = ""
+    filename = content_type = ""
     for part in request.content.split(b"--" + boundary.encode())[1:-1]:
         head, _, value = part.strip(b"\r\n").partition(b"\r\n\r\n")
         headers = head.decode("latin-1")
         name = headers.split('name="')[1].split('"')[0]
         if 'filename="' in headers:
             filename = headers.split('filename="')[1].split('"')[0]
+            content_type = headers.lower().split("content-type:")[1].split()[0]
         else:
             fields.append((name, value.decode("utf-8")))
-    return Sent(fields, filename, float(request.extensions["timeout"]["read"]))
+    return Sent(fields, filename, float(request.extensions["timeout"]["read"]), content_type)
 
 
 Reply = httpx2.Response | Callable[[Sent], Awaitable[httpx2.Response]]
@@ -120,6 +123,7 @@ def transcriber(server: FakeOpenAI, **changes: Any) -> OpenAITranscriber:
         "timeout_seconds": 30.0,
         "max_keywords": 50,
         "diarize_fallback": "text",
+        "max_audio_seconds": 3600.0,
     }
     return OpenAITranscriber(api, OpenAITranscribeOptions(**{**values, **changes}))
 
@@ -321,6 +325,31 @@ async def test_audio_largo_parte_el_texto_y_no_el_diarize(
     assert 8.0 <= starts[2] <= 8.5
 
 
+async def test_buscar_silencios_y_cortar_no_detienen_el_ciclo(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Recorrer el PCM es lento en Python (B.4): va en un hilo, no en el ciclo.
+    monkeypatch.setattr(engine, "TEXT_WINDOW_SECONDS", 6.0)
+    loop_thread = threading.get_ident()
+    threads: dict[str, set[int]] = {"silence_cuts": set(), "slice_pcm": set()}
+
+    def spy(name: str, original: Callable[..., Any]) -> Callable[..., Any]:
+        def wrapper(*args: Any) -> Any:
+            threads[name].add(threading.get_ident())
+            return original(*args)
+
+        return wrapper
+
+    for name in threads:
+        monkeypatch.setattr(engine, name, spy(name, getattr(engine, name)))
+    server = FakeOpenAI(text=[ok({"text": "hola"})])
+
+    await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
+
+    assert len(server.of(TEXT)) == 3
+    assert all(seen and loop_thread not in seen for seen in threads.values())
+
+
 # --- pistas -----------------------------------------------------------------------
 
 
@@ -373,10 +402,20 @@ async def test_modelo_gpt4o_usa_language_y_no_keywords() -> None:
 # --- sin diarize, sin voz y errores ----------------------------------------------------
 
 
-async def test_diarize_que_ya_no_existe_cae_a_texto(caplog: pytest.LogCaptureFixture) -> None:
+@pytest.mark.parametrize(
+    "gone",
+    [
+        httpx2.Response(404, json={"error": {"code": "model_not_found"}}),
+        # El diarize rechaza este audio (400): también sigue sin hablantes.
+        httpx2.Response(400, json={"error": {"type": "invalid_request_error", "param": "file"}}),
+    ],
+    ids=["404", "400"],
+)
+async def test_diarize_que_ya_no_existe_cae_a_texto(
+    gone: httpx2.Response, caplog: pytest.LogCaptureFixture
+) -> None:
     server = FakeOpenAI(
-        text=[ok({"text": "Ya llegó.", "languages": [{"code": "es"}]})],
-        diarize=[httpx2.Response(404, json={"error": {"code": "model_not_found"}})],
+        text=[ok({"text": "Ya llegó.", "languages": [{"code": "es"}]})], diarize=[gone]
     )
 
     transcript = await transcriber(server).transcribe(AUDIO)
@@ -396,6 +435,40 @@ async def test_diarize_que_ya_no_existe_con_fail_falla() -> None:
         await transcriber(server, diarize_fallback="fail").transcribe(AUDIO)
 
 
+@pytest.mark.parametrize(
+    ("status", "name", "message"),
+    [(401, "error-401.json", "rechazó la llave"), (429, "error-429-quota.json", "no tiene saldo")],
+    ids=["llave", "sin-saldo"],
+)
+async def test_diarize_sin_llave_o_sin_saldo_no_cae_a_texto(
+    status: int, name: str, message: str
+) -> None:
+    # Caer a texto ocultaría una llave rechazada o la falta de saldo.
+    server = FakeOpenAI(
+        text=[ok({"text": "Ya llegó."})], diarize=[httpx2.Response(status, json=recorded(name))]
+    )
+
+    with pytest.raises(TranscriberUnavailableError, match=message):
+        await transcriber(server).transcribe(AUDIO)
+
+
+async def test_audio_que_no_cabe_se_manda_como_mp3_a_los_dos(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Entre el MP3 del tono (~66 KB) y su WAV (~176 KB): hay que recodificar.
+    monkeypatch.setattr(engine, "MAX_UPLOAD_BYTES", 100_000)
+    assert len(WAV) > engine.MAX_UPLOAD_BYTES
+    server = FakeOpenAI(
+        text=[ok({"text": "Ya llegó."})], diarize=[diarized(("A", 0.5, 7.0, "ya llegó"))]
+    )
+
+    await transcriber(server).transcribe(AUDIO)
+
+    sent = server.of(TEXT) + server.of(DIARIZE)
+    assert len(sent) == 2
+    assert {(s.filename, s.content_type) for s in sent} == {("audio-7.mp3", "audio/mpeg")}
+
+
 async def test_silencio_es_transcripcion_vacia() -> None:
     server = FakeOpenAI(
         text=[ok({"text": ""})], diarize=[ok({"text": "", "duration": 11.0, "segments": []})]
@@ -409,6 +482,21 @@ async def test_silencio_es_transcripcion_vacia() -> None:
     assert transcript.duration_seconds == 11.0
 
 
+async def test_diarize_vacio_con_texto_cubre_el_audio() -> None:
+    server = FakeOpenAI(
+        text=[ok({"text": "Ya llegó.", "languages": [{"code": "es"}]})],
+        diarize=[ok({"text": "", "duration": 11.0, "segments": []})],
+    )
+
+    transcript = await transcriber(server).transcribe(AUDIO)
+
+    [segment] = transcript.segments
+    assert (segment.speaker, segment.text, segment.start) == ("A", "Ya llegó.", 0.0)
+    # El renglón dura lo que el audio: cuenta como tiempo de habla y se puede saltar a él.
+    assert segment.end == pytest.approx(11.0, abs=0.05)
+    assert transcript.engine == f"openai/{TEXT}+{DIARIZE}"
+
+
 async def test_audio_ilegible_o_enorme(monkeypatch: pytest.MonkeyPatch) -> None:
     server = FakeOpenAI(text=[ok({"text": "hola"})])
 
@@ -418,6 +506,23 @@ async def test_audio_ilegible_o_enorme(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(TranscriptionFailedError, match="pesa demasiado"):
         await transcriber(server).transcribe(AUDIO)
     assert server.sent == []
+
+
+async def test_audio_mas_largo_que_el_tope_no_sale_aunque_el_metadato_diga_menos() -> None:
+    # Al subir se revisó la duración del metadato; aquí se mide al leerlo.
+    # El tono dura 11 s: con tope de 9 s (más el 10 %) no se manda a OpenAI.
+    server = FakeOpenAI(text=[ok({"text": "hola"})])
+
+    with pytest.raises(TranscriptionFailedError, match="dura más de lo permitido"):
+        await transcriber(server, mode=TranscribeMode.TEXT, max_audio_seconds=9.0).transcribe(AUDIO)
+    assert server.sent == []
+
+    # Con 10.5 s de tope cabe por el margen: el metadato y la lectura
+    # difieren unas décimas.
+    transcript = await transcriber(
+        server, mode=TranscribeMode.TEXT, max_audio_seconds=10.5
+    ).transcribe(AUDIO)
+    assert transcript.text == "hola"
 
 
 async def test_diarize_que_responde_raro() -> None:

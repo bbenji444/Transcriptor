@@ -39,7 +39,9 @@ from pathlib import Path
 from typing import Any, Literal
 
 from app.adapters.media.recode import (
+    AudioTooLongError,
     DecodedAudio,
+    EncodedAudio,
     decode,
     encode_mp3,
     prepare,
@@ -78,6 +80,10 @@ _KEYWORD_MODELS_PREFIX = "gpt-transcribe"
 # Lo que dice que el diarize ya no sirve para este audio o esta cuenta.
 _DIARIZE_GONE = frozenset({OpenAIFailure.NOT_FOUND, OpenAIFailure.BAD_REQUEST})
 _ONLY_SPEAKER = "A"
+# La duración real puede pasar unas décimas la del metadato que se revisó al
+# subir; con 10 % de margen no se rechaza un audio que sí cabía, y uno que
+# miente sobre su duración no llega a OpenAI (que cobra lo que dure).
+_DURATION_MARGIN = 1.1
 
 _MESSAGES: dict[OpenAIFailure, tuple[type[DomainError], str]] = {
     OpenAIFailure.NETWORK: (
@@ -116,6 +122,7 @@ _MESSAGES: dict[OpenAIFailure, tuple[type[DomainError], str]] = {
     ),
 }
 _UNREADABLE = "No se pudo leer el audio (¿está dañado?)."
+_TOO_LONG = "El audio dura más de lo permitido (AUDIO_MAX_MINUTES), aunque su archivo decía menos."
 
 
 class TranscribeMode(StrEnum):
@@ -139,6 +146,8 @@ class OpenAITranscribeOptions:
         max_keywords: Cuántas pistas se mandan como mucho (0 = ninguna).
         diarize_fallback: Qué hacer si el diarize ya no sirve: seguir sin
             hablantes (``text``) o fallar (``fail``).
+        max_audio_seconds: Lo más que puede durar el audio
+            (``AUDIO_MAX_MINUTES``); se mide al leerlo, no con el metadato.
     """
 
     mode: TranscribeMode
@@ -148,6 +157,7 @@ class OpenAITranscribeOptions:
     timeout_seconds: float
     max_keywords: int
     diarize_fallback: Literal["text", "fail"]
+    max_audio_seconds: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -278,13 +288,19 @@ class OpenAITranscriber:
             La transcripción; vacía si el audio no tiene voz.
 
         Raises:
-            TranscriptionFailedError: Si el audio no se pudo leer, pesa de más
-                o OpenAI no pudo con él.
+            TranscriptionFailedError: Si el audio no se pudo leer, dura o pesa
+                de más, u OpenAI no pudo con él.
             TranscriberUnavailableError: Si OpenAI no respondió, rechazó la
                 llave, no tiene saldo o ya no tiene el modelo.
         """
         try:
-            decoded = await asyncio.to_thread(decode, audio.content)
+            decoded = await asyncio.to_thread(
+                decode,
+                audio.content,
+                max_seconds=self._options.max_audio_seconds * _DURATION_MARGIN,
+            )
+        except AudioTooLongError:
+            raise TranscriptionFailedError(_TOO_LONG) from None
         except ValueError:
             raise TranscriptionFailedError(_UNREADABLE) from None
         try:
@@ -361,6 +377,11 @@ class OpenAITranscriber:
             return self._diarize_only(diar_task.result(), decoded, diar_name)
         text: _TextResult = text_task.result()
         diarized: _Diarized = diar_task.result()
+        if not diarized.phrases:
+            # El diarize no separó nada (una nota de voz corta): el texto con
+            # los tiempos de sus ventanas, como en el modo «text», y no un
+            # renglón de 0 a 0 s sin tiempo de habla ni lugar en la tira.
+            return self._text_only(text, decoded, self.name)
         result = merge_hybrid(diarized.phrases, text_words(text.text, text.tokens))
         segments = merge_turns(result.segments)
         logger.info(
@@ -398,15 +419,16 @@ class OpenAITranscriber:
         self, file: FormFile, decoded: DecodedAudio, hints: Sequence[str], timeout: float
     ) -> _TextResult:
         # Un audio corto va en el mismo archivo que el diarize; uno largo se
-        # recodifica por ventana.
-        windows = silence_cuts(decoded.pcm, TEXT_WINDOW_SECONDS)
+        # recodifica por ventana. Buscar silencios recorre las muestras en
+        # Python: va en un hilo para no detener el ciclo (ni al diarize).
+        windows = await asyncio.to_thread(silence_cuts, decoded.pcm, TEXT_WINDOW_SECONDS)
         if len(windows) == 1:
             files = [file]
         else:
             stem = Path(file.filename).stem
             files = []
             for number, (start, end) in enumerate(windows, start=1):
-                piece = await asyncio.to_thread(encode_mp3, slice_pcm(decoded.pcm, start, end))
+                piece = await asyncio.to_thread(_encode_window, decoded.pcm, start, end)
                 files.append(
                     FormFile(f"{stem}-p{number}.{piece.extension}", piece.content, piece.mime_type)
                 )
@@ -482,6 +504,11 @@ class OpenAITranscriber:
             for label, (_, start, end, text) in zip(labels, spoken, strict=True)
         )
         return _Diarized(phrases, duration)
+
+
+def _encode_window(pcm: bytes, start: float, end: float) -> EncodedAudio:
+    """El MP3 de una ventana (corta y codifica en el mismo hilo)."""
+    return encode_mp3(slice_pcm(pcm, start, end))
 
 
 async def _announce(on_diarizing: StageCallback | None) -> None:

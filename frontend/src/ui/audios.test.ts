@@ -12,6 +12,7 @@ import {
   checkAudioFile,
   checkDuration,
   engineLabel,
+  engineProvider,
   extensionOf,
   formatDate,
   formatSize,
@@ -41,6 +42,7 @@ const LIMITS: AudioLimits = {
   retentionDays: 90,
   extensions: ['opus'],
   engine: '',
+  separatesSpeakers: null,
 };
 const MB = 1024 * 1024;
 
@@ -246,6 +248,14 @@ describe('motor (F7)', () => {
       'OpenAI (gpt-transcribe + gpt-4o-transcribe-diarize)',
     );
     expect(engineLabel('openai/gpt-6-luna')).toBe('OpenAI (gpt-6-luna)');
+  });
+
+  it('solo el proveedor, sin el modelo, para avisos y preguntas', () => {
+    expect(engineProvider('openai/gpt-transcribe+gpt-4o-transcribe-diarize')).toBe('OpenAI');
+    expect(engineProvider('whisper/large-v3-turbo')).toBe('Whisper local');
+    expect(engineProvider('nuevo/modelo')).toBe('nuevo');
+    expect(engineProvider('extractivo')).toBe('Sin IA');
+    expect(engineProvider('  ')).toBe('');
   });
 
   it('los demás motores con su nombre; uno que no conoce, tal cual', () => {

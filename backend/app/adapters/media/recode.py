@@ -83,34 +83,66 @@ def _duration(pcm: bytes) -> float:
     return len(pcm) / _BYTES_PER_SAMPLE / SPEECH_RATE
 
 
-def decode(content: bytes) -> DecodedAudio:
+class AudioTooLongError(ValueError):
+    """El audio dura más que el tope que se pidió al leerlo."""
+
+
+@dataclass(slots=True)
+class _Samples:
+    """Las muestras leídas hasta ahora, con un tope opcional en bytes."""
+
+    limit: int | None
+    chunks: list[bytes]
+    size: int = 0
+
+    def add(self, frames: list[av.AudioFrame]) -> None:
+        for out in frames:
+            chunk = bytes(out.planes[0])[: out.samples * _BYTES_PER_SAMPLE]
+            self.chunks.append(chunk)
+            self.size += len(chunk)
+        if self.limit is not None and self.size > self.limit:
+            msg = "audio más largo que el tope"
+            raise AudioTooLongError(msg)
+
+
+def decode(content: bytes, *, max_seconds: float | None = None) -> DecodedAudio:
     """Lee cualquier audio que conozca FFmpeg y lo deja mono a 16 kHz.
+
+    La duración sale de las muestras, no del metadato del contenedor (que
+    escribe quien sube el archivo y puede decir menos de lo que dura).
 
     Args:
         content: Los bytes del archivo.
+        max_seconds: Si se da, deja de leer en cuanto el audio pasa de ahí:
+            un archivo chico de pocos kbps puede durar horas y llenar la
+            memoria con sus muestras.
 
     Returns:
         Las muestras y la duración.
 
     Raises:
+        AudioTooLongError: Si dura más de ``max_seconds``.
         ValueError: Si no se pudo leer (el mensaje no lleva el nombre del archivo).
     """
+    limit = (
+        None if max_seconds is None else math.ceil(max_seconds * SPEECH_RATE) * _BYTES_PER_SAMPLE
+    )
     try:
         with av.open(io.BytesIO(content), mode="r") as container:
             if not container.streams.audio:
                 msg = "sin pista de audio"
                 raise ValueError(msg)
             resampler = av.AudioResampler(format="s16", layout="mono", rate=SPEECH_RATE)
-            chunks: list[bytes] = []
+            samples = _Samples(limit, [])
             for frame in container.decode(container.streams.audio[0]):
-                for out in resampler.resample(frame):
-                    chunks.append(bytes(out.planes[0])[: out.samples * _BYTES_PER_SAMPLE])
-            for out in resampler.resample(None):
-                chunks.append(bytes(out.planes[0])[: out.samples * _BYTES_PER_SAMPLE])
+                samples.add(resampler.resample(frame))
+            samples.add(resampler.resample(None))
+    except AudioTooLongError:
+        raise
     except (av.error.FFmpegError, OSError, ValueError, IndexError):
         msg = "audio ilegible"
         raise ValueError(msg) from None
-    pcm = b"".join(chunks)
+    pcm = b"".join(samples.chunks)
     return DecodedAudio(pcm, _duration(pcm))
 
 

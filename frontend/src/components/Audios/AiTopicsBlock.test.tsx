@@ -42,9 +42,35 @@ describe('AiTopicsBlock', () => {
   it('la confianza se lee en texto, no solo en rayitas', () => {
     render(<AiTopicsBlock topics={[TOPIC]} speakersBySegment={() => ''} onJump={vi.fn()} />);
     const button = screen.getByRole('button', { name: 'Ir a «el pollo» en 1:15' });
-    const describedBy = button.getAttribute('aria-describedby') ?? '';
-    expect(document.getElementById(describedBy)?.textContent).toBe('Confianza media');
+    const describedBy = (button.getAttribute('aria-describedby') ?? '').split(' ');
+    expect(document.getElementById(describedBy.at(-1) ?? '')?.textContent).toBe('Confianza media');
     expect(button.querySelector('.tr-conf')?.getAttribute('data-level')).toBe('medium');
+  });
+
+  it('el lector de pantalla oye el significado, quién lo dijo y la cita', () => {
+    render(
+      <AiTopicsBlock
+        topics={[TOPIC]}
+        speakersBySegment={() => 'A · Quien llama'}
+        onJump={vi.fn()}
+      />,
+    );
+    // El aria-label tapa el contenido del botón: lo demás va en su descripción.
+    expect(
+      screen.getByRole('button', {
+        name: 'Ir a «el pollo» en 1:15',
+        description:
+          'Cocaína · Narcotráfico · A · Quien llama llega el pollo el jueves Confianza media',
+      }),
+    ).toBeTruthy();
+  });
+
+  it('sin significado ni cita, solo la confianza', () => {
+    const bare: AiTopic = { ...TOPIC, meaning: '', evidence: { ...TOPIC.evidence, quote: '' } };
+    render(<AiTopicsBlock topics={[bare]} speakersBySegment={() => ''} onJump={vi.fn()} />);
+    expect(
+      screen.getByRole('button', { name: /el pollo/, description: 'Narcotráfico Confianza media' }),
+    ).toBeTruthy();
   });
 
   it('sin temas, dice que la IA no encontró nada', () => {

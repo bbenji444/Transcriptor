@@ -338,8 +338,13 @@ export const AUDIO_TEXTS = {
   retranscribe: 'Volver a transcribir',
   retranscribeLabel: (name: string) => `Volver a transcribir «${name}»`,
   retranscribeTitle: '¿Volver a transcribir?',
-  retranscribeBody: (engine: string) =>
-    `Se transcribe otra vez con ${engine}, separando hablantes, y se vuelve a analizar.`,
+  // `speakers`: si el motor de hoy separa hablantes (`null`: no se sabe).
+  retranscribeBody: (engine: string, speakers: boolean | null) =>
+    speakers === true
+      ? `Se transcribe otra vez con ${engine}, separando hablantes, y se vuelve a analizar.`
+      : speakers === false
+        ? `Se transcribe otra vez con ${engine}, que no separa hablantes, y se vuelve a analizar.`
+        : `Se transcribe otra vez con ${engine} y se vuelve a analizar.`,
   retranscribeCost: (cost: number) =>
     `Cuesta ${credits(cost)}, como un audio nuevo. Se cobra al terminar; si falla, no se cobra y se queda la transcripción de ahora.`,
   retranscribeFree: 'Lo pides como superusuario: no se le cobra a nadie.',
@@ -572,7 +577,8 @@ export const INSIGHT_TEXTS = {
   aiBadgeTitle: 'Lo hizo una IA a partir del texto. Revísalo contra el audio.',
   subjectKicker: 'Tema de la conversación',
   subjectMissing: 'La IA no pudo decir de qué trata esta conversación.',
-  subjectFoot: (engine: string) => `Análisis por IA (${engine}) · revísalo contra el audio`,
+  // `engine` ya trae su modelo entre paréntesis («OpenAI (gpt-6-luna)»).
+  subjectFoot: (engine: string) => `Análisis por IA: ${engine} · revísalo contra el audio`,
   categories: {
     drug_trafficking: 'Narcotráfico',
     extortion_kidnapping: 'Extorsión y secuestro',
@@ -595,6 +601,8 @@ export const INSIGHT_TEXTS = {
     role ? `${letter} · ${role}` : `Hablante ${letter}`,
   alias: (alias: string) => `«${alias}»`,
   aliasDoubt: 'Apodo dudoso: puede ser un error de la transcripción.',
+  // Lo mismo para el lector de pantalla (el `title` no se lee ni sale al tocar).
+  aliasDoubtSr: ' (apodo dudoso)',
   voicesLabel: 'Hablantes según la IA',
   shareTitle: (who: string, percent: number) => `${who} habla el ${String(percent)} % del tiempo`,
   topicsTitle: 'Temas para la fiscalía',
@@ -621,6 +629,8 @@ export const INSIGHT_TEXTS = {
       ? 'Se descartó 1 dato de la IA que no estaba en el texto.'
       : `Se descartaron ${String(count)} datos de la IA que no estaban en el texto.`,
   doubt: (percent: number) => `Palabra dudosa (${String(percent)} %): revísala en el audio`,
+  // Lo mismo para el lector de pantalla, justo después de la palabra.
+  doubtSr: (percent: number) => ` (palabra dudosa, ${String(percent)} %)`,
   doubtsLegend: 'Subrayado punteado: palabra dudosa',
 } as const;
 

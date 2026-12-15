@@ -609,8 +609,9 @@ describe('alguien más lo cambió', () => {
       speaker: 'C',
     });
     await waitFor(() => {
-      // Por partes: las palabras dudosas van marcadas aparte.
-      expect(row(1).textContent).toContain('¿Ya llegó el pollo, jefe?');
+      // Por partes: la palabra dudosa va marcada aparte, con su aviso para el
+      // lector de pantalla (el texto no cambió, así que la duda sigue).
+      expect(row(1).textContent).toContain('¿Ya llegó el pollo (palabra dudosa, 30 %), jefe?');
     });
   });
 

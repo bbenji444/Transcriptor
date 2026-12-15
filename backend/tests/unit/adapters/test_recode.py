@@ -14,6 +14,7 @@ import pytest
 
 from app.adapters.media.recode import (
     SPEECH_RATE,
+    AudioTooLongError,
     decode,
     encode_mp3,
     prepare,
@@ -95,6 +96,15 @@ def test_ilegible_da_valueerror() -> None:
         decode(b"")
     with pytest.raises(ValueError, match="ilegible"):
         decode(make_video())
+
+
+def test_deja_de_leer_en_cuanto_pasa_del_tope() -> None:
+    with pytest.raises(AudioTooLongError):
+        decode(WAV, max_seconds=SECONDS / 2)
+
+    assert decode(WAV, max_seconds=SECONDS + 0.5).duration_seconds == pytest.approx(
+        SECONDS, abs=0.05
+    )
 
 
 def test_mp3_mono_16k_se_vuelve_a_leer_con_la_misma_duracion() -> None:

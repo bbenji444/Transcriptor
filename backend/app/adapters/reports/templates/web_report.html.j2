@@ -140,7 +140,7 @@
         {% endif %}
       </div>
       {% if view.ai_level_reason %}<p class="tr-tema-pie">Valoración de la IA: {{ view.ai_level_reason }}</p>{% endif %}
-      <p class="tr-tema-pie">Análisis por IA ({{ view.insight_engine }}) · revísalo contra el audio{% if view.discarded %} · {{ view.discarded | discarded }}{% endif %}</p>
+      <p class="tr-tema-pie">Análisis por IA: {{ view.insight_engine }} · revísalo contra el audio{% if view.discarded %} · {{ view.discarded | discarded }}{% endif %}</p>
     </section>
     {% endif %}
     <div class="tr-body">

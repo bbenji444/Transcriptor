@@ -94,7 +94,7 @@ __GATEWAY_REAL_IP__
 
     include __CONF_DIR__/encabezados-seguridad.conf;
 
-    # Avisos en vivo (ADR-0007): una conexión abierta por pestaña por la que
+    # Avisos en vivo (ADR-0007 del localizador): una conexión abierta por pestaña por la que
     # la API avisa cada cambio (Server-Sent Events). Sin búfer ni gzip, para
     # que cada aviso llegue al momento; la API manda un ping cada
     # EVENTS_HEARTBEAT_SECONDS (15 s) y cierra cada conexión a los

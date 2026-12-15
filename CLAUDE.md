@@ -2,7 +2,7 @@
 
 Lee este archivo al inicio de cada sesión. Aquí está **cómo** trabajamos.
 **Qué** construimos está en `docs/ESPECIFICACION.md` (léelo completo antes de planear cualquier fase).
-**Fase activa:** ninguna. F0 (`v0.0.0`), F1 (`v0.1.0`), F2 (`v0.2.0`), F3 (`v0.3.0`), F4 (`v0.4.0`), F5 (`v0.5.0`) y F6 (`v0.6.0`) terminadas el 09/12/2026; el despliegue en la VM espera la aprobación de Benji (`docs/despliegue-vm.md`). Plan aprobado por Benji el 09/12/2026 (`docs/PLAN-PROPUESTO.md`, maqueta en `docs/maqueta/maqueta.html`).
+**Fase activa:** F7 «IA de OpenAI: transcripción con hablantes y análisis», en curso (rama `feat/f7-ia-openai`, desde el 14/12/2026; ADR-0007; versión `0.7.0`). F0 (`v0.0.0`), F1 (`v0.1.0`), F2 (`v0.2.0`), F3 (`v0.3.0`), F4 (`v0.4.0`), F5 (`v0.5.0`) y F6 (`v0.6.0`) terminadas el 09/12/2026; el despliegue en la VM espera la aprobación de Benji (`docs/despliegue-vm.md`). Plan aprobado por Benji el 09/12/2026 (`docs/PLAN-PROPUESTO.md`, maqueta en `docs/maqueta/maqueta.html`).
 Si una petición puntual en el chat contradice algo de aquí, pregunta antes de actuar.
 
 Viene del `CLAUDE.md` del localizador (`localizador@1da3622`), adaptado: lo que allá era del globo y de las consultas a las compañías aquí es de los audios.
@@ -40,6 +40,9 @@ Viene del `CLAUDE.md` del localizador (`localizador@1da3622`), adaptado: lo que 
 5. **Problemas de fondo.** Esto incluye una especificación contradictoria, un motor de transcripción que no responde como se documentó o una librería deprecada. Detente y presenta causa raíz, evidencia, opciones con pros y contras, y tu recomendación. No improvises un parche silencioso.
 6. **Antes del primer audio real a un motor en la nube**, muestra a Benji qué se va a mandar y a qué servicio, y espera confirmación.
 7. **No inventes APIs.** El formato de cada motor, sus parámetros y sus errores se confirman con su documentación o una respuesta real. Si no puedes confirmarlo, márcalo como `# VERIFICAR:` y avísale a Benji.
+   VERIFICAR abiertos de la F7 (OpenAI, ADR-0007): el tope real de `keywords[]` (probado con 13); `logprobs` en gpt-transcribe (funciona sin estar documentado); OGG con Opus adentro; `retry-after-ms`; el tope de 25 MB que OpenAI no hace cumplir; hasta dónde gpt-transcribe no corta un audio largo (ventanas de 600 s); el costo contra la factura; si la cuenta tiene retención cero; y cuánto aguanta el prompt órdenes dichas en el audio (`make evaluar-ia`).
+
+> **Recordatorio fechado — 15/01/2027:** revisar el sucesor de gpt-4o-transcribe-diarize en la página de deprecaciones de OpenAI (lo apaga el 26/02/2027) y medir AssemblyAI y ElevenLabs con `make comparar-motores` (plan B del ADR-0007).
 
 > **Excepción vigente (09/12/2026):** Benji pidió avanzar en automático por todas las fases («no me pidas nada de momento»), con pruebas de funcionamiento al cerrar cada una. Sigue sin haber push, despliegue ni llamadas reales a motores en la nube: eso espera su aprobación.
 
@@ -191,6 +194,7 @@ make migrate         # aplica migraciones Alembic
 make frontend-build  # compila el frontend que sirve nginx
 make audios-sinteticos # audios de prueba con voces de Windows (tests/fixtures/audios/, fuera de git)
 make comparar-motores  # compara los motores con esos audios (docs/comparacion-motores.md)
+make evaluar-ia      # mide el análisis con IA con los guiones sintéticos (docs/evaluacion-ia.md)
 make verificar-copia # compara las piezas copiadas contra el inventario (docs/piezas-del-localizador.md)
 make db-shell        # consola SQL (psql) en la base de desarrollo
 make db-dump         # respaldo de la base en backups/

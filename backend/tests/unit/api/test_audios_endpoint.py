@@ -530,6 +530,8 @@ async def test_limits_trae_engine(as_ana: httpx2.AsyncClient) -> None:
     body = (await as_ana.get(f"{BASE}/limits")).json()
 
     assert body["engine"] == "fixture"
+    # El motor de prueba no separa hablantes: la pantalla no lo promete.
+    assert body["separatesSpeakers"] is False
 
 
 def test_openapi_documenta_retranscribe() -> None:

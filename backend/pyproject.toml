@@ -20,7 +20,7 @@
 
 [project]
 name = "transcriptor-backend"
-version = "0.6.0"
+version = "0.7.0"
 description = "API del módulo transcriptor de Oráculo."
 readme = "README.md"
 # CLAUDE.md §6.1 fija Python 3.12.

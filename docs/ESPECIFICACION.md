@@ -68,6 +68,7 @@ El servidor dice en `/auth/me` qué secciones tiene cada rol; la pantalla solo d
 | `cases`, `case_shares` | Carpetas de audios y con quién se comparten | F3 |
 | `topics`, `keywords` | Diccionario: tema con color; palabra, frase o clave con su significado; compartida o personal | F4 |
 | `findings`, `analyses` | Hallazgos por segundo; nivel de interés por tema, resumen y motor | F4 |
+| `audios.redo_requested_at`, `audios.redo_charge`, `transcript_segments.doubts`, `analyses.insight` | «Volver a transcribir» pedido y si se cobra; palabras dudosas de cada renglón; el análisis de la IA (documento JSON con `version: 1`). La etapa `diarizing` en `audios.status` (ADR-0007) | F7 |
 
 Cada tabla con datos de una persona lleva RLS: se ve lo propio y lo compartido; el superusuario ve todo.
 
@@ -75,10 +76,13 @@ Cada tabla con datos de una persona lleva RLS: se ve lo propio y lo compartido; 
 
 Detrás de dos puertos para cambiar de motor con una línea del `.env`:
 
-- `Transcriber`: audio → segmentos con hablante. Adaptadores: `fixture` (pruebas), `assemblyai`, `elevenlabs`, `whisper_local`.
+- `Transcriber`: audio → segmentos con hablante. Adaptadores: `fixture` (pruebas), `assemblyai`, `elevenlabs`, `whisper_local` y `openai` (F7).
 - `Summarizer`: texto → resumen y temas. Adaptadores: `extractive` (sin IA, siempre disponible), `claude`, `ollama`.
+- `CallAnalyst` (F7): texto con hablantes → tema, categoría, papel de cada hablante, temas con su cita, posibles claves, lugares y horas. Adaptador: `openai` (`SUMMARIZER=openai`); si falla, se usa el resumen sin IA.
 
 La F2 los compara con audios sintéticos y el resultado queda en ADR-0002.
+
+**OpenAI (F7, ADR-0007).** `OPENAI_TRANSCRIBE_MODE`: `hybrid` (de fábrica: el texto de gpt-transcribe con los hablantes y tiempos de gpt-4o-transcribe-diarize), `diarize` o `text` (sin hablantes). El archivo se recodifica a MP3 si OpenAI no acepta su tipo o pesa más de 24 MiB; con OpenAI, `AUDIO_MAX_MINUTES` no pasa de 60. Las claves del diccionario van como pistas. El análisis usa `gpt-6-luna` con `store: false`; las citas se comprueban contra el texto y lo que no está se descarta; el resumen se topa a 1200 letras. OpenAI apaga el diarize el 26/02/2027: `OPENAI_DIARIZE_FALLBACK=text` sigue sin hablantes.
 
 ## 8. API REST (`/api/v1`)
 
@@ -91,6 +95,9 @@ La F2 los compara con audios sintéticos y el resultado queda en ADR-0002.
 | `/credits/*` | Saldo, solicitudes, saldos de cada persona, precio del minuto | F0 |
 | `GET /events` | Avisos en vivo (SSE) | F0 |
 | `/audios/*` | Subir, listar, ver, escuchar, volver a analizar, borrar | F3–F4 |
+| `POST /audios/{id}/retranscribe` | Volver a transcribir un audio listo (la dueña o un superusuario; 409 si ya se está haciendo) | F7 |
+| `GET /audios/{id}` (ampliado) | `insight` (el análisis de la IA), `doubts` por renglón, `subject`, `category` y `redoPending` | F7 |
+| `GET /audios/limits` (ampliado) | `engine` (el motor de hoy) y `separatesSpeakers` (si separa hablantes) | F7 |
 | `/cases/*` | Carpetas de audios | F3 |
 | `/dictionary/*` | Temas, palabras y claves | F4 |
 | `/audios/{id}/report`, `/cases/{id}/report` | Reporte PDF o HTML de un audio o de una carpeta (ADR-0006) | F5 |
@@ -104,6 +111,8 @@ El diseño es el de la maqueta aprobada (`docs/maqueta/maqueta.html`): encabezad
 
 Color por tema (paleta de estados de Oráculo, mate): narcotráfico violeta, extorsión y secuestro ámbar, homicidio y armas rojo, lavado y fraude verde, temas propios cian.
 
+**F7:** en el audio abierto, la banda «Tema de la conversación» (título, categoría, valoración de la IA, lugares y horas que llevan al minuto); cada hablante con su papel y apodo (el dudoso, marcado); a un lado, los temas para la fiscalía con su cita y las posibles claves con «Agregar al diccionario»; las palabras dudosas subrayadas; «Volver a transcribir» con su costo. En «En proceso», los cinco pasos con nombre (Subir, Transcribir, Hablantes, Analizar, Listo). Lo que hace la IA lleva la marca «IA» y «revísalo contra el audio».
+
 ## 10. Integración con Oráculo
 
 Igual que el localizador: detrás del gateway, una llave por persona (`Authorization: Bearer …`), `X-Oraculo-*` solo desde las IP del gateway. Slug `transcriptor`. La entrega para el programador del core va en `docs/gateway-oraculo.md` (F6).
@@ -113,7 +122,8 @@ Igual que el localizador: detrás del gateway, una llave por persona (`Authoriza
 ## 11. Seguridad y auditoría
 
 - Audios cifrados en disco (la misma caja de `secret_box` del localizador); se borran a los 90 días, el texto y el análisis se quedan (ADR-0004).
-- Nada del contenido (texto, nombre del archivo) va a los logs.
+- Nada del contenido (texto, nombre del archivo) va a los logs. F7: tampoco citas ni apodos, ni el texto corregido a mano, ni los datos de un renglón cuando la base rechaza algo (`hide_parameters` y el formateador de los logs), ni la llave de OpenAI.
+- F7: a OpenAI va el audio con nombre neutro, las claves como pistas y el texto para el análisis, con `store: false`; el texto va entre etiquetas `<transcripcion>`, como dato y no como instrucción (ADR-0007).
 - Bitácora: entrar, subir, escuchar, bajar reporte, cambiar el diccionario, créditos, personas y llaves; corregir y restaurar un renglón (`audio.segment_edited`, `audio.segment_restored`: audio, número de renglón y qué campo, nunca el texto).
 
 ## 12. Piezas que se copian del localizador
@@ -131,6 +141,7 @@ Ver `docs/piezas-del-localizador.md` y ADR-0001.
 | **F4 Análisis** | Diccionario, detección normalizada, puerto `Summarizer` y resumen, nivel de interés, volver a analizar | Las claves nuevas se resaltan también en audios viejos |
 | **F5 Reportes** | PDF y HTML con el diseño de la pantalla | El reporte se ve igual que la pantalla |
 | **F6 VM e integración** | Scripts de despliegue, servicio systemd, `docs/gateway-oraculo.md` | Lista lista para desplegar (el despliegue espera a Benji) |
+| **F7 IA de OpenAI** (`v0.7.0`) | Motor `openai` con hablantes, etapa «Separando hablantes», análisis con IA y su aterrizaje, palabras dudosas, «Volver a transcribir», corregir a mano un renglón (ADR-0008), reportes con la IA, mejoras de diseño | Con audios sintéticos, los criterios de la evaluación (WER, atribución y categoría); el primer audio real espera a Benji |
 
 Cada fase cierra con el tag `v0.<N>.0`.
 
@@ -144,6 +155,7 @@ Cada fase cierra con el tag `v0.<N>.0`.
 | 0004 | Audios cifrados, borrados a los 90 días |
 | 0005 | Créditos por minuto de audio |
 | 0006 | Reportes de audios y carpetas: se arman al pedirlos, PDF y HTML sin internet |
+| 0007 | Motor de OpenAI (híbrido texto + diarize) y análisis con IA aterrizado en el texto |
 | 0008 | Corrección manual de la transcripción: el original de la máquina se conserva, choque optimista y análisis rehecho |
 
 ## 15. Riesgos y preguntas abiertas
@@ -151,9 +163,18 @@ Cada fase cierra con el tag `v0.<N>.0`.
 - **¿El Proxmox tiene una tarjeta de video** que se pueda pasar a la VM? Cambia el costo de la opción local (Whisper).
 - **Tamaño máximo del gateway** para subir audios.
 - **Audios largos:** el plan es de llamadas cortas; el tope de subida empieza en 30 minutos.
+- **F7: OpenAI apaga gpt-4o-transcribe-diarize el 26/02/2027** sin sucesor documentado que separe hablantes. `OPENAI_DIARIZE_FALLBACK=text` mantiene el servicio sin hablantes; antes del 15/01/2027 se miden AssemblyAI y ElevenLabs (ADR-0007).
+- **F7: costo de OpenAI:** ~97 USD/mes con 60 h de audio en modo híbrido, contra ~9 que estimaba el plan (VERIFICAR con la factura).
 
 ## 16. Historial del documento
 
 - 09/12/2026: primera versión, a partir del plan aprobado.
 - 09/12/2026 (cierre de la F2): el puerto `Summarizer` pasa a la F4, donde hay diccionario y detección con qué medirlo (ADR-0002). La transcripción arranca con Whisper local; la nube se mide cuando haya llaves.
+- 14/12/2026 (F7): OpenAI como motor con hablantes y el análisis con IA (ADR-0007): columnas nuevas, rutas, pantalla, riesgos y la fase en §13. Lo que cambió respecto al plan:
+  - el motor con hablantes ya no espera a AssemblyAI (§7): Benji pidió OpenAI y se midió con 26 llamadas reales de audios sintéticos; AssemblyAI y ElevenLabs quedan como plan B, sin medir;
+  - de fábrica es el modo híbrido (texto de gpt-transcribe con los hablantes del diarize) y no el diarize solo que se pidió primero, porque en teléfono baja el WER de 7.9 % a 2.3 % por un 20 % más; el diarize solo queda como opción;
+  - el análisis ya no es solo resumen y temas: el puerto nuevo `CallAnalyst` da tema, categoría, papeles, temas con cita y claves sugeridas, aterrizados en el texto; el `Summarizer` y sus motores no cambian;
+  - se agrega «Volver a transcribir» y la etapa `diarizing`;
+  - el costo estimado sube de ~9 a ~97 USD/mes con 60 h (§15);
+  - «ADR-0007» a secas pasa a ser el de esta fase; el de los avisos en vivo se cita como «ADR-0007 del localizador».
 - 14/12/2026 (F7, parte 2): corrección manual de la transcripción (ADR-0008): columnas y disparador de `transcript_segments`, y las rutas para corregir y restaurar un renglón.

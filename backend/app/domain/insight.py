@@ -40,6 +40,10 @@ MAX_SUBJECT_DESCRIPTION_CHARS = 400
 MAX_ROLE_DESCRIPTION_CHARS = 120
 MAX_ALIAS_CHARS = 60
 MAX_REASON_CHARS = 300
+# El resumen pide de 3 a 5 oraciones (unas 400 a 800 letras): 1 200 deja
+# margen y frena uno desbocado o inducido por lo que se dijo en el audio. El
+# motor de Claude lo topaba con MAX_SUMMARY_TOKENS = 600.
+MAX_SUMMARY_CHARS = 1200
 # El significado de un tema de la IA puede ser más largo que el de una clave
 # del diccionario (MAX_MEANING_CHARS): explica el contexto de la llamada.
 MAX_TOPIC_MEANING_CHARS = 300
@@ -253,6 +257,34 @@ def clip(text: str, limit: int) -> str:
     return clean[:cut].rstrip() + _ELLIPSIS
 
 
+def locate_evidence(evidence: ProposedEvidence, segments: Sequence[Segment]) -> Evidence | None:
+    """Busca una cita de la IA en su renglón o en uno vecino.
+
+    Es la regla del aterrizaje para cada cita; ``scripts/evaluar_ia.py`` la
+    usa también para contar cuántas citas aterrizan antes de descartar.
+
+    Args:
+        evidence: La cita y su renglón como los dice la IA (desde 1).
+        segments: La transcripción, en orden.
+
+    Returns:
+        La cita con su renglón (desde 0) y su segundo, o ``None`` si no está
+        en el texto o no es una cita (vacía o de más de ``MAX_QUOTE_WORDS``
+        palabras).
+    """
+    quote = evidence.quote
+    if not 1 <= len(normalize_words(quote)) <= MAX_QUOTE_WORDS:
+        return None
+    index = evidence.segment - 1
+    candidates = [index]
+    for distance in range(1, QUOTE_NEIGHBORS + 1):
+        candidates += [index - distance, index + distance]
+    for position in candidates:
+        if 0 <= position < len(segments) and phrase_found(quote, segments[position].text):
+            return Evidence(position, segments[position].start, quote.strip())
+    return None
+
+
 def _key(text: str) -> str:
     return " ".join(normalize_words(text))
 
@@ -269,19 +301,7 @@ class _Grounder:
 
     def locate(self, evidence: ProposedEvidence) -> Evidence | None:
         """La cita en su renglón o en uno vecino; ``None`` si no está o no es una cita."""
-        quote = evidence.quote
-        if not 1 <= len(normalize_words(quote)) <= MAX_QUOTE_WORDS:
-            return None
-        index = evidence.segment - 1
-        candidates = [index]
-        for distance in range(1, QUOTE_NEIGHBORS + 1):
-            candidates += [index - distance, index + distance]
-        for position in candidates:
-            if 0 <= position < len(self.segments) and phrase_found(
-                quote, self.segments[position].text
-            ):
-                return Evidence(position, self.segments[position].start, quote.strip())
-        return None
+        return locate_evidence(evidence, self.segments)
 
     def category(self, value: str) -> CrimeCategory:
         try:
@@ -355,10 +375,18 @@ class _Grounder:
     def suggestions(
         self, proposed: Iterable[ProposedTopic], known_terms: Iterable[str]
     ) -> tuple[AiTopic, ...]:
-        """Las claves sugeridas que aterrizan, no están en el diccionario y caben en él."""
+        """Las claves sugeridas que aterrizan, no están en el diccionario y caben en él.
+
+        Una sola vez cada clave (la primera que dio la IA): ``topics`` deja
+        pasar la misma con citas de dos renglones, y cada sugerencia es una
+        entrada del diccionario. La repetida no cuenta como descartada.
+        """
         known = {_key(term) for term in known_terms}
         kept: list[AiTopic] = []
+        seen: set[str] = set()
         for topic in self.topics(proposed, meaning_chars=MAX_MEANING_CHARS):
+            if _key(topic.term) in seen:
+                continue
             if (
                 _key(topic.term) in known
                 or len(topic.term) > MAX_TERM_CHARS
@@ -366,6 +394,7 @@ class _Grounder:
             ):
                 self.drop()
                 continue
+            seen.add(_key(topic.term))
             kept.append(topic)
         return tuple(kept[:MAX_CODE_SUGGESTIONS])
 

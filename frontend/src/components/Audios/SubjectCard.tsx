@@ -10,7 +10,7 @@
  * - a un lado, la categoría con su color, la valoración propia de la IA
  *   (aparte del nivel del diccionario, con su motivo al pasar el ratón) y
  *   los hablantes de los que se sabe su papel o su apodo;
- * - abajo, quién lo hizo («Análisis por IA (…) · revísalo contra el audio»)
+ * - abajo, quién lo hizo («Análisis por IA: … · revísalo contra el audio»)
  *   y cuántos datos se descartaron por no estar en el texto.
  *
  * La usa `AudioView`. No hace: no pide nada ni mueve el reproductor (avisa
@@ -93,9 +93,10 @@ export function SubjectCard({ insight, engine, onJump }: SubjectCardProps) {
         <p className="hud-kicker">
           {INSIGHT_TEXTS.subjectKicker} <AiBadge />
         </p>
-        <h3 id={id} className={title.length > LONG_TITLE_CHARS ? 'tr-tema-largo' : undefined}>
+        {/* h4: es una sección del audio, cuyo nombre es el h3 de AudioView. */}
+        <h4 id={id} className={title.length > LONG_TITLE_CHARS ? 'tr-tema-largo' : undefined}>
           {title || INSIGHT_TEXTS.subjectMissing}
-        </h3>
+        </h4>
         {description && <p>{description}</p>}
         <MentionLine label={INSIGHT_TEXTS.placesLabel} items={insight.places} onJump={onJump} />
         <MentionLine label={INSIGHT_TEXTS.timesLabel} items={insight.times} onJump={onJump} />
@@ -143,6 +144,10 @@ export function SubjectCard({ insight, engine, onJump }: SubjectCardProps) {
                   >
                     {INSIGHT_TEXTS.alias(profile.alias)}
                   </span>
+                )}
+                {/* El `title` no sale con el dedo ni lo lee un lector de pantalla. */}
+                {profile.alias && profile.aliasConfidence === 'low' && (
+                  <span className="sr-only">{INSIGHT_TEXTS.aliasDoubtSr}</span>
                 )}
               </li>
             ))}

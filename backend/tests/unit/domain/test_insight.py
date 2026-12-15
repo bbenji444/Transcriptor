@@ -21,6 +21,7 @@ from app.domain.insight import (
     SpeakerRole,
     clip,
     ground_insight,
+    locate_evidence,
 )
 from app.domain.transcription import Segment
 
@@ -220,6 +221,28 @@ def test_sugerencia_que_ya_esta_en_el_diccionario_se_quita() -> None:
     assert insight.discarded == 1
 
 
+def test_sugerencia_repetida_en_otro_renglon_queda_una_sola_vez() -> None:
+    insight = ground_insight(
+        _proposal(
+            code_suggestions=(
+                _topic("la bodega", 3, "a la bodega de la colonia Industrial"),
+                _topic("La Bodega", 6, "Nos vemos en la bodega"),
+                _topic("diez kilos", 3, "llegaron diez kilos"),
+            )
+        ),
+        SEGMENTS,
+        (),
+    )
+
+    # Una entrada por clave: un solo botón «Agregar» y un solo renglón en el reporte.
+    assert [(t.term, t.evidence.segment) for t in insight.code_suggestions] == [
+        ("la bodega", 2),
+        ("diez kilos", 2),
+    ]
+    # Es repetida, no inventada: no cuenta como descartada.
+    assert insight.discarded == 0
+
+
 def test_sugerencia_de_mas_de_8_palabras_se_quita() -> None:
     quote = "Ya, rey; llegaron diez kilos a la bodega de la colonia Industrial."
     long_meaning = "m " * 150
@@ -317,3 +340,13 @@ def test_sin_renglones_todo_se_descarta() -> None:
 
     assert (insight.speakers, insight.topics, insight.places) == ((), (), ())
     assert insight.discarded == 3
+
+
+def test_ubicar_una_cita_sola() -> None:
+    # La misma regla del aterrizaje, para contar citas (scripts/evaluar_ia.py).
+    assert locate_evidence(ProposedEvidence(1, "ya llegó el pollo"), SEGMENTS) == Evidence(
+        1, 3.4, "ya llegó el pollo"
+    )
+    assert locate_evidence(ProposedEvidence(5, "llegó el pollo"), SEGMENTS) is None
+    assert locate_evidence(ProposedEvidence(2, "   "), SEGMENTS) is None
+    assert locate_evidence(ProposedEvidence(99, "el pollo"), SEGMENTS) is None

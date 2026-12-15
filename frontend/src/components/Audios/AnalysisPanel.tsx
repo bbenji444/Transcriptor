@@ -288,6 +288,7 @@ export function AnalysisPanel({
         <CodeSuggestionsBlock
           suggestions={insight.codeSuggestions}
           canAdd={canAddSuggestions}
+          busy={requesting || reanalyzing}
           onJump={onJumpTo}
           onReanalyze={onReanalyze}
         />

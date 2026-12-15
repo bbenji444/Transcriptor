@@ -5,7 +5,8 @@
  *
  * El contrato con el servidor (`backend/app/api/v1/audios.py`), en camelCase:
  *
- * - `GET    audios/limits` → `{maxMb, maxMinutes, retentionDays, extensions, engine}`;
+ * - `GET    audios/limits` → `{maxMb, maxMinutes, retentionDays, extensions, engine,
+ *   separatesSpeakers}`;
  * - `POST   audios[?caseId=N]`: el cuerpo es el archivo crudo (no un
  *   formulario), con su tipo en `Content-Type` y su nombre en `X-Audio-Name`
  *   (codificado como URL) → el audio (201). Errores: 422 `unsupported_audio`,
@@ -408,6 +409,11 @@ export interface AudioLimits {
    * `whisper/large-v3-turbo`…, o vacío si el servidor no lo dice.
    */
   engine: string;
+  /**
+   * Si ese motor separa hablantes (Whisper y el de prueba no), o `null` si
+   * el servidor no lo dice: «Volver a transcribir» no lo promete en falso.
+   */
+  separatesSpeakers: boolean | null;
 }
 
 /** Lo que se puede pedir en la lista: «en proceso» junta las tres etapas de la cola. */
@@ -785,6 +791,7 @@ export function parseLimits(body: unknown): AudioLimits {
       .filter((ext): ext is string => typeof ext === 'string')
       .map((ext) => ext.toLowerCase()),
     engine: textOr(body.engine),
+    separatesSpeakers: typeof body.separatesSpeakers === 'boolean' ? body.separatesSpeakers : null,
   };
 }
 

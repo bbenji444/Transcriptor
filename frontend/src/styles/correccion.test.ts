@@ -8,9 +8,13 @@
  * Lee `transcriptor.css` como texto. No prueba cómo se ve: eso se revisa
  * en el navegador a 375 px.
  */
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
-import css from './transcriptor.css?raw';
+// Vitest corre en la carpeta frontend/ y entrega vacío un `.css?raw`: se lee del
+// disco, igual que en transcriptor.test.ts.
+const css = readFileSync('src/styles/transcriptor.css', 'utf8');
 
 /** Lo que dice el CSS para el teléfono (igual que el resto de la hoja). */
 const PHONE = '@media (max-width: 700px)';

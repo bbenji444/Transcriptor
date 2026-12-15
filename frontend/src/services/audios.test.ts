@@ -408,13 +408,21 @@ describe('llamadas', () => {
       retentionDays: 90,
       extensions: ['opus', 'mp3'],
       engine: '',
+      separatesSpeakers: null,
     });
   });
 
   it('los límites dicen con qué motor se transcribe hoy (F7)', async () => {
     const engine = 'openai/gpt-transcribe+gpt-4o-transcribe-diarize';
-    reply({ maxMb: 25, maxMinutes: 60, retentionDays: 90, extensions: ['mp3'], engine });
-    await expect(getAudioLimits()).resolves.toMatchObject({ engine });
+    reply({
+      maxMb: 25,
+      maxMinutes: 60,
+      retentionDays: 90,
+      extensions: ['mp3'],
+      engine,
+      separatesSpeakers: true,
+    });
+    await expect(getAudioLimits()).resolves.toMatchObject({ engine, separatesSpeakers: true });
   });
 
   it('pide una página y su cursor', async () => {

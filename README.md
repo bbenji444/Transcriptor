@@ -38,6 +38,33 @@ En «Transcribir» se suelta el audio; el trabajador de la cola lo pasa al motor
 
 Al terminar de transcribir, el trabajador busca en el texto las claves del diccionario («Diccionario» en la pantalla; lo del equipo lo cambian los superusuarios, cada quien agrega claves propias), calcula el nivel de interés y arma el resumen con el motor de `SUMMARIZER` (`extractive`, sin IA, de fábrica; ver `.env.example`). «Volver a analizar» repasa los audios ya transcritos con el diccionario de hoy, sin transcribir ni cobrar otra vez. Las reglas de la búsqueda y del nivel están en ADR-0003.
 
+## Motores
+
+| `TRANSCRIBER` | Qué hace | Hablantes |
+|---|---|---|
+| `fixture` | Textos guardados; no escucha el audio (pruebas y desarrollo) | Sí (los guardados) |
+| `whisper_local` | Whisper en esta máquina, sin nube (ADR-0002) | No |
+| `assemblyai`, `elevenlabs` | En la nube; sin medir todavía (no hay llaves) | Sí |
+| `openai` (F7, ADR-0007) | `OPENAI_TRANSCRIBE_MODE=hybrid` (de fábrica: texto de gpt-transcribe con los hablantes del diarize), `diarize` (solo el diarize, más barato) o `text` (solo texto) | Sí, salvo en `text` |
+
+## IA de OpenAI (F7)
+
+Con `TRANSCRIBER=openai` el texto sale separado por hablante y con `SUMMARIZER=openai` la IA analiza la llamada: el tema de la conversación, la categoría, el papel y el apodo de cada hablante, los temas para la fiscalía con su cita (que salta al minuto) y las posibles claves nuevas con «Agregar al diccionario». La IA solo lee la transcripción, nunca la reescribe; lo que dice y no está en el texto se descarta, y todo lo suyo lleva la marca «IA» y «revísalo contra el audio». Las palabras de las que el motor duda salen subrayadas con puntos, y «Volver a transcribir» pasa por OpenAI un audio que ya hizo otro motor. Por qué así, lo medido y las alternativas: [ADR-0007](docs/adr/0007-motor-openai-y-analisis-con-ia.md).
+
+### Usar OpenAI
+
+1. Poner `OPENAI_API_KEY=` en `.env` (nunca en git ni en la línea de comandos).
+2. En el mismo `.env`, `TRANSCRIBER=openai` y `SUMMARIZER=openai` (el análisis con IA). Las demás variables `OPENAI_*` están explicadas en `.env.example`.
+3. Reiniciar: `wsl make down` y `wsl make up`.
+4. Probar con un audio sintético (`backend/tests/fixtures/audios/`). **Antes del primer audio real, Benji aprueba qué se manda y a dónde** (CLAUDE.md §2.6).
+
+### Qué sale, cuánto cuesta y hasta cuándo
+
+- **Qué sale a OpenAI (EE. UU.):** el audio con un nombre neutro, las claves del diccionario como pistas (pueden llevar apodos de las claves personales) y el texto para el análisis, con `store: false`. La llave, el texto, las citas y los apodos nunca van a los logs.
+- **Costo medido:** ~1.62 USD por hora de audio en modo híbrido (~1.35 con `OPENAI_TRANSCRIBE_MODE=diarize`); con 60 h al mes, unos 97 USD más ~1 USD de análisis (VERIFICAR contra la factura).
+- **Fecha límite:** OpenAI apaga gpt-4o-transcribe-diarize el 26/02/2027. Desde ese día `OPENAI_DIARIZE_FALLBACK=text` sigue transcribiendo sin hablantes; antes del 15/01/2027 se miden AssemblyAI y ElevenLabs (plan B del ADR-0007).
+- **Medir:** los tres modos con `make comparar-motores` y el análisis con `make evaluar-ia` (ver «Prueba de motores» abajo).
+
 ## Reportes (F5)
 
 En un audio ya transcrito o en una carpeta, «Generar reporte» baja el PDF o el HTML (ADR-0006). Se arman al pedirlos (WeasyPrint para el PDF) y no se guardan; las plantillas están en `backend/app/adapters/reports/`.
@@ -54,6 +81,13 @@ wsl make comparar-motores    # las pasa por cada motor y deja la tabla en docs/c
 ```
 
 Los guiones están en `backend/tests/fixtures/guiones/`; los audios quedan en `backend/tests/fixtures/audios/` y no van a git. Whisper local se instala solo la primera vez (`--extra whisper`) y baja su modelo (unos 1.6 GB) a `WHISPER_DOWNLOAD_DIR`. Los motores en la nube solo se llaman con `NUBE=si` y su llave en `.env`: el resultado y la decisión van en el [ADR-0002](docs/adr/0002-motor-de-transcripcion-y-resumen.md).
+
+Con OpenAI (F7) se comparan sus tres modos y, con `PISTAS=guiones,ninguna`, con y sin las claves de los guiones como pistas; `AUDIOS=` apunta a otra carpeta de audios. `make evaluar-ia NUBE=si` mide el análisis con IA y deja la tabla en `docs/evaluacion-ia.md`:
+
+```
+wsl make comparar-motores MOTORES=openai,openai_diarize,openai_texto PISTAS=guiones,ninguna NUBE=si AUDIOS=…
+wsl make evaluar-ia NUBE=si
+```
 
 ## Instalar en la VM (F6)
 

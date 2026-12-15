@@ -1,7 +1,9 @@
-"""Pruebas de los scripts de la F2: armar los audios sintéticos y comparar motores.
+"""Pruebas de los scripts de la F2 y la F7: audios sintéticos, comparar motores y evaluar la IA.
 
 Los turnos se fabrican con tonos (no hace falta la voz de Windows) y el
-motor es ``fixture`` con las transcripciones que deja ``armar_audios``.
+motor es ``fixture`` con las transcripciones que deja ``armar_audios``. OpenAI
+se prueba con sus respuestas grabadas (``tests/fixtures/openai/``), sin llamar a
+la nube.
 """
 
 import array
@@ -10,17 +12,20 @@ import json
 import math
 import wave
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import pytest
 from pydantic import SecretStr
 
+from app.adapters.media.recode import DecodedAudio
 from app.adapters.transcription.fixture import FixtureTranscriber
 from app.application.ports.transcriber import AudioInput, StageCallback
 from app.core.config import Settings
 from app.domain.transcription import Transcript, TranscriptionFailedError
-from scripts import armar_audios, comparar_motores
+from scripts import armar_audios, comparar_motores, evaluar_ia
 from scripts.armar_audios import EDGE_SECONDS, PHONE_RATE, SOURCE_RATE, build_guion, read_wav
 from scripts.comparar_motores import (
     EngineRun,
@@ -30,6 +35,8 @@ from scripts.comparar_motores import (
     render,
     run_engine,
 )
+from scripts.costo_openai import Spend, UsageMeter, analysis_spend, transcription_spend
+from tests.unit.adapters.test_openai_analyst import BODEGA
 
 GUION = {
     "id": "99-prueba",
@@ -81,6 +88,7 @@ def settings(**values: Any) -> Settings:
         "transcriber": "fixture",
         "assemblyai_api_key": None,
         "elevenlabs_api_key": None,
+        "openai_api_key": None,
         "fixture_transcripts_dir": None,
     }
     return Settings(postgres_password="x", auth_mode="dev", **{**base, **values})
@@ -251,7 +259,7 @@ async def test_no_llama_a_la_nube_sin_llave_ni_permiso(tmp_path: Path) -> None:
     assert "--nube" in runs[2].skipped
     table = render(runs, {"Fecha": "hoy"})
     assert "- **Fecha:** hoy" in table
-    assert "| fixture | 0.0 % | 0.0 % | 4/4 (100.0 %) | 2/2 |" in table
+    assert "| fixture | 0.0 % | 0.0 % | 100.0 % | 100.0 % | 4/4 (100.0 %) | 2/2 |" in table
     assert "| 99-prueba (teléfono) |" in table
 
 
@@ -321,5 +329,420 @@ def test_rechaza_un_motor_desconocido() -> None:
 def test_un_motor_sin_resultados_no_tiene_detalle() -> None:
     table = render([EngineRun(engine="x", label="x", skipped="Pendiente.")], {})
 
-    assert "| x | — | — | — | — | — | — | Pendiente. |" in table
+    assert "| x | — | — | — | — | — | — | — | — | — | — | Pendiente. |" in table
     assert "### x" not in table
+
+
+# --- OpenAI en comparar_motores (F7) ---------------------------------------------------
+
+FIXTURES_DIR = Path(__file__).resolve().parents[2] / "fixtures"
+OPENAI_FIXTURES = FIXTURES_DIR / "openai"
+REAL_GUIONES = FIXTURES_DIR / "guiones"
+REAL_TRANSCRIPTS = FIXTURES_DIR / "transcripciones"
+
+
+def recorded(name: str) -> dict[str, Any]:
+    data: dict[str, Any] = json.loads((OPENAI_FIXTURES / name).read_text(encoding="utf-8"))
+    return data
+
+
+class HintsSeen:
+    """Un motor de prueba que anota las pistas que recibe."""
+
+    def __init__(self, inner: FixtureTranscriber, seen: list[tuple[str, ...]]) -> None:
+        self._inner = inner
+        self._seen = seen
+        self.name = inner.name
+
+    async def transcribe(
+        self,
+        audio: AudioInput,
+        hints: Sequence[str] = (),
+        *,
+        on_diarizing: StageCallback | None = None,
+    ) -> Transcript:
+        self._seen.append(tuple(hints))
+        return await self._inner.transcribe(audio, hints, on_diarizing=on_diarizing)
+
+
+@pytest.mark.anyio
+async def test_variantes_openai_y_su_llave(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    dirs = prepare(tmp_path)
+    build(dirs)
+    samples = find_samples(dirs["audios"], load_guiones(dirs["guiones"]))
+    variants = ["openai", "openai_diarize", "openai_texto"]
+
+    without_key = await compare(variants, samples, settings(), threads=[0], cloud=True)
+
+    assert [run.skipped for run in without_key] == ["Pendiente: falta OPENAI_API_KEY en .env."] * 3
+    built: list[tuple[str, str]] = []
+
+    def fake_build(config: Settings, client: object, *, engine: str) -> FixtureTranscriber:
+        del client
+        built.append((engine, config.openai_transcribe_mode))
+        return FixtureTranscriber(dirs["transcripciones"])
+
+    monkeypatch.setattr(comparar_motores, "build_transcriber", fake_build)
+    config = settings(openai_api_key=SecretStr("llave-de-prueba"))
+
+    no_cloud = await compare(variants, samples, config, threads=[0], cloud=False)
+    runs = await compare(variants, samples, config, threads=[0], cloud=True)
+
+    assert all("--nube" in (run.skipped or "") for run in no_cloud)
+    assert built == [("openai", "hybrid"), ("openai", "diarize"), ("openai", "text")]
+    assert [run.label for run in runs] == variants
+    table = render(runs, {})
+    assert "| openai_diarize | 0.0 % |" in table
+    assert "1.62 USD/h · 97 USD por 60 h" in table
+
+
+@pytest.mark.anyio
+async def test_atribucion_en_la_tabla(tmp_path: Path) -> None:
+    dirs = prepare(tmp_path)
+    build(dirs)
+    samples = find_samples(dirs["audios"], load_guiones(dirs["guiones"]))
+
+    run = await run_engine(FixtureTranscriber(dirs["transcripciones"]), samples, [], warmup=False)
+    table = render([run], {})
+
+    assert [r.attribution for r in run.results] == [1.0, 1.0]
+    assert "| fixture | 0.0 % | 0.0 % | 100.0 % | 100.0 % |" in table
+    assert "| 0.0 % | 100.0 % | 2/2 | 2/2 |" in table
+    # Sin hablantes solo acierta las palabras del que más habla («Ya está en la bodega»).
+    first = run.results[0].transcript
+    assert first is not None
+    one_speaker = replace(first, segments=tuple(replace(s, speaker="A") for s in first.segments))
+    assert comparar_motores.score(samples[0], one_speaker, 1.0).attribution == pytest.approx(5 / 9)
+
+
+@pytest.mark.anyio
+async def test_pistas_ninguna(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    dirs = prepare(tmp_path)
+    build(dirs)
+    samples = find_samples(dirs["audios"], load_guiones(dirs["guiones"]))
+    seen: list[tuple[str, ...]] = []
+
+    def fake_build(config: Settings, client: object, *, engine: str) -> HintsSeen:
+        del config, client, engine
+        return HintsSeen(FixtureTranscriber(dirs["transcripciones"]), seen)
+
+    monkeypatch.setattr(comparar_motores, "build_transcriber", fake_build)
+
+    runs = await compare(
+        ["fixture"], samples, settings(), threads=[0], cloud=False, hint_sets=["guiones", "ninguna"]
+    )
+
+    assert [run.label for run in runs] == ["fixture", "fixture · sin pistas"]
+    assert seen == [("bodega", "el pollo"), ("bodega", "el pollo"), (), ()]
+    with pytest.raises(SystemExit):
+        comparar_motores.main(["--motores", "fixture", "--pistas", "guiones,otras"])
+
+
+@pytest.mark.anyio
+async def test_openai_mide_el_costo_con_usage(tmp_path: Path) -> None:
+    dirs = prepare(tmp_path)
+    build(dirs)
+    samples = find_samples(dirs["audios"], load_guiones(dirs["guiones"]))[:1]
+    diarize = recorded("diarize-01-bodega-telefono.json")
+    text = recorded("transcribe-01-bodega-telefono.json")
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        body = diarize if b"gpt-4o-transcribe-diarize" in request.content else text
+        return httpx2.Response(200, json=body)
+
+    config = settings(openai_api_key=SecretStr("llave-de-prueba"))
+    runs = await compare(
+        ["openai"],
+        samples,
+        config,
+        threads=[0],
+        cloud=True,
+        transport=httpx2.MockTransport(handler),
+    )
+
+    expected = (transcription_spend(diarize["usage"]).usd or 0) + (
+        transcription_spend(text["usage"]).usd or 0
+    )
+    result = runs[0].results[0]
+    assert result.error is None
+    assert result.cost_usd == pytest.approx(expected)
+    assert result.speakers == 2
+    assert f"| {expected:.4f} USD |" in render(runs, {})
+
+
+@pytest.mark.anyio
+async def test_un_audio_que_falla_tambien_anota_su_costo(tmp_path: Path) -> None:
+    dirs = prepare(tmp_path)
+    build(dirs)
+    samples = find_samples(dirs["audios"], load_guiones(dirs["guiones"]))[:1]
+    text = recorded("transcribe-01-bodega-telefono.json")
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if b"gpt-4o-transcribe-diarize" in request.content:
+            return httpx2.Response(401, json=recorded("error-401.json"))
+        return httpx2.Response(200, json=text)
+
+    config = settings(openai_api_key=SecretStr("llave-de-prueba"))
+    runs = await compare(
+        ["openai"],
+        samples,
+        config,
+        threads=[0],
+        cloud=True,
+        transport=httpx2.MockTransport(handler),
+    )
+
+    result = runs[0].results[0]
+    assert result.error == "OpenAI rechazó la llave (OPENAI_API_KEY)."
+    assert result.cost_usd == pytest.approx(transcription_spend(text["usage"]).usd or 0)
+    assert "| 99-prueba (limpio) |" in render(runs, {})
+    assert "falló: OpenAI rechazó la llave" in render(runs, {})
+
+
+def test_guarda_las_transcripciones_para_evaluar_ia(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dirs = prepare(tmp_path)
+    build(dirs)
+    saved = tmp_path / "guardadas"
+    config = settings(fixture_transcripts_dir=str(dirs["transcripciones"]))
+    monkeypatch.setattr(comparar_motores, "get_settings", lambda: config)
+
+    code = comparar_motores.main(
+        [
+            "--motores", "fixture",
+            "--pistas", "ninguna",
+            "--audios", str(dirs["audios"]),
+            "--guiones", str(dirs["guiones"]),
+            "--salida", str(tmp_path / "tabla.md"),
+            "--transcripciones", str(saved),
+        ]
+    )  # fmt: skip
+
+    assert code == 0
+    assert "2 transcripciones" in capsys.readouterr().out
+    assert "- **Pistas:** ninguna («sin pistas»)" in (tmp_path / "tabla.md").read_text("utf-8")
+    items = evaluar_ia.load_transcripts(saved / "fixture-sin-pistas", load_guiones(dirs["guiones"]))
+    assert [item.name for item in items] == ["99-prueba (limpio)", "99-prueba (teléfono)"]
+    assert items[0].segments[0].text == "¿Ya llegó el pollo?"
+
+
+def test_la_tabla_dice_los_modelos_de_openai(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dirs = prepare(tmp_path)
+    build(dirs)
+    output = tmp_path / "tabla.md"
+    monkeypatch.setattr(comparar_motores, "get_settings", settings)
+
+    code = comparar_motores.main(
+        [
+            "--motores", "openai",
+            "--audios", str(dirs["audios"]),
+            "--guiones", str(dirs["guiones"]),
+            "--salida", str(output),
+        ]
+    )  # fmt: skip
+
+    assert code == 0
+    table = output.read_text(encoding="utf-8")
+    assert "- **OpenAI:** texto gpt-transcribe, hablantes gpt-4o-transcribe-diarize" in table
+    assert "Pendiente: falta OPENAI_API_KEY en .env." in table
+
+
+def test_busca_audios_de_otro_tipo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    dirs = prepare(tmp_path)
+    (dirs["audios"] / "99-prueba.mp3").write_bytes(b"mp3")
+    monkeypatch.setattr(comparar_motores, "decode", lambda content: DecodedAudio(content, 2.5))
+
+    samples = find_samples(dirs["audios"], load_guiones(dirs["guiones"]))
+
+    assert [(s.path.name, s.duration_seconds) for s in samples] == [("99-prueba.mp3", 2.5)]
+    assert comparar_motores._audio(samples[0]).mime_type == "audio/mpeg"
+
+
+def test_nombre_de_carpeta_de_una_pasada() -> None:
+    assert comparar_motores.slug("whisper/large-v3-turbo (4 hilos)") == (
+        "whisper-large-v3-turbo-4-hilos"
+    )
+
+
+# --- costo_openai -----------------------------------------------------------------------
+
+
+def test_costo_de_transcripcion_por_duracion_y_por_fichas() -> None:
+    by_time = transcription_spend({"type": "duration", "seconds": 60})
+    by_tokens = transcription_spend(
+        {
+            "type": "tokens",
+            "input_tokens": 484,
+            "input_token_details": {"text_tokens": 23, "audio_tokens": 461},
+            "output_tokens": 1187,
+        }
+    )
+
+    assert by_time.usd == pytest.approx(0.0045)
+    assert by_time.billed_seconds == 60
+    # El diarize de 02-cuota (39 s): ~0.022 USD por minuto, como dice el diseño (A1).
+    assert by_tokens.usd == pytest.approx((461 * 6 + 23 * 2.5 + 1187 * 10) / 1e6)
+    assert (by_tokens.input_tokens, by_tokens.output_tokens) == (484, 1187)
+    assert transcription_spend({"type": "otro"}).usd is None
+
+
+def test_costo_del_analisis_con_cache_y_modelo_desconocido() -> None:
+    usage = {
+        "input_tokens": 1000,
+        "input_tokens_details": {"cached_tokens": 400},
+        "output_tokens": 2000,
+        "output_tokens_details": {"reasoning_tokens": 300},
+    }
+
+    spend = analysis_spend("gpt-6-luna-2026-11-20", usage)
+
+    assert spend.usd == pytest.approx((600 * 0.10 + 400 * 0.01 + 2000 * 0.50) / 1e6)
+    assert spend.reasoning_tokens == 300
+    assert analysis_spend("otro-modelo", usage).usd is None
+
+
+def test_la_suma_sin_precio_queda_sin_precio() -> None:
+    total = Spend()
+    total.add(Spend(1, 0.5, input_tokens=3))
+    total.add(Spend(1, None, output_tokens=4))
+
+    assert (total.requests, total.usd, total.input_tokens, total.output_tokens) == (2, None, 3, 4)
+
+
+@pytest.mark.anyio
+async def test_el_medidor_solo_lee_usage_de_respuestas_buenas_de_openai() -> None:
+    transcriptions, responses = "/v1/audio/transcriptions", "/v1/responses"
+    duration = {"usage": {"type": "duration", "seconds": 30}}
+    replies = {
+        "a": (transcriptions, httpx2.Response(200, json=duration)),
+        "b": (
+            responses,
+            httpx2.Response(
+                200,
+                json={"model": "gpt-6-luna", "usage": {"input_tokens": 10, "output_tokens": 20}},
+            ),
+        ),
+        "c": ("/v1/models", httpx2.Response(200, json=duration)),
+        "d": (transcriptions, httpx2.Response(200, content=b"no es json")),
+        "e": (transcriptions, httpx2.Response(200, json=[1])),
+        "f": (transcriptions, httpx2.Response(429, json=duration)),
+        "g": (responses, httpx2.Response(200, json={"model": "gpt-6-luna"})),
+    }
+    meter = UsageMeter()
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return replies[request.url.host.split(".")[0]][1]
+
+    async with httpx2.AsyncClient(
+        transport=httpx2.MockTransport(handler), event_hooks={"response": [meter.on_response]}
+    ) as client:
+        for host, (path, _) in replies.items():
+            await client.post(f"https://{host}.openai.test{path}")
+
+    spend = meter.take()
+    assert spend.requests == 2
+    assert spend.billed_seconds == 30
+    assert spend.usd == pytest.approx(30 / 60 * 0.0045 + (10 * 0.10 + 20 * 0.50) / 1e6)
+    assert meter.take().requests == 0
+
+
+# --- evaluar_ia ---------------------------------------------------------------------------
+
+
+def test_evaluar_ia_sin_nube_no_llama(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        msg = f"Nadie debía llamar a {request.url.path}."
+        raise AssertionError(msg)
+
+    output = tmp_path / "evaluacion.md"
+    with_key = settings(openai_api_key=SecretStr("llave-de-prueba"))
+    monkeypatch.setattr(evaluar_ia, "get_settings", lambda: with_key)
+
+    code = evaluar_ia.main(["--salida", str(output)], transport=httpx2.MockTransport(handler))
+
+    assert code == 1
+    assert "--nube" in capsys.readouterr().out
+    assert not output.exists()
+    monkeypatch.setattr(evaluar_ia, "get_settings", settings)
+    assert evaluar_ia.main(["--salida", str(output), "--nube"]) == 1
+    assert "OPENAI_API_KEY" in capsys.readouterr().out
+    assert evaluar_ia.main(["--transcripciones", str(tmp_path)]) == 1
+    assert "No hay transcripciones" in capsys.readouterr().out
+    assert not output.exists()
+
+
+def test_evaluar_ia_mide_con_la_respuesta_grabada(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    reply = recorded("responses-01-bodega-low.json")
+    paths: list[str] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        paths.append(request.url.path)
+        assert json.loads(request.content)["store"] is False
+        return httpx2.Response(200, json=reply)
+
+    output = tmp_path / "evaluacion.md"
+    config = settings(openai_api_key=SecretStr("llave-de-prueba"))
+    monkeypatch.setattr(evaluar_ia, "get_settings", lambda: config)
+
+    code = evaluar_ia.main(
+        ["--salida", str(output), "--nube", "--guiones", str(REAL_GUIONES)],
+        transport=httpx2.MockTransport(handler),
+    )
+
+    assert code == 0
+    # Las 14 transcripciones del motor de prueba son 7 distintas (limpio y teléfono iguales).
+    assert paths == ["/v1/responses"] * 7
+    doc = output.read_text(encoding="utf-8")
+    assert "- **Modelo:** gpt-6-luna" in doc
+    assert "| 01-bodega | drug_trafficking (sí; esperada drug_trafficking) |" in doc
+    assert "| 06-tienda | drug_trafficking (no; esperada none) |" in doc
+    assert "- **Categoría correcta:** 1/7 (14 %)." in doc
+    assert "- **Sugerencias que ya estaban en el diccionario:** 0." in doc
+    assert "766/1184 (97)" in doc
+    assert "Tabla en" in capsys.readouterr().out
+    # Las citas no van al documento.
+    message = next(item for item in reply["output"] if item["type"] == "message")
+    proposal = json.loads(message["content"][0]["text"])
+    assert proposal["topics"]
+    assert all(topic["quote"] not in doc for topic in proposal["topics"])
+
+
+@pytest.mark.anyio
+async def test_evaluar_ia_cuenta_citas_claves_y_fallas() -> None:
+    guiones = load_guiones(REAL_GUIONES)
+    items = evaluar_ia.load_transcripts(REAL_TRANSCRIPTS, guiones)
+    # Los renglones con que se grabó la respuesta (el diarize de 01-bodega por teléfono).
+    bodega = evaluar_ia.Transcribed("01-bodega (teléfono)", guiones["01-bodega"], BODEGA, "es")
+    dictionary = evaluar_ia.load_starter_dictionary()
+    reply = recorded("responses-01-bodega-low.json")
+    calls = iter([httpx2.Response(200, json=reply), httpx2.Response(401, json={"error": {}})])
+
+    rows = await evaluar_ia.evaluate(
+        [bodega, bodega],
+        settings(openai_api_key=SecretStr("llave-de-prueba")),
+        dictionary,
+        transport=httpx2.MockTransport(lambda request: next(calls)),
+    )
+
+    good, failed = rows
+    assert len(items) == 7
+    assert len(dictionary.keywords) == 42
+    assert dictionary.topic_names[1] == "Narcotráfico"
+    # Las 8 de los temas aterrizan; las 2 de los hablantes juntan dos renglones y no.
+    assert (good.quotes_landed, good.quotes) == (8, 10)
+    # el pollo, kilos, la merca, cortar, los verdes y halcones; faltan patrulla y bodega.
+    assert good.keywords_found == 6
+    # El título grabado tiene 82 letras: el aterrizaje lo corta y la tabla lo marca.
+    assert (good.title_chars, good.title_ok) == (82, False)
+    assert good.category_ok
+    assert good.spend.usd is not None
+    assert failed.error is not None
+    assert "falló:" in evaluar_ia.render(rows, {})
+    assert "Ningún análisis terminó." in evaluar_ia.render([failed], {})

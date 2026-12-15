@@ -34,7 +34,12 @@ export function Confidence({ level, id }: { level: ConfidenceLevel; id?: string 
   );
 }
 
-/** Un tema: su botón entero lleva al momento de la cita. */
+/**
+ * Un tema: su botón entero lleva al momento de la cita. Su nombre accesible es
+ * corto («Ir a «el pollo» en 1:15»); el significado, la categoría, quién lo
+ * dijo, la cita y la confianza van en su descripción (`aria-describedby`),
+ * porque `aria-label` tapa todo lo que el botón lleva adentro.
+ */
 function TopicRow({
   topic,
   index,
@@ -47,6 +52,8 @@ function TopicRow({
   onJump: (segment: number, seconds: number) => void;
 }) {
   const confidenceId = useId();
+  const detailId = useId();
+  const quoteId = useId();
   const time = formatSeconds(topic.evidence.seconds);
   const detail = [topic.meaning, INSIGHT_TEXTS.categories[topic.category], speaker]
     .filter((part) => part !== '')
@@ -58,7 +65,13 @@ function TopicRow({
         className="hud-row tr-find tr-ai-tema"
         style={{ ...categoryStyle(topic.category), '--i': index } as CSSProperties}
         aria-label={INSIGHT_TEXTS.topicGo(topic.term, time)}
-        aria-describedby={confidenceId}
+        aria-describedby={[
+          detail ? detailId : '',
+          topic.evidence.quote ? quoteId : '',
+          confidenceId,
+        ]
+          .filter((id) => id !== '')
+          .join(' ')}
         onClick={() => {
           onJump(topic.evidence.segment, topic.evidence.seconds);
         }}
@@ -66,8 +79,12 @@ function TopicRow({
         <span aria-hidden="true" className="color-3d" />
         <span className="tr-find-text">
           <b>{topic.term}</b>
-          {detail && <small>{detail}</small>}
-          {topic.evidence.quote && <q className="tr-cita">{topic.evidence.quote}</q>}
+          {detail && <small id={detailId}>{detail}</small>}
+          {topic.evidence.quote && (
+            <q id={quoteId} className="tr-cita">
+              {topic.evidence.quote}
+            </q>
+          )}
         </span>
         <Confidence level={topic.confidence} id={confidenceId} />
         <span className="tr-find-time">{time}</span>

@@ -79,7 +79,7 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
         settings: Configuración.
         stop: Se activa con SIGTERM o SIGINT.
     """
-    engine = create_worker_engine(settings.database_url(), pool_pre_ping=True)
+    engine = create_worker_engine(settings.database_url())
     redis = Redis.from_url(
         settings.redis_url,
         socket_timeout=settings.health_check_timeout_seconds,

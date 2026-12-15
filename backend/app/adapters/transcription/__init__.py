@@ -7,8 +7,8 @@
 - ``assemblyai``, ``elevenlabs`` y ``openai`` (F7, ADR-0007): en la nube, con
   su llave en el ``.env``.
 
-``transcriber_name`` dice cómo se llamará el motor sin construirlo (para la
-pantalla).
+``transcriber_name`` dice cómo se llamará el motor sin construirlo y
+``transcriber_separates_speakers`` si separa hablantes (para la pantalla).
 
 No hace: nada fuera de elegir; cada motor vive en su archivo.
 """
@@ -36,6 +36,7 @@ from app.core.config import Settings
 
 # Las transcripciones de los audios sintéticos de las pruebas (F2).
 DEFAULT_FIXTURE_DIR = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "transcripciones"
+_SECONDS_PER_MINUTE = 60
 
 
 def _key(value: SecretStr | None, name: str) -> str:
@@ -122,6 +123,7 @@ def build_transcriber(
                 timeout_seconds=settings.transcription_timeout_seconds,
                 max_keywords=settings.openai_max_keywords,
                 diarize_fallback=settings.openai_diarize_fallback,
+                max_audio_seconds=settings.audio_max_minutes * _SECONDS_PER_MINUTE,
             ),
         )
     msg = f"Motor de transcripción desconocido: {chosen}."
@@ -153,3 +155,22 @@ def transcriber_name(settings: Settings) -> str:
             settings.openai_diarize_model,
         )
     return FIXTURE_ENGINE
+
+
+def transcriber_separates_speakers(settings: Settings) -> bool:
+    """Si el motor de ``TRANSCRIBER`` separa hablantes (para la pantalla).
+
+    Whisper no los separa y el motor de prueba repite lo grabado. OpenAI en
+    modo ``text`` tampoco; en ``hybrid`` y ``diarize`` sí, salvo que el
+    diarize ya no exista y se caiga a texto (``OPENAI_DIARIZE_FALLBACK``).
+
+    Args:
+        settings: Configuración del backend.
+
+    Returns:
+        ``True`` si cada audio sale con sus hablantes.
+    """
+    chosen = settings.transcriber
+    if chosen == "openai":
+        return TranscribeMode(settings.openai_transcribe_mode) is not TranscribeMode.TEXT
+    return chosen in {"assemblyai", "elevenlabs"}

@@ -30,8 +30,9 @@
  * superusuario, con el audio listo y su archivo): pregunta antes
  * (`RetranscribeDialog`, con el costo o «no se cobra»). Mientras tanto se
  * avisa y se sigue viendo la transcripción anterior; si falla, se dice y
- * se conserva. En «Datos», los motores con su nombre y el del análisis.
- * Mientras carga, la silueta del audio (`AudioSkeleton`), no «Cargando…».
+ * se conserva. Al cerrar la ventana el foco va a ese aviso (o regresa al
+ * botón si se canceló), no al inicio de la página. En «Datos», los motores
+ * con su nombre y el del análisis. Mientras carga, la silueta del audio (`AudioSkeleton`), no «Cargando…».
  *
  * F7, parte 2: la dueña o un superusuario corrigen a mano un renglón del
  * texto (`AudioPlayback` con `correction`); el lápiz se apaga con su razón
@@ -55,6 +56,7 @@ import {
   useRetryAudio,
 } from '../../hooks/useAudios';
 import { useCases } from '../../hooks/useCases';
+import { useFocusAfterRender } from '../../hooks/useFocusAfterRender';
 import type { Audio, AudioStatus, Finding } from '../../services/audios';
 import { ApiError } from '../../services/http';
 import { useLiveStore } from '../../store/live';
@@ -62,6 +64,7 @@ import { INTEREST_TONE, isReanalyzing } from '../../ui/analysis';
 import { lockReason, staleSegments } from '../../ui/corrections';
 import {
   engineLabel,
+  engineProvider,
   formatDate,
   formatSeconds,
   formatSize,
@@ -124,6 +127,11 @@ interface AudioViewProps {
 
 export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
   const titleId = useId();
+  const retranscribeId = useId();
+  const redoBannerId = useId();
+  // Modal (copia, no se toca) no devuelve el foco, y «Volver a transcribir»
+  // desaparece en cuanto se pide: el foco va al aviso, o al título.
+  const focusAfter = useFocusAfterRender();
   const detail = useAudio(id);
   const limits = useAudioLimits();
   const folders = useCases();
@@ -223,7 +231,9 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
   };
   const canRetranscribe =
     status === 'done' && audio.playable && !audio.redoPending && (audio.mine || superuser);
-  const engineToday = engineLabel(limits.data?.engine ?? '') || AUDIO_TEXTS.engineToday;
+  // En la pregunta y el aviso, solo el proveedor; el modelo va en «Datos».
+  const engineToday = engineProvider(limits.data?.engine ?? '') || AUDIO_TEXTS.engineToday;
+  const separatesToday = limits.data?.separatesSpeakers ?? null;
   const actionError = retry.error ?? remove.error ?? analyze.error ?? retranscribe.error;
 
   return (
@@ -238,7 +248,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
           <p className="hud-kicker">
             {onClose ? TRANSCRIBE_TEXTS.resultTitle : AUDIO_TEXTS.kicker}
           </p>
-          <h3 id={titleId}>
+          <h3 id={titleId} tabIndex={-1}>
             <b>{audio.name}</b>
           </h3>
           <div className="tr-meta">
@@ -289,11 +299,12 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
           )}
           {canRetranscribe && (
             <HudButton
+              id={retranscribeId}
               size="sm"
               variant="ghost"
               className="tr-btn"
               aria-label={AUDIO_TEXTS.retranscribeLabel(audio.name)}
-              title={AUDIO_TEXTS.retranscribeBody(engineToday)}
+              title={AUDIO_TEXTS.retranscribeBody(engineToday, separatesToday)}
               disabled={retranscribe.isPending}
               onClick={() => {
                 setDialog('retranscribe');
@@ -385,7 +396,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
         </div>
       )}
       {audio.redoPending && (
-        <p className="tr-banner tr-banner--rehacer" role="status">
+        <p id={redoBannerId} tabIndex={-1} className="tr-banner tr-banner--rehacer" role="status">
           <span aria-hidden="true" className="hud-radar tr-q-radar" />
           <span>{AUDIO_TEXTS.redoBanner(engineToday)}</span>
         </p>
@@ -483,6 +494,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
       {dialog === 'retranscribe' && (
         <RetranscribeDialog
           engine={limits.data?.engine ?? ''}
+          separatesSpeakers={separatesToday}
           cost={audio.cost}
           free={superuser && !audio.mine}
           editedSegments={detail.data.editedSegments}
@@ -491,11 +503,13 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
             retranscribe.mutate(audio.id, {
               onSettled: () => {
                 setDialog(null);
+                focusAfter([redoBannerId, titleId]);
               },
             });
           }}
           onClose={() => {
             setDialog(null);
+            focusAfter([retranscribeId, titleId]);
           }}
         />
       )}

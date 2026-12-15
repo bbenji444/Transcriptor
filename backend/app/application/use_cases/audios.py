@@ -85,11 +85,14 @@ class AudioSettings:
         retention_days: Días que se guarda el archivo.
         engine: El motor de hoy, como lo anotará en cada audio
             («openai/gpt-transcribe+gpt-4o-transcribe-diarize», F7).
+        separates_speakers: Si ese motor separa hablantes (Whisper y el de
+            prueba no): la pantalla no lo promete al volver a transcribir.
     """
 
     limits: AudioLimits
     retention_days: int
     engine: str
+    separates_speakers: bool = False
 
 
 @dataclass(frozen=True, slots=True)

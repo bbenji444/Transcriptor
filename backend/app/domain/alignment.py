@@ -38,6 +38,10 @@ ORPHAN_MIN_WORDS = 4
 # Con menos de la mitad de coincidencia los dos textos no se parecen (uno
 # de los motores se equivocó de audio o alucinó): se usa solo el diarize.
 MIN_ALIGNMENT = 0.5
+# Un tramo cambiado se alinea por dentro (parecido palabra por palabra) hasta
+# 40 000 parejas posibles (~0.34 s medido, 204 × 196 palabras): un tramo más grande es que los
+# textos ya no se parecen, y ahí MIN_ALIGNMENT decide.
+_INSIDE_MAX_PAIRS = 40_000
 # Frases del mismo hablante con una pausa de hasta 1.5 s forman un turno: el
 # diarize parte en cada coma y la pantalla se llenaría de renglones cortos.
 TURN_GAP_SECONDS = 1.5
@@ -160,6 +164,112 @@ def _fill_owners(owners: list[int | None]) -> list[int]:
     return filled
 
 
+def _similarity(left: str, right: str) -> float:
+    """Qué tanto se parecen dos llaves de palabra (0 a 1), letra por letra."""
+    return SequenceMatcher(a=left, b=right, autojunk=False).ratio()
+
+
+def _align_inside(
+    diar_keys: Sequence[str], text_keys: Sequence[str]
+) -> list[tuple[int | None, int | None]]:
+    """Empareja por parecido las palabras de un tramo que cambió.
+
+    Es una alineación en orden (como la del ``diff``, pero por parecido y
+    no por igualdad): maximiza la suma de parecidos sin cruzar parejas.
+
+    Args:
+        diar_keys: Las llaves de las palabras del diarize del tramo.
+        text_keys: Las llaves de las palabras del texto del mismo tramo.
+
+    Returns:
+        Los pasos en orden: ``(i, j)`` es una pareja, ``(i, None)`` una
+        palabra del diarize sin pareja y ``(None, j)`` una del texto sin pareja.
+    """
+    rows, cols = len(diar_keys), len(text_keys)
+    sim = [[_similarity(d, t) for t in text_keys] for d in diar_keys]
+    best = [[0.0] * (cols + 1) for _ in range(rows + 1)]
+    for i in range(1, rows + 1):
+        for j in range(1, cols + 1):
+            best[i][j] = max(best[i - 1][j], best[i][j - 1], best[i - 1][j - 1] + sim[i - 1][j - 1])
+    steps: list[tuple[int | None, int | None]] = []
+    i, j = rows, cols
+    while i > 0 or j > 0:
+        if (
+            i > 0
+            and j > 0
+            and sim[i - 1][j - 1] > 0
+            and (best[i][j] == best[i - 1][j - 1] + sim[i - 1][j - 1])
+        ):
+            steps.append((i - 1, j - 1))
+            i, j = i - 1, j - 1
+        elif i > 0 and (j == 0 or best[i][j] == best[i - 1][j]):
+            steps.append((i - 1, None))
+            i -= 1
+        else:
+            steps.append((None, j - 1))
+            j -= 1
+    steps.reverse()
+    return steps
+
+
+def _place_replace(
+    diar: Sequence[tuple[int, str]],
+    words: Sequence[TextWord],
+    diar_keys: Sequence[str],
+    text_keys: Sequence[str],
+    span: tuple[int, int, int, int],
+) -> tuple[list[tuple[int | None, TextWord]], int, int]:
+    """Acomoda un tramo que cambió (un «replace» del ``diff``).
+
+    Si el diarize trae ``ORPHAN_MIN_WORDS`` palabras o más de sobra, cada
+    palabra del texto va a la frase de su pareja por parecido y las del
+    diarize sin pareja se conservan como huérfanas si forman un tramo de
+    ``ORPHAN_MIN_WORDS`` o más (la misma regla que un «delete»). Si no, se
+    reparte en orden, como siempre.
+
+    Args:
+        diar: Las palabras del diarize con el índice de su frase.
+        words: Las palabras del texto.
+        diar_keys: Las llaves de ``diar``.
+        text_keys: Las llaves de ``words``.
+        span: El tramo ``(a0, a1, b0, b1)`` del ``diff``.
+
+    Returns:
+        Las palabras acomodadas (frase o ``None``), las parejas y las huérfanas.
+    """
+    a0, a1, b0, b1 = span
+    if (a1 - a0) - (b1 - b0) < ORPHAN_MIN_WORDS or (a1 - a0) * (b1 - b0) > _INSIDE_MAX_PAIRS:
+        # El tramo que cambió va a las frases del tramo equivalente del
+        # diarize; si el texto trae más palabras, las de sobra a la última.
+        last = a1 - a0 - 1
+        blind: list[tuple[int | None, TextWord]] = [
+            (diar[a0 + min(k, last)][0], words[b0 + k]) for k in range(b1 - b0)
+        ]
+        return blind, min(a1 - a0, b1 - b0), 0
+    # El texto se saltó una frase y además escribió distinta una palabra de
+    # la orilla: repartir a ciegas tiraría la frase. Se empareja por parecido
+    # y lo del diarize que sobra se trata como un «delete».
+    placed: list[tuple[int | None, TextWord]] = []
+    pairs = orphans = 0
+    run: list[int] = []
+    for i, j in [*_align_inside(diar_keys[a0:a1], text_keys[b0:b1]), (None, None)]:
+        if i is not None and j is None:
+            run.append(a0 + i)
+            continue
+        if len(run) >= ORPHAN_MIN_WORDS:
+            orphans += len(run)
+            placed.extend((diar[k][0], TextWord(diar[k][1])) for k in run)
+        run = []
+        if j is None:
+            continue
+        if i is None:
+            placed.append((None, words[b0 + j]))
+        else:
+            pairs += 1
+            placed.append((diar[a0 + i][0], words[b0 + j]))
+    return placed, pairs, orphans
+
+
 def merge_hybrid(phrases: Sequence[Segment], words: Sequence[TextWord]) -> HybridResult:
     """Reparte las palabras del texto en las frases del diarize.
 
@@ -170,6 +280,9 @@ def merge_hybrid(phrases: Sequence[Segment], words: Sequence[TextWord]) -> Hybri
     Returns:
         Las frases con el texto del motor de texto. Si los dos textos no se
         parecen (menos de ``MIN_ALIGNMENT``), las frases del diarize tal cual.
+        Lo que el texto se saltó (un «delete» del ``diff``, o lo que sobra
+        del diarize en un tramo cambiado), desde ``ORPHAN_MIN_WORDS``
+        palabras, se conserva con las palabras del diarize en su frase.
     """
     diar = [(index, word) for index, phrase in enumerate(phrases) for word in phrase.text.split()]
     if not diar:
@@ -179,9 +292,9 @@ def merge_hybrid(phrases: Sequence[Segment], words: Sequence[TextWord]) -> Hybri
         return HybridResult((Segment(_ONLY_SPEAKER, 0.0, 0.0, text, doubts),), 0.0, 0)
     if not words:
         return HybridResult(tuple(phrases), 0.0, 0)
-    matcher = SequenceMatcher(
-        a=[_key(word) for _, word in diar], b=[_key(word.text) for word in words], autojunk=False
-    )
+    diar_keys = [_key(word) for _, word in diar]
+    text_keys = [_key(word.text) for word in words]
+    matcher = SequenceMatcher(a=diar_keys, b=text_keys, autojunk=False)
     placed: list[tuple[int | None, TextWord]] = []
     matched = orphans = 0
     for tag, a0, a1, b0, b1 in matcher.get_opcodes():
@@ -189,11 +302,12 @@ def merge_hybrid(phrases: Sequence[Segment], words: Sequence[TextWord]) -> Hybri
             matched += a1 - a0
             placed.extend((diar[a0 + k][0], words[b0 + k]) for k in range(b1 - b0))
         elif tag == "replace":
-            # El tramo que cambió va a las frases del tramo equivalente del
-            # diarize; si el texto trae más palabras, las de sobra a la última.
-            matched += min(a1 - a0, b1 - b0)
-            last = a1 - a0 - 1
-            placed.extend((diar[a0 + min(k, last)][0], words[b0 + k]) for k in range(b1 - b0))
+            inside, pairs, kept = _place_replace(
+                diar, words, diar_keys, text_keys, (a0, a1, b0, b1)
+            )
+            placed.extend(inside)
+            matched += pairs
+            orphans += kept
         elif tag == "insert":
             placed.extend((None, words[b0 + k]) for k in range(b1 - b0))
         elif a1 - a0 >= ORPHAN_MIN_WORDS:

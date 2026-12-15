@@ -410,10 +410,26 @@ export function engineLabel(engine: string): string {
   if (value === '') return '';
   if (value.startsWith(EXTRACTIVE_ENGINE)) return AUDIO_TEXTS.engineNoAi;
   const slash = value.indexOf('/');
-  const provider = slash < 0 ? value : value.slice(0, slash);
-  const name = ENGINE_NAMES[provider.toLowerCase()] ?? provider;
+  const name = engineProvider(value);
   const model = slash < 0 ? '' : value.slice(slash + 1).replaceAll('+', ' + ');
   return model === '' ? name : `${name} (${model})`;
+}
+
+/**
+ * Solo quién transcribe o analiza («OpenAI», «Whisper local»), sin el modelo:
+ * lo que se lee en un aviso o una pregunta. El modelo completo va en «Datos»
+ * (`engineLabel`).
+ *
+ * @param engine El motor como lo guarda el servidor (`proveedor/modelo`).
+ * @returns El nombre del proveedor, o vacío si no se sabe.
+ */
+export function engineProvider(engine: string): string {
+  const value = engine.trim();
+  if (value === '') return '';
+  if (value.startsWith(EXTRACTIVE_ENGINE)) return AUDIO_TEXTS.engineNoAi;
+  const slash = value.indexOf('/');
+  const provider = slash < 0 ? value : value.slice(0, slash);
+  return ENGINE_NAMES[provider.toLowerCase()] ?? provider;
 }
 
 /**

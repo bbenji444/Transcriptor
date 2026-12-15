@@ -553,6 +553,9 @@ class AudioLimitsOut(_CamelModel):
     retention_days: int
     extensions: list[str]
     engine: str
+    separates_speakers: bool = Field(
+        description="Si el motor de hoy separa hablantes (Whisper y el de prueba no)."
+    )
 
 
 class AudioUpdateIn(_CamelModel):
@@ -591,6 +594,7 @@ async def audio_limits(user: CurrentUser, manage: Manage) -> AudioLimitsOut:
         retention_days=manage.settings.retention_days,
         extensions=sorted(AUDIO_TYPES),
         engine=manage.settings.engine,
+        separates_speakers=manage.settings.separates_speakers,
     )
 
 

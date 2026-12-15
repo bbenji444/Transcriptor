@@ -1663,8 +1663,14 @@ button.tr-dict-topic:focus-visible,
   margin-top: 6px;
 }
 
-/* 3.1 Etapas con nombre: una rayita y su nombre por paso; la que va corre. */
+/* 3.1 Etapas con nombre: una rayita y su nombre por paso; la que va corre.
+   Encima del área que abre el renglón (.tr-q-open::after), como
+   .tr-q-accion: si no, el puntero nunca llega a cada paso y su título
+   («Separando a quién habla»…) no aparece. Esa franja ya no abre el
+   resultado; el nombre y la línea de estado, sí. */
 .tr-steps {
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
@@ -1791,7 +1797,7 @@ button.tr-dict-topic:focus-visible,
     grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
   }
 }
-.tr-tema h3 {
+.tr-tema h4 {
   margin: 4px 0 0;
   color: var(--hud-ink);
   font: 400 1rem/1.35 var(--font-display);
@@ -1799,7 +1805,7 @@ button.tr-dict-topic:focus-visible,
   text-shadow: none;
   overflow-wrap: anywhere;
 }
-.tr-tema h3.tr-tema-largo {
+.tr-tema h4.tr-tema-largo {
   font: 500 1rem/1.4 var(--font-sans);
   letter-spacing: 0.2px;
 }
@@ -1861,11 +1867,20 @@ button.tr-dict-topic:focus-visible,
   border-color: var(--hud-cyan);
   color: var(--hud-ink);
 }
+/* En el celular todo lo que se toca mide 44 px (secciones-celular.css); esa
+   hoja solo alcanza a los botones del HUD, y las menciones (lugares, horas
+   y el tiempo de una clave) quedaban en unos 23 px, pegadas entre sí. */
+@media (max-width: 767px) {
+  .seccion-tactil .tr-mencion {
+    min-height: var(--seccion-toque);
+    padding-inline: 10px;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .tr-tema {
     animation: tr-tema-in 0.55s var(--hud-ease) 0.15s both;
   }
-  .tr-tema h3 {
+  .tr-tema h4 {
     animation: hud-rise 0.5s var(--hud-ease) 0.35s both;
   }
   .tr-tema-side > * {

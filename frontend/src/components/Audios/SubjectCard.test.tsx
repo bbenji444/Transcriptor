@@ -52,7 +52,8 @@ function renderCard(insight: AiInsight = INSIGHT, onJump = vi.fn()) {
 describe('SubjectCard', () => {
   it('el título corto va con la letra de los títulos', () => {
     renderCard();
-    const title = screen.getByRole('heading', { name: 'Entrega del jueves' });
+    // Un nivel abajo del nombre del audio (h3 en AudioView): es una sección suya.
+    const title = screen.getByRole('heading', { level: 4, name: 'Entrega del jueves' });
     expect(title.className).not.toContain('tr-tema-largo');
     expect(screen.getByRole('region', { name: 'Entrega del jueves' })).toBeTruthy();
     expect(screen.getByText('Acuerdan una entrega en la central.')).toBeTruthy();
@@ -89,7 +90,7 @@ describe('SubjectCard', () => {
       'Hablan de una entrega en clave. · Es aparte del nivel del diccionario.',
     );
     expect(
-      screen.getByText(/Análisis por IA \(OpenAI \(gpt-6-luna\)\) · revísalo contra el audio/),
+      screen.getByText(/Análisis por IA: OpenAI \(gpt-6-luna\) · revísalo contra el audio/),
     ).toBeTruthy();
   });
 
@@ -104,6 +105,9 @@ describe('SubjectCard', () => {
     expect(alias.getAttribute('title')).toBe(
       'Apodo dudoso: puede ser un error de la transcripción.',
     );
+    // El title no lo lee un lector de pantalla: lo dice también en texto oculto.
+    expect(alias.nextElementSibling?.className).toBe('sr-only');
+    expect(alias.nextElementSibling?.textContent).toBe(' (apodo dudoso)');
   });
 
   it('dice cuántos datos se descartaron, y nada si no hubo', () => {

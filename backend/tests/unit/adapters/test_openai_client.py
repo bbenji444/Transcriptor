@@ -177,16 +177,24 @@ async def test_se_rinde_tras_los_intentos() -> None:
     assert len(seen) == 4
 
 
-async def test_no_reintenta_falta_de_saldo() -> None:
-    handler, seen = replies(httpx2.Response(429, json=recorded("error-429-quota.json")))
+@pytest.mark.parametrize(
+    "body",
+    [
+        recorded("error-429-quota.json"),
+        # Sin saldo prepagado (A11): basta con que lo diga el «code»…
+        {"error": {"type": "invalid_request_error", "code": "credit_balance_exhausted"}},
+        # …o solo el «type».
+        {"error": {"type": "insufficient_quota", "code": None}},
+    ],
+    ids=["grabado", "credit_balance_exhausted", "solo-type"],
+)
+async def test_no_reintenta_falta_de_saldo(body: dict[str, Any]) -> None:
+    handler, seen = replies(httpx2.Response(429, json=body))
 
     with pytest.raises(OpenAIError) as caught:
         await api(handler).post_json("/v1/responses", {}, timeout=5)
 
-    assert (caught.value.failure, caught.value.code) == (
-        OpenAIFailure.NO_CREDIT,
-        "insufficient_quota",
-    )
+    assert caught.value.failure is OpenAIFailure.NO_CREDIT
     assert not caught.value.retryable
     assert len(seen) == 1
 
@@ -270,6 +278,14 @@ async def test_respeta_el_tope_de_simultaneas() -> None:
     await asyncio.gather(*(client.post_json("/v1/responses", {}, timeout=5) for _ in range(6)))
 
     assert most == 2
+
+
+def test_la_llave_no_sale_en_el_repr_de_las_opciones() -> None:
+    options = OpenAIOptions("sk-prueba-inventada")
+
+    assert "sk-prueba" not in repr(options)
+    assert "sk-prueba" not in f"{options}"
+    assert "openai.com" in repr(options)
 
 
 async def test_error_no_trae_mensaje_ni_llave(caplog: pytest.LogCaptureFixture) -> None:
