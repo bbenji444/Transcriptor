@@ -240,6 +240,8 @@ interface SegmentRowProps {
   onEdit: (index: number) => void;
   onEditDone: (index: number, saved: boolean) => void;
   onCorrected: (position: number) => void;
+  /** Al restaurar el original: el foco regresa a su lápiz. */
+  onRestored: (position: number) => void;
 }
 
 /** Un renglón del texto. Memo: mientras suena solo se redibujan los que cambian de marca. */
@@ -262,6 +264,7 @@ const SegmentRow = memo(function SegmentRow({
   onEdit,
   onEditDone,
   onCorrected,
+  onRestored,
 }: SegmentRowProps) {
   const time = formatSeconds(segment.start);
   // El bloque del original lo abren la etiqueta y «Ver original».
@@ -351,9 +354,7 @@ const SegmentRow = memo(function SegmentRow({
                 profiles={profiles}
                 panel={original}
                 restore={
-                  correctable
-                    ? { audioId, position: index, lockedReason, onRestored: onCorrected }
-                    : null
+                  correctable ? { audioId, position: index, lockedReason, onRestored } : null
                 }
               />
             </div>
@@ -474,6 +475,8 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
   const [editing, setEditing] = useState<number | null>(null);
   const [justSaved, setJustSaved] = useState<number | null>(null);
   const returnFocus = useRef<number | null>(null);
+  // Cambia para volver a poner el foco aunque no cambie `editing` (al restaurar).
+  const [focusTick, setFocusTick] = useState(0);
   const speakers = useMemo(() => allowedSpeakers(segments), [segments]);
   const lockedReason = correction?.lockedReason ?? null;
   const onCorrected = correction?.onCorrected;
@@ -493,14 +496,26 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     },
     [onCorrected],
   );
+  // Al restaurar, «Restaurar original» desaparece con el foco adentro: el
+  // foco regresa al lápiz del renglón (como al guardar o cancelar) y el
+  // renglón lleva la marca de recién guardado.
+  const restored = useCallback(
+    (position: number) => {
+      onCorrected?.(position);
+      returnFocus.current = position;
+      setJustSaved(position);
+      setFocusTick((tick) => tick + 1);
+    },
+    [onCorrected],
+  );
 
-  // Al terminar de corregir, el foco regresa al lápiz de ese renglón.
+  // Al terminar de corregir o al restaurar, el foco regresa al lápiz de ese renglón.
   useEffect(() => {
     if (editing !== null || returnFocus.current === null) return;
     const row = list.current?.children[returnFocus.current];
     returnFocus.current = null;
     if (row instanceof HTMLElement) row.querySelector<HTMLElement>('.tr-seg-lapiz')?.focus();
-  }, [editing]);
+  }, [editing, focusTick]);
 
   // La marca de «recién guardado» se quita sola.
   useEffect(() => {
@@ -821,6 +836,7 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
               onEdit={startEdit}
               onEditDone={endEdit}
               onCorrected={corrected}
+              onRestored={restored}
             />
           ))}
         </ol>

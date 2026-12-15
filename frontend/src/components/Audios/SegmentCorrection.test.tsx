@@ -594,6 +594,21 @@ describe('restaurar el original', () => {
     expect(correction.onCorrected).toHaveBeenCalledWith(1);
   });
 
+  it('al restaurar, el foco regresa al lápiz de ese renglón', async () => {
+    fakeServer([FIRST, EDITED]);
+    await renderHarness(options());
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Restaurar original del renglón del minuto 0:02' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, restaurar' }));
+    await waitFor(() => {
+      expect(within(row(1)).queryByText('Corregido a mano')).toBeNull();
+    });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(pencil('0:02'));
+    });
+  });
+
   it('apagado dice por qué y no pregunta', async () => {
     fakeServer([FIRST, EDITED]);
     await renderHarness(options('Se está volviendo a transcribir: se corrige cuando termine.'));
