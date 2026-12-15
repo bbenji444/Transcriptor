@@ -121,8 +121,8 @@
     {% if view.has_insight %}
     <section class="tr-tema t-{{ view.category_color }}" aria-labelledby="{{ view.anchor }}-tema">
       <div class="tr-tema-main">
-        <p class="hud-kicker">Tema de la conversación <span class="tr-ia" title="Lo hizo una IA a partir del texto. Revísalo contra el audio.">IA</span></p>
-        <h3 id="{{ view.anchor }}-tema"{% if view.subject_title | length > 48 %} class="tr-tema-largo"{% endif %}>{{ view.subject_title or "La IA no pudo decir de qué trata esta conversación." }}</h3>
+        <p class="hud-kicker">Tema de la conversación</p>
+        <h3 id="{{ view.anchor }}-tema"{% if view.subject_title | length > 48 %} class="tr-tema-largo"{% endif %}>{{ view.subject_title or "No se pudo decir de qué trata esta conversación." }}</h3>
         {% if view.subject_description %}<p>{{ view.subject_description }}</p>{% endif %}
         {% for label, items in (("Lugares", view.places), ("Fechas y horas", view.times)) if items %}
         <p class="tr-tema-menciones"><span class="muted">{{ label }}:</span> {% for item in items %}<button type="button" class="tr-mencion" data-goto="{{ view.anchor }}-l{{ item.line }}">{{ item.text }}</button>{% endfor %}</p>
@@ -139,8 +139,8 @@
         </ul>
         {% endif %}
       </div>
-      {% if view.ai_level_reason %}<p class="tr-tema-pie">Valoración de la IA: {{ view.ai_level_reason }}</p>{% endif %}
-      <p class="tr-tema-pie">Análisis por IA: {{ view.insight_engine }} · revísalo contra el audio{% if view.discarded %} · {{ view.discarded | discarded }}{% endif %}</p>
+      {% if view.ai_level_reason %}<p class="tr-tema-pie">Motivo de la valoración: {{ view.ai_level_reason }}</p>{% endif %}
+      <p class="tr-tema-pie">Revísalo contra el audio.</p>
     </section>
     {% endif %}
     <div class="tr-body">
@@ -177,7 +177,7 @@
             <p>{% for piece in line.pieces %}{% if piece.doubt %}<span class="tr-duda" title="Palabra dudosa">{% endif %}{% if piece.finding %}<span class="tr-mark t-{{ piece.finding.color | topic_color }}" data-topic="{{ piece.finding.topic_name }}" data-clave="{{ piece.finding.term }}{% if piece.finding.meaning %} = {{ piece.finding.meaning }}{% endif %} · {{ piece.finding.topic_name }}">{{ piece.text }}</span>{% else %}{{ piece.text }}{% endif %}{% if piece.doubt %}</span>{% endif %}{% endfor %}</p>
           </div>
         {% else %}
-          <p class="empty">El motor no encontró habla en este audio.</p>
+          <p class="empty">No se encontró habla en este audio.</p>
         {% endfor %}
         </div>
       </div>
@@ -224,9 +224,9 @@
         </div>
         {% if view.has_insight %}
         <div class="tr-side-block">
-          <div class="hud-kicker">Temas para la fiscalía <span class="tr-ia" title="Lo hizo una IA a partir del texto. Revísalo contra el audio.">IA</span></div>
+          <div class="hud-kicker">Temas para la fiscalía</div>
           {% if view.ai_topics %}
-          <ul class="tr-ai-temas tr-finds" aria-label="Temas que detectó la IA (toca uno para ir a ese momento)">
+          <ul class="tr-ai-temas tr-finds" aria-label="Temas para la fiscalía (toca uno para ir a ese momento)">
           {% for row in view.ai_topics %}
             <li><button type="button" class="tr-find tr-ai-tema t-{{ row.color }}" data-goto="{{ view.anchor }}-l{{ row.line }}" aria-label="Ir a «{{ row.term }}» en {{ row.time }}">
               <span class="color-3d"></span>
@@ -237,13 +237,13 @@
           {% endfor %}
           </ul>
           {% else %}
-          <p class="tr-summary-note">La IA no encontró nada de interés para la fiscalía.</p>
+          <p class="tr-summary-note">No se encontró nada de interés para la fiscalía.</p>
           {% endif %}
         </div>
         {% if view.suggestions %}
         <div class="tr-side-block">
-          <div class="hud-kicker">Posibles claves <span class="tr-ia" title="Lo hizo una IA a partir del texto. Revísalo contra el audio.">IA</span></div>
-          <p class="tr-summary-note">La IA cree que están en clave y no están en el diccionario. Nadie las ha revisado.</p>
+          <div class="hud-kicker">Posibles claves</div>
+          <p class="tr-summary-note">Posibles claves que no están en el diccionario. Nadie las ha revisado.</p>
           <ul class="tr-sugerencias">
           {% for row in view.suggestions %}
             <li class="tr-sugerencia">
@@ -259,7 +259,7 @@
           <div class="hud-kicker">Resumen</div>
           {% if analysis and analysis.summary %}
           <p class="tr-summary">{{ analysis.summary }}</p>
-          <p class="tr-summary-note">{% if view.summary_ai %}Resumen hecho por IA. Revísalo contra el audio. · {% endif %}Motor: {{ view.summary_engine }}</p>
+          {% if view.summary_note %}<p class="tr-summary-note">{{ view.summary_note }}</p>{% endif %}
           {% else %}
           <p class="muted">Este audio no tiene resumen{% if not analysis %}: todavía no se analiza{% endif %}.</p>
           {% endif %}
@@ -279,13 +279,12 @@
   <section class="hud-panel tr-closing">
     <div class="hud-section-title">Cómo leer este reporte</div>
     <ul>
-      <li>La transcripción la hizo un motor automático; los nombres, cifras y palabras dudosas se confirman escuchando el audio.</li>
+      <li>Los nombres, cifras y palabras dudosas se confirman escuchando el audio.</li>
       <li>Las palabras resaltadas son las del diccionario de temas y claves del equipo, con el color de su tema; al pasar el ratón dicen qué significan. Los botones de cada tema las prenden o apagan, y «Buscar en el texto» deja solo los renglones que lo dicen.</li>
       <li>El nivel de interés va de 0 a 100: sube con cada palabra distinta del diccionario y un poco menos con las que se repiten. Alto desde 70, medio desde 40.</li>
-      <li>El resumen extractivo junta las frases con más hallazgos; el que hace una IA se revisa contra el audio antes de usarlo.</li>
-      <li>Lo marcado con «IA» (tema, papeles, temas para la fiscalía y posibles claves) lo propone una IA a partir del texto. Cada cita se buscó en la transcripción y lo que no estaba se descartó; aun así, se revisa contra el audio. La valoración de la IA va aparte del nivel del diccionario.</li>
-      <li>Los renglones con la marca «corregido a mano» los corrigió una persona del equipo; al pasar el ratón dice quién y cuándo. El texto es el corregido y el original de la máquina se conserva en el sistema.</li>
-      <li>Cada hablante tiene su color; las palabras con subrayado punteado son las que el motor escribió con poca seguridad.</li>
+      <li>El resumen breve junta las frases con más hallazgos. El resumen, el tema de la conversación, los papeles, los temas para la fiscalía y las posibles claves se revisan contra el audio antes de usarlos; la valoración va aparte del nivel del diccionario.</li>
+      <li>Los renglones con la marca «corregido a mano» los corrigió una persona del equipo; al pasar el ratón dice quién y cuándo. El texto es el corregido y el original se conserva en el sistema.</li>
+      <li>Cada hablante tiene su color; las palabras con subrayado punteado son dudosas: revísalas en el audio.</li>
       <li>Este archivo no se conecta a internet. El audio no viene adentro: se escucha en el transcriptor mientras se guarde (90 días).</li>
     </ul>
   </section>

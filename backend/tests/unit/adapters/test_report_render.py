@@ -32,10 +32,8 @@ from app.adapters.reports.labels import (
     SPEAKER_COLORS,
     category_name,
     clock_text,
-    discarded_text,
     edited_by_text,
     edited_note,
-    engine_name,
     interest_text,
     language_name,
     mexico_datetime,
@@ -45,9 +43,16 @@ from app.adapters.reports.labels import (
     speaker_color,
     speaker_title,
     stale_note,
-    summary_by_ai,
+    summary_note,
 )
-from app.adapters.reports.render import WEB_STYLESHEET, ReportRenderer, csp_hash, inline_safe
+from app.adapters.reports.render import (
+    WEB_SCRIPT,
+    WEB_STYLESHEET,
+    ReportRenderer,
+    csp_hash,
+    inline_safe,
+    strip_comments,
+)
 from app.adapters.reports.view import audio_view, case_topics, gauge_svg
 from app.application.use_cases.analysis import FALLBACK_SUFFIX
 from app.domain.analysis import InterestLabel
@@ -71,7 +76,7 @@ def renderer() -> ReportRenderer:
 
 
 def _body(markup: str) -> str:
-    """Lo que va después de la hoja de estilo (sus comentarios nombran los bloques)."""
+    """Lo que va después de la hoja de estilo (sus reglas nombran los bloques)."""
     return markup.split("</style>", 1)[1]
 
 
@@ -98,9 +103,8 @@ def test_el_pdf_resalta_cada_palabra_con_el_color_de_su_tema(renderer: ReportRen
     assert '<span class="mark t-amber">casa de seguridad</span>' in markup
     assert "Hablante A" in markup
     assert "Hablante B" in markup
-    # El resumen extractivo no lleva la nota de la IA.
-    assert "Resumen hecho por IA" not in markup
-    assert "Extractivo (sin IA)" in markup
+    # El resumen breve lo dice, sin decir con qué se hizo.
+    assert "Resumen breve: las frases con más hallazgos." in markup
 
 
 def test_el_pdf_de_una_carpeta_lista_todos_y_dibuja_los_que_tienen_texto(
@@ -117,9 +121,11 @@ def test_el_pdf_de_una_carpeta_lista_todos_y_dibuja_los_que_tienen_texto(
     assert _pdf_text(renderer.pdf(case_report())).count("Extorsión y secuestro") >= 1
 
 
-def test_resumen_de_respaldo_no_dice_ia(renderer: ReportRenderer) -> None:
+def test_resumen_de_respaldo_no_dice_con_que_se_hizo(renderer: ReportRenderer) -> None:
     # Si la IA no respondió, el resumen es el extractivo con la nota del
-    # respaldo en su motor; antes se anunciaba como «hecho por IA» (A14-1).
+    # respaldo en su motor; antes se anunciaba como «hecho por IA» (A14-1)
+    # y después decía su motor. Ahora es el resumen breve, sin «IA» ni motor
+    # (regla de Benji, 11-12/12/2026).
     found = detail()
     assert found.analysis is not None
     fallback = replace(
@@ -130,9 +136,10 @@ def test_resumen_de_respaldo_no_dice_ia(renderer: ReportRenderer) -> None:
         renderer.pdf_markup(audio_report(fallback)),
         renderer.html(audio_report(fallback)),
     ):
-        assert "Resumen hecho por IA" not in page
-        assert "sin IA: el motor no respondió" in page
-    assert not summary_by_ai("extractivo" + FALLBACK_SUFFIX)
+        assert "Resumen breve: las frases con más hallazgos." in page
+        assert "sin IA" not in page
+        assert "no respondió" not in page
+    assert summary_note("extractivo" + FALLBACK_SUFFIX) == summary_note("extractivo")
 
 
 def test_un_audio_sin_analisis_lo_dice(renderer: ReportRenderer) -> None:
@@ -184,6 +191,25 @@ def test_el_script_no_puede_cerrar_su_etiqueta() -> None:
         inline_safe("x = '</script>'")
 
 
+def test_el_html_va_sin_los_comentarios_de_su_hoja_y_su_script(renderer: ReportRenderer) -> None:
+    # Los comentarios son para quien programa y pueden decir cómo se hizo
+    # algo (regla de Benji, 11-12/12/2026).
+    code = "/* bloque\n   de dos */\n.a { color: red; }\n  // renglón\nlet b = 1; // se queda\n"
+    assert strip_comments(code) == "\n.a { color: red; }\nlet b = 1; // se queda\n"
+    assert "/*" in WEB_STYLESHEET.read_text(encoding="utf-8")
+    assert "// " in WEB_SCRIPT.read_text(encoding="utf-8")
+
+    page = renderer.html(audio_report())
+    style = page.split("<style>", 1)[1].split("</style>", 1)[0]
+    script = page.split("<script>", 1)[1].split("</script>", 1)[0]
+    assert "/*" not in style
+    assert "/*" not in script
+    assert not re.search(r"^\s*//", script, re.MULTILINE)
+    # El script sigue entero: la huella de la política es la del que va.
+    assert "(function () {" in script
+    assert f"script-src '{csp_hash(script)}'" in page
+
+
 def test_el_medidor_del_nivel() -> None:
     empty = gauge_svg(0, "#ff3333", "#000000")
     full = gauge_svg(100, "#ff3333", "#000000")
@@ -209,7 +235,15 @@ def test_la_vista_del_audio() -> None:
         ("00:05", "Hablante B"),
     ]
     assert [line.marked for line in view.lines] == [True, True]
-    assert ("Motor", "Whisper local (large-v3)") in view.meta
+    # Sin el motor: no dice con qué se transcribió.
+    assert [label for label, _ in view.meta] == [
+        "Subido",
+        "Por",
+        "Duración",
+        "Hablantes",
+        "Idioma",
+        "Archivo",
+    ]
 
 
 def test_los_temas_de_la_carpeta() -> None:
@@ -232,10 +266,9 @@ def test_las_palabras_del_reporte() -> None:
     assert interest_text(0, InterestLabel.NONE) == "Sin hallazgos"
     assert interest_text(None, None) == "Sin análisis"
     assert (language_name("es"), language_name("xx")) == ("Español", "xx")
-    assert engine_name("claude/claude-sonnet-5-5") == "Claude (claude-sonnet-5-5)"
-    assert (engine_name("extractivo"), engine_name("")) == ("Extractivo (sin IA)", "—")
-    assert summary_by_ai("ollama/qwen2.5:3b")
-    assert not summary_by_ai("extractivo")
+    assert summary_note("claude/claude-sonnet-5-5") == "Revísalo contra el audio."
+    assert summary_note("extractivo") == "Resumen breve: las frases con más hallazgos."
+    assert summary_note("") == ""
 
 
 def test_pdf_lleva_tema_hablantes_temas_ia_y_claves(renderer: ReportRenderer) -> None:
@@ -243,22 +276,21 @@ def test_pdf_lleva_tema_hablantes_temas_ia_y_claves(renderer: ReportRenderer) ->
 
     assert '<div class="keep tema t-amber">' in markup
     assert "Cobro de cuota por una entrega" in markup
-    assert "IA: Alto" in markup
-    # Sin paréntesis dobles: el motor ya trae su modelo entre paréntesis.
-    assert "Análisis hecho por IA: OpenAI (gpt-6-luna). Revísalo" in markup
-    assert "Se descartaron 2 datos de la IA que no estaban en el texto." in markup
+    assert "<b>Valoración: Alto</b>. Habla de cobrar una cuota." in markup
+    assert '<p class="summary-note">Revísalo contra el audio.</p>' in markup
+    assert "descart" not in _body(markup)
     assert "<b>Lugares:</b> la casa de seguridad (00:04)" in markup
     assert "Nivel calculado con el diccionario" in markup
     # Hablantes: A con su papel y apodo dudoso; B sin perfil.
     assert "A · Quien llama" in markup
     assert '«Chuy» <span class="muted">(dudoso)</span>' in markup
     assert f'<span class="voz" style="background: {SPEAKER_COLORS[1]}"></span>B' in markup
-    assert "Temas para la fiscalía (IA)" in markup
+    assert '<h2 class="block-title">Temas para la fiscalía</h2>' in markup
     assert 'class="cita">«Mañana pagas la cuota.»</td>' in markup
-    assert "Posibles claves (sugerencias de la IA)" in markup
+    assert '<h2 class="block-title">Posibles claves</h2>' in markup
     assert '<td class="suggestion">el pollo</td>' in markup
     assert '<span class="duda">Sí</span>' in markup
-    assert "Subrayado punteado: palabra dudosa según el motor." in markup
+    assert "Subrayado punteado: palabra dudosa; revísala en el audio." in markup
     text = _pdf_text(renderer.pdf(audio_report(with_insight())))
     assert "Cobro de cuota por una entrega" in text
     assert "TEMAS PARA LA FISCALÍA" in text.upper()
@@ -279,8 +311,10 @@ def test_html_lleva_banda_de_tema_y_leyenda(renderer: ReportRenderer) -> None:
     assert '<span class="tr-conf" data-level="high"' in page
     assert '<q class="tr-cita">Mañana pagas la cuota.</q>' in page
     assert '<li class="tr-sugerencia">' in page
-    assert "Se descartaron 2 datos" in page
-    assert "Análisis por IA: OpenAI (gpt-6-luna) · revísalo contra el audio" in page
+    assert "descart" not in _body(page)
+    assert '<p class="tr-tema-pie">Revísalo contra el audio.</p>' in page
+    assert '<p class="tr-tema-pie">Motivo de la valoración: Habla de cobrar una cuota.' in page
+    assert 'aria-label="Temas para la fiscalía (toca uno para ir a ese momento)"' in page
     # La carpeta muestra el tema en su tabla de audios.
     found = with_insight()
     folder = replace(case_report(), audios=(found,), total_audios=1)
@@ -309,7 +343,7 @@ def test_la_vista_con_la_ia() -> None:
 
     assert view.has_insight
     assert (view.category_name, view.category_color) == ("Extorsión y secuestro", "amber")
-    assert (view.ai_level_text, view.ai_level_color) == ("IA: Alto", "red")
+    assert (view.ai_level_text, view.ai_level_color) == ("Valoración: Alto", "red")
     assert [(s.title, s.role, s.alias, s.alias_doubtful) for s in view.speakers] == [
         ("A · Quien llama", "Quien llama", "Chuy", True),
         ("Hablante B", "", "", False),
@@ -320,7 +354,7 @@ def test_la_vista_con_la_ia() -> None:
     ]
     assert [m.text for m in view.places] == ["la casa de seguridad (00:04)"]
     assert [line.doubtful for line in view.lines] == [False, True]
-    assert view.insight_engine == "OpenAI (gpt-6-luna)"
+    assert view.summary_note == "Revísalo contra el audio."
 
 
 def _same_voice() -> AudioDetail:
@@ -368,9 +402,6 @@ def test_pdf_y_html_dicen_si_una_voz_es_la_misma_que_otra(renderer: ReportRender
 
 
 def test_las_palabras_de_la_ia() -> None:
-    assert engine_name("openai/gpt-transcribe+gpt-4o-transcribe-diarize") == (
-        "OpenAI (gpt-transcribe + gpt-4o-transcribe-diarize)"
-    )
     caller = SpeakerProfile("A", SpeakerRole.CALLER, "", None, Confidence.HIGH, None)
     unknown = SpeakerProfile("B", SpeakerRole.UNKNOWN, "", None, Confidence.HIGH, None)
     assert speaker_title("A", caller) == "A · Quien llama"
@@ -383,8 +414,6 @@ def test_las_palabras_de_la_ia() -> None:
     assert category_name(CrimeCategory.NONE) == "Sin relación con delitos"
     # Math.round sube los medios: 0.125 da 13 %, no 12 %.
     assert (percent_text(0.125), percent_text(1.7), percent_text(-1)) == ("13 %", "100 %", "0 %")
-    assert discarded_text(1) == "Se descartó 1 dato de la IA que no estaba en el texto."
-    assert discarded_text(3) == "Se descartaron 3 datos de la IA que no estaban en el texto."
     # Como INSIGHT_TEXTS.sameAs de la pantalla.
     assert same_voice_text("A") == "posiblemente la misma voz que A"
 
@@ -405,7 +434,7 @@ def test_la_vista_marca_el_renglon_corregido() -> None:
         (True, "Por Luis Gómez el 09/12/2026 14:30"),
     ]
     assert view.edited_note == (
-        "1 renglón corregido a mano; el texto original de la máquina se conserva en el sistema."
+        "1 renglón corregido a mano; el texto original se conserva en el sistema."
     )
     assert audio_view(detail()).edited_note == ""
 
@@ -468,7 +497,7 @@ def test_las_palabras_de_la_correccion() -> None:
     assert edited_by_text("", WHEN) == "Por — el 09/12/2026 14:30"
     assert edited_note(1).startswith("1 renglón corregido a mano; ")
     assert edited_note(3) == (
-        "3 renglones corregidos a mano; el texto original de la máquina se conserva en el sistema."
+        "3 renglones corregidos a mano; el texto original se conserva en el sistema."
     )
 
 
@@ -499,7 +528,7 @@ def test_la_vista_no_marca_lo_viejo_de_un_renglon_que_cambio_despues_del_analisi
     assert (view.ai_topics, view.suggestions) == ((), ())
     assert [place.line for place in view.places] == [1]
     assert view.stale_note == (
-        "1 renglón cambió después del último análisis; sus hallazgos y las citas de la IA "
+        "1 renglón cambió después del último análisis; sus hallazgos y sus citas "
         "no se marcan hasta que el análisis se rehaga."
     )
 

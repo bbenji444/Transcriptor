@@ -763,23 +763,10 @@ input {
   margin-bottom: 8px;
 }
 
-/* ------------------------------------------------- F7: hablantes, tema e IA
+/* ------------------------------------------------- F7: hablantes y tema
    Copiado de transcriptor.css («Pantallas de la F7») sin animaciones: es un
    documento. La banda del tema va dentro del panel del audio, entre su
    encabezado y su cuerpo, con el margen de los demás bloques. */
-
-/* La marca «IA». */
-.tr-ia {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 5px;
-  border: 1px solid rgb(0 210 255 / 0.35);
-  border-radius: 2px;
-  color: var(--hud-cyan);
-  font: 500 10.5px/1.5 var(--font-display);
-  letter-spacing: 1px;
-  vertical-align: 1px;
-}
 
 /* «Tema de la conversación». */
 .tr-tema {
@@ -938,7 +925,7 @@ button.tr-find:focus-visible,
   font-size: 0.72rem;
 }
 
-/* «posiblemente la misma voz que A» (la IA, 14/12/2026), igual que en la
+/* «posiblemente la misma voz que A» (14/12/2026), igual que en la
    pantalla: una nota mate, sin caja ni brillo. */
 .tr-voz-misma {
   color: var(--hud-muted);
@@ -946,7 +933,7 @@ button.tr-find:focus-visible,
   font-style: italic;
 }
 
-/* Palabras dudosas del motor. */
+/* Palabras dudosas. */
 .tr-duda {
   text-decoration: underline dotted color-mix(in srgb, var(--hud-amber) 75%, transparent);
   text-decoration-thickness: 1px;
@@ -954,7 +941,7 @@ button.tr-find:focus-visible,
   cursor: help;
 }
 
-/* Temas de la IA y posibles claves. */
+/* Temas para la fiscalía y posibles claves. */
 .tr-ai-temas,
 .tr-sugerencias {
   display: grid;

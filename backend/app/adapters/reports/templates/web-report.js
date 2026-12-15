@@ -9,9 +9,9 @@
  *   quién corrigió el renglón (F7, parte 2), que va escondido a la vista
  *   para el lector de pantalla;
  * - los botones de cada tema prenden o apagan sus palabras resaltadas;
- * - tocar un hallazgo (desde la F7 también un tema de la IA, una posible
- *   clave o un lugar u hora mencionados) lleva a su renglón y lo ilumina
- *   un momento.
+ * - tocar un hallazgo (desde la F7 también un tema para la fiscalía, una
+ *   posible clave o un lugar u hora mencionados) lleva a su renglón y lo
+ *   ilumina un momento.
  *
  * Solo lee y escribe texto (textContent) y clases: no arma HTML.
  */

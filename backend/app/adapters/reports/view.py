@@ -32,7 +32,6 @@ from app.adapters.reports.labels import (
     count_text,
     edited_by_text,
     edited_note,
-    engine_name,
     interest_text,
     language_name,
     mexico_datetime,
@@ -44,7 +43,7 @@ from app.adapters.reports.labels import (
     speakers_text,
     stale_note,
     status_name,
-    summary_by_ai,
+    summary_note,
 )
 from app.domain.alignment import speaking_shares
 from app.domain.analysis import FindingView, InterestLabel, TopicResult
@@ -280,8 +279,9 @@ class AudioView:
         level_note: «2 temas · 5 hallazgos».
         gauge_paper: El medidor para el PDF.
         gauge_screen: El medidor para el HTML.
-        summary_ai: Si el resumen lo hizo una IA (lleva la nota de revisarlo).
-        summary_engine: El motor del resumen, como se lee.
+        summary_note: La nota del resumen («Revísalo contra el audio.» o
+            «Resumen breve: …»), sin decir con qué se hizo; vacía sin
+            análisis.
         status: La etapa en palabras («Listo»).
         speakers: Todos los hablantes de la transcripción, con o sin papel (F7).
         has_insight: Si la IA analizó la llamada (F7; sin IA, lo que sigue
@@ -290,19 +290,17 @@ class AudioView:
         subject_description: Su explicación, o vacío.
         category_name: La categoría de la IA en palabras.
         category_color: Su color (clave de ``PALETTE``).
-        ai_level_text: La valoración de la IA («IA: Alto»).
+        ai_level_text: La valoración de la IA («Valoración: Alto»).
         ai_level_reason: Por qué.
         ai_level_color: El color de esa valoración (como el del nivel).
         ai_topics: Los temas para la fiscalía.
         suggestions: Las posibles claves que no están en el diccionario.
         places: Los lugares mencionados («la bodega (00:06)»).
         times: Las fechas y horas mencionadas.
-        insight_engine: El motor de la IA, como se lee.
-        discarded: Cuántos datos de la IA no estaban en el texto.
         edited_note: «2 renglones corregidos a mano; …», o vacío si ninguno
             (F7, parte 2).
         stale_note: «1 renglón cambió después del último análisis; …», o
-            vacío si ninguno: sus hallazgos y las citas de la IA no se
+            vacío si ninguno: sus hallazgos y sus citas no se
             marcan porque son del texto de antes.
     """
 
@@ -319,8 +317,7 @@ class AudioView:
     level_note: str
     gauge_paper: str
     gauge_screen: str
-    summary_ai: bool
-    summary_engine: str
+    summary_note: str
     status: str
     speakers: tuple[SpeakerView, ...] = ()
     has_insight: bool = False
@@ -335,8 +332,6 @@ class AudioView:
     suggestions: tuple[AiTopicRow, ...] = ()
     places: tuple[MentionView, ...] = ()
     times: tuple[MentionView, ...] = ()
-    insight_engine: str = ""
-    discarded: int = 0
     edited_note: str = ""
     stale_note: str = ""
 
@@ -354,7 +349,6 @@ def _meta(detail: AudioDetail) -> tuple[tuple[str, str], ...]:
         ("Duración", clock_text(audio.duration_seconds)),
         ("Hablantes", speakers_text(audio.speakers) if audio.speakers else "—"),
         ("Idioma", language_name(audio.language)),
-        ("Motor", engine_name(audio.engine)),
         ("Archivo", size_text(audio.size_bytes)),
     ]
     if audio.file_deleted_at is not None:
@@ -515,9 +509,7 @@ def _without_stale_speaker(
     return replace(profile, evidence=evidence, same_as=same_as)
 
 
-def _with_insight(
-    view: AudioView, insight: AiInsight | None, engine: str, speakers: _Speakers
-) -> AudioView:
+def _with_insight(view: AudioView, insight: AiInsight | None, speakers: _Speakers) -> AudioView:
     """Agrega lo de la IA a la vista (sin IA la deja igual: sus bloques no se dibujan)."""
     if insight is None:
         return view
@@ -528,15 +520,13 @@ def _with_insight(
         subject_description=insight.subject.description,
         category_name=category_name(insight.category),
         category_color=CATEGORY_COLORS[insight.category],
-        ai_level_text=f"IA: {INTEREST_NAMES[insight.ai_level]}",
+        ai_level_text=f"Valoración: {INTEREST_NAMES[insight.ai_level]}",
         ai_level_reason=insight.ai_level_reason,
         ai_level_color=LEVEL_COLORS[insight.ai_level],
         ai_topics=tuple(_topic_row(topic, speakers) for topic in insight.topics),
         suggestions=tuple(_topic_row(topic, speakers) for topic in insight.code_suggestions),
         places=_mentions(insight.places),
         times=_mentions(insight.times),
-        insight_engine=engine_name(engine),
-        discarded=insight.discarded,
     )
 
 
@@ -603,14 +593,13 @@ def audio_view(detail: AudioDetail) -> AudioView:
         level_note=note,
         gauge_paper=gauge_svg(level or 0, palette.paper, _TRACK_PAPER),
         gauge_screen=gauge_svg(level or 0, palette.screen, _TRACK_SCREEN),
-        summary_ai=bool(analysis and summary_by_ai(analysis.summary_engine)),
-        summary_engine=engine_name(analysis.summary_engine) if analysis else "—",
+        summary_note=summary_note(analysis.summary_engine) if analysis else "",
         status=status_name(detail.audio.status),
         speakers=speakers.views(),
         edited_note=edited_note(detail.edited_segments) if detail.edited_segments else "",
         stale_note=stale_note(len(stale)) if stale else "",
     )
-    return _with_insight(view, insight, analysis.summary_engine if analysis else "", speakers)
+    return _with_insight(view, insight, speakers)
 
 
 @dataclass(frozen=True, slots=True)

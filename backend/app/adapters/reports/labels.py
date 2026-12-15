@@ -8,6 +8,10 @@ textos de ``INSIGHT_TEXTS`` y los colores de ``ui/insight.ts`` y
 ``ui/audios.ts``. La corrección a mano (F7, parte 2): la marca de cada
 renglón corregido y la nota del encabezado.
 
+Ningún texto dice cómo ni con qué se hizo algo (regla de Benji,
+11-12/12/2026): sin «IA», proveedor, modelo ni «motor»; eso queda en los
+logs y en la bitácora de superusuarios.
+
 No hace: no decide qué va en el reporte ni lo dibuja.
 """
 
@@ -44,17 +48,6 @@ INTEREST_NAMES = {
 
 # Los idiomas que pueden salir del motor; el resto va con su código.
 _LANGUAGES = {"es": "Español", "en": "Inglés", "pt": "Portugués", "fr": "Francés"}
-
-# Los motores por su prefijo («whisper/large-v3»), con el nombre que se lee.
-_ENGINES = {
-    "whisper": "Whisper local",
-    "assemblyai": "AssemblyAI",
-    "elevenlabs": "ElevenLabs",
-    "fixture": "Respuesta grabada (pruebas)",
-    "claude": "Claude",
-    "ollama": "Ollama local",
-    "openai": "OpenAI",
-}
 
 # Las categorías de la IA, como ``INSIGHT_TEXTS.categories`` de la pantalla.
 CATEGORY_NAMES = {
@@ -252,20 +245,6 @@ def percent_text(share: float) -> str:
     return f"{math.floor(min(max(share, 0.0), 1.0) * _PERCENT + 0.5)} %"
 
 
-def discarded_text(count: int) -> str:
-    """Cuántos datos de la IA se descartaron, como ``INSIGHT_TEXTS.discarded``.
-
-    Args:
-        count: Cuántos (1 o más).
-
-    Returns:
-        «Se descartó 1 dato de la IA que no estaba en el texto.» o su plural.
-    """
-    if count == 1:
-        return "Se descartó 1 dato de la IA que no estaba en el texto."
-    return f"Se descartaron {count} datos de la IA que no estaban en el texto."
-
-
 def speakers_text(count: int) -> str:
     """«1 hablante» o «2 hablantes»."""
     return "1 hablante" if count == 1 else f"{count} hablantes"
@@ -276,40 +255,27 @@ def language_name(code: str) -> str:
     return _LANGUAGES.get(code, code or "—")
 
 
-def engine_name(engine: str) -> str:
-    """El motor como se lee: «Whisper local (large-v3)».
+def summary_note(engine: str) -> str:
+    """La nota del resumen, como ``summaryNote`` de la pantalla.
 
-    Los dos modelos del híbrido de OpenAI se separan con espacios:
-    «OpenAI (gpt-transcribe + gpt-4o-transcribe-diarize)».
-
-    Args:
-        engine: Como lo guarda la base («whisper/large-v3», «claude/…»).
-
-    Returns:
-        El nombre, con el modelo entre paréntesis si lo trae.
-    """
-    if not engine:
-        return "—"
-    if engine == _EXTRACTIVE:
-        return "Extractivo (sin IA)"
-    prefix, _, model = engine.partition("/")
-    name = _ENGINES.get(prefix, prefix)
-    model = model.replace("+", " + ")
-    return f"{name} ({model})" if model else name
-
-
-def summary_by_ai(engine: str) -> bool:
-    """Si el resumen lo hizo una IA y hay que revisarlo.
+    No dice con qué se hizo (regla de Benji, 11-12/12/2026): el resumen
+    breve dice que junta las frases con más hallazgos y el otro pide
+    revisarlo contra el audio.
 
     Args:
         engine: El motor del resumen como lo guarda la base («claude/…»,
             «extractivo» o el respaldo «extractivo (sin IA: …)»).
 
     Returns:
-        ``False`` si no hay motor o si es el extractivo, también cuando
-        quedó como respaldo porque la IA no respondió.
+        «Resumen breve: las frases con más hallazgos.» si es el extractivo
+        (también el de respaldo), «Revísalo contra el audio.» si no, o vacío
+        si no hay motor.
     """
-    return engine != "" and not engine.startswith(_EXTRACTIVE)
+    if not engine:
+        return ""
+    if engine.startswith(_EXTRACTIVE):
+        return "Resumen breve: las frases con más hallazgos."
+    return "Revísalo contra el audio."
 
 
 def edited_by_text(name: str, when: datetime) -> str:
@@ -332,11 +298,11 @@ def edited_note(count: int) -> str:
         count: Cuántos renglones (1 o más).
 
     Returns:
-        «2 renglones corregidos a mano; el texto original de la máquina se
-        conserva en el sistema.» o su singular.
+        «2 renglones corregidos a mano; el texto original se conserva en el
+        sistema.» o su singular.
     """
     lines = count_text(count, "renglón corregido", "renglones corregidos")
-    return f"{lines} a mano; el texto original de la máquina se conserva en el sistema."
+    return f"{lines} a mano; el texto original se conserva en el sistema."
 
 
 def stale_note(count: int) -> str:
@@ -346,16 +312,16 @@ def stale_note(count: int) -> str:
         count: Cuántos renglones (1 o más).
 
     Returns:
-        «1 renglón cambió después del último análisis; sus hallazgos y las
-        citas de la IA no se marcan hasta que el análisis se rehaga.» o su
-        plural.
+        «1 renglón cambió después del último análisis; sus hallazgos y sus
+        citas no se marcan hasta que el análisis se rehaga.» o su plural,
+        como ``ANALYSIS_TEXTS.staleNote`` de la pantalla.
     """
     if count == 1:
         lines = "1 renglón cambió"
     else:
         lines = f"{count_text(count, 'renglón', 'renglones')} cambiaron"
     return (
-        f"{lines} después del último análisis; sus hallazgos y las citas de la IA "
+        f"{lines} después del último análisis; sus hallazgos y sus citas "
         "no se marcan hasta que el análisis se rehaga."
     )
 

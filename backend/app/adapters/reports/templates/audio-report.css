@@ -582,22 +582,9 @@ td.term {
   color: var(--tema);
 }
 
-/* ------------------------------------------- F7: hablantes, tema e IA
+/* ------------------------------------------- F7: hablantes y tema
    Igual que la pantalla, en papel: sin animaciones, sin color-mix ni
    flex (WeasyPrint). */
-
-/* La marca «IA». */
-.ia {
-  display: inline-block;
-  margin-left: 3pt;
-  padding: 0 2.5pt;
-  border: 0.6pt solid var(--accent);
-  border-radius: var(--corner);
-  font: 700 5.8pt var(--title);
-  letter-spacing: 0.06em;
-  color: var(--accent);
-  vertical-align: 0.5pt;
-}
 
 /* «Tema de la conversación»: raya del color de la categoría. */
 .tema {
@@ -634,18 +621,18 @@ td.speaker-letter {
   white-space: nowrap;
 }
 
-/* Palabra dudosa según el motor. */
+/* Palabra dudosa. */
 .duda {
   text-decoration: underline dotted #b8864a;
 }
 
-/* La cita de la IA. */
+/* La cita del tema para la fiscalía. */
 .cita {
   font-style: italic;
   color: var(--muted);
 }
 
-/* El tema de la IA y su cita van juntos: sin raya entre los dos renglones. */
+/* El tema para la fiscalía y su cita van juntos: sin raya entre los dos renglones. */
 table.grid tr.topic-row td {
   padding-bottom: 1pt;
   border-bottom: 0;

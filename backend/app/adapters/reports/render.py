@@ -15,12 +15,14 @@ PDF con WeasyPrint sin acceso a internet. Lo que cambia es el contenido:
   en un solo archivo que se abre sin servidor y sin internet: las letras
   van en ``data:`` y su política de contenido no deja conectarse a nadie.
   El script solo filtra por tema, busca en el texto y salta al renglón de
-  un hallazgo, de un tema de la IA o de un lugar u hora mencionados.
+  un hallazgo, de un tema para la fiscalía o de un lugar u hora mencionados.
 
 Desde la F7, si la IA analizó la llamada, los dos llevan además el tema de
-la conversación, los temas para la fiscalía y las posibles claves, con la
-marca «IA»; y siempre, los hablantes (con su papel si la IA lo dijo, su color
-y cuánto hablan) y las palabras dudosas del motor subrayadas con puntos.
+la conversación, los temas para la fiscalía y las posibles claves; y
+siempre, los hablantes (con su papel si la IA lo dijo, su color y cuánto
+hablan) y las palabras dudosas subrayadas con puntos. Ninguno dice cómo ni
+con qué se hizo (regla de Benji, 11-12/12/2026): sin marca «IA», sin
+motor ni modelo, y el HTML va sin los comentarios de su hoja y su script.
 
 Lo único que entra a las plantillas sin escapar son los medidores (SVG con
 cifras y colores de ``view.PALETTE``), el CSS y el script del repositorio.
@@ -43,7 +45,6 @@ from app.adapters.reports.labels import (
     INTEREST_NAMES,
     clock_text,
     count_text,
-    discarded_text,
     mexico_datetime,
 )
 from app.adapters.reports.view import (
@@ -73,6 +74,10 @@ _ALLOWED_PROTOCOLS = frozenset({"file", "data"})
 _FONT_URL = re.compile(r'url\("([a-z0-9-]+\.woff2)"\)')
 # Lo que no puede aparecer dentro de un <script> o <style> en línea.
 _CLOSING_TAG = re.compile(r"</(script|style)", re.IGNORECASE)
+# Los comentarios de la hoja y del script del HTML: de bloque, y los
+# renglones que son todo comentario («// …»).
+_BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+_LINE_COMMENT = re.compile(r"^[ \t]*//[^\n]*\n?", re.MULTILINE)
 
 _CASE_STATUS = {CaseStatus.OPEN: "Abierta", CaseStatus.CLOSED: "Cerrada"}
 
@@ -118,6 +123,24 @@ def embed_fonts(css: str) -> str:
         return f'url("data:font/woff2;base64,{base64.b64encode(content).decode("ascii")}")'
 
     return _FONT_URL.sub(inline, css)
+
+
+def strip_comments(source: str) -> str:
+    """Quita los comentarios de la hoja o del script antes de pegarlos en el HTML.
+
+    Son para quien programa y pueden decir cómo se hizo algo; el archivo
+    que se entrega no los lleva (regla de Benji, 11-12/12/2026). La hoja y
+    el script del repositorio no traen «/*» ni «//» dentro de un texto: por
+    eso basta quitar los bloques y los renglones que son todo comentario
+    (un «//» a media línea se queda).
+
+    Args:
+        source: El CSS o el JavaScript del repositorio.
+
+    Returns:
+        El mismo código sin sus comentarios.
+    """
+    return _LINE_COMMENT.sub("", _BLOCK_COMMENT.sub("", source))
 
 
 def inline_safe(source: str) -> str:
@@ -169,14 +192,15 @@ class ReportRenderer:
                 "mx_datetime": mexico_datetime,
                 "clock": clock_text,
                 "count": count_text,
-                "discarded": discarded_text,
                 "topic_color": topic_color,
                 "svg": trusted_svg,
             }
         )
         self._pdf_css = PDF_STYLESHEET.read_text(encoding="utf-8")
-        self._web_css = inline_safe(embed_fonts(WEB_STYLESHEET.read_text(encoding="utf-8")))
-        self._web_script = inline_safe(WEB_SCRIPT.read_text(encoding="utf-8"))
+        self._web_css = inline_safe(
+            embed_fonts(strip_comments(WEB_STYLESHEET.read_text(encoding="utf-8")))
+        )
+        self._web_script = inline_safe(strip_comments(WEB_SCRIPT.read_text(encoding="utf-8")))
         self._icon = svg_uri(ORACULO_ICON)
 
     def _context(self, data: ReportData) -> dict[str, object]:
