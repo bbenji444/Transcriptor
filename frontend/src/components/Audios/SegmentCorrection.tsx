@@ -473,6 +473,14 @@ export function SegmentEditor({
         <div role="alert" className="tr-seg-choque">
           <p>{CORRECTION_TEXTS.conflict}</p>
           <blockquote>{conflict.text}</blockquote>
+          {/* El hablante no se ve en la cita: si también cambió, se dice. */}
+          {conflict.speaker !== null && conflict.speaker !== base.speaker && (
+            <p>
+              {CORRECTION_TEXTS.conflictSpeaker(
+                speakerTitle(conflict.speaker, profiles.get(conflict.speaker)),
+              )}
+            </p>
+          )}
           <div className="tr-seg-botones">
             <HudButton size="sm" disabled={pending} onClick={keepMine}>
               {CORRECTION_TEXTS.useMine}

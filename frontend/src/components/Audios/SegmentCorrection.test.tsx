@@ -512,24 +512,26 @@ describe('corregir el hablante', () => {
 });
 
 describe('alguien más lo cambió', () => {
-  function conflict() {
-    return Promise.resolve(
-      json(
-        {
-          error: {
-            code: 'segment_changed',
-            message: 'Alguien más cambió este renglón mientras lo editabas.',
-            details: { current_text: '¿Ya llegó el pollo, jefe?', current_speaker: 'B' },
+  /** El 409 del servidor: el renglón dice ahora otro texto, con `speaker`. */
+  function conflict(speaker = 'B') {
+    return () =>
+      Promise.resolve(
+        json(
+          {
+            error: {
+              code: 'segment_changed',
+              message: 'Alguien más cambió este renglón mientras lo editabas.',
+              details: { current_text: '¿Ya llegó el pollo, jefe?', current_speaker: speaker },
+            },
           },
-        },
-        409,
-      ),
-    );
+          409,
+        ),
+      );
   }
 
   it('dice lo que dice ahora; «Usar el mío» lo manda contra ese texto', async () => {
     const server = fakeServer();
-    server.replies.push(conflict);
+    server.replies.push(conflict());
     await renderHarness(options());
     fireEvent.click(pencil('0:02'));
     fireEvent.change(textField(), { target: { value: '¿Ya llegó el pollo?' } });
@@ -540,6 +542,8 @@ describe('alguien más lo cambió', () => {
       'Alguien más cambió este renglón mientras lo editabas. Esto es lo que dice ahora:',
     );
     expect(notice.textContent).toContain('¿Ya llegó el pollo, jefe?');
+    // El hablante no cambió: no se menciona.
+    expect(notice.textContent).not.toContain('Quién habla ahora');
     // Lo que escribió se queda.
     expect(textField().value).toBe('¿Ya llegó el pollo?');
 
@@ -554,9 +558,20 @@ describe('alguien más lo cambió', () => {
     });
   });
 
+  it('si la otra persona también cambió el hablante, el aviso lo dice', async () => {
+    const server = fakeServer();
+    server.replies.push(conflict('A'));
+    await renderHarness(options());
+    fireEvent.click(pencil('0:02'));
+    fireEvent.change(textField(), { target: { value: '¿Ya llegó el pollo?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    const notice = await screen.findByRole('alert');
+    expect(notice.textContent).toContain('Quién habla ahora: Hablante A.');
+  });
+
   it('con el aviso abierto, Ctrl+Enter usa el mío contra lo que dice ahora', async () => {
     const server = fakeServer();
-    server.replies.push(conflict);
+    server.replies.push(conflict());
     await renderHarness(options());
     fireEvent.click(pencil('0:02'));
     fireEvent.change(textField(), { target: { value: '¿Ya llegó el pollo?' } });
@@ -576,7 +591,7 @@ describe('alguien más lo cambió', () => {
 
   it('«Descartar el mío» cierra sin mandar otra vez', async () => {
     const server = fakeServer();
-    server.replies.push(conflict);
+    server.replies.push(conflict());
     await renderHarness(options());
     fireEvent.click(pencil('0:02'));
     fireEvent.change(textField(), { target: { value: 'Otra cosa.' } });

@@ -395,6 +395,8 @@ export const CORRECTION_TEXTS = {
   // Para el lector de pantalla: «Restaurar original del renglón del minuto 0:21».
   restoreWhat: (time: string) => `del renglón del minuto ${time}`,
   conflict: 'Alguien más cambió este renglón mientras lo editabas. Esto es lo que dice ahora:',
+  // Si la otra persona también cambió quién habla: «Quién habla ahora: Hablante A.»
+  conflictSpeaker: (who: string) => `Quién habla ahora: ${who}.`,
   useMine: 'Usar el mío de todos modos',
   discardMine: 'Descartar el mío',
 } as const;
