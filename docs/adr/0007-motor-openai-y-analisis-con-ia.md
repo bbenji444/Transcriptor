@@ -1,0 +1,54 @@
+# ADR-0007: Motor de OpenAI y análisis con IA
+
+- **Estado:** propuesto (14/12/2026). Benji pidió OpenAI en el chat; falta que vea el costo y que apruebe el primer audio real (CLAUDE.md §2.6).
+- **Fase:** F7.
+- **No confundir** con el «ADR-0007 del localizador» (avisos en vivo), que el código cita con ese nombre.
+
+## Contexto
+
+Benji pidió el 14/12/2026 transcribir con OpenAI separando a quién habla y analizar la llamada con IA. Whisper local (ADR-0002) no separa hablantes, y AssemblyAI y ElevenLabs no se han medido (no hay llaves). Antes de diseñar se hicieron 26 llamadas reales a la API de OpenAI, todas con audios sintéticos (los de `make audios-sinteticos`), para confirmar formatos, errores, tiempos y costo.
+
+Lo que se midió:
+
+| Variante | WER (llamada telefónica) | Atribución de hablante | Tiempo | Costo por hora de audio |
+|---|---|---|---|---|
+| gpt-4o-transcribe-diarize solo | 7.9 % | 93 % | el del diarize (20 a 34 s por 37 s de audio) | ~1.35 USD |
+| Híbrido: texto de gpt-transcribe + hablantes y tiempos del diarize | 2.3 % | 96.6 % | el mismo (van en paralelo) | ~1.62 USD |
+| gpt-transcribe solo | — | sin hablantes | ~2 s por 37 s | ~0.27 USD |
+
+Solo gpt-transcribe acepta claves (`keywords[]`): un apodo salió bien únicamente cuando iba como clave. El análisis con `gpt-6-luna` y `reasoning.effort: "low"` costó ~0.0007 USD por llamada de 37 s, tardó ~8 s y encontró 8 temas (5 con `effort: none`).
+
+## Decisión
+
+1. **`TRANSCRIBER=openai`, modo híbrido por omisión** (`OPENAI_TRANSCRIBE_MODE=hybrid`): en paralelo, gpt-transcribe da el texto (con las claves del diccionario como pistas) y gpt-4o-transcribe-diarize da los hablantes y los tiempos; las palabras del texto se reparten en los segmentos del diarize alineándolas palabra por palabra (`domain/alignment.py`, con rescate de frases que el texto se salta). Hay dos modos más: `diarize` (solo el diarize, 20 % más barato) y `text` (sin hablantes). Si el diarize no responde con hablantes, el híbrido usa los tiempos del texto.
+2. **El archivo** va tal cual si OpenAI acepta su tipo y pesa ≤ 24 MiB; si no, se recodifica a MP3 mono de 16 kHz a 48 kbps con PyAV. El texto se parte en ventanas de ≤ 600 s cortadas en silencio; el diarize nunca se parte (si se partiera, las letras de los hablantes cambiarían a media llamada). Con OpenAI, `AUDIO_MAX_MINUTES` no pasa de 60, y la duración se mide al leer el audio, antes de mandar nada.
+3. **Etapa `diarizing`** («Separando hablantes») en la cola, guardada en la base.
+4. **Análisis con IA** (`SUMMARIZER=openai`): una sola llamada a `POST /v1/responses` con `gpt-6-luna`, `effort: low`, `store: false` y un esquema estricto da el resumen (topado a 1200 letras), el tema, la categoría, el papel de cada hablante, los temas para la fiscalía con su cita, las posibles claves nuevas, la valoración de la IA y los lugares y horas. La transcripción va entre etiquetas `<transcripcion>` como dato, nunca como instrucción.
+5. **Aterrizaje en el servidor:** toda cita tiene que estar en el renglón que dice la IA (o en uno vecino); lo que no, se descarta y se cuenta. Un apodo que no está en el texto se descarta; una sugerencia que ya está en el diccionario, también.
+6. **Puerto nuevo `CallAnalyst`**; el `Summarizer` no cambia y, si OpenAI falla, se usa el resumen sin IA y se anota.
+7. **Migración 0004** sin tablas nuevas: `analyses.insight`, `transcript_segments.doubts`, `audios.redo_requested_at`, `audios.redo_charge` y `diarizing` en el CHECK de `audios.status`.
+8. **«Volver a transcribir»**: la dueña (se le cobra como un audio nuevo) o un superusuario (sobre un audio ajeno no se cobra), solo con el audio listo y su archivo. Si falla, se queda la transcripción anterior y no se cobra.
+9. **Pistas:** el trabajador manda las claves del diccionario (primero las personales) como pistas, hasta `OPENAI_MAX_KEYWORDS=50`; si OpenAI rechaza el campo, se reintenta una vez sin ellas. `TRANSCRIPTION_HINTS=false` las apaga.
+10. **Palabras dudosas:** con `include[]=logprobs`, una palabra con probabilidad < 0.5 se subraya con puntos y su porcentaje.
+11. **Cliente HTTP propio** con tenacity: reintenta 429 por velocidad, 5xx, tiempo agotado y red caída (respeta `Retry-After`); no reintenta falta de saldo, 400, 401, 403, 404 ni 413; tope de peticiones simultáneas por proceso. Del monitor se tomaron fragmentos (inventario en `docs/piezas-del-localizador.md`).
+
+## Alternativas consideradas
+
+- **Solo el diarize:** 20 % más barato, pero casi 8 % de WER en teléfono y no acepta claves. Queda como `OPENAI_TRANSCRIBE_MODE=diarize`.
+- **Solo gpt-transcribe:** el mejor texto y el más barato, pero sin hablantes. Queda como `text` y como respaldo si el diarize desaparece.
+- **AssemblyAI con `speaker_labels`:** ~0.15 USD por hora según su plan, ya tiene adaptador; sin medir por falta de llave.
+- **ElevenLabs Scribe:** separa hablantes y tiene adaptador; sin medir.
+- **pyannote local:** sin costo ni salida de la red, pero necesita GPU o mucha paciencia en la VM.
+- **Corregir el texto con IA:** descartado. La transcripción es evidencia; la IA solo la lee.
+
+## Consecuencias
+
+- **Deprecación del 26/02/2027:** OpenAI apaga gpt-4o-transcribe-diarize y no documenta un sucesor que separe hablantes. Plan B, en este orden:
+  1. `OPENAI_DIARIZE_FALLBACK=text` mantiene el servicio, sin hablantes, desde el primer 404;
+  2. medir antes del 15/01/2027 AssemblyAI y ElevenLabs con `make comparar-motores` y, si sirven, un híbrido «texto de OpenAI con hablantes de AssemblyAI» (fuera de la F7);
+  3. pyannote local como último recurso.
+- **Recordatorio en CLAUDE.md:** el 15/01/2027, revisar la página de deprecaciones de OpenAI.
+- **Costo:** ~0.027 USD por minuto en híbrido; con las 60 h al mes del plan, unos 97 USD/mes más ~1 USD de análisis, contra ~9 USD/mes que estimaba el plan con AssemblyAI. `diarize` baja un 20 %. VERIFICAR la cifra en el panel de facturación.
+- **Privacidad:** a OpenAI (EE. UU.) salen el audio (con nombre neutro `audio-<id>.<ext>`), las claves del diccionario (pueden incluir apodos de las claves personales) y el texto para el análisis. Se manda `store: false`; según su política general, OpenAI guarda 30 días para revisar abusos (VERIFICAR si la cuenta tiene retención cero). La llave, el texto, las citas y los apodos nunca van a los logs; los errores de la base salen sin sus datos. Antes del primer audio real se le muestra a Benji qué sale y a dónde.
+- **Latencia:** de 0.55 a 0.9 veces la duración; con un solo trabajador, la cola crece con audios largos.
+- **VERIFICAR abiertos:** el tope real de `keywords[]` (probado con 13); `logprobs` en gpt-transcribe (funciona, no está documentado); OGG con Opus adentro; `retry-after-ms`; que OpenAI no hace cumplir los 25 MB (por eso el tope de 24 MiB del backend); hasta dónde gpt-transcribe no corta un audio largo (ventanas de 600 s); el costo contra la factura; la retención cero; y cuánto aguanta el prompt órdenes dichas dentro del audio (`make evaluar-ia`).

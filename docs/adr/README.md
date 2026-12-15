@@ -10,3 +10,4 @@ Cada decisión que cambia cómo está armado el transcriptor queda aquí, con Co
 | [0004](0004-audios-cifrados-90-dias.md) | Audios cifrados en disco, borrados a los 90 días | Aceptado |
 | [0005](0005-creditos-por-minuto-de-audio.md) | Créditos por minuto de audio | Aceptado |
 | [0006](0006-reportes-de-audios-y-carpetas.md) | Reportes de audios y carpetas | Aceptado en ausencia de Benji |
+| [0007](0007-motor-openai-y-analisis-con-ia.md) | Motor de OpenAI y análisis con IA | Propuesto (F7) |

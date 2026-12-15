@@ -4,6 +4,33 @@ Todos los cambios importantes del transcriptor se anotan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen la regla `v0.<fase>.0` de `docs/ESPECIFICACION.md`, sección 13.
 Qué hace cada fase está en la especificación; aquí va lo que cambió para quien usa el módulo.
 
+## [0.7.0] - 2026-12-14
+
+Todavía no se despliega ni se ha mandado un audio real a OpenAI: las dos cosas esperan la aprobación de Benji (ADR-0007).
+
+### Agregado
+
+- **Transcripción con OpenAI (F7, ADR-0007):** `TRANSCRIBER=openai` separa a quién habla. De fábrica junta el texto de gpt-transcribe con los hablantes y tiempos de gpt-4o-transcribe-diarize (el que menos se equivocó en llamadas telefónicas); también hay modo solo diarize y modo solo texto. Las claves del diccionario van como pistas, para que nombres y apodos salgan bien. Los audios que OpenAI no acepta o que pesan más de 24 MiB se recodifican a MP3.
+- **La etapa «Separando hablantes»** en la cola, con los cinco pasos con nombre (Subir, Transcribir, Hablantes, Analizar, Listo).
+- **Análisis con IA (`SUMMARIZER=openai`):** el tema de la conversación (lugares y horas que llevan al minuto), la categoría, el papel de cada hablante y su apodo (marcado si es dudoso), los temas para la fiscalía con su cita que salta al minuto, y las posibles claves con «Agregar al diccionario». Todo con la marca «IA» y «revísalo contra el audio»; lo que la IA dice y no está en el texto se descarta y se cuenta.
+- **Palabras dudosas:** subrayadas con puntos y su porcentaje, también para lectores de pantalla.
+- **«Volver a transcribir»** un audio listo (por ejemplo, uno que hizo Whisper): mientras tanto se ve la transcripción anterior; se cobra como un audio nuevo a la dueña y no se cobra si lo pide un superusuario sobre un audio ajeno. Si falla, se queda la anterior y no se cobra.
+- **Reportes** PDF y HTML con el tema, los hablantes, los temas de la IA, las sugerencias y las dudas.
+- **Diseño:** etapas con nombre, siluetas de carga, animaciones sobrias (respetan «Reducir movimiento») y blancos de 44 px para el dedo en el celular.
+- `make evaluar-ia` mide el análisis con los guiones sintéticos; `make comparar-motores` compara los tres modos de OpenAI.
+
+### Corregido
+
+- El resumen de respaldo (sin IA, cuando el motor no respondió) ya no dice «hecho por IA».
+- Desbordes a 375 y 900 px, y tiempos alineados en la transcripción.
+- El foco ya no se pierde al cerrar «Agregar clave» ni «Volver a transcribir».
+
+### Seguridad
+
+- A OpenAI se le pide `store: false`; el audio sale con un nombre neutro.
+- La llave, el texto, las citas y los apodos nunca van a los logs; un error de la base sale sin los datos del renglón.
+- La transcripción va al análisis marcada como dato: lo que se diga en el audio no le da órdenes a la IA.
+
 ## [0.6.0] - 2026-12-09
 
 Todavía no se despliega: la VM espera la aprobación de Benji.

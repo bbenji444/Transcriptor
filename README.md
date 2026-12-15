@@ -38,6 +38,22 @@ En «Transcribir» se suelta el audio; el trabajador de la cola lo pasa al motor
 
 Al terminar de transcribir, el trabajador busca en el texto las claves del diccionario («Diccionario» en la pantalla; lo del equipo lo cambian los superusuarios, cada quien agrega claves propias), calcula el nivel de interés y arma el resumen con el motor de `SUMMARIZER` (`extractive`, sin IA, de fábrica; ver `.env.example`). «Volver a analizar» repasa los audios ya transcritos con el diccionario de hoy, sin transcribir ni cobrar otra vez. Las reglas de la búsqueda y del nivel están en ADR-0003.
 
+## Motores
+
+| `TRANSCRIBER` | Qué hace | Hablantes |
+|---|---|---|
+| `fixture` | Textos guardados; no escucha el audio (pruebas y desarrollo) | Sí (los guardados) |
+| `whisper_local` | Whisper en esta máquina, sin nube (ADR-0002) | No |
+| `assemblyai`, `elevenlabs` | En la nube; sin medir todavía (no hay llaves) | Sí |
+| `openai` (F7, ADR-0007) | `OPENAI_TRANSCRIBE_MODE=hybrid` (de fábrica: texto de gpt-transcribe con los hablantes del diarize), `diarize` (solo el diarize, más barato) o `text` (solo texto) | Sí, salvo en `text` |
+
+### Usar OpenAI
+
+1. Poner `OPENAI_API_KEY=` en `.env` (nunca en git ni en la línea de comandos).
+2. En el mismo `.env`, `TRANSCRIBER=openai` y `SUMMARIZER=openai` (el análisis con IA).
+3. Reiniciar: `wsl make down` y `wsl make up`.
+4. Probar con un audio sintético (`backend/tests/fixtures/audios/`). **Antes del primer audio real, Benji aprueba qué se manda y a dónde** (CLAUDE.md §2.6). El costo y la fecha en que OpenAI apaga el diarize están en el ADR-0007.
+
 ## Reportes (F5)
 
 En un audio ya transcrito o en una carpeta, «Generar reporte» baja el PDF o el HTML (ADR-0006). Se arman al pedirlos (WeasyPrint para el PDF) y no se guardan; las plantillas están en `backend/app/adapters/reports/`.
