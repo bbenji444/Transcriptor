@@ -28,7 +28,13 @@ Además:
   traslape (``domain/speaker_stitching.py``).
 - **Pistas**: si OpenAI rechaza ``keywords[]``, reintenta una vez sin ellas.
 - **Dudas**: pide ``include[]=logprobs`` y marca las palabras con menos de
-  50 % de seguridad.
+  50 % de seguridad. Arma cada ficha con sus ``bytes`` (una letra de varios
+  bytes puede venir partida en dos fichas) y empareja las fichas con el
+  texto de su ventana: una ventana sin logprobs o una palabra que no cuadra
+  ya no deja sin dudas a toda la llamada. El log dice cuántas palabras
+  quedaron sin seguridad.
+- **Oraciones partidas**: después de repartir el texto, una oración que el
+  diarize partió entre dos renglones se reúne (``reunite_sentences``).
 - **Voces dudosas**: si todo lo de una letra que habla muy poco son
   pedazos de hasta 1 s y 2 palabras, cada uno entre dos frases de otra
   letra, esos pedazos toman la letra de sus vecinos
@@ -41,6 +47,7 @@ respuesta (solo conteos, modelos y códigos).
 """
 
 import asyncio
+import codecs
 import logging
 import math
 from collections.abc import Coroutine, Sequence
@@ -63,7 +70,14 @@ from app.adapters.media.recode import (
 )
 from app.adapters.openai.client import FormFile, OpenAIClient, OpenAIError, OpenAIFailure
 from app.application.ports.transcriber import AudioInput, StageCallback
-from app.domain.alignment import join_words, merge_hybrid, merge_turns, text_words
+from app.domain.alignment import (
+    TextWord,
+    join_words,
+    merge_hybrid,
+    merge_turns,
+    reunite_sentences,
+    text_words,
+)
 from app.domain.errors import DomainError
 from app.domain.speaker_stitching import DiarizedPiece, stitch_pieces
 from app.domain.speakers import smooth_doubtful
@@ -211,12 +225,20 @@ class OpenAITranscribeOptions:
 
 @dataclass(frozen=True, slots=True)
 class _Window:
-    """El texto de una ventana del audio (o del audio completo)."""
+    """El texto de una ventana del audio (o del audio completo), palabra por palabra.
+
+    Attributes:
+        start: Dónde empieza la ventana, en segundos.
+        end: Dónde termina.
+        words: Sus palabras, cada una con la seguridad que dieron las fichas
+            de esta misma ventana (``text_words``).
+        rated: Si la ventana trajo logprobs.
+    """
 
     start: float
     end: float
-    text: str
-    tokens: tuple[tuple[str, float], ...] | None
+    words: tuple[TextWord, ...]
+    rated: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -225,20 +247,9 @@ class _TextResult:
     language: str
 
     @property
-    def text(self) -> str:
-        return " ".join(window.text for window in self.windows)
-
-    @property
-    def tokens(self) -> tuple[tuple[str, float], ...]:
-        """Las fichas de todas las ventanas, o ninguna si alguna no las trajo."""
-        if any(window.tokens is None for window in self.windows):
-            return ()
-        joined: list[tuple[str, float]] = []
-        for index, window in enumerate(self.windows):
-            if index:
-                joined.append((" ", 0.0))
-            joined.extend(window.tokens or ())
-        return tuple(joined)
+    def words(self) -> list[TextWord]:
+        """Las palabras de todas las ventanas, en orden."""
+        return [word for window in self.windows for word in window.words]
 
 
 @dataclass(frozen=True, slots=True)
@@ -276,13 +287,37 @@ def _translate(error: OpenAIError) -> DomainError:
 
 
 def _tokens(data: dict[str, Any]) -> tuple[tuple[str, float], ...] | None:
+    """Las fichas del texto con su ``logprob``, o ``None`` si no vinieron o no se entienden.
+
+    El texto de cada ficha sale de sus ``bytes`` cuando los trae: OpenAI
+    documenta ese campo porque una letra de varios bytes («ó», «¿») puede
+    venir partida en dos fichas, y entonces la ficha sola no es texto. Los
+    bytes que no completan una letra esperan a la ficha siguiente y la letra
+    toma la menor seguridad de las dos. Sin ``bytes`` se usa ``token``.
+    """
     items = data.get("logprobs")
     if not isinstance(items, list):
         return None
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    tokens: list[tuple[str, float]] = []
+    pending: float | None = None
     try:
-        return tuple((str(item["token"]), float(item["logprob"])) for item in items)
-    except (KeyError, TypeError, ValueError):
+        for item in items:
+            logprob = float(item["logprob"])
+            raw = item.get("bytes")
+            if isinstance(raw, list):
+                piece = decoder.decode(bytes(raw))
+            else:
+                piece = decoder.decode(b"", final=True) + str(item["token"])
+            lowest = logprob if pending is None else min(pending, logprob)
+            if piece:
+                tokens.append((piece, lowest))
+                pending = None
+            else:
+                pending = lowest
+    except (AttributeError, KeyError, TypeError, ValueError):
         return None
+    return tuple(tokens)
 
 
 def _language(data: dict[str, Any]) -> str | None:
@@ -444,16 +479,18 @@ class OpenAITranscriber:
             # los tiempos de sus ventanas, como en el modo «text», y no un
             # renglón de 0 a 0 s sin tiempo de habla ni lugar en la tira.
             return self._text_only(text, decoded, self.name)
-        result = merge_hybrid(diarized.phrases, text_words(text.text, text.tokens))
+        result = merge_hybrid(diarized.phrases, text.words)
+        # Primero los turnos, para reunir las oraciones partidas entre
+        # renglones como se verán; al mover palabras pueden quedar juntos dos
+        # renglones de la misma voz, y se unen otra vez.
+        turns = merge_turns(reunite_sentences(merge_turns(result.segments)))
         # merge_hybrid quita las frases que no recibieron palabras (una
-        # muletilla que el texto no escribió): si era la única de una letra,
-        # quedaría un hueco («B, C» sin «A»). Se nombran otra vez.
-        labels = relabel_speakers([segment.speaker for segment in result.segments])
-        segments = merge_turns(
-            [
-                replace(segment, speaker=label)
-                for segment, label in zip(result.segments, labels, strict=True)
-            ]
+        # muletilla que el texto no escribió) y reunir puede vaciar un
+        # renglón: si era el único de una letra, quedaría un hueco («B, C»
+        # sin «A»). Se nombran otra vez.
+        labels = relabel_speakers([segment.speaker for segment in turns])
+        segments = tuple(
+            replace(segment, speaker=label) for segment, label in zip(turns, labels, strict=True)
         )
         logger.info(
             "Híbrido armado",
@@ -477,7 +514,7 @@ class OpenAITranscriber:
     def _text_only(self, text: _TextResult, decoded: DecodedAudio, engine: str) -> Transcript:
         segments: list[Segment] = []
         for window in text.windows:
-            joined, doubts = join_words(text_words(window.text, window.tokens or ()))
+            joined, doubts = join_words(window.words)
             if joined:
                 segments.append(Segment(_ONLY_SPEAKER, window.start, window.end, joined, doubts))
         return Transcript(tuple(segments), text.language, decoded.duration_seconds, engine)
@@ -509,13 +546,15 @@ class OpenAITranscriber:
                 )
         replies = await _all([self._text_one(piece, hints, timeout) for piece in files])
         language = next((lang for _, _, lang in replies if lang), self._options.language)
-        return _TextResult(
+        result = _TextResult(
             tuple(
-                _Window(start, end, text, tokens)
+                _Window(start, end, tuple(text_words(text, tokens or ())), tokens is not None)
                 for (start, end), (text, tokens, _) in zip(windows, replies, strict=True)
             ),
             language,
         )
+        _log_unrated(result)
+        return result
 
     def _text_fields(self, keywords: Sequence[str], *, prompt: bool) -> list[tuple[str, str]]:
         options = self._options
@@ -658,6 +697,29 @@ def _too_long(error: OpenAIError, seconds: float) -> bool:
         and error.code == _INVALID_VALUE
         and not error.param
         and seconds >= _DIARIZE_NEAR_MAX_SECONDS
+    )
+
+
+def _log_unrated(text: _TextResult) -> None:
+    """Avisa cuántas palabras quedaron sin seguridad (no se pueden marcar como dudosas).
+
+    Solo conteos: cuántas palabras hay, cuántas no tienen seguridad y
+    cuántas ventanas no trajeron logprobs. Sirve para saber, con llamadas
+    reales, por qué una llamada sale sin ninguna duda (VERIFICAR, 14/12/2026).
+    """
+    words = text.words
+    unrated = sum(1 for word in words if word.probability is None)
+    if not unrated:
+        return
+    logger.warning(
+        "Palabras sin seguridad",
+        extra={
+            "words": len(words),
+            "unrated": unrated,
+            "windows_without_logprobs": sum(
+                1 for window in text.windows if window.words and not window.rated
+            ),
+        },
     )
 
 

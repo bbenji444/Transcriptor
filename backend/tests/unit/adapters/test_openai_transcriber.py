@@ -52,6 +52,8 @@ TEXT = "gpt-transcribe"
 WAV = make_wav()
 AUDIO = AudioInput(WAV, "audio-7.wav", "audio/wav")
 HINTS = ("el pollo", "la merca")
+# Lo que muestra una ficha que solo trae parte de los bytes de una letra.
+REPLACEMENT = chr(0xFFFD)
 
 
 def recorded(name: str) -> dict[str, Any]:
@@ -253,6 +255,24 @@ async def test_hibrido_sin_huecos_en_las_letras_si_una_se_queda_sin_palabras() -
         ("A", "pues aquí nada más trabajando"),
     ]
     assert transcript.speakers == ("A", "B")
+
+
+async def test_hibrido_reune_la_oracion_que_el_diarize_partio() -> None:
+    # Inventada: el diarize pone «papeles» en la voz que contesta, aunque el
+    # texto dice que cierra la pregunta de la otra (bordes de turno, 14/12/2026).
+    phrases = (
+        ("A", 0.5, 2.5, "oye ya tienes los"),
+        ("B", 2.6, 6.0, "papeles sí ya los tengo"),
+    )
+    text = "Oye, ¿ya tienes los papeles? Sí, ya los tengo."
+    server = FakeOpenAI(text=[ok({"text": text})], diarize=[diarized(*phrases)])
+
+    transcript = await transcriber(server).transcribe(AUDIO)
+
+    assert [(s.speaker, s.start, s.end, s.text) for s in transcript.segments] == [
+        ("A", 0.5, 2.5, "Oye, ¿ya tienes los papeles?"),
+        ("B", 2.6, 6.0, "Sí, ya los tengo."),
+    ]
 
 
 async def test_si_falla_el_aviso_sigue(caplog: pytest.LogCaptureFixture) -> None:
@@ -680,14 +700,16 @@ async def test_quien_contesta_y_pasa_el_telefono_conserva_su_letra(
     # Inventada: B contesta, habla poco con A y pasa el teléfono a C. B es
     # dudosa, pero su primer renglón abre la llamada: no todo lo suyo es un
     # pedazo entre dos de otra voz, así que es una persona y no se suaviza.
+    # Con puntuación, como la escriben los dos modelos: sin ella cada renglón
+    # seguiría la oración del anterior y el híbrido los reuniría.
     phrases = (
-        ("B", 0.5, 1.0, "bueno"),
-        ("A", 1.3, 3.0, "buenas tardes se encuentra"),
-        ("B", 3.3, 4.0, "sí espéreme"),
-        ("A", 4.2, 4.6, "gracias"),
-        ("C", 5.0, 6.0, "quién habla"),
-        ("A", 6.2, 8.0, "uno dos tres cuatro"),
-        ("C", 8.2, 10.0, "cinco seis siete ocho"),
+        ("B", 0.5, 1.0, "¿Bueno?"),
+        ("A", 1.3, 3.0, "Buenas tardes, ¿se encuentra?"),
+        ("B", 3.3, 4.0, "Sí, espéreme."),
+        ("A", 4.2, 4.6, "Gracias."),
+        ("C", 5.0, 6.0, "¿Quién habla?"),
+        ("A", 6.2, 8.0, "Uno, dos, tres, cuatro."),
+        ("C", 8.2, 10.0, "Cinco, seis, siete, ocho."),
     )
     text = " ".join(p[3] for p in phrases)
     server = FakeOpenAI(text=[ok({"text": text})], diarize=[diarized(*phrases)])
@@ -777,8 +799,60 @@ async def test_texto_solo_un_segmento_por_ventana() -> None:
     assert server.of(DIARIZE) == []
 
 
+async def test_dudas_con_espacios_de_mas_y_una_letra_partida_en_dos_fichas(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Inventada con la forma de transcribe-01-bodega-telefono-logprobs.json:
+    # el texto llega con espacios en las orillas (el motor los quita y las
+    # fichas los conservan) y la «ó» viene en dos fichas de un byte cada una,
+    # como OpenAI documenta el campo ``bytes``: la ficha sola no es texto.
+    tokens = [
+        {"token": " Ya", "logprob": -0.01, "bytes": list(b" Ya")},
+        {"token": " lleg", "logprob": -0.02, "bytes": list(b" lleg")},
+        {"token": REPLACEMENT, "logprob": -1.6, "bytes": [0xC3]},
+        {"token": REPLACEMENT, "logprob": -0.01, "bytes": [0xB3]},
+        {"token": " el", "logprob": -0.01, "bytes": list(b" el")},
+        {"token": " pollo.", "logprob": -0.9, "bytes": list(b" pollo.")},
+    ]
+    server = FakeOpenAI(text=[ok({"text": " Ya llegó el pollo. ", "logprobs": tokens})])
+
+    transcript = await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
+
+    [segment] = transcript.segments
+    assert segment.text == "Ya llegó el pollo."
+    # «llegó» toma la ficha menos segura de las suyas, aunque esté partida.
+    assert [(segment.text[d.start : d.end], round(d.probability, 2)) for d in segment.doubts] == [
+        ("llegó", 0.2),
+        ("pollo.", 0.41),
+    ]
+    assert "Palabras sin seguridad" not in caplog.text
+
+
+async def test_respuesta_grabada_con_bytes_deja_todas_las_palabras_con_seguridad(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    body = recorded("transcribe-01-bodega-telefono-logprobs.json")
+    assert all("bytes" in item for item in body["logprobs"])
+    server = FakeOpenAI(text=[ok(body)])
+
+    transcript = await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
+
+    assert transcript.text == body["text"]
+    assert "Palabras sin seguridad" not in caplog.text
+
+
+async def test_ficha_sin_bytes_usa_su_texto() -> None:
+    tokens = [{"token": "Hola", "logprob": -0.01}, {"token": " güey", "logprob": -2.0}]
+    server = FakeOpenAI(text=[ok({"text": "Hola güey", "logprobs": tokens})])
+
+    transcript = await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
+
+    [segment] = transcript.segments
+    assert [segment.text[d.start : d.end] for d in segment.doubts] == ["güey"]
+
+
 async def test_audio_largo_parte_el_texto_y_el_diarize_va_entero_hasta_su_tope(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     # Ventanas de texto de 6 s; el diarize va entero mientras no pase de 1380 s.
     monkeypatch.setattr(engine, "TEXT_WINDOW_SECONDS", 6.0)
@@ -807,8 +881,16 @@ async def test_audio_largo_parte_el_texto_y_el_diarize_va_entero_hasta_su_tope(
         ("A", "Ya llegó el pollo."),
         ("B", "Órale."),
     ]
-    # Una ventana sin logprobs: ninguna palabra queda marcada como dudosa.
-    assert transcript.segments[0].doubts == ()
+    # Dos ventanas sin logprobs no borran las dudas de la que sí los trajo
+    # (antes la llamada entera salía sin ninguna duda, 14/12/2026).
+    [doubt] = transcript.segments[0].doubts
+    assert transcript.segments[0].text[doubt.start : doubt.end] == "llegó"
+    # El log dice cuántas palabras quedaron sin seguridad, sin decir cuáles.
+    [unrated] = [r for r in caplog.records if r.getMessage() == "Palabras sin seguridad"]
+    assert unrated.levelno == logging.WARNING
+    counts = ("words", "unrated", "windows_without_logprobs")
+    assert [unrated.__dict__[key] for key in counts] == [5, 3, 2]
+    assert "llegó" not in str(unrated.__dict__)
 
     text_only = await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
 
@@ -1031,6 +1113,10 @@ async def test_diarize_que_responde_raro() -> None:
         await transcriber(server, mode=TranscribeMode.DIARIZE).transcribe(AUDIO)
     assert "no se entiende" in caught.value.detail
     # Unos logprobs mal formados no tumban el texto: solo no hay dudas.
+    text_only = await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
+    assert [(s.text, s.doubts) for s in text_only.segments] == [("hola", ())]
+    bad_bytes = {"text": "hola", "logprobs": [{"token": "hola", "logprob": -2, "bytes": [999]}]}
+    server = FakeOpenAI(text=[ok(bad_bytes)])
     text_only = await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
     assert [(s.text, s.doubts) for s in text_only.segments] == [("hola", ())]
 

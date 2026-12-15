@@ -14,6 +14,8 @@ motores:
 - ``text_words`` y ``join_words``: las palabras del texto con la seguridad
   del motor, y el texto unido con sus dudas;
 - ``merge_turns``: junta las frases seguidas del mismo hablante en turnos;
+- ``reunite_sentences``: vuelve a juntar una oración que quedó partida entre
+  dos renglones (bordes de turno, 14/12/2026);
 - ``speaking_shares``: cuánto habla cada quien;
 - ``speaker_attribution``: qué parte de las palabras del guion quedó con su
   hablante correcto (la medida del informe de la API).
@@ -26,7 +28,7 @@ import itertools
 import math
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 
 from app.domain.transcription import Doubt, Segment, normalize_words
@@ -61,6 +63,54 @@ _WORD = re.compile(r"\S+")
 _PUNCTUATION_KEY = "\x00"
 # Quién habla en un texto sin hablantes (como los demás motores de un hablante).
 _ONLY_SPEAKER = "A"
+# Bordes de turno (14/12/2026). gpt-transcribe puntúa por oraciones y un
+# cambio de voz casi siempre cae donde empieza una: en 16 de 17 llamadas
+# reales el juez vio el principio de un turno pegado al renglón anterior y
+# preguntas partidas entre dos letras («¿Ya lo» / «firmaste?»). Una oración
+# termina en «.», «?» o «!» (con sus comillas o paréntesis de cierre).
+_SENTENCE_ENDS = frozenset(".?!")
+# Los puntos suspensivos son una duda a media frase si lo que sigue va en
+# minúscula («pensando… le»), y un final si no («pensando… No,»).
+_ELLIPSES = ("…", "...")
+# «¿» y «¡» abren oración, salvo después de una coma («Oye, ¿ya comiste?»).
+_SENTENCE_OPENERS = frozenset("¿¡")
+_CLAUSE_MARKS = frozenset(",;:")
+_CLOSING_MARKS = "\"'»”’)]"
+_OPENING_MARKS = "\"'«“‘(["
+# Lo más que se mueve de un renglón a otro para reunir una oración: el juez
+# vio frases partidas en renglones de 1 a 3 palabras. Medido con los
+# renglones de 17 llamadas reales guardadas el 14/12/2026 (estimación: solo
+# el texto, sin oír el audio): con 2, los renglones que empiezan en
+# minúscula después de otra letra bajan de 167 a 45 y los pedazos de 1 o 2
+# palabras en minúscula entre dos renglones de otra letra, de 45 a 8; con 3
+# solo bajan a 36 y 8, y un pedazo de 3 palabras ya puede ser una respuesta.
+REUNITE_MAX_WORDS = 2
+# Un renglón que solo es una respuesta corta de otra voz nunca se vacía al
+# reunir: el texto pone «Sí, no, la verdad» como una oración, pero el «Sí,» puede
+# ser la respuesta de quien escucha (el juez pidió respetar «Sí.», «Bueno.»,
+# ajá, mhm y ok; revisado a mano en las llamadas guardadas el 14/12/2026).
+_REPLY_WORDS = frozenset(
+    {
+        "si",
+        "no",
+        "aja",
+        "mhm",
+        "mjm",
+        "ok",
+        "okey",
+        "okay",
+        "bueno",
+        "orale",
+        "andale",
+        "sale",
+        "va",
+        "claro",
+        "exacto",
+        "ya",
+        "eso",
+        "gracias",
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,18 +147,43 @@ def text_words(text: str, tokens: Sequence[tuple[str, float]] = ()) -> list[Text
     La seguridad de una palabra es la de su ficha menos segura: basta una
     sílaba dudosa para dudar de la palabra.
 
+    Si las fichas juntas no dan exactamente el texto (espacios de más o de
+    menos en las orillas o entre palabras, o una palabra que el texto
+    escribió distinto), se emparejan palabra por palabra: cada palabra
+    igual toma la seguridad de su pareja y las demás quedan sin ella. Antes
+    una sola letra de diferencia dejaba sin seguridad a todo el texto, y la
+    llamada salía sin ninguna duda (14/12/2026).
+
     Args:
         text: El texto completo del motor.
         tokens: Sus fichas con su ``logprob`` (``include[]=logprobs`` de
-            OpenAI). Si no vienen, o juntas no dan exactamente ``text``, las
-            palabras quedan sin seguridad.
+            OpenAI). Si no vienen, las palabras quedan sin seguridad.
 
     Returns:
         Las palabras, en orden.
     """
     spans = [(match.start(), match.end(), match.group()) for match in _WORD.finditer(text)]
-    if not tokens or "".join(token for token, _ in tokens) != text:
+    if not tokens:
         return [TextWord(word) for _, _, word in spans]
+    joined = "".join(token for token, _ in tokens)
+    if joined == text:
+        return _rated(spans, tokens)
+    rated = _rated(
+        [(match.start(), match.end(), match.group()) for match in _WORD.finditer(joined)], tokens
+    )
+    found = [TextWord(word) for _, _, word in spans]
+    matcher = SequenceMatcher(
+        a=[word.text for word in rated], b=[word.text for word in found], autojunk=False
+    )
+    for block in matcher.get_matching_blocks():
+        found[block.b : block.b + block.size] = rated[block.a : block.a + block.size]
+    return found
+
+
+def _rated(
+    spans: Sequence[tuple[int, int, str]], tokens: Sequence[tuple[str, float]]
+) -> list[TextWord]:
+    """Las palabras de un texto que es exactamente la unión de sus fichas, con su seguridad."""
     lowest: list[float | None] = [None] * len(spans)
     position = 0
     first = 0
@@ -154,14 +229,92 @@ def join_words(words: Sequence[TextWord]) -> tuple[str, tuple[Doubt, ...]]:
     return " ".join(word.text for word in words), tuple(doubts)
 
 
-def _fill_owners(owners: list[int | None]) -> list[int]:
-    """Una palabra sin frase toma la del renglón anterior; la primera, la del siguiente."""
-    following = next((owner for owner in owners if owner is not None), 0)
-    filled: list[int] = []
-    for owner in owners:
-        current = owner if owner is not None else (filled[-1] if filled else following)
-        filled.append(current)
-    return filled
+def _starts_lowercase(word: str) -> bool:
+    """Si la primera letra de la palabra es minúscula (sin contar «¿», comillas ni cifras)."""
+    for char in word:
+        if char.isalpha():
+            return char.islower()
+    return False
+
+
+def _closes(word: str, following: str) -> bool:
+    """Si la palabra termina su oración (``following`` es la que sigue)."""
+    core = word.rstrip(_CLOSING_MARKS)
+    if core.endswith(_ELLIPSES):
+        return not _starts_lowercase(following)
+    return core[-1:] in _SENTENCE_ENDS
+
+
+def _opens(word: str, previous: str) -> bool:
+    """Si la palabra abre oración con «¿» o «¡» (no después de una coma)."""
+    if word.lstrip(_OPENING_MARKS)[:1] not in _SENTENCE_OPENERS:
+        return False
+    return previous.rstrip(_CLOSING_MARKS)[-1:] not in _CLAUSE_MARKS
+
+
+def _sentence_break(previous: str, following: str) -> bool:
+    """Si entre dos palabras seguidas empieza otra oración."""
+    return _closes(previous, following) or _opens(following, previous)
+
+
+def _sentence_split(previous: str, following: str) -> bool:
+    """Si la oración sigue de una palabra a otra: la primera no cierra y la otra va en minúscula."""
+    return not _sentence_break(previous, following) and _starts_lowercase(following)
+
+
+def _breaks(words: Sequence[str]) -> list[int]:
+    """Dónde empieza una oración dentro de las palabras (posiciones de 1 a n - 1)."""
+    return [k for k in range(1, len(words)) if _sentence_break(words[k - 1], words[k])]
+
+
+def _fill_owners(
+    owners: Sequence[int | None], texts: Sequence[str], speakers: Sequence[str]
+) -> list[int]:
+    """Le da frase a las palabras que no la tienen (las que el diarize no oyó).
+
+    Un tramo de palabras sin frase toma la de la palabra anterior (el del
+    principio, la de la siguiente). Si el tramo queda entre frases de dos
+    voces distintas, se corta donde empieza su última oración: lo de antes
+    es de la frase anterior y lo de después, de la siguiente. Así el
+    principio de un turno que el diarize no oyó («Bueno, este,» antes de lo
+    que sí oyó) se queda en su turno y no al final del anterior (bordes de
+    turno, 14/12/2026). Sin un principio de oración en el tramo, todo sigue
+    a la frase anterior, como siempre.
+
+    Args:
+        owners: La frase de cada palabra, o ``None`` si no tiene.
+        texts: El texto de cada palabra.
+        speakers: La voz de cada frase.
+
+    Returns:
+        La frase de cada palabra.
+    """
+    filled: list[int | None] = list(owners)
+    count = len(owners)
+    start = 0
+    while start < count:
+        if owners[start] is not None:
+            start += 1
+            continue
+        end = start
+        while end < count and owners[end] is None:
+            end += 1
+        before = filled[start - 1] if start else None
+        after = owners[end] if end < count else None
+        cut = end
+        if before is None:
+            cut = start
+        elif after is not None and speakers[before] != speakers[after]:
+            # Desde el final hacia atrás: el último principio de oración
+            # (contando las orillas, con las palabras de las dos frases).
+            cut = next(
+                (k for k in range(end, start - 1, -1) if _sentence_break(texts[k - 1], texts[k])),
+                end,
+            )
+        filled[start:cut] = [before] * (cut - start)
+        filled[cut:end] = [after] * (end - cut)
+        start = end
+    return [0 if owner is None else owner for owner in filled]
 
 
 def _similarity(left: str, right: str) -> float:
@@ -316,7 +469,11 @@ def merge_hybrid(phrases: Sequence[Segment], words: Sequence[TextWord]) -> Hybri
     ratio = matched / len(diar)
     if ratio < MIN_ALIGNMENT:
         return HybridResult(tuple(phrases), ratio, 0)
-    owners = _fill_owners([owner for owner, _ in placed])
+    owners = _fill_owners(
+        [owner for owner, _ in placed],
+        [word.text for _, word in placed],
+        [phrase.speaker for phrase in phrases],
+    )
     groups: dict[int, list[TextWord]] = {}
     for owner, (_, word) in zip(owners, placed, strict=True):
         groups.setdefault(owner, []).append(word)
@@ -357,20 +514,173 @@ def merge_turns(
                 and segment.start - prev.end <= max_gap
                 and segment.end - prev.start <= max_seconds
             ):
-                shift = len(prev.text) + 1
-                moved = tuple(
-                    Doubt(d.start + shift, d.end + shift, d.probability) for d in segment.doubts
-                )
-                merged[-1] = Segment(
-                    prev.speaker,
-                    prev.start,
-                    max(prev.end, segment.end),
-                    f"{prev.text} {segment.text}",
-                    prev.doubts + moved,
-                )
+                merged[-1] = _glued(prev, segment)
                 continue
         merged.append(segment)
     return tuple(merged)
+
+
+def _shifted(doubts: Sequence[Doubt], shift: int) -> tuple[Doubt, ...]:
+    """Las dudas recorridas ``shift`` letras (negativo: hacia el principio)."""
+    return tuple(Doubt(d.start + shift, d.end + shift, d.probability) for d in doubts)
+
+
+def _glued(first: Segment, second: Segment) -> Segment:
+    """Los dos renglones en uno, con la voz y el inicio del primero."""
+    return Segment(
+        first.speaker,
+        first.start,
+        max(first.end, second.end),
+        f"{first.text} {second.text}",
+        first.doubts + _shifted(second.doubts, len(first.text) + 1),
+    )
+
+
+def reunite_sentences(
+    segments: Sequence[Segment],
+    *,
+    max_words: int = REUNITE_MAX_WORDS,
+    max_seconds: float = TURN_MAX_SECONDS,
+) -> tuple[Segment, ...]:
+    """Vuelve a juntar una oración que quedó partida entre dos renglones.
+
+    Una oración está partida si un renglón no la cierra y el siguiente sigue
+    en minúscula («¿Ya lo» / «firmaste?», «… Como la» / «oficina está cerrada»):
+    el texto dice que es una sola oración, y el corte lo puso el reparto
+    entre las frases del diarize (bordes de turno, 14/12/2026).
+
+    - Si los dos renglones son de la misma voz (los separó una pausa de más
+      de ``TURN_GAP_SECONDS``), se juntan en uno, si no pasa de
+      ``max_seconds``.
+    - Si son de voces distintas, el cambio de voz se recorre al principio de
+      la oración: el final del primer renglón (lo que va después de su
+      última oración completa), si es de hasta ``max_words`` palabras, pasa
+      al principio del segundo. El diarize reconoce la voz nueva con
+      retraso, y así un turno corto de la otra voz se conserva completo
+      («¿Ya lo» / «firmaste?» / «Todavía no.»: la pregunta es de quien no
+      contesta). Si ese final es más largo (la oración venía de antes), el
+      principio del segundo renglón, hasta donde cierra su primera oración
+      y de hasta ``max_words`` palabras, pasa al final del primero. Un
+      renglón que se queda sin palabras desaparece y el otro toma su tiempo.
+    - Si un renglón de otra voz queda dentro de una oración que empieza y
+      termina en la misma voz («Ya salió. Mañana» / «a las» / «diez.»), es
+      de esa voz: con hasta ``max_words`` palabras toma su letra y se pega;
+      más largo, no se mueve nada (el texto no basta para decidir).
+
+    Una interjección de la otra voz («Sí.», «Bueno.») no se mueve: cierra su
+    oración o el renglón siguiente empieza con mayúscula; y un renglón que
+    solo es una respuesta corta («Sí,», «No, no,», «Ajá») nunca se vacía,
+    aunque el texto la una a lo que sigue. Las dudas viajan con su palabra; el
+    resto del renglón no cambia (ni su voz ni sus tiempos). Se revisa cada
+    par de renglones una vez, de principio a fin; después conviene unir
+    turnos otra vez (``merge_turns``) y nombrar las letras, porque una voz
+    puede quedarse sin renglones.
+
+    Args:
+        segments: Los renglones en orden (los turnos del motor).
+        max_words: Lo más que se mueve de un renglón a otro.
+        max_seconds: Lo más que puede durar un renglón que junta dos de la
+            misma voz.
+
+    Returns:
+        Los renglones con las oraciones reunidas.
+    """
+    result = list(segments)
+    index = 1
+    while index < len(result):
+        first, second = result[index - 1], result[index]
+        left, right = _spans(first.text), _spans(second.text)
+        if not left or not right or not _sentence_split(left[-1][2], right[0][2]):
+            index += 1
+            continue
+        if first.speaker == second.speaker:
+            if second.end - first.start > max_seconds:
+                index += 1
+                continue
+            result[index - 1 : index + 1] = [_glued(first, second)]
+            continue
+        if index + 1 < len(result) and _inside(first, right, result[index + 1]):
+            if len(right) <= max_words and not _is_reply(second.text):
+                # Toma la voz de los vecinos y en la vuelta siguiente se pega.
+                result[index] = replace(second, speaker=first.speaker)
+            else:
+                index += 2
+            continue
+        tail = max(_breaks([word for _, _, word in left]), default=0)
+        head = min(_breaks([word for _, _, word in right]), default=len(right))
+        if len(left) - tail <= max_words and not (tail == 0 and _is_reply(first.text)):
+            moved = _move_tail(first, second, left, tail)
+        elif head <= max_words and not (head == len(right) and _is_reply(second.text)):
+            moved = _move_head(first, second, right, head)
+        else:
+            index += 1
+            continue
+        result[index - 1 : index + 1] = list(moved)
+        index += len(moved) - 1
+    return tuple(result)
+
+
+def _inside(first: Segment, middle: Sequence[tuple[int, int, str]], third: Segment) -> bool:
+    """Si el renglón de en medio queda dentro de una oración que empieza y termina en otra voz.
+
+    El primero y el tercero son de la misma voz, el de en medio no cierra ni
+    abre ninguna oración y el tercero la sigue en minúscula (el primero ya
+    se revisó).
+    """
+    after = _spans(third.text)
+    return (
+        third.speaker == first.speaker
+        and bool(after)
+        and not _breaks([word for _, _, word in middle])
+        and _sentence_split(middle[-1][2], after[0][2])
+    )
+
+
+def _is_reply(text: str) -> bool:
+    """Si el texto solo son palabras de respuesta corta («Sí,», «No, no,», «Ajá.»)."""
+    found = normalize_words(text)
+    return bool(found) and all(word in _REPLY_WORDS for word in found)
+
+
+def _spans(text: str) -> list[tuple[int, int, str]]:
+    """Las palabras del texto con dónde empieza y termina cada una."""
+    return [(match.start(), match.end(), match.group()) for match in _WORD.finditer(text)]
+
+
+def _move_head(
+    first: Segment, second: Segment, right: Sequence[tuple[int, int, str]], head: int
+) -> tuple[Segment, ...]:
+    """Pasa las primeras ``head`` palabras del segundo renglón al final del primero."""
+    cut = right[head - 1][1]
+    moved = tuple(d for d in second.doubts if d.end <= cut)
+    if head == len(right):
+        return (_glued(first, replace(second, text=second.text[:cut], doubts=moved)),)
+    grown = replace(
+        first,
+        text=f"{first.text} {second.text[:cut]}",
+        doubts=first.doubts + _shifted(moved, len(first.text) + 1),
+    )
+    rest = right[head][0]
+    kept = tuple(d for d in second.doubts if d.start >= rest)
+    return grown, replace(second, text=second.text[rest:], doubts=_shifted(kept, -rest))
+
+
+def _move_tail(
+    first: Segment, second: Segment, left: Sequence[tuple[int, int, str]], tail: int
+) -> tuple[Segment, ...]:
+    """Pasa las palabras del primer renglón desde la ``tail`` al principio del segundo."""
+    cut = left[tail][0]
+    moved = replace(
+        first,
+        text=first.text[cut:],
+        doubts=_shifted(tuple(d for d in first.doubts if d.start >= cut), -cut),
+    )
+    grown = replace(_glued(moved, second), speaker=second.speaker)
+    if tail == 0:
+        return (grown,)
+    end = left[tail - 1][1]
+    kept = tuple(d for d in first.doubts if d.end <= end)
+    return replace(first, text=first.text[:end], doubts=kept), replace(grown, start=second.start)
 
 
 def speaking_shares(segments: Sequence[Segment]) -> dict[str, float]:
