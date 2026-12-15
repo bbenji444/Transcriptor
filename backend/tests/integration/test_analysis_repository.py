@@ -307,6 +307,9 @@ INSIGHT = AiInsight(
             Confidence.LOW,
             Evidence(0, 0.0, "Ya llegó el pollo"),
         ),
+        # same_as va dentro del hablante: el CHECK de la migración 0004 no
+        # mira adentro de las listas y lo deja pasar sin migración nueva.
+        SpeakerProfile("B", SpeakerRole.UNKNOWN, "Una palabra.", None, Confidence.LOW, None, "A"),
     ),
     topics=(
         AiTopic(

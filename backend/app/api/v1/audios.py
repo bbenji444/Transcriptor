@@ -262,7 +262,11 @@ class SubjectOut(_CamelModel):
 
 
 class SpeakerProfileOut(_CamelModel):
-    """El papel de una voz según la IA (sin cita si la suya no estaba en el texto)."""
+    """El papel de una voz según la IA (sin cita si la suya no estaba en el texto).
+
+    ``sameAs`` es otra letra que posiblemente es la misma voz; ``null`` si no
+    (y en los análisis de antes del 14/12/2026).
+    """
 
     label: str
     role: SpeakerRole
@@ -270,6 +274,7 @@ class SpeakerProfileOut(_CamelModel):
     alias: str | None
     alias_confidence: Confidence
     evidence: EvidenceOut | None
+    same_as: str | None
 
     @classmethod
     def of(cls, profile: SpeakerProfile) -> "SpeakerProfileOut":
@@ -281,6 +286,7 @@ class SpeakerProfileOut(_CamelModel):
             alias=profile.alias,
             alias_confidence=profile.alias_confidence,
             evidence=EvidenceOut.of(profile.evidence) if profile.evidence else None,
+            same_as=profile.same_as,
         )
 
 

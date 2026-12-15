@@ -98,6 +98,7 @@ class _SpeakerOut(_Strict):
     alias_confidence: ConfidenceOut
     segment: int
     quote: str
+    same_as: str | None
 
 
 class _TopicOut(_Strict):
@@ -154,6 +155,7 @@ def _proposal(out: _InsightOut) -> ProposedInsight:
                 s.alias,
                 s.alias_confidence,
                 ProposedEvidence(s.segment, s.quote),
+                s.same_as,
             )
             for s in out.speakers
         ),

@@ -10,7 +10,9 @@ dijo:
   con ``phrase_found``) en el renglón que dice la IA o en uno vecino, porque
   a veces se equivoca de renglón por uno;
 - el papel de un hablante solo vale si su letra existe en la transcripción,
-  y su apodo, si aparece en el texto;
+  y su apodo, si aparece en el texto; si la IA dice que es la misma voz que
+  otra letra (``same_as``), esa otra letra tiene que existir y no ser la
+  suya;
 - un tema vale si su cita aterriza y su término está en la cita o en el
   renglón;
 - una clave sugerida además no puede estar ya en el diccionario.
@@ -122,7 +124,7 @@ class ProposedEvidence:
 
 @dataclass(frozen=True, slots=True)
 class ProposedSpeaker:
-    """El papel de una voz según la IA."""
+    """El papel de una voz según la IA (``same_as``: otra letra que cree que es la misma voz)."""
 
     label: str
     role: str
@@ -130,6 +132,7 @@ class ProposedSpeaker:
     alias: str | None
     alias_confidence: str
     evidence: ProposedEvidence
+    same_as: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,7 +198,11 @@ class ConversationSubject:
 
 @dataclass(frozen=True, slots=True)
 class SpeakerProfile:
-    """El papel de una voz, revisado (sin cita si la de la IA no aterrizó)."""
+    """El papel de una voz, revisado (sin cita si la de la IA no aterrizó).
+
+    ``same_as`` es otra letra de la transcripción que, según la IA, es
+    posiblemente la misma voz (el diarize la partió); ``None`` si no.
+    """
 
     label: str
     role: SpeakerRole
@@ -203,6 +210,7 @@ class SpeakerProfile:
     alias: str | None
     alias_confidence: Confidence
     evidence: Evidence | None
+    same_as: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -394,6 +402,10 @@ class _Grounder:
             evidence = self.locate(speaker.evidence)
             if evidence is None:
                 self.drop("speakers")
+            same_as = (speaker.same_as or "").strip() or None
+            if same_as is not None and (same_as == label or same_as not in labels):
+                self.drop("speakers")
+                same_as = None
             profiles[label] = SpeakerProfile(
                 label=label,
                 role=_enum(SpeakerRole, speaker.role, SpeakerRole.UNKNOWN),
@@ -401,6 +413,7 @@ class _Grounder:
                 alias=alias,
                 alias_confidence=_enum(Confidence, speaker.alias_confidence, Confidence.LOW),
                 evidence=evidence,
+                same_as=same_as,
             )
         return tuple(profiles[label] for label in sorted(profiles))
 

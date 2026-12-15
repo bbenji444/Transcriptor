@@ -45,3 +45,5 @@ Lo que el esquema viejo no traía se puso a mano y no es de la IA: `role`,
 `alias_confidence`, el renglón de la cita de cada hablante, `ai_level_reason`,
 `subject.description` (la primera oración del resumen), la categoría de cada
 tema y los renglones de lugares y horas. `code_suggestions` va vacía.
+`same_as: null` en cada hablante se agregó el 14/12/2026, cuando el esquema
+estricto ganó ese campo (las dos letras de 01-bodega son voces distintas).

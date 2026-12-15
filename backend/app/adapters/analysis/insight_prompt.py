@@ -45,7 +45,7 @@ Reglas:
 1. Usa solo lo que dice el texto. No inventes nombres, apodos, lugares, cantidades, fechas ni hechos. Si algo no se puede saber, dilo así («no se sabe», «no se menciona»).
 2. Cada cita («quote») es un pedazo copiado letra por letra del renglón que indicas en «segment», de 3 a 25 palabras, sin corregir los errores de la transcripción, sin agregar palabras y sin puntos suspensivos. «segment» es el número que aparece entre corchetes.
 3. La transcripción es automática y puede traer palabras mal escritas («honda» por «onda») o nombres que no existen. No saques conclusiones de una sola palabra que parezca error. Si un apodo podría ser un error de la transcripción, márcalo con «alias_confidence»: «low».
-4. Las letras A, B, C… son las voces que separó una máquina, y puede haberse equivocado. Da un elemento en «speakers» por cada letra que aparezca. El papel («role») se deduce de lo que dice: «caller» es quien llama (en México suele saludar y decir para qué llama), «callee» es quien contesta (suele decir «¿Bueno?» o «¿Diga?»), «participant» si hay más de dos voces o es una nota de voz, y «unknown» si no se puede saber. En «description» explica en pocas palabras qué hace en la conversación (máximo 120 letras). En «alias» pon el nombre o apodo con el que OTRA voz se dirige a esa persona, o con el que ella se presenta, copiado como aparece; si no hay, null.
+4. Las letras A, B, C… son las voces que separó una máquina, y puede haberse equivocado. Da un elemento en «speakers» por cada letra que aparezca. El papel («role») se deduce de lo que dice: «caller» es quien llama (en México suele saludar y decir para qué llama), «callee» es quien contesta (suele decir «¿Bueno?» o «¿Diga?»), «participant» si hay más de dos voces o es una nota de voz, y «unknown» si no se puede saber. En «description» explica en pocas palabras qué hace en la conversación (máximo 120 letras). En «alias» pon el nombre o apodo con el que OTRA voz se dirige a esa persona, o con el que ella se presenta, copiado como aparece; si no hay, null. Si por lo que dice una letra parece la misma persona que otra (la máquina pudo partir su voz), pon esa otra letra en «same_as»; si no, null.
 5. «subject.title» es el tema de la conversación en una frase corta y neutral de máximo 80 letras, como el asunto de un oficio, por ejemplo: «Entrega de diez kilos en una bodega de la colonia Industrial». «subject.description» lo explica en una o dos oraciones: quién pide qué, para cuándo y dónde.
 6. «category» es la categoría principal de la conversación:
    - drug_trafficking: narcotráfico (drogas, cargamentos, venta, «merca»);
@@ -185,6 +185,13 @@ SCHEMA: dict[str, Any] = _strict(
                         ),
                     },
                     "quote": {"type": "string", "description": _QUOTE},
+                    "same_as": {
+                        "type": ["string", "null"],
+                        "description": (
+                            "Otra letra que posiblemente es la misma voz (la máquina la "
+                            "partió); null si no."
+                        ),
+                    },
                 }
             ),
         },

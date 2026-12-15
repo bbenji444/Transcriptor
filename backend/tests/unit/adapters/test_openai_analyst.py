@@ -375,6 +375,18 @@ def test_user_text_avisa_de_las_voces_que_hablan_muy_poco() -> None:
     assert "muy poco" not in user_text(SOURCE)
 
 
+def test_cada_hablante_puede_ser_la_misma_voz_que_otra_letra() -> None:
+    speaker = SCHEMA["properties"]["speakers"]["items"]
+
+    # Estricto: va en «required» y puede ser null.
+    assert "same_as" in speaker["required"]
+    assert speaker["properties"]["same_as"]["type"] == ["string", "null"]
+    (rule,) = [line for line in SYSTEM_PROMPT.splitlines() if line.startswith("4. ")]
+    assert "«same_as»" in rule
+    reading = _InsightOut.model_validate_json(output_text(recorded()))
+    assert [s.same_as for s in reading.speakers] == [None, None]
+
+
 def test_regla_10_pide_las_horas_dichas_y_no_el_minuto_del_renglon() -> None:
     # En 1 de 9 corridas de una llamada real (14/12/2026) la IA puso en «times»
     # el minuto de cada renglón («00:02», «00:16»…) y perdió las horas dichas.

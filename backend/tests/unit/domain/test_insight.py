@@ -48,7 +48,13 @@ def _topic(term: str, segment: int, quote: str, **values: str) -> ProposedTopic:
     )
 
 
-def _speaker(label: str, segment: int, quote: str, alias: str | None = None) -> ProposedSpeaker:
+def _speaker(
+    label: str,
+    segment: int,
+    quote: str,
+    alias: str | None = None,
+    same_as: str | None = None,
+) -> ProposedSpeaker:
     return ProposedSpeaker(
         label,
         "caller",
@@ -56,6 +62,7 @@ def _speaker(label: str, segment: int, quote: str, alias: str | None = None) -> 
         alias,
         "medium",
         ProposedEvidence(segment, quote),
+        same_as,
     )
 
 
@@ -440,3 +447,55 @@ def test_lo_descartado_se_desglosa_por_lista() -> None:
     }
     assert insight.discarded == 7
     assert insight.clock_echoes == 1
+
+
+# --- La misma voz que otra letra (same_as, 14/12/2026) ---
+
+
+def test_misma_voz_que_otra_letra_que_existe_se_conserva() -> None:
+    segments = (*SEGMENTS, Segment("C", 37.0, 37.4, "Va."))
+
+    insight = ground_insight(
+        _proposal(
+            speakers=(
+                _speaker("A", 1, "qué onda, Chuy"),
+                _speaker("C", 7, "Va", same_as=" A "),
+                _speaker("B", 3, "llegaron diez kilos", same_as=None),
+            )
+        ),
+        segments,
+        (),
+    )
+
+    assert [(s.label, s.same_as) for s in insight.speakers] == [
+        ("A", None),
+        ("B", None),
+        ("C", "A"),
+    ]
+    assert insight.discarded == 0
+
+
+def test_misma_voz_con_letra_que_no_existe_o_la_propia_se_quita() -> None:
+    insight = ground_insight(
+        _proposal(
+            speakers=(
+                _speaker("A", 1, "qué onda, Chuy", same_as="A"),
+                _speaker("B", 3, "llegaron diez kilos", same_as="D"),
+            )
+        ),
+        SEGMENTS,
+        (),
+    )
+
+    assert [(s.label, s.same_as) for s in insight.speakers] == [("A", None), ("B", None)]
+    assert insight.discarded == 2
+    assert dict(insight.discarded_by_list)["speakers"] == 2
+
+
+def test_misma_voz_vacia_es_ninguna() -> None:
+    insight = ground_insight(
+        _proposal(speakers=(_speaker("A", 1, "qué onda, Chuy", same_as="  "),)), SEGMENTS, ()
+    )
+
+    assert insight.speakers[0].same_as is None
+    assert insight.discarded == 0
