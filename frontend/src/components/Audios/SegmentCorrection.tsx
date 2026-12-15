@@ -420,7 +420,11 @@ export function SegmentEditor({
       !event.nativeEvent.isComposing
     ) {
       event.preventDefault();
-      save();
+      // Con el aviso del choque abierto, «Guardar» no está: el atajo hace lo
+      // que el botón principal («Usar el mío»); contra lo de antes volvería
+      // a chocar.
+      if (conflict) keepMine();
+      else save();
     }
   };
 

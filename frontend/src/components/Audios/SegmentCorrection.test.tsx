@@ -554,6 +554,26 @@ describe('alguien más lo cambió', () => {
     });
   });
 
+  it('con el aviso abierto, Ctrl+Enter usa el mío contra lo que dice ahora', async () => {
+    const server = fakeServer();
+    server.replies.push(conflict);
+    await renderHarness(options());
+    fireEvent.click(pencil('0:02'));
+    fireEvent.change(textField(), { target: { value: '¿Ya llegó el pollo?' } });
+    fireEvent.keyDown(textField(), { key: 'Enter', ctrlKey: true });
+    await screen.findByRole('alert');
+    fireEvent.keyDown(textField(), { key: 'Enter', ctrlKey: true });
+    await waitFor(() => {
+      expect(server.writes()).toHaveLength(2);
+    });
+    // Contra lo que dice ahora: si fuera contra lo de antes, chocaría otra vez.
+    expect(server.writes()[1]?.body).toEqual({
+      baseText: '¿Ya llegó el pollo, jefe?',
+      baseSpeaker: 'B',
+      text: '¿Ya llegó el pollo?',
+    });
+  });
+
   it('«Descartar el mío» cierra sin mandar otra vez', async () => {
     const server = fakeServer();
     server.replies.push(conflict);
