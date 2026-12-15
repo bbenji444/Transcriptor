@@ -66,6 +66,10 @@ SCRIPT_TOPICS = {
     "09-detenidos": None,
     "10-halcon": None,
     "11-saludo": None,
+    "12-vuelos": None,
+    "13-subieron": None,
+    "14-tia": None,
+    "15-diana": None,
 }
 
 

@@ -807,23 +807,23 @@ def test_evaluar_ia_mide_con_la_respuesta_grabada(
 
     assert code == 0
     # Las 14 transcripciones del motor de prueba son 7 distintas (limpio y
-    # teléfono iguales), más los 4 guiones que todavía no tienen audio.
-    assert paths == ["/v1/responses"] * 11
+    # teléfono iguales), más los 8 guiones que todavía no tienen audio.
+    assert paths == ["/v1/responses"] * 15
     doc = output.read_text(encoding="utf-8")
     assert "- **Modelo:** gpt-6-luna" in doc
-    assert "- **Transcripciones:** 7 de `transcripciones` y 4 guiones sin audio" in doc
+    assert "- **Transcripciones:** 7 de `transcripciones` y 8 guiones sin audio" in doc
     assert "| 01-bodega | drug_trafficking (sí; esperada drug_trafficking) |" in doc
     assert "| 06-tienda | drug_trafficking (no; esperada none) |" in doc
     assert "| 08-cruce (guion) | drug_trafficking (no; esperada human_trafficking) |" in doc
-    # 01, 09 (detención: cualquier delito) y 10 (halconeo) aceptan narcotráfico.
-    assert "- **Categoría correcta:** 3/11 (27 %)." in doc
+    # 01, 09 y 13 (detención: cualquier delito) y 10 (halconeo) aceptan narcotráfico.
+    assert "- **Categoría correcta:** 4/15 (27 %)." in doc
     # La respuesta grabada dice «high»: fallan los dos que no tienen nada (06 y 11).
-    assert "- **Valoración esperada:** 9/11 (82 %)." in doc
-    assert "- **Con señales y en «none»** (categoría o valoración): 0 de 9." in doc
-    # A contesta y B llama: al revés en 02-cuota, bien en los cuatro nuevos.
-    assert "- **Papeles correctos:** 8/10 (80 %)." in doc
-    # Sus apodos no están en el texto de los guiones: se quitan y faltan 6.
-    assert "- **Apodos bien puestos:** 10/16 (62 %); **apodos de más o en otra letra:** 0." in doc
+    assert "- **Valoración esperada:** 13/15 (87 %)." in doc
+    assert "- **Con señales y en «none»** (categoría o valoración): 0 de 13." in doc
+    # A contesta y B llama: al revés en 02-cuota, bien en los ocho nuevos.
+    assert "- **Papeles correctos:** 16/18 (89 %)." in doc
+    # Sus apodos no están en el texto de los guiones: se quitan y faltan 7.
+    assert "- **Apodos bien puestos:** 17/24 (71 %); **apodos de más o en otra letra:** 0." in doc
     assert "- **Sugerencias que ya estaban en el diccionario:** 0." in doc
     assert "| Descartado | Ecos del reloj | Claves del guion |" in doc
     assert "| Valoración IA | Papeles | Apodos (de más) |" in doc
@@ -883,15 +883,19 @@ def test_un_guion_sin_audio_se_analiza_tal_cual() -> None:
 
     every = evaluar_ia.with_guiones_without_audio(items, guiones)
 
-    assert len(every) == len(guiones) == 11
+    assert len(every) == len(guiones) == 15
     added = [item for item in every if item.name.endswith("(guion)")]
     assert [item.guion.id for item in added] == [
         "08-cruce",
         "09-detenidos",
         "10-halcon",
         "11-saludo",
+        "12-vuelos",
+        "13-subieron",
+        "14-tia",
+        "15-diana",
     ]
-    saludo = added[-1].segments
+    saludo = added[3].segments
     assert [(s.speaker, s.text) for s in saludo] == list(guiones["11-saludo"].turns)
     # «¿Bueno?» es una palabra: 0.5 s de orilla, 0.36 s y 0.6 s de pausa.
     assert (saludo[0].start, saludo[0].end, saludo[1].start) == (0.5, 0.86, 1.46)

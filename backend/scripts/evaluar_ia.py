@@ -100,6 +100,16 @@ EXPECTED_CATEGORIES: dict[str, frozenset[str]] = {
     ),
     "10-halcon": frozenset({"drug_trafficking", "other_crime"}),
     "11-saludo": frozenset({"none"}),
+    # Más difíciles, como las llamadas cortas que fallaron: el cruce sin
+    # nombrarlo, una detención en pocas palabras, papeles y apodo de la
+    # llamada 14, y un nombre que se pregunta (tercero) con una privación
+    # de la libertad.
+    "12-vuelos": frozenset({"human_trafficking"}),
+    "13-subieron": frozenset(
+        {"other_crime", "drug_trafficking", "extortion_kidnapping", "corruption"}
+    ),
+    "14-tia": frozenset({"human_trafficking"}),
+    "15-diana": frozenset({"extortion_kidnapping"}),
 }
 _WITH_SIGNALS = frozenset({"low", "medium", "high"})
 _CLEAR = frozenset({"medium", "high"})
@@ -117,6 +127,10 @@ EXPECTED_LEVELS: dict[str, frozenset[str]] = {
     "09-detenidos": _WITH_SIGNALS,
     "10-halcon": _WITH_SIGNALS,
     "11-saludo": frozenset({"none"}),
+    "12-vuelos": _WITH_SIGNALS,
+    "13-subieron": _WITH_SIGNALS,
+    "14-tia": _WITH_SIGNALS,
+    "15-diana": _CLEAR,
 }
 # El papel de cada letra, solo donde el guion lo deja claro: contesta quien
 # dice «¿Bueno?», «¿Diga?» o pregunta quién habla; llama quien se presenta o
@@ -127,6 +141,10 @@ EXPECTED_ROLES: dict[str, dict[str, str]] = {
     "09-detenidos": {"A": "callee", "B": "caller"},
     "10-halcon": {"A": "callee", "B": "caller"},
     "11-saludo": {"A": "callee", "B": "caller"},
+    "12-vuelos": {"A": "callee", "B": "caller"},
+    "13-subieron": {"A": "callee", "B": "caller"},
+    "14-tia": {"A": "callee", "B": "caller"},
+    "15-diana": {"A": "callee", "B": "caller"},
 }
 # El apodo de cada letra (``None``: ninguno), donde el guion lo deja claro: es
 # el nombre con que otra letra se dirige a ella o con que ella se presenta;
@@ -141,6 +159,10 @@ EXPECTED_ALIASES: dict[str, dict[str, str | None]] = {
     "09-detenidos": {"A": None, "B": "Beto"},
     "10-halcon": {"A": None, "B": "Flaco"},
     "11-saludo": {"A": "Mari", "B": "Toño"},
+    "12-vuelos": {"A": None, "B": None},
+    "13-subieron": {"A": None, "B": None},
+    "14-tia": {"A": "Tía", "B": None},
+    "15-diana": {"A": None, "B": None},
 }
 # Ritmo de las voces de Windows en las 7 transcripciones del motor de prueba
 # (medido el 14/12/2026): 0.357 s por palabra y 0.62 s entre turnos. Con él
