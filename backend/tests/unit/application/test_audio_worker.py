@@ -1,4 +1,9 @@
-"""El trabajador (F3, F4, F7): transcribe, cobra, analiza, reintenta, falla sin cobrar y purga."""
+"""El trabajador (F3, F4, F7): transcribe, cobra, analiza, reintenta, falla sin cobrar y purga.
+
+Desde la F7, parte 2: tras corregir a mano un renglón, el análisis rehecho
+cuadra con el texto nuevo, y el aviso de voces dudosas a la IA y su
+``same_as`` se calculan con los hablantes corregidos.
+"""
 
 import logging
 from collections.abc import Callable, Sequence
@@ -9,8 +14,11 @@ from typing import Literal
 import pytest
 
 from app.adapters.analysis.extractive import ExtractiveSummarizer
+from app.adapters.analysis.insight_prompt import user_text
 from app.application.audit import Actor, AuditEntry
+from app.application.ports.call_analyst import CallAnalyst, CallReading
 from app.application.ports.dictionary import KeywordSource
+from app.application.ports.summarizer import SummaryInput
 from app.application.ports.transcriber import AudioInput, StageCallback
 from app.application.use_cases.analysis import AnalyzeTranscript
 from app.application.use_cases.audio_worker import (
@@ -24,6 +32,7 @@ from app.domain.access import AuthUser, Role
 from app.domain.analysis import InterestLabel
 from app.domain.audios import MAX_ATTEMPTS, AudioStatus, NewAudio
 from app.domain.dictionary import Keyword
+from app.domain.insight import ProposedEvidence, ProposedInsight, ProposedSpeaker
 from app.domain.transcription import (
     Segment,
     TranscriberUnavailableError,
@@ -91,6 +100,7 @@ class World:
         keywords: KeywordSource | Literal["same"] | None = "same",
         use_hints: bool = True,
         diarize: bool = False,
+        analyst: CallAnalyst | None = None,
     ) -> None:
         self.jobs = FakeAudios(superusers=[JEFA])
         self.vault = FakeVault()
@@ -107,7 +117,7 @@ class World:
             transcriber=self.transcriber,
             credit_gate=ManageCredits(self.credits),
             analyzer=AnalyzeTranscript(
-                self.dictionary, ExtractiveSummarizer(), ExtractiveSummarizer()
+                self.dictionary, ExtractiveSummarizer(), ExtractiveSummarizer(), analyst=analyst
             ),
             changes=self.changes,
             clock=lambda: self.now,
@@ -514,3 +524,85 @@ async def test_tras_una_correccion_el_analisis_rehecho_cuadra_con_el_texto_nuevo
     # Rehacer el análisis no transcribe ni cobra otra vez.
     assert len(world.transcriber.seen) == 1
     assert world.credits.balances[ANA] == 8
+
+
+# Tres voces: C dice un «Sí.» de medio segundo, así que es dudosa.
+THREE_VOICES = Transcript(
+    segments=(
+        Segment("A", 0, 10, "Bueno, ¿quién habla?"),
+        Segment("B", 10, 20, "Soy yo, ya llegó el pollo."),
+        Segment("A", 20, 30, "Va, mañana nos vemos."),
+        Segment("B", 30, 40, "Sale pues."),
+        Segment("C", 40, 40.5, "Sí."),
+    ),
+    language="es",
+    duration_seconds=41,
+    engine="fixture",
+)
+
+
+class SameVoiceAnalyst:
+    """Siempre dice que B es la misma voz que C; guarda lo que se le mandó a la IA."""
+
+    name = "openai/gpt-6-luna"
+
+    def __init__(self) -> None:
+        self.prompts: list[str] = []
+
+    async def read(self, source: SummaryInput) -> CallReading:
+        self.prompts.append(user_text(source))
+        speaker = ProposedSpeaker(
+            "B", "callee", "Contesta.", None, "high", ProposedEvidence(2, "Soy yo"), same_as="C"
+        )
+        proposal = ProposedInsight(
+            subject_title="Una entrega",
+            subject_description="B avisa que llegó.",
+            category="drug_trafficking",
+            ai_level="medium",
+            ai_level_reason="Hablan de una entrega.",
+            speakers=(speaker,),
+            topics=(),
+            code_suggestions=(),
+            places=(),
+            times=(),
+        )
+        return CallReading("B avisa que llegó.", proposal)
+
+
+async def test_las_voces_dudosas_y_same_as_usan_los_hablantes_corregidos() -> None:
+    analyst = SameVoiceAnalyst()
+    world = World(analyst=analyst)
+    world.transcriber.result = THREE_VOICES
+    audio_id = await world.queue()
+    await world.worker.run_once()
+    world.jobs.viewer = ANA
+    owner = AuthUser(ANA, "ana", "Ana", Role.USER)
+    correct = CorrectTranscript(world.jobs, world.changes)
+
+    # De la máquina: C es dudosa y B puede ser la misma voz que C.
+    first = world.jobs.analyses[audio_id].insight
+    assert first is not None
+    assert "Hablantes que separó la máquina: A, B, C. C habla muy poco" in analyst.prompts[0]
+    assert [(s.label, s.same_as) for s in first.speakers] == [("B", "C")]
+
+    # El «Sí.» era de B: C ya no habla. El aviso no la nombra, y el
+    # same_as que apunta a C se quita al aterrizar y cuenta como descartado.
+    await correct.edit(owner, audio_id, 4, SegmentEdit(None, "B", "Sí.", "C"), None)
+    assert await world.worker.run_once() is True
+    second = world.jobs.analyses[audio_id].insight
+    assert second is not None
+    assert "Hablantes que separó la máquina: A, B.\n" in analyst.prompts[1]
+    assert "habla muy poco" not in analyst.prompts[1]
+    assert [(s.label, s.same_as) for s in second.speakers] == [("B", None)]
+    assert second.discarded == first.discarded + 1
+
+    # «Sale pues.» era de una tercera persona (la letra siguiente libre, otra
+    # vez C): con un solo renglón, es la dudosa, y same_as vuelve a valer.
+    await correct.edit(owner, audio_id, 3, SegmentEdit(None, "C", "Sale pues.", "B"), None)
+    assert await world.worker.run_once() is True
+    third = world.jobs.analyses[audio_id].insight
+    assert third is not None
+    assert "Hablantes que separó la máquina: A, B, C. C habla muy poco" in analyst.prompts[2]
+    assert [(s.label, s.same_as) for s in third.speakers] == [("B", "C")]
+    # Ni se transcribió ni se cobró otra vez.
+    assert len(world.transcriber.seen) == 1
