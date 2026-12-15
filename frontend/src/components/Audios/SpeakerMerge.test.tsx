@@ -399,6 +399,8 @@ describe('unir', () => {
     expect(screen.getAllByText('Corregido a mano')).toHaveLength(2);
     expect(correction.onCorrected.mock.calls).toEqual([[2], [4]]);
     expect(within(toast()).getByText('C se unió con A.')).toBeTruthy();
+    // Con su clase: en el celular, «Deshacer» y la «×» miden 44 px (transcriptor.css).
+    expect(toast().closest('.tr-aviso-deshacer')).not.toBeNull();
     // Un aviso que llega ya escrito no siempre se lee: la región de siempre lo dice.
     expect(announced()).toBe('C se unió con A.');
     const separate = screen.getByRole('button', {

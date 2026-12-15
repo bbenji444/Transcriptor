@@ -236,20 +236,23 @@ export function SpeakerMerge({
           onClose={close}
         />
       )}
-      {/* Sobre body: un panel con desenfoque de fondo encerraría su `position: fixed`. */}
+      {/* Sobre body: un panel con desenfoque de fondo encerraría su `position: fixed`.
+          Fuera de .seccion-tactil, su clase le da los 44 px del celular. */}
       {undo &&
         createPortal(
-          <UndoToast
-            // Otra unión antes de que se vaya el aviso: uno nuevo, con su
-            // tiempo completo (el mismo aviso heredaba el reloj de la anterior).
-            key={undo.round}
-            message={MERGE_TEXTS.merged(undo.from, undo.into)}
-            busy={split.isPending}
-            onUndo={() => {
-              separate(undo.from);
-            }}
-            onClose={closeToast}
-          />,
+          <div className="tr-aviso-deshacer">
+            <UndoToast
+              // Otra unión antes de que se vaya el aviso: uno nuevo, con su
+              // tiempo completo (el mismo aviso heredaba el reloj de la anterior).
+              key={undo.round}
+              message={MERGE_TEXTS.merged(undo.from, undo.into)}
+              busy={split.isPending}
+              onUndo={() => {
+                separate(undo.from);
+              }}
+              onClose={closeToast}
+            />
+          </div>,
           document.body,
         )}
     </div>

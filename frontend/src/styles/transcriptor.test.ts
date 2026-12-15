@@ -80,6 +80,15 @@ describe('transcriptor.css', () => {
     expect(entry?.rule.style.getPropertyValue('align-items')).toBe('center');
   });
 
+  it('en el celular, «Deshacer» y la «×» del aviso de «Unir letras» miden 44 px', () => {
+    // El aviso se dibuja sobre body, fuera de .seccion-tactil: lleva su clase.
+    const [button] = find('.tr-aviso-deshacer .hud-btn', PHONE);
+    expect(button?.rule.style.getPropertyValue('min-height')).toBe('var(--seccion-toque)');
+    const [close] = find('.tr-aviso-deshacer .hud-icon-btn', PHONE);
+    expect(close?.rule.style.getPropertyValue('width')).toBe('var(--seccion-toque)');
+    expect(close?.rule.style.getPropertyValue('height')).toBe('var(--seccion-toque)');
+  });
+
   it('los pasos de la cola quedan encima del área que abre el renglón', () => {
     // .tr-q-open::after cubre todo el renglón con z-index 0 (como .tr-q-accion).
     const [cover] = find('.tr-q-open::after');

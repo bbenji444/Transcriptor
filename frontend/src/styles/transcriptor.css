@@ -2728,7 +2728,8 @@ button.tr-find:hover .tr-find-time {
    (28 px, la única entrada a la corrección; fallarlo por poco mueve el
    audio), los hablantes del editor y de la ventana «Unir letras» (que se
    dibuja aparte, sobre body), «Ver original» y «Corregido a mano» son
-   botones sueltos de 19 a 28 px. */
+   botones sueltos de 19 a 28 px; el aviso de «Unir letras» va sobre body,
+   fuera de esa hoja. */
 @media (max-width: 767px) {
   .seccion-tactil .tr-seg-lapiz {
     width: var(--seccion-toque);
@@ -2749,6 +2750,18 @@ button.tr-find:hover .tr-find-time {
     display: inline-flex;
     align-items: center;
     min-height: var(--seccion-toque);
+  }
+  /* El aviso «C se unió con A. · Deshacer» también va sobre body, fuera de
+     .seccion-tactil: sin esto, «Deshacer» medía 24 px y la «×», 32.
+     UndoToast es copia del localizador y no se toca (ADR-0001): la clase
+     va en lo que lo envuelve (SpeakerMerge). */
+  .tr-aviso-deshacer .hud-btn {
+    min-height: var(--seccion-toque);
+  }
+  .tr-aviso-deshacer .hud-icon-btn {
+    flex: none;
+    width: var(--seccion-toque);
+    height: var(--seccion-toque);
   }
 }
 
