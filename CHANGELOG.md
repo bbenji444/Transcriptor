@@ -18,6 +18,7 @@ Todavía no se despliega ni se ha mandado un audio real a OpenAI: las dos cosas 
 - **Reportes** PDF y HTML con el tema, los hablantes, los temas de la IA, las sugerencias y las dudas.
 - **Diseño:** etapas con nombre, siluetas de carga, animaciones sobrias (respetan «Reducir movimiento») y blancos de 44 px para el dedo en el celular.
 - `make evaluar-ia` mide el análisis con los guiones sintéticos; `make comparar-motores` compara los tres modos de OpenAI.
+- **Corregir a mano un renglón (F7, parte 2, ADR-0008):** en un audio listo, la dueña o un superusuario corrige con el lápiz el texto o el hablante de un renglón (Ctrl+Enter guarda, Esc cancela). Lo que escribió la máquina se conserva: el renglón lleva «Corregido a mano» con quién y cuándo, «Ver original» lo muestra y «Restaurar original» lo regresa. Al guardar se rehace el análisis sin cobrar y, mientras tanto, no se resaltan los hallazgos viejos de los renglones que cambiaron. Si alguien más cambió el renglón, la pantalla lo avisa en vez de pisarlo. «Volver a transcribir» avisa cuántas correcciones se perderán, y los reportes PDF y HTML marcan los renglones corregidos.
 
 ### Corregido
 
@@ -30,6 +31,7 @@ Todavía no se despliega ni se ha mandado un audio real a OpenAI: las dos cosas 
 - A OpenAI se le pide `store: false`; el audio sale con un nombre neutro.
 - La llave, el texto, las citas y los apodos nunca van a los logs; un error de la base sale sin los datos del renglón.
 - La transcripción va al análisis marcada como dato: lo que se diga en el audio no le da órdenes a la IA.
+- Corregir y restaurar un renglón queda en la bitácora con el audio, el número de renglón y qué se cambió, nunca el texto. La base no deja pisar lo que escribió la máquina, y quien ve un audio por una carpeta compartida lo lee pero no lo corrige (también lo cuida la base). El texto corregido no acepta caracteres invisibles.
 
 ## [0.6.0] - 2026-12-09
 
