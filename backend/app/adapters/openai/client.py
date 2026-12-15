@@ -9,14 +9,19 @@ Reúne lo que CLAUDE.md §6.1 pide a toda llamada externa:
    ``Retry-After``), 500/502/503/504, tiempo agotado y red caída.
 3. **Sin reintento** ante falta de saldo (``insufficient_quota``,
    ``credit_balance_exhausted``: reintentar solo gasta tiempo), 400, 401,
-   403, 404 ni 413.
+   403, 404 ni 413, ni ante un stream que se quedó callado o pasó su tope
+   (``TIMEOUT``: reintentar una petición que no contesta solo multiplica la
+   espera).
 4. **Tope de peticiones simultáneas** por proceso (``OPENAI_MAX_CONCURRENCY``).
 5. **Traducción de errores** a ``OpenAIError``: qué pasó (``OpenAIFailure``),
    el código HTTP y los campos ``type``/``code``/``param`` de OpenAI, limpios.
    **Nunca** lee ``error.message``: el 401 repite la llave enmascarada.
 
 Sabe mandar JSON (``/v1/responses``) y formularios multipart con campos
-repetidos (``keywords[]``, ``include[]`` de ``/v1/audio/transcriptions``).
+repetidos (``keywords[]``, ``include[]`` de ``/v1/audio/transcriptions``), y
+leer en stream (SSE) la respuesta de un formulario (``stream_form``, el
+diarize): una petición del diarize sin stream que tarda más de unos 2 min
+nunca regresa, y con stream sí (medido el 14/12/2026).
 
 Toma fragmentos de ``monitor-noticias@9e78a4f``
 (``backend/app/adapters/providers/http.py``: la espera de ``build_wait``, el
@@ -28,9 +33,10 @@ cuerpos de petición o de respuesta.
 """
 
 import asyncio
+import json
 import logging
 import re
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -74,8 +80,18 @@ _SERVER_ERROR = 500
 _CLIENT_ERROR = 400
 # Con este nombre se presenta el módulo; sin él httpx2 manda uno genérico.
 USER_AGENT = f"transcriptor/{APP_VERSION}"
+# Con stream (medido el 14/12/2026, guion sintético de 21 min): el primer
+# evento llegó a los 19 s y nunca pasaron más de 14 s entre dos. 120 s sin
+# ningún evento es que OpenAI ya no va a contestar.
+_STREAM_READ_TIMEOUT_SECONDS = 120.0
+# Cada evento SSE llega en una línea «data: {...}» y el flujo termina con
+# «data: [DONE]» (respuestas grabadas del 14/12/2026).
+_SSE_DATA = "data:"
+_SSE_DONE = "[DONE]"
 
 Sleep = Callable[[float], Awaitable[None]]
+# Las partes de un formulario multipart: campos sin nombre de archivo y el archivo.
+_FormParts = list[tuple[str, tuple[str | None, bytes] | tuple[str, bytes, str]]]
 
 
 class OpenAIFailure(StrEnum):
@@ -90,6 +106,7 @@ class OpenAIFailure(StrEnum):
     TOO_LARGE = "too_large"  # 413
     BAD_REQUEST = "bad_request"  # otro 4xx
     BAD_RESPONSE = "bad_response"  # 2xx que no es JSON de objeto
+    TIMEOUT = "timeout"  # el stream se quedó callado o pasó su tope total
 
 
 _RETRYABLE = frozenset({OpenAIFailure.RATE_LIMIT, OpenAIFailure.SERVER, OpenAIFailure.NETWORK})
@@ -250,6 +267,46 @@ def _retryable(error: BaseException) -> bool:
     return isinstance(error, OpenAIError) and error.retryable
 
 
+def _form_parts(fields: Sequence[tuple[str, str]], file: FormFile) -> _FormParts:
+    """Los campos y el archivo de un formulario multipart.
+
+    Con data=[...] repetido httpx2 2.13.1 truena (medido el 14/12/2026);
+    como archivos sin nombre, cada campo es una parte simple del formulario.
+    """
+    parts: _FormParts = [(name, (None, value.encode())) for name, value in fields]
+    parts.append(("file", (file.filename, file.content, file.mime_type)))
+    return parts
+
+
+def _transport_failure(error: httpx2.HTTPError) -> OpenAIError:
+    """La falla de un error de httpx2 en el stream, sin la excepción original.
+
+    Un tiempo agotado leyendo (``ReadTimeout``) es ``TIMEOUT``: el stream se
+    quedó callado. Lo demás de la red (conexión rechazada, sin red, tiempo
+    agotado al conectar) es ``NETWORK`` y se reintenta.
+    """
+    if isinstance(error, httpx2.ReadTimeout):
+        return OpenAIError(OpenAIFailure.TIMEOUT)
+    if isinstance(error, httpx2.TransportError):
+        return OpenAIError(OpenAIFailure.NETWORK)
+    return OpenAIError(OpenAIFailure.BAD_RESPONSE)
+
+
+async def _next_data(lines: AsyncIterator[str]) -> str | None:
+    """Lo que trae la siguiente línea ``data:``; ``None`` si el flujo se cerró.
+
+    Las líneas vacías, los comentarios («:») y los demás campos de SSE no
+    cuentan como evento.
+    """
+    while True:
+        try:
+            line = await anext(lines)
+        except StopAsyncIteration:
+            return None
+        if line.startswith(_SSE_DATA):
+            return line[len(_SSE_DATA) :].strip()
+
+
 class OpenAIClient:
     """Las peticiones a OpenAI, con la llave, reintentos, tope y errores traducidos.
 
@@ -307,15 +364,128 @@ class OpenAIClient:
         Raises:
             OpenAIError: Si OpenAI no respondió bien tras los intentos.
         """
-        # Con data=[...] repetido httpx2 2.13.1 truena (medido el 14/12/2026);
-        # como archivos sin nombre, cada campo es una parte simple del formulario.
-        parts: list[tuple[str, tuple[str | None, bytes] | tuple[str, bytes, str]]] = [
-            (name, (None, value.encode())) for name, value in fields
-        ]
-        parts.append(("file", (file.filename, file.content, file.mime_type)))
-        return await self._send(path, timeout, {"files": parts})
+        return await self._send(path, timeout, {"files": _form_parts(fields, file)})
+
+    async def stream_form(
+        self,
+        path: str,
+        fields: Sequence[tuple[str, str]],
+        file: FormFile,
+        *,
+        deadline: float,
+        read_timeout: float = _STREAM_READ_TIMEOUT_SECONDS,
+    ) -> AsyncGenerator[dict[str, Any]]:
+        """Manda un formulario multipart y lee la respuesta en stream (SSE), evento por evento.
+
+        Cada evento es el JSON de una línea ``data:``; el flujo termina en
+        ``data: [DONE]`` o cuando OpenAI lo cierra. Un 4xx o 5xx antes del
+        flujo se lee y se reintenta igual que en ``post_form``; ya empezado el
+        flujo no se reintenta (lo leído no se puede volver a pedir a la
+        mitad: reintenta el trabajador). Ocupa un lugar del tope de
+        simultáneas desde el primer intento hasta que se cierra; quien lo lea
+        debe cerrarlo (``contextlib.aclosing``).
+
+        Args:
+            path: La ruta («/v1/audio/transcriptions»).
+            fields: Pares nombre y valor, en orden (con ``stream=true``).
+            file: El archivo, que va en el campo ``file``.
+            deadline: El tope total en segundos, desde que la petición tiene
+                su lugar hasta el último evento.
+            read_timeout: Lo más que se espera un evento (o la respuesta), en segundos.
+
+        Yields:
+            Cada evento, en orden.
+
+        Raises:
+            OpenAIError: ``TIMEOUT`` si pasan ``read_timeout`` segundos sin
+                ningún evento o se pasa el ``deadline``; la falla del 4xx o
+                5xx tras los intentos; ``NETWORK`` si el flujo se corta a la
+                mitad; ``BAD_RESPONSE`` si un evento no es JSON de objeto.
+        """
+        parts = _form_parts(fields, file)
+        loop = asyncio.get_running_loop()
+        async with self._semaphore:
+            ends_at = loop.time() + deadline
+            response = await self._retrying(
+                path, lambda: self._open_stream(path, parts, read_timeout, ends_at)
+            )
+            lines = response.aiter_lines()
+            try:
+                while True:
+                    data = await self._stream_data(path, lines, read_timeout, ends_at)
+                    if data is None or data == _SSE_DONE:
+                        return
+                    try:
+                        event = json.loads(data)
+                    except ValueError:
+                        raise OpenAIError(OpenAIFailure.BAD_RESPONSE) from None
+                    if not isinstance(event, dict):
+                        raise OpenAIError(OpenAIFailure.BAD_RESPONSE)
+                    yield event
+            finally:
+                if isinstance(lines, AsyncGenerator):
+                    await lines.aclose()
+                await response.aclose()
+
+    async def _open_stream(
+        self, path: str, parts: _FormParts, read_timeout: float, ends_at: float
+    ) -> httpx2.Response:
+        """Un intento de abrir el stream: la respuesta 2xx con el flujo sin leer."""
+        remaining = ends_at - asyncio.get_running_loop().time()
+        if remaining <= 0:
+            raise OpenAIError(OpenAIFailure.TIMEOUT)
+        request = self._client.build_request(
+            "POST", self._base_url + path, headers=self._headers, files=parts, timeout=read_timeout
+        )
+        try:
+            # Además del tope de httpx2 (por lectura), uno del reloj: cubre
+            # también una respuesta que nunca manda sus encabezados.
+            async with asyncio.timeout(min(read_timeout, remaining)):
+                response = await self._client.send(request, stream=True)
+        except TimeoutError:
+            raise OpenAIError(OpenAIFailure.TIMEOUT) from None
+        except httpx2.HTTPError as error:
+            raise _transport_failure(error) from None
+        if response.status_code >= _CLIENT_ERROR:
+            try:
+                await response.aread()
+            except httpx2.HTTPError:
+                # Sin cuerpo que leer: la falla sale solo del código HTTP.
+                pass
+            finally:
+                await response.aclose()
+            raise _failure(response)
+        return response
+
+    async def _stream_data(
+        self, path: str, lines: AsyncIterator[str], read_timeout: float, ends_at: float
+    ) -> str | None:
+        """Lo que trae el siguiente evento, con el tope por evento y el total."""
+        remaining = ends_at - asyncio.get_running_loop().time()
+        try:
+            if remaining <= 0:
+                raise OpenAIError(OpenAIFailure.TIMEOUT)
+            try:
+                # El reloj y no solo httpx2: un comentario («: ping») no cuenta
+                # como evento, pero sí le daría vida a la lectura de httpx2.
+                async with asyncio.timeout(min(read_timeout, remaining)):
+                    return await _next_data(lines)
+            except TimeoutError:
+                raise OpenAIError(OpenAIFailure.TIMEOUT) from None
+            except httpx2.HTTPError as error:
+                raise _transport_failure(error) from None
+        except OpenAIError as error:
+            logger.warning(
+                "OpenAI dejó de contestar el stream",
+                extra={"endpoint": path, "failure": str(error.failure)},
+            )
+            raise
 
     async def _send(self, path: str, timeout: float, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._retrying(path, lambda: self._attempt(path, timeout, payload))
+
+    async def _retrying[T](self, path: str, once: Callable[[], Awaitable[T]]) -> T:
+        """Corre ``once`` con los reintentos de tenacity y anota cada error (sin cuerpos)."""
         retrying = AsyncRetrying(
             stop=stop_after_attempt(self._max_attempts),
             retry=retry_if_exception(_retryable),
@@ -323,11 +493,11 @@ class OpenAIClient:
             sleep=self._sleep,
             reraise=True,
         )
-        data: dict[str, Any] | None = None
+        results: list[T] = []
         async for attempt in retrying:
             with attempt:
                 try:
-                    data = await self._attempt(path, timeout, payload)
+                    results.append(await once())
                 except OpenAIError as error:
                     logger.warning(
                         "OpenAI respondió con error",
@@ -340,9 +510,9 @@ class OpenAIClient:
                         },
                     )
                     raise
-        if data is None:  # pragma: no cover - tenacity siempre corre al menos un intento
+        if not results:  # pragma: no cover - tenacity siempre corre al menos un intento
             raise OpenAIError(OpenAIFailure.BAD_RESPONSE)
-        return data
+        return results[0]
 
     async def _attempt(self, path: str, timeout: float, payload: dict[str, Any]) -> dict[str, Any]:
         async with self._semaphore:
@@ -351,7 +521,8 @@ class OpenAIClient:
                     self._base_url + path, headers=self._headers, timeout=timeout, **payload
                 )
             except httpx2.TransportError:
-                # Incluye el tiempo agotado. Sin la excepción original: arrastra la petición.
+                # Incluye el tiempo agotado: sin stream, un ReadTimeout se
+                # reintenta como siempre. Sin la excepción original: arrastra la petición.
                 raise OpenAIError(OpenAIFailure.NETWORK) from None
             except httpx2.HTTPError:
                 raise OpenAIError(OpenAIFailure.BAD_RESPONSE) from None

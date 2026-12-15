@@ -1,13 +1,16 @@
-"""El cliente de OpenAI (F7) con un servidor falso: llave, multipart, reintentos, tope y errores.
+"""El cliente de OpenAI (F7) con un servidor falso: llave, multipart, stream, reintentos y errores.
 
-Nunca llama a la nube. Los errores son el 401 grabado (con el mensaje
-cambiado) y los 429 inventados de ``tests/fixtures/openai`` (CLAUDE.md §7).
+Nunca llama a la nube. Los errores son el 401 y el 400 por duración grabados
+(el 401 con el mensaje cambiado) y los 429 inventados de
+``tests/fixtures/openai``; el stream es el del guion sintético
+(``diarize-stream-corto-adaptado.sse``) (CLAUDE.md §7).
 """
 
 import asyncio
 import json
 import logging
-from collections.abc import Callable, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine
+from contextlib import aclosing
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from pathlib import Path
@@ -309,3 +312,222 @@ async def test_error_no_trae_mensaje_ni_llave(caplog: pytest.LogCaptureFixture) 
         assert "sk-" not in logged
         assert "Incorrect" not in logged
         assert KEY not in logged
+
+
+# --- stream (SSE) del diarize ------------------------------------------------------
+
+TRANSCRIPTIONS = "/v1/audio/transcriptions"
+STREAM_FIELDS = [("model", "gpt-4o-transcribe-diarize"), ("stream", "true")]
+SSE = (FIXTURES / "diarize-stream-corto-adaptado.sse").read_bytes()
+SEGMENT = b'data: {"type": "transcript.text.segment", "speaker": "A", "start": 0, "end": 1}\n\n'
+
+
+def streaming(body: bytes | AsyncIterator[bytes]) -> httpx2.Response:
+    return httpx2.Response(200, content=body, headers={"content-type": "text/event-stream"})
+
+
+async def forever(chunk: bytes = b"", every: float = 3600.0) -> AsyncIterator[bytes]:
+    """Un cuerpo que nunca termina: manda ``chunk`` cada ``every`` segundos."""
+    while True:
+        await asyncio.sleep(every)
+        if chunk:
+            yield chunk
+
+
+async def collect(
+    client: OpenAIClient, into: list[dict[str, Any]] | None = None, **options: float
+) -> list[dict[str, Any]]:
+    events: list[dict[str, Any]] = [] if into is None else into
+    stream = client.stream_form(
+        TRANSCRIPTIONS, STREAM_FIELDS, AUDIO, **{"deadline": 60.0, **options}
+    )
+    async with aclosing(stream) as opened:
+        async for event in opened:
+            events.append(event)
+    return events
+
+
+async def test_stream_lee_los_eventos_hasta_done() -> None:
+    # Un comentario antes y un evento después de [DONE] (no se lee). El
+    # fixture termina en transcript.text.done, sin [DONE].
+    body = b": comentario\n\n" + SSE + b'data: [DONE]\n\ndata: {"type": "despues"}\n\n'
+    handler, seen = replies(streaming(body))
+
+    events = await collect(api(handler))
+
+    kinds = [event["type"] for event in events]
+    assert kinds[0] == "transcript.text.delta"
+    assert kinds[1:-1] == ["transcript.text.segment"] * 12
+    assert kinds[-1] == "transcript.text.done"
+    assert events[1]["speaker"] == "A"
+    assert events[1]["start"] == 0.0
+    request = seen[0]
+    assert str(request.url) == "https://openai.test/v1/audio/transcriptions"
+    assert request.headers["authorization"] == f"Bearer {KEY}"
+    assert 'name="stream"\r\n\r\ntrue' in request.content.decode("utf-8", "replace")
+    # Cada lectura espera 120 s: el tope del stream, no el de toda la petición.
+    assert request.extensions["timeout"]["read"] == 120.0
+
+
+async def test_stream_que_se_cierra_sin_done_termina() -> None:
+    handler, _ = replies(streaming(SEGMENT + SEGMENT))
+
+    events = await collect(api(handler))
+
+    assert [event["speaker"] for event in events] == ["A", "A"]
+
+
+@pytest.mark.parametrize(
+    ("chunk", "every"),
+    [(b"", 3600.0), (b": ping\n\n", 0.01)],
+    ids=["callado", "solo-comentarios"],
+)
+async def test_stream_sin_eventos_da_timeout_y_no_reintenta(chunk: bytes, every: float) -> None:
+    handler, seen = replies(streaming(forever(chunk, every)))
+
+    with pytest.raises(OpenAIError) as caught:
+        await collect(api(handler), read_timeout=0.1)
+
+    assert caught.value.failure is OpenAIFailure.TIMEOUT
+    assert not caught.value.retryable
+    assert len(seen) == 1
+
+
+async def test_stream_sin_encabezados_da_timeout_y_no_reintenta() -> None:
+    seen: list[httpx2.Request] = []
+
+    async def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        await asyncio.sleep(3600)
+        return streaming(SSE)  # pragma: no cover - el tope corta antes
+
+    with pytest.raises(OpenAIError) as caught:
+        await collect(api(handler), read_timeout=0.1)
+
+    assert caught.value.failure is OpenAIFailure.TIMEOUT
+    assert len(seen) == 1
+
+
+async def test_stream_tope_total_corta_aunque_lleguen_eventos() -> None:
+    handler, seen = replies(streaming(forever(SEGMENT, every=0.01)))
+    events: list[dict[str, Any]] = []
+
+    with pytest.raises(OpenAIError) as caught:
+        await collect(api(handler), events, read_timeout=5.0, deadline=0.3)
+
+    assert caught.value.failure is OpenAIFailure.TIMEOUT
+    # Los eventos llegaban (nunca se pasó el tope entre dos): cortó el total.
+    assert events
+    assert len(seen) == 1
+
+
+async def test_stream_400_lee_el_cuerpo() -> None:
+    handler, seen = replies(httpx2.Response(400, json=recorded("error-400-duracion-1510s.json")))
+
+    with pytest.raises(OpenAIError) as caught:
+        await collect(api(handler))
+
+    error = caught.value
+    assert (error.failure, error.status, error.code) == (
+        OpenAIFailure.BAD_REQUEST,
+        400,
+        "invalid_value",
+    )
+    assert not error.retryable
+    assert len(seen) == 1
+
+
+async def test_stream_conexion_rechazada_y_503_si_reintentan() -> None:
+    handler, seen = replies(
+        httpx2.ConnectError("conexión rechazada"),
+        httpx2.Response(503, text="<html>caído</html>"),
+        streaming(SSE),
+    )
+    waits = Waits()
+
+    events = await collect(api(handler, waits))
+
+    assert len(seen) == 3
+    assert waits.seconds == [1.0, 2.0]
+    assert events[-1]["type"] == "transcript.text.done"
+
+
+async def test_stream_cortado_a_la_mitad_no_reintenta() -> None:
+    async def cut(error: Exception) -> AsyncIterator[bytes]:
+        yield SEGMENT
+        raise error
+
+    handler, seen = replies(
+        streaming(cut(httpx2.ReadError("se cayó"))),
+        streaming(cut(httpx2.ReadTimeout("lento"))),
+        streaming(cut(httpx2.DecodingError("roto"))),
+    )
+    client = api(handler)
+    failures = []
+    for _ in range(3):
+        events: list[dict[str, Any]] = []
+        with pytest.raises(OpenAIError) as caught:
+            await collect(client, events)
+        assert len(events) == 1
+        failures.append(caught.value.failure)
+
+    # Lo ya leído no se puede volver a pedir a la mitad: reintenta el trabajador.
+    assert failures == [OpenAIFailure.NETWORK, OpenAIFailure.TIMEOUT, OpenAIFailure.BAD_RESPONSE]
+    assert len(seen) == 3
+
+
+@pytest.mark.parametrize("line", [b"data: no es json\n\n", b"data: [1, 2]\n\n"])
+async def test_stream_evento_que_no_es_objeto(line: bytes) -> None:
+    handler, _ = replies(streaming(SEGMENT + line))
+
+    with pytest.raises(OpenAIError) as caught:
+        await collect(api(handler))
+
+    assert caught.value.failure is OpenAIFailure.BAD_RESPONSE
+
+
+async def test_stream_otro_error_de_httpx2_al_abrir() -> None:
+    handler, seen = replies(httpx2.DecodingError("cuerpo roto"))
+
+    with pytest.raises(OpenAIError) as caught:
+        await collect(api(handler))
+
+    assert caught.value.failure is OpenAIFailure.BAD_RESPONSE
+    assert len(seen) == 1
+
+
+async def test_stream_ocupa_un_lugar_del_tope_hasta_cerrarse() -> None:
+    opened = asyncio.Event()
+    release = asyncio.Event()
+
+    async def slow_body() -> AsyncIterator[bytes]:
+        yield SEGMENT
+        opened.set()
+        await release.wait()
+        yield b"data: [DONE]\n\n"
+
+    handler, _ = replies(streaming(slow_body()), OK)
+    client = api(handler, max_concurrency=1)
+    reading = asyncio.create_task(collect(client))
+    await asyncio.wait_for(opened.wait(), timeout=5)
+
+    posting = asyncio.create_task(client.post_json("/v1/responses", {}, timeout=5))
+    await asyncio.sleep(0.05)
+    assert not posting.done()
+
+    release.set()
+    assert len(await reading) == 1
+    assert await posting == {"text": "listo"}
+
+
+async def test_stream_errores_sin_llave_en_los_logs(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    handler, _ = replies(streaming(forever()))
+
+    with pytest.raises(OpenAIError):
+        await collect(api(handler), read_timeout=0.05)
+
+    assert "OpenAI dejó de contestar el stream" in caplog.text
+    for record in caplog.records:
+        extras = {k: v for k, v in record.__dict__.items() if k != "taskName"}
+        assert KEY not in f"{record.getMessage()} {extras}"
