@@ -37,10 +37,13 @@
  * F7, parte 2: la dueña o un superusuario corrigen a mano un renglón del
  * texto (`AudioPlayback` con `correction`); el lápiz se apaga con su razón
  * si el audio no está listo o espera volver a transcribirse. Después de
- * corregir, el análisis dice «Actualizando el análisis…» hasta que se rehace,
- * y los hallazgos de los renglones corregidos no se resaltan mientras tanto
- * (sus posiciones son del texto de antes). «Volver a transcribir» avisa
- * cuántas correcciones a mano se perderían.
+ * corregir, el análisis dice «Actualizando el análisis…» hasta que se rehace.
+ * Mientras tanto, y si el rehecho falla, lo del análisis de los renglones
+ * que cambiaron (sus hallazgos, y de la IA los temas con su cita, las
+ * posibles claves, los lugares y las horas) no se muestra en ningún lado,
+ * con la nota del reporte: sus posiciones y sus citas son del texto de antes
+ * (ADR-0008 §6; `withoutStaleLines`, la misma regla que el reporte).
+ * «Volver a transcribir» avisa cuántas correcciones a mano se perderían.
  *
  * No hace: no sube audios ni decide a dónde se va al borrar (`onDeleted`).
  */
@@ -61,7 +64,7 @@ import type { Audio, AudioStatus, Finding } from '../../services/audios';
 import { ApiError } from '../../services/http';
 import { useLiveStore } from '../../store/live';
 import { INTEREST_TONE, isReanalyzing } from '../../ui/analysis';
-import { lockReason, staleSegments } from '../../ui/corrections';
+import { lockReason, staleSegments, withoutStaleLines } from '../../ui/corrections';
 import {
   engineLabel,
   engineProvider,
@@ -103,7 +106,10 @@ function reportBlocker(status: AudioStatus): string | null {
   return status === 'failed' ? REPORT_TEXTS.failedAudio : REPORT_TEXTS.waitingAudio;
 }
 
-/** Sin renglones corregidos en esta pantalla (la misma siempre, para no redibujar). */
+/**
+ * Ningún renglón (ni tocado en esta pantalla ni viejo): el mismo conjunto
+ * siempre, para no redibujar.
+ */
 const NONE_TOUCHED: ReadonlySet<number> = new Set();
 
 /** Un renglón de «Datos» (se omite si no hay valor). */
@@ -171,17 +177,24 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
     () => (mayCorrect ? { lockedReason, onCorrected } : undefined),
     [mayCorrect, lockedReason, onCorrected],
   );
-  const shownFindings = useMemo(() => {
-    const all = detail.data?.analysis?.findings;
-    if (!all || !detail.data) return all;
-    const stale = staleSegments(
-      detail.data.segments,
-      detail.data.analysis?.analyzedAt ?? null,
-      touched,
-      reanalyzingNow,
-    );
-    return stale.size === 0 ? all : all.filter((finding) => !stale.has(finding.segment));
-  }, [detail.data, touched, reanalyzingNow]);
+  // Los renglones viejos y el análisis sin lo suyo: lo mismo para el texto,
+  // la banda del tema y el panel, como en el reporte.
+  const stale = useMemo(
+    () =>
+      detail.data
+        ? staleSegments(
+            detail.data.segments,
+            detail.data.analysis?.analyzedAt ?? null,
+            touched,
+            reanalyzingNow,
+          )
+        : NONE_TOUCHED,
+    [detail.data, touched, reanalyzingNow],
+  );
+  const shownAnalysis = useMemo(
+    () => withoutStaleLines(detail.data?.analysis ?? null, stale),
+    [detail.data, stale],
+  );
 
   const closeButton = onClose && (
     <button
@@ -218,7 +231,8 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
     );
   }
 
-  const { audio, segments, analysis } = detail.data;
+  const { audio, segments } = detail.data;
+  const analysis = shownAnalysis;
   const status = shownStatus(audio.status, live);
   const folder = folders.data?.find((item) => item.id === audio.caseId);
   const speakerCount = new Set(segments.map((segment) => segment.speaker)).size;
@@ -425,7 +439,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
           segments={segments}
           status={status}
           retentionDays={limits.data?.retentionDays}
-          findings={shownFindings}
+          findings={analysis?.findings}
           profiles={profiles}
           redoPending={audio.redoPending}
           correction={correction}
@@ -437,6 +451,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
             status={status}
             reanalyzing={reanalyzing}
             updating={reanalyzing && touched.size > 0}
+            staleLines={analysis ? stale.size : 0}
             canReanalyze={canReanalyze}
             requesting={analyze.isPending}
             onReanalyze={reanalyze}

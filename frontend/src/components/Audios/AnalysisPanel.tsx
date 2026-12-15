@@ -23,7 +23,10 @@
  * a analizar); tocar uno lleva el audio a ese momento (`onJumpTo`). Lo de la
  * IA nunca cambia el nivel: es aparte. Mientras el audio se analiza (por
  * primera vez o de nuevo) se dice «Analizando…». F7, parte 2: si se rehace
- * por una corrección a mano, «Actualizando el análisis…» (`updating`).
+ * por una corrección a mano, «Actualizando el análisis…» (`updating`); y si
+ * hay renglones que cambiaron después del análisis (`staleLines`), la nota
+ * del reporte: sus hallazgos y las citas de la IA no se muestran (`AudioView`
+ * ya los quitó del análisis que llega aquí).
  *
  * Lo usa `AudioView`. No hace: no pide nada al servidor ni mueve el
  * reproductor (avisa con `onJump` y `onJumpTo`).
@@ -142,6 +145,11 @@ interface AnalysisPanelProps {
    * dice «Actualizando el análisis…».
    */
   updating?: boolean;
+  /**
+   * Cuántos renglones cambiaron después del análisis (F7, parte 2): lo suyo
+   * ya no viene en `analysis` y se dice por qué, como en el reporte.
+   */
+  staleLines?: number;
   /** Si quien ve puede pedir «Volver a analizar» (la dueña o un superusuario). */
   canReanalyze: boolean;
   /** Mientras se manda la petición. */
@@ -160,6 +168,7 @@ export function AnalysisPanel({
   status,
   reanalyzing,
   updating = false,
+  staleLines = 0,
   canReanalyze,
   requesting,
   onReanalyze,
@@ -229,6 +238,11 @@ export function AnalysisPanel({
             </p>
           </div>
         </div>
+        {staleLines > 0 && (
+          <p className="tr-summary-note tr-analisis-viejo">
+            {ANALYSIS_TEXTS.staleNote(staleLines)}
+          </p>
+        )}
       </div>
       {analysis.topics.length > 0 && (
         <div className="tr-side-block">

@@ -2,8 +2,9 @@
  * Reglas de presentación de la corrección a mano de un renglón (F7, parte
  * 2; ADR-0008): qué hablantes se ofrecen al corregir, cómo se limpia el
  * texto antes de mandarlo, por qué el lápiz está apagado, lo que dice la
- * etiqueta «Corregido a mano» al pasar el ratón y qué renglones tienen sus
- * hallazgos viejos mientras el análisis se rehace.
+ * etiqueta «Corregido a mano» al pasar el ratón, qué renglones tienen sus
+ * hallazgos viejos mientras el análisis se rehace y el análisis sin lo de
+ * esos renglones (lo mismo que quita el reporte).
  *
  * Las reglas del texto y de los hablantes son las mismas del servidor
  * (`app/domain/corrections.py`, `speaker_label` de
@@ -13,7 +14,7 @@
  * Lo usan `AudioPlayback`, `SegmentCorrection` y `AudioView`. No hace: no
  * pide nada al servidor ni toca el DOM.
  */
-import type { Audio, Segment } from '../services/audios';
+import type { Audio, AudioAnalysis, Segment } from '../services/audios';
 import { formatMexicoCity } from './dates';
 import { CORRECTION_TEXTS } from './texts';
 
@@ -153,4 +154,42 @@ export function staleSegments(
     if (segment.changedAt !== null && Date.parse(segment.changedAt) > since) stale.add(index);
   });
   return stale;
+}
+
+/**
+ * El análisis sin lo que señala renglones viejos (`staleSegments`): sus
+ * hallazgos y, de lo que dijo la IA, los temas y las posibles claves con su
+ * cita, los lugares, las horas y la cita de cada hablante. Sus posiciones y
+ * sus citas son del texto de antes: la lista «Hallazgos» cortaría el texto
+ * nuevo con posiciones viejas y mostraría como dicho algo que no se dijo.
+ *
+ * Es la misma regla que el reporte (`_without_lines` y los hallazgos de
+ * `audio_view` en `app/adapters/reports/view.py`), para que la pantalla y
+ * el reporte digan lo mismo (ADR-0008 §6). El nivel, los temas del
+ * diccionario, el resumen y el tema de la conversación se quedan: son del
+ * audio entero.
+ *
+ * @param analysis El análisis que se muestra, o `null`.
+ * @param stale Los renglones viejos (`staleSegments`).
+ * @returns El mismo análisis si no hay renglones viejos; si no, uno nuevo sin lo de ellos.
+ */
+export function withoutStaleLines(
+  analysis: AudioAnalysis | null,
+  stale: ReadonlySet<number>,
+): AudioAnalysis | null {
+  if (!analysis || stale.size === 0) return analysis;
+  const fresh = (item: { segment: number }) => !stale.has(item.segment);
+  const insight = analysis.insight && {
+    ...analysis.insight,
+    speakers: analysis.insight.speakers.map((profile) =>
+      profile.evidence && stale.has(profile.evidence.segment)
+        ? { ...profile, evidence: null }
+        : profile,
+    ),
+    topics: analysis.insight.topics.filter((topic) => fresh(topic.evidence)),
+    codeSuggestions: analysis.insight.codeSuggestions.filter((topic) => fresh(topic.evidence)),
+    places: analysis.insight.places.filter(fresh),
+    times: analysis.insight.times.filter(fresh),
+  };
+  return { ...analysis, findings: analysis.findings.filter(fresh), insight };
 }

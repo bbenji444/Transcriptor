@@ -558,6 +558,9 @@ export const ANALYSIS_TEXTS = {
   analyzingNote: 'Se está analizando con el diccionario de hoy. No hace falta recargar.',
   // F7, parte 2: después de corregir a mano un renglón.
   updatingNote: 'Actualizando el análisis…',
+  // Lo mismo que dice el reporte (`stale_note` de reports/labels.py).
+  staleNote: (count: number) =>
+    `${count === 1 ? '1 renglón cambió' : `${count.toLocaleString('es-MX')} renglones cambiaron`} después del último análisis; sus hallazgos y las citas de la IA no se marcan hasta que el análisis se rehaga.`,
   notAnalyzed: 'Este audio todavía no se analiza.',
   waiting: 'El análisis aparece aquí cuando termine de transcribirse.',
   failed: 'No hay análisis: la transcripción falló.',

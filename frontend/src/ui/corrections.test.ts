@@ -1,12 +1,20 @@
 /**
  * Las reglas de la corrección a mano en la pantalla (F7, parte 2): las
  * mismas del servidor para el texto y los hablantes, por qué el lápiz se
- * apaga, lo que dice la etiqueta y qué hallazgos se apagan mientras el
- * análisis se rehace.
+ * apaga, lo que dice la etiqueta, qué hallazgos se apagan mientras el
+ * análisis se rehace y qué se quita del análisis por eso (lo mismo que
+ * quita el reporte).
  */
 import { describe, expect, it } from 'vitest';
 
-import { type Audio, NOT_EDITED, type Segment } from '../services/audios';
+import {
+  type AiTopic,
+  type Audio,
+  type AudioAnalysis,
+  type Finding,
+  NOT_EDITED,
+  type Segment,
+} from '../services/audios';
 import {
   allowedSpeakers,
   cleanSegmentText,
@@ -17,6 +25,7 @@ import {
   SEGMENT_GROWTH_CHARS,
   speakerLabel,
   staleSegments,
+  withoutStaleLines,
 } from './corrections';
 
 function segment(speaker: string, more: Partial<Segment> = {}): Segment {
@@ -161,5 +170,104 @@ describe('hallazgos viejos de renglones que cambiaron', () => {
 
   it('sin análisis, todos los que cambiaron', () => {
     expect([...staleSegments(segments, null, new Set([2]), true)].sort()).toEqual([1, 2, 3]);
+  });
+});
+
+describe('el análisis sin los renglones que cambiaron', () => {
+  function finding(segment: number, term: string): Finding {
+    return {
+      segment,
+      start: 0,
+      end: term.length,
+      seconds: segment * 5,
+      term,
+      meaning: '',
+      topicId: 1,
+      topicName: 'Narcotráfico',
+      color: 'violet',
+    };
+  }
+  function aiTopic(segment: number, term: string): AiTopic {
+    return {
+      category: 'drug_trafficking',
+      term,
+      meaning: '',
+      confidence: 'high',
+      evidence: { segment, seconds: segment * 5, quote: term },
+    };
+  }
+  const ANALYSIS: AudioAnalysis = {
+    level: 80,
+    label: 'high',
+    summary: 'Hablan de una entrega.',
+    summaryEngine: 'openai/gpt-6-luna',
+    topics: [
+      { topicId: 1, name: 'Narcotráfico', color: 'violet', hits: 2, distinct: 2, score: 80 },
+    ],
+    findings: [finding(0, 'la merca'), finding(1, 'el pollo')],
+    analyzedAt: '2026-12-14T19:00:00Z',
+    insight: {
+      subject: { title: 'Entrega', description: '' },
+      category: 'drug_trafficking',
+      aiLevel: 'high',
+      aiLevelReason: '',
+      speakers: [
+        {
+          label: 'A',
+          role: 'caller',
+          description: '',
+          alias: null,
+          aliasConfidence: 'high',
+          evidence: { segment: 1, seconds: 5, quote: 'jefe' },
+        },
+        {
+          label: 'B',
+          role: 'callee',
+          description: '',
+          alias: null,
+          aliasConfidence: 'high',
+          evidence: { segment: 0, seconds: 0, quote: 'mande' },
+        },
+      ],
+      topics: [aiTopic(0, 'la merca'), aiTopic(1, 'el pollo')],
+      codeSuggestions: [aiTopic(1, 'las muchachas'), aiTopic(2, 'el paquete')],
+      places: [
+        { text: 'la central', segment: 1, seconds: 5 },
+        { text: 'el puente', segment: 2, seconds: 10 },
+      ],
+      times: [{ text: 'el jueves', segment: 1, seconds: 5 }],
+      discarded: 0,
+    },
+  };
+
+  it('sin renglones viejos, el mismo análisis', () => {
+    expect(withoutStaleLines(ANALYSIS, new Set())).toBe(ANALYSIS);
+    expect(withoutStaleLines(null, new Set([1]))).toBeNull();
+  });
+
+  it('quita los hallazgos y lo de la IA de esos renglones, como el reporte', () => {
+    const shown = withoutStaleLines(ANALYSIS, new Set([1]));
+    expect(shown?.findings.map((item) => item.term)).toEqual(['la merca']);
+    const insight = shown?.insight;
+    expect(insight?.topics.map((item) => item.term)).toEqual(['la merca']);
+    expect(insight?.codeSuggestions.map((item) => item.term)).toEqual(['el paquete']);
+    expect(insight?.places.map((item) => item.text)).toEqual(['el puente']);
+    expect(insight?.times).toEqual([]);
+    // El hablante se queda, sin la cita de ese renglón.
+    expect(insight?.speakers.map((item) => item.evidence?.quote ?? null)).toEqual([null, 'mande']);
+  });
+
+  it('el nivel, los temas del diccionario y el resumen son del audio entero: se quedan', () => {
+    const shown = withoutStaleLines(ANALYSIS, new Set([0, 1]));
+    expect(shown?.level).toBe(80);
+    expect(shown?.topics).toEqual(ANALYSIS.topics);
+    expect(shown?.summary).toBe('Hablan de una entrega.');
+    expect(shown?.insight?.subject.title).toBe('Entrega');
+  });
+
+  it('sin análisis de la IA, solo los hallazgos', () => {
+    const shown = withoutStaleLines({ ...ANALYSIS, insight: null }, new Set([0]));
+    expect(shown?.findings.map((item) => item.term)).toEqual(['el pollo']);
+    expect(shown?.insight).toBeNull();
   });
 });

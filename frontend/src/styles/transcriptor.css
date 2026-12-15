@@ -1281,6 +1281,14 @@ button.tr-dict-topic:focus-visible {
 .hud-kicker + .tr-analizando {
   margin: 8px 0 0;
 }
+/* F7, parte 2: renglones que cambiaron después del análisis. La misma nota
+   y el mismo filo ámbar que en el reporte (.tr-corregidos de web-report.css). */
+.tr-side-block .tr-analisis-viejo {
+  margin: 12px 0 0;
+  padding-left: 8px;
+  border-left: 2px solid color-mix(in srgb, var(--hud-amber) 60%, transparent);
+  line-height: 1.5;
+}
 .tr-analisis-pide {
   display: grid;
   justify-items: start;
