@@ -33,6 +33,7 @@ cuerpos de petición o de respuesta.
 """
 
 import asyncio
+import io
 import json
 import logging
 import re
@@ -82,7 +83,8 @@ _CLIENT_ERROR = 400
 USER_AGENT = f"transcriptor/{APP_VERSION}"
 # Con stream (medido el 14/12/2026, guion sintético de 21 min): el primer
 # evento llegó a los 19 s y nunca pasaron más de 14 s entre dos. 120 s sin
-# ningún evento es que OpenAI ya no va a contestar.
+# ningún evento es que OpenAI ya no va a contestar. Cuentan desde que se
+# terminó de subir el archivo: la subida depende del enlace, no de OpenAI.
 _STREAM_READ_TIMEOUT_SECONDS = 120.0
 # Cada evento SSE llega en una línea «data: {...}» y el flujo termina con
 # «data: [DONE]» (respuestas grabadas del 14/12/2026).
@@ -91,7 +93,7 @@ _SSE_DONE = "[DONE]"
 
 Sleep = Callable[[float], Awaitable[None]]
 # Las partes de un formulario multipart: campos sin nombre de archivo y el archivo.
-_FormParts = list[tuple[str, tuple[str | None, bytes] | tuple[str, bytes, str]]]
+_FormParts = list[tuple[str, tuple[str | None, bytes] | tuple[str, io.BytesIO, str]]]
 
 
 class OpenAIFailure(StrEnum):
@@ -272,9 +274,14 @@ def _form_parts(fields: Sequence[tuple[str, str]], file: FormFile) -> _FormParts
 
     Con data=[...] repetido httpx2 2.13.1 truena (medido el 14/12/2026);
     como archivos sin nombre, cada campo es una parte simple del formulario.
+    El archivo va como ``BytesIO``: así httpx2 lo manda en pedazos de 64 KiB
+    y su tope de escritura (por escritura) solo corta una subida atorada.
+    En bytes iría en una sola escritura, y con un enlace lento el tope
+    cortaría una subida que sí avanza. httpx2 lo regresa al inicio en cada
+    intento.
     """
     parts: _FormParts = [(name, (None, value.encode())) for name, value in fields]
-    parts.append(("file", (file.filename, file.content, file.mime_type)))
+    parts.append(("file", (file.filename, io.BytesIO(file.content), file.mime_type)))
     return parts
 
 
@@ -283,13 +290,34 @@ def _transport_failure(error: httpx2.HTTPError) -> OpenAIError:
 
     Un tiempo agotado leyendo (``ReadTimeout``) es ``TIMEOUT``: el stream se
     quedó callado. Lo demás de la red (conexión rechazada, sin red, tiempo
-    agotado al conectar) es ``NETWORK`` y se reintenta.
+    agotado al conectar o una subida atorada, ``WriteTimeout``) es
+    ``NETWORK`` y se reintenta.
     """
     if isinstance(error, httpx2.ReadTimeout):
         return OpenAIError(OpenAIFailure.TIMEOUT)
     if isinstance(error, httpx2.TransportError):
         return OpenAIError(OpenAIFailure.NETWORK)
     return OpenAIError(OpenAIFailure.BAD_RESPONSE)
+
+
+class _UploadWatch(httpx2.AsyncByteStream):
+    """El cuerpo de una petición, que avisa cuando se terminó de mandar.
+
+    httpx2 manda todo el cuerpo antes de leer la respuesta: el aviso marca
+    cuándo OpenAI ya tiene el audio, y desde ahí corren los topes del stream.
+    """
+
+    def __init__(self, body: httpx2.AsyncByteStream, on_sent: Callable[[], None]) -> None:
+        self._body = body
+        self._on_sent = on_sent
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        async for chunk in self._body:
+            yield chunk
+        self._on_sent()
+
+    async def aclose(self) -> None:
+        await self._body.aclose()
 
 
 async def _next_data(lines: AsyncIterator[str]) -> str | None:
@@ -385,13 +413,18 @@ class OpenAIClient:
         simultáneas desde el primer intento hasta que se cierra; quien lo lea
         debe cerrarlo (``contextlib.aclosing``).
 
+        Los topes corren desde que se termina de subir el archivo: la subida
+        depende del enlace y solo la limita el tope por operación de httpx2
+        (una subida atorada es ``NETWORK`` y se reintenta).
+
         Args:
             path: La ruta («/v1/audio/transcriptions»).
             fields: Pares nombre y valor, en orden (con ``stream=true``).
             file: El archivo, que va en el campo ``file``.
-            deadline: El tope total en segundos, desde que la petición tiene
-                su lugar hasta el último evento.
-            read_timeout: Lo más que se espera un evento (o la respuesta), en segundos.
+            deadline: El tope total en segundos, desde que se terminó de
+                subir el archivo hasta el último evento.
+            read_timeout: Lo más que se espera un evento (o los encabezados
+                de la respuesta, ya subido el archivo), en segundos.
 
         Yields:
             Cada evento, en orden.
@@ -403,11 +436,9 @@ class OpenAIClient:
                 mitad; ``BAD_RESPONSE`` si un evento no es JSON de objeto.
         """
         parts = _form_parts(fields, file)
-        loop = asyncio.get_running_loop()
         async with self._semaphore:
-            ends_at = loop.time() + deadline
-            response = await self._retrying(
-                path, lambda: self._open_stream(path, parts, read_timeout, ends_at)
+            response, ends_at = await self._retrying(
+                path, lambda: self._open_stream(path, parts, read_timeout, deadline)
             )
             lines = response.aiter_lines()
             try:
@@ -428,19 +459,33 @@ class OpenAIClient:
                 await response.aclose()
 
     async def _open_stream(
-        self, path: str, parts: _FormParts, read_timeout: float, ends_at: float
-    ) -> httpx2.Response:
-        """Un intento de abrir el stream: la respuesta 2xx con el flujo sin leer."""
-        remaining = ends_at - asyncio.get_running_loop().time()
-        if remaining <= 0:
+        self, path: str, parts: _FormParts, read_timeout: float, deadline: float
+    ) -> tuple[httpx2.Response, float]:
+        """Un intento de abrir el stream: la respuesta 2xx con el flujo sin leer y cuándo vence.
+
+        Mientras sube el archivo no corre ningún reloj (solo el tope por
+        operación de httpx2). Al terminar la subida corren ``read_timeout``
+        para los encabezados y ``deadline`` para todo el stream.
+        """
+        if deadline <= 0:
+            # Nada que esperar: no se sube un audio que se cobra y no se lee.
             raise OpenAIError(OpenAIFailure.TIMEOUT)
+        loop = asyncio.get_running_loop()
         request = self._client.build_request(
             "POST", self._base_url + path, headers=self._headers, files=parts, timeout=read_timeout
         )
+        sent_at: list[float] = []
         try:
-            # Además del tope de httpx2 (por lectura), uno del reloj: cubre
-            # también una respuesta que nunca manda sus encabezados.
-            async with asyncio.timeout(min(read_timeout, remaining)):
+            async with asyncio.timeout(None) as clock:
+
+                def sent() -> None:
+                    # Además del tope de httpx2 (por lectura), uno del reloj:
+                    # cubre también una respuesta que nunca manda sus encabezados.
+                    sent_at.append(loop.time())
+                    clock.reschedule(sent_at[0] + min(read_timeout, deadline))
+
+                if isinstance(request.stream, httpx2.AsyncByteStream):
+                    request.stream = _UploadWatch(request.stream, sent)
                 response = await self._client.send(request, stream=True)
         except TimeoutError:
             raise OpenAIError(OpenAIFailure.TIMEOUT) from None
@@ -455,7 +500,8 @@ class OpenAIClient:
             finally:
                 await response.aclose()
             raise _failure(response)
-        return response
+        # Si la respuesta llegó sin que se terminara de subir, el tope corre desde ya.
+        return response, (sent_at[0] if sent_at else loop.time()) + deadline
 
     async def _stream_data(
         self, path: str, lines: AsyncIterator[str], read_timeout: float, ends_at: float

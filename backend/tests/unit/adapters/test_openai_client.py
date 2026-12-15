@@ -408,6 +408,98 @@ async def test_stream_sin_encabezados_da_timeout_y_no_reintenta() -> None:
     assert len(seen) == 1
 
 
+class SlowUpload(httpx2.AsyncBaseTransport):
+    """Un servidor que recibe el archivo despacio (un enlace de subida lento) y luego contesta.
+
+    Recibe el primer pedazo del cuerpo, tarda ``upload_seconds`` en el resto
+    y contesta ``reply`` en cuanto termina; ``fail_first`` hace que el primer
+    intento se atore a media subida (``WriteTimeout`` de httpx2).
+    """
+
+    def __init__(
+        self, reply: httpx2.Response, upload_seconds: float, *, fail_first: bool = False
+    ) -> None:
+        self.reply = reply
+        self.upload_seconds = upload_seconds
+        self.fail_first = fail_first
+        self.requests = 0
+        self.received = 0
+        self.largest = 0
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        self.requests += 1
+        assert isinstance(request.stream, httpx2.AsyncByteStream)
+        first = True
+        async for chunk in request.stream:
+            self.received += len(chunk)
+            self.largest = max(self.largest, len(chunk))
+            if first:
+                first = False
+                if self.fail_first and self.requests == 1:
+                    raise httpx2.WriteTimeout("la subida se atoró")
+                await asyncio.sleep(self.upload_seconds)
+        return self.reply
+
+
+async def test_stream_la_subida_lenta_no_cuenta_en_el_tope_de_eventos() -> None:
+    # 0.5 s subiendo el archivo, con 0.1 s de tope por evento y 0.3 s de
+    # tope total: los dos relojes empiezan cuando OpenAI ya tiene el audio
+    # (con un enlace lento la subida de un WAV de 24 MiB tarda minutos).
+    server = SlowUpload(streaming(SSE), upload_seconds=0.5)
+    client = OpenAIClient(
+        httpx2.AsyncClient(transport=server),
+        OpenAIOptions(KEY, base_url="https://openai.test/"),
+        sleep=Waits(),
+    )
+
+    events = await collect(client, read_timeout=0.1, deadline=0.3)
+
+    assert events[-1]["type"] == "transcript.text.done"
+    assert server.requests == 1
+    assert server.received > len(AUDIO.content)
+
+
+async def test_el_archivo_se_sube_en_pedazos_de_64_kib() -> None:
+    # httpx2 aplica su tope de escritura a cada escritura: con el archivo en
+    # una sola (24 MiB), 120 s pedirían más de 1.6 Mbps de subida. En
+    # pedazos de 64 KiB el tope solo detecta una subida atorada.
+    big = FormFile("audio-7.mp3", b"\0" * (1024 * 1024), "audio/mpeg")
+    server = SlowUpload(streaming(SSE), upload_seconds=0.0)
+    client = OpenAIClient(
+        httpx2.AsyncClient(transport=server),
+        OpenAIOptions(KEY, base_url="https://openai.test/"),
+        sleep=Waits(),
+    )
+
+    events: list[dict[str, Any]] = []
+    stream = client.stream_form(TRANSCRIPTIONS, STREAM_FIELDS, big, deadline=60.0)
+    async with aclosing(stream) as opened:
+        events.extend([event async for event in opened])
+    handler, seen = replies(OK)
+    await api(handler).post_form(TRANSCRIPTIONS, STREAM_FIELDS, big, timeout=5)
+
+    assert events[-1]["type"] == "transcript.text.done"
+    assert server.received > len(big.content)
+    assert server.largest <= 64 * 1024
+    assert seen[0].content.count(b"\0") == len(big.content)
+
+
+async def test_stream_subida_atorada_es_de_red_y_se_reintenta() -> None:
+    server = SlowUpload(streaming(SSE), upload_seconds=0.0, fail_first=True)
+    waits = Waits()
+    client = OpenAIClient(
+        httpx2.AsyncClient(transport=server),
+        OpenAIOptions(KEY, base_url="https://openai.test/"),
+        sleep=waits,
+    )
+
+    events = await collect(client)
+
+    assert events[-1]["type"] == "transcript.text.done"
+    assert server.requests == 2
+    assert waits.seconds == [1.0]
+
+
 async def test_stream_tope_total_corta_aunque_lleguen_eventos() -> None:
     handler, seen = replies(streaming(forever(SEGMENT, every=0.01)))
     events: list[dict[str, Any]] = []
@@ -448,6 +540,8 @@ async def test_stream_conexion_rechazada_y_503_si_reintentan() -> None:
     events = await collect(api(handler, waits))
 
     assert len(seen) == 3
+    # Cada intento manda el archivo completo (httpx2 lo regresa al inicio).
+    assert all(request.content.count(AUDIO.content) == 1 for request in seen)
     assert waits.seconds == [1.0, 2.0]
     assert events[-1]["type"] == "transcript.text.done"
 
