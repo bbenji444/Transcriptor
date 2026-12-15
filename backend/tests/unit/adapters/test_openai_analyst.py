@@ -69,11 +69,17 @@ SOURCE = SummaryInput(
 )
 
 
-def recorded() -> dict[str, Any]:
-    data: dict[str, Any] = json.loads(
-        (FIXTURES / "responses-01-bodega-low.json").read_text("utf-8")
-    )
+def recorded(name: str = "responses-01-bodega-low.json") -> dict[str, Any]:
+    data: dict[str, Any] = json.loads((FIXTURES / name).read_text("utf-8"))
     return data
+
+
+def cuota() -> tuple[Segment, ...]:
+    """Los renglones del diarize grabado de 02-cuota (audio sintético), uno por frase."""
+    data = json.loads((FIXTURES / "diarize-02-cuota.json").read_text("utf-8"))
+    return tuple(
+        Segment(s["speaker"], s["start"], s["end"], s["text"].strip()) for s in data["segments"]
+    )
 
 
 def answer(text: str, **values: Any) -> dict[str, Any]:
@@ -143,6 +149,32 @@ async def test_lee_la_respuesta_grabada_low(caplog: pytest.LogCaptureFixture) ->
     (log,) = [r for r in caplog.records if r.getMessage() == "Análisis de OpenAI"]
     fields = ("input_tokens", "output_tokens", "reasoning_tokens", "attempts")
     assert [getattr(log, name) for name in fields] == [766, 1184, 97, 1]
+
+
+async def test_ecos_del_reloj_no_cuentan_como_descartados() -> None:
+    # Respuesta inventada sobre 02-cuota (ver el README de los fixtures): la IA
+    # copió como «horas» la marca de 5 renglones, como pasó con una llamada
+    # real el 14/12/2026; «El viernes» sí se dijo y «03:15» no es la marca.
+    seen: list[httpx2.Request] = []
+    segments = cuota()
+    source = SummaryInput(segments, (), {})
+
+    reading = await analyst(
+        [httpx2.Response(200, json=recorded("responses-02-cuota-eco-reloj.json"))], seen
+    ).read(source)
+    insight = ground_insight(reading.proposal, segments, ())
+
+    assert "[7] (00:11) A: Usted no ha pagado la cuota de este mes." in user_text(source)
+    assert len(reading.proposal.times) == 7
+    assert [(m.text, m.segment) for m in insight.times] == [("El viernes", 18)]
+    assert insight.clock_echoes == 5
+    assert insight.discarded == 1
+    assert dict(insight.discarded_by_list)["times"] == 1
+    assert [t.term for t in insight.topics] == [
+        "la cuota",
+        "derecho de piso",
+        "le quemamos el local",
+    ]
 
 
 async def test_cuerpo_lleva_store_false_effort_y_esquema_estricto() -> None:

@@ -20,6 +20,7 @@ respuestas en lugar de llamar a la nube (CLAUDE.md §7).
 | `transcribe-02-cuota-logprobs.json` | gpt-transcribe | 02-cuota | `include[]=logprobs` |
 | `transcribe-01-bodega-telefono.json` | gpt-transcribe | 01-bodega, teléfono | con `prompt` y 7 `keywords[]` |
 | `responses-01-bodega-low.json` | gpt-6-luna (`/v1/responses`, `effort: low`) | la transcripción del diarize de 01-bodega, teléfono | **adaptado**: ver abajo |
+| `responses-02-cuota-eco-reloj.json` | gpt-6-luna (`/v1/responses`) | las frases de `diarize-02-cuota.json` | **inventado** con la forma de la anterior: en `times` la IA copia el minuto de 5 renglones (el eco del reloj medido el 14/12/2026 con una llamada real), más una hora dicha y una con forma de reloj que no es la del renglón |
 | `error-401.json` | — | — | 401 real con una llave inventada; el mensaje se cambió a `sk-inval*****ueba` |
 | `error-429-quota.json` | — | — | **inventado**: 429 por falta de saldo (`insufficient_quota`) |
 | `error-429-rate.json` | — | — | **inventado**: 429 por velocidad (`rate_limit_exceeded`) |

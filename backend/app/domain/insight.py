@@ -15,21 +15,29 @@ dijo:
   renglón;
 - una clave sugerida además no puede estar ya en el diccionario.
 
-Lo que no aterriza se cuenta en ``discarded`` para mostrarlo. Un hablante
-cuya cita no aterriza se conserva sin cita (y la cita cuenta como
-descartada). Lo repetido y lo que pasa de los topes se quita sin contarlo:
-no es algo que la IA haya inventado.
+Lo que no aterriza se cuenta en ``discarded`` para mostrarlo, y por lista
+en ``discarded_by_list`` (solo para el log). Un hablante cuya cita no
+aterriza se conserva sin cita (y la cita cuenta como descartada). Lo
+repetido y lo que pasa de los topes se quita sin contarlo: no es algo que la
+IA haya inventado.
+
+Un lugar o una hora que no aterriza pero es el minuto de su renglón (o de
+uno vecino), la marca «(00:12)» con que la IA recibe cada renglón, tampoco
+es un invento: es un eco del reloj (``clock_echoes``). Se quita sin contarlo
+como descartado (medido con llamadas reales el 14/12/2026: en 1 de 9
+corridas la IA puso esa marca como hora en cada renglón).
 
 No hace: no llama a la IA ni guarda nada.
 """
 
+import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
 from app.domain.analysis import InterestLabel
 from app.domain.dictionary import MAX_MEANING_CHARS, MAX_TERM_CHARS, MAX_TERM_WORDS
-from app.domain.transcription import Segment, normalize_words, phrase_found
+from app.domain.transcription import Segment, line_clock, normalize_words, phrase_found
 
 # La forma del JSON que se guarda en analyses.insight (migración 0004).
 INSIGHT_VERSION = 1
@@ -53,6 +61,21 @@ MAX_MENTIONS = 10  # por lista (lugares, horas)
 MAX_QUOTE_WORDS = 40  # una cita más larga no es una cita
 QUOTE_NEIGHBORS = 1  # la IA a veces se equivoca de renglón por uno
 _ELLIPSIS = "…"
+# Las listas de la propuesta donde algo se puede descartar, en el orden del
+# desglose del log «Análisis con IA revisado» (en category y ai_level, un
+# valor que no existe).
+DISCARD_LISTS = (
+    "category",
+    "ai_level",
+    "speakers",
+    "topics",
+    "code_suggestions",
+    "places",
+    "times",
+)
+# La forma de la marca de un renglón («00:12», «1:00:12»), como la escribe
+# line_clock; con o sin los paréntesis con que la recibe la IA.
+_CLOCK_SHAPE = re.compile(r"\(?(?:\d{1,2}:)?\d{1,2}:\d{2}\)?")
 
 
 class CrimeCategory(StrEnum):
@@ -219,6 +242,10 @@ class AiInsight:
         places: Los lugares mencionados.
         times: Las fechas u horas mencionadas.
         discarded: Datos de la IA que no se pudieron aterrizar.
+        clock_echoes: Lugares u horas que eran el minuto de su renglón (no
+            cuentan en ``discarded``). No se guarda: solo va al log.
+        discarded_by_list: ``discarded`` desglosado por lista
+            (``DISCARD_LISTS``, en ese orden). No se guarda: solo va al log.
     """
 
     version: int
@@ -232,6 +259,8 @@ class AiInsight:
     places: tuple[Mention, ...]
     times: tuple[Mention, ...]
     discarded: int
+    clock_echoes: int = 0
+    discarded_by_list: tuple[tuple[str, int], ...] = ()
 
 
 def clip(text: str, limit: int) -> str:
@@ -285,6 +314,31 @@ def locate_evidence(evidence: ProposedEvidence, segments: Sequence[Segment]) -> 
     return None
 
 
+def is_clock_echo(mention: ProposedMention, segments: Sequence[Segment]) -> bool:
+    """Si una mención es la marca de su renglón (o de uno vecino) y no algo dicho.
+
+    Cada renglón llega a la IA con el minuto en que empieza («[4] (00:12) A:
+    …»), y a veces la IA lo copia como si fuera una hora mencionada.
+
+    Args:
+        mention: El lugar o la hora como lo dice la IA (renglón desde 1).
+        segments: La transcripción, en orden.
+
+    Returns:
+        ``True`` si el texto tiene forma de reloj y es ``line_clock`` del
+        renglón que dice la IA o de uno a ``QUOTE_NEIGHBORS`` de distancia.
+    """
+    text = mention.text.strip()
+    if not _CLOCK_SHAPE.fullmatch(text):
+        return False
+    clock = text.strip("()")
+    index = mention.segment - 1
+    return any(
+        0 <= position < len(segments) and line_clock(segments[position].start) == clock
+        for position in range(index - QUOTE_NEIGHBORS, index + QUOTE_NEIGHBORS + 1)
+    )
+
+
 def _key(text: str) -> str:
     return " ".join(normalize_words(text))
 
@@ -294,10 +348,16 @@ class _Grounder:
 
     def __init__(self, segments: Sequence[Segment]) -> None:
         self.segments = segments
-        self.discarded = 0
+        self.by_list = dict.fromkeys(DISCARD_LISTS, 0)
+        self.clock_echoes = 0
 
-    def drop(self) -> None:
-        self.discarded += 1
+    @property
+    def discarded(self) -> int:
+        return sum(self.by_list.values())
+
+    def drop(self, kind: str) -> None:
+        """Cuenta un dato descartado de la lista ``kind`` (una de ``DISCARD_LISTS``)."""
+        self.by_list[kind] += 1
 
     def locate(self, evidence: ProposedEvidence) -> Evidence | None:
         """La cita en su renglón o en uno vecino; ``None`` si no está o no es una cita."""
@@ -307,14 +367,14 @@ class _Grounder:
         try:
             return CrimeCategory(value)
         except ValueError:
-            self.drop()
+            self.drop("category")
             return CrimeCategory.OTHER_CRIME
 
     def level(self, value: str) -> InterestLabel:
         try:
             return InterestLabel(value)
         except ValueError:
-            self.drop()
+            self.drop("ai_level")
             return InterestLabel.NONE
 
     def speakers(self, proposed: Iterable[ProposedSpeaker]) -> tuple[SpeakerProfile, ...]:
@@ -323,17 +383,17 @@ class _Grounder:
         for speaker in proposed:
             label = speaker.label.strip()
             if label not in labels:
-                self.drop()
+                self.drop("speakers")
                 continue
             if label in profiles:
                 continue
             alias = " ".join((speaker.alias or "").split())[:MAX_ALIAS_CHARS].strip() or None
             if alias is not None and not any(phrase_found(alias, s.text) for s in self.segments):
-                self.drop()
+                self.drop("speakers")
                 alias = None
             evidence = self.locate(speaker.evidence)
             if evidence is None:
-                self.drop()
+                self.drop("speakers")
             profiles[label] = SpeakerProfile(
                 label=label,
                 role=_enum(SpeakerRole, speaker.role, SpeakerRole.UNKNOWN),
@@ -344,8 +404,13 @@ class _Grounder:
             )
         return tuple(profiles[label] for label in sorted(profiles))
 
-    def topics(self, proposed: Iterable[ProposedTopic], *, meaning_chars: int) -> list[AiTopic]:
-        """Los temas que aterrizan, sin repetir por (término, renglón), en el orden de la IA."""
+    def topics(
+        self, proposed: Iterable[ProposedTopic], *, meaning_chars: int, kind: str = "topics"
+    ) -> list[AiTopic]:
+        """Los temas que aterrizan, sin repetir por (término, renglón), en el orden de la IA.
+
+        Lo que no aterriza cuenta como descartado de la lista ``kind``.
+        """
         topics: list[AiTopic] = []
         seen: set[tuple[str, int]] = set()
         for topic in proposed:
@@ -355,7 +420,7 @@ class _Grounder:
                 phrase_found(term, evidence.quote)
                 or phrase_found(term, self.segments[evidence.segment].text)
             ):
-                self.drop()
+                self.drop(kind)
                 continue
             key = (_key(term), evidence.segment)
             if key in seen:
@@ -384,7 +449,9 @@ class _Grounder:
         known = {_key(term) for term in known_terms}
         kept: list[AiTopic] = []
         seen: set[str] = set()
-        for topic in self.topics(proposed, meaning_chars=MAX_MEANING_CHARS):
+        for topic in self.topics(
+            proposed, meaning_chars=MAX_MEANING_CHARS, kind="code_suggestions"
+        ):
             if _key(topic.term) in seen:
                 continue
             if (
@@ -392,20 +459,27 @@ class _Grounder:
                 or len(topic.term) > MAX_TERM_CHARS
                 or len(normalize_words(topic.term)) > MAX_TERM_WORDS
             ):
-                self.drop()
+                self.drop("code_suggestions")
                 continue
             seen.add(_key(topic.term))
             kept.append(topic)
         return tuple(kept[:MAX_CODE_SUGGESTIONS])
 
-    def mentions(self, proposed: Iterable[ProposedMention]) -> tuple[Mention, ...]:
-        """Los lugares u horas que sí se dijeron, sin repetir, hasta ``MAX_MENTIONS``."""
+    def mentions(self, proposed: Iterable[ProposedMention], kind: str) -> tuple[Mention, ...]:
+        """Los lugares u horas que sí se dijeron, sin repetir, hasta ``MAX_MENTIONS``.
+
+        Un eco del reloj (``is_clock_echo``) se quita y se cuenta aparte; lo
+        demás que no aterriza cuenta como descartado de la lista ``kind``.
+        """
         mentions: list[Mention] = []
         seen: set[tuple[str, int]] = set()
         for mention in proposed:
             evidence = self.locate(ProposedEvidence(mention.segment, mention.text))
             if evidence is None:
-                self.drop()
+                if is_clock_echo(mention, self.segments):
+                    self.clock_echoes += 1
+                else:
+                    self.drop(kind)
                 continue
             key = (_key(evidence.quote), evidence.segment)
             if key in seen:
@@ -434,8 +508,8 @@ def ground_insight(
             sugerir las que ya están).
 
     Returns:
-        Solo lo que está en el texto, con los topes aplicados y la cuenta de
-        lo descartado.
+        Solo lo que está en el texto, con los topes aplicados, la cuenta de
+        lo descartado (en total y por lista) y la de los ecos del reloj.
     """
     grounder = _Grounder(segments)
     category = grounder.category(proposal.category)
@@ -443,8 +517,8 @@ def ground_insight(
     speakers = grounder.speakers(proposal.speakers)
     topics = grounder.topics(proposal.topics, meaning_chars=MAX_TOPIC_MEANING_CHARS)
     suggestions = grounder.suggestions(proposal.code_suggestions, known_terms)
-    places = grounder.mentions(proposal.places)
-    times = grounder.mentions(proposal.times)
+    places = grounder.mentions(proposal.places, "places")
+    times = grounder.mentions(proposal.times, "times")
     return AiInsight(
         version=INSIGHT_VERSION,
         subject=ConversationSubject(
@@ -460,4 +534,6 @@ def ground_insight(
         places=places,
         times=times,
         discarded=grounder.discarded,
+        clock_echoes=grounder.clock_echoes,
+        discarded_by_list=tuple(grounder.by_list.items()),
     )

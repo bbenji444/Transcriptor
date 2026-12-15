@@ -36,7 +36,7 @@ from scripts.comparar_motores import (
     run_engine,
 )
 from scripts.costo_openai import Spend, UsageMeter, analysis_spend, transcription_spend
-from tests.unit.adapters.test_openai_analyst import BODEGA
+from tests.unit.adapters.test_openai_analyst import BODEGA, cuota
 
 GUION = {
     "id": "99-prueba",
@@ -705,6 +705,7 @@ def test_evaluar_ia_mide_con_la_respuesta_grabada(
     assert "| 06-tienda | drug_trafficking (no; esperada none) |" in doc
     assert "- **Categoría correcta:** 1/7 (14 %)." in doc
     assert "- **Sugerencias que ya estaban en el diccionario:** 0." in doc
+    assert "| Descartado | Ecos del reloj | Claves del guion |" in doc
     assert "766/1184 (97)" in doc
     assert "Tabla en" in capsys.readouterr().out
     # Las citas no van al documento.
@@ -743,6 +744,32 @@ async def test_evaluar_ia_cuenta_citas_claves_y_fallas() -> None:
     assert (good.title_chars, good.title_ok) == (82, False)
     assert good.category_ok
     assert good.spend.usd is not None
+    assert good.clock_echoes == 0
     assert failed.error is not None
-    assert "falló:" in evaluar_ia.render(rows, {})
+    table = evaluar_ia.render(rows, {})
+    assert "falló:" in table
+    # El renglón de la falla tiene tantas columnas como el encabezado.
+    header = next(line for line in table.splitlines() if line.startswith("| Audio |"))
+    error = next(line for line in table.splitlines() if "falló:" in line)
+    assert error.count("|") == header.count("|")
     assert "Ningún análisis terminó." in evaluar_ia.render([failed], {})
+
+
+@pytest.mark.anyio
+async def test_evaluar_ia_cuenta_los_ecos_del_reloj_aparte() -> None:
+    # La respuesta inventada sobre 02-cuota trae 5 «horas» que son la marca del
+    # renglón: van en su columna y no en lo descartado.
+    guiones = load_guiones(REAL_GUIONES)
+    item = evaluar_ia.Transcribed("02-cuota (frases)", guiones["02-cuota"], cuota(), "es")
+    reply = recorded("responses-02-cuota-eco-reloj.json")
+
+    (row,) = await evaluar_ia.evaluate(
+        [item],
+        settings(openai_api_key=SecretStr("llave-de-prueba")),
+        evaluar_ia.load_starter_dictionary(),
+        transport=httpx2.MockTransport(lambda request: httpx2.Response(200, json=reply)),
+    )
+
+    assert (row.clock_echoes, row.discarded) == (5, 1)
+    assert "| 1 | 5 |" in evaluar_ia.render([row], {})
+    assert "**Ecos del reloj**" in evaluar_ia.render([row], {})

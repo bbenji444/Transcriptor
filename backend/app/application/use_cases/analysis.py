@@ -109,7 +109,9 @@ class AnalyzeTranscript:
             engine = self._fallback.name + FALLBACK_SUFFIX
             insight = None
         if insight is not None:
-            # Solo conteos: la categoría ya dice de qué trata la llamada.
+            # Solo conteos: la categoría ya dice de qué trata la llamada. El
+            # desglose por lista y los ecos del reloj (la IA copió el minuto
+            # del renglón como hora) dicen de dónde salen los descartados.
             logger.info(
                 "Análisis con IA revisado",
                 extra={
@@ -118,6 +120,8 @@ class AnalyzeTranscript:
                     "topics": len(insight.topics),
                     "suggestions": len(insight.code_suggestions),
                     "discarded": insight.discarded,
+                    "discarded_by_list": dict(insight.discarded_by_list),
+                    "clock_echoes": insight.clock_echoes,
                 },
             )
         return AudioAnalysis(
