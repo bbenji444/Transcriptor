@@ -1861,6 +1861,15 @@ button.tr-dict-topic:focus-visible,
   border-color: var(--hud-cyan);
   color: var(--hud-ink);
 }
+/* En el celular todo lo que se toca mide 44 px (secciones-celular.css); esa
+   hoja solo alcanza a los botones del HUD, y las menciones (lugares, horas
+   y el tiempo de una clave) quedaban en unos 23 px, pegadas entre sí. */
+@media (max-width: 767px) {
+  .seccion-tactil .tr-mencion {
+    min-height: var(--seccion-toque);
+    padding-inline: 10px;
+  }
+}
 @media (prefers-reduced-motion: no-preference) {
   .tr-tema {
     animation: tr-tema-in 0.55s var(--hud-ease) 0.15s both;
