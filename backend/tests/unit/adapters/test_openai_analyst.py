@@ -138,15 +138,16 @@ async def test_lee_la_respuesta_grabada_low(caplog: pytest.LogCaptureFixture) ->
         ("halcones", 10),
         ("la otra línea", 12),
     ]
-    # Las citas de los hablantes juntan dos renglones: no aterrizan, pero los
-    # apodos («sweet», «rey», errores de la transcripción) sí están en el texto.
+    # Las citas de los hablantes juntan dos renglones: no aterrizan. Los
+    # apodos tampoco: cada letra dice el suyo sin presentarse («¿qué honda,
+    # sweet?» lo dice A a B; «Ya, rey» lo dice B a A), así que son de la otra.
     assert [(s.label, s.alias, s.evidence) for s in insight.speakers] == [
-        ("A", "sweet", None),
-        ("B", "rey", None),
+        ("A", None, None),
+        ("B", None, None),
     ]
     assert [m.segment for m in insight.places] == [5, 10]
     assert [m.text for m in insight.times] == ["mañana temprano", "a las seis"]
-    assert insight.discarded == 2
+    assert insight.discarded == 4
     (log,) = [r for r in caplog.records if r.getMessage() == "Análisis de OpenAI"]
     fields = ("input_tokens", "output_tokens", "reasoning_tokens", "attempts")
     assert [getattr(log, name) for name in fields] == [766, 1184, 97, 1]
@@ -385,6 +386,67 @@ def test_cada_hablante_puede_ser_la_misma_voz_que_otra_letra() -> None:
     assert "«same_as»" in rule
     reading = _InsightOut.model_validate_json(output_text(recorded()))
     assert [s.same_as for s in reading.speakers] == [None, None]
+
+
+def _rule(number: int) -> str:
+    """El texto de la regla ``number`` del SYSTEM_PROMPT (con sus incisos)."""
+    start = SYSTEM_PROMPT.index(f"\n{number}. ")
+    end = SYSTEM_PROMPT.find(f"\n{number + 1}. ", start)
+    return SYSTEM_PROMPT[start : end if end > 0 else None]
+
+
+def test_regla_4_papeles_por_como_contestan_y_apodo_solo_con_evidencia_directa() -> None:
+    # En 3 de 18 llamadas reales (14/12/2026) el apodo quedó en la letra que
+    # lo decía, no en la persona a la que le hablaban.
+    rule = _rule(4)
+    alias = SCHEMA["properties"]["speakers"]["items"]["properties"]["alias"]["description"]
+
+    for answering in ("«¿Bueno?»", "«¿Diga?»", "«¿Quién habla?»"):
+        assert answering in rule
+    assert "se presenta o dice para qué llama" in rule
+    assert "SOLO con evidencia directa" in rule
+    assert "nunca es «alias»" in rule
+    assert "null y «alias_confidence»: «low»" in rule
+    assert "OTRA voz" in alias
+    assert "se presenta" in alias
+
+
+def test_regla_6_da_las_senales_de_migrantes_detenciones_cobro_de_piso_y_halconeo() -> None:
+    # Llamadas reales de cruce de migrantes y de detenciones quedaron en «none»
+    # (investigación del 14/12/2026); los guiones 08 a 15 las imitan.
+    rule = _rule(6)
+
+    for signal in (
+        "«cruzar»",
+        "«el otro lado»",
+        "«la línea»",
+        "«los pollos»",
+        "«pollero»",
+        "«coyote»",
+        "«migración»",
+        "«retén»",
+        "«casa de seguridad»",
+        "«boletos»",
+        "«cuidadores»",
+        "«se los llevaron»",
+        "«los agarraron»",
+        "«el ministerio»",
+        "«la guardia»",
+        "«el abogado»",
+        "«declarar»",
+        "cobro de piso",
+        "«halconeo»",
+    ):
+        assert signal in rule, signal
+    assert "none: SOLO una conversación sin ninguna señal de delito" in rule
+
+
+def test_regla_9_ante_senales_al_menos_baja_nunca_ninguna() -> None:
+    rule = _rule(9)
+
+    assert "Ante señales, al menos «low», nunca «none»." in rule
+    assert "«none» SOLO si no hay ninguna señal" in rule
+    assert "La categoría y la valoración van juntas" in rule
 
 
 def test_regla_10_pide_las_horas_dichas_y_no_el_minuto_del_renglon() -> None:

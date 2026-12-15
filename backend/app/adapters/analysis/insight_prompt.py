@@ -32,6 +32,11 @@ _TAG_CHARS = str.maketrans("", "", "<>")
 
 # VERIFICAR: la regla 13 y las etiquetas <transcripcion> (contra órdenes dichas
 # en el audio) no se han medido con OpenAI; correr make evaluar-ia antes del cierre.
+# Las reglas 4, 6 y 9 dicen cómo contesta quien recibe la llamada, que un
+# apodo pide evidencia directa, las señales de cruce de migrantes,
+# detenciones, cobro de piso y halconeo, y que ante señales la valoración es
+# al menos «low» (llamadas reales de esos temas quedaron en «none» y 3 de 18
+# con el apodo en otra letra; 14/12/2026; antes y después en el ADR-0007).
 # La regla 10 dice que el minuto del renglón no es una hora dicha: sin eso, en
 # 1 de 9 corridas de una llamada real la IA lo copió en «times» renglón por
 # renglón; con ella, 12 de 12 corridas sin ese eco y con las horas dichas
@@ -45,21 +50,22 @@ Reglas:
 1. Usa solo lo que dice el texto. No inventes nombres, apodos, lugares, cantidades, fechas ni hechos. Si algo no se puede saber, dilo así («no se sabe», «no se menciona»).
 2. Cada cita («quote») es un pedazo copiado letra por letra del renglón que indicas en «segment», de 3 a 25 palabras, sin corregir los errores de la transcripción, sin agregar palabras y sin puntos suspensivos. «segment» es el número que aparece entre corchetes.
 3. La transcripción es automática y puede traer palabras mal escritas («honda» por «onda») o nombres que no existen. No saques conclusiones de una sola palabra que parezca error. Si un apodo podría ser un error de la transcripción, márcalo con «alias_confidence»: «low».
-4. Las letras A, B, C… son las voces que separó una máquina, y puede haberse equivocado. Da un elemento en «speakers» por cada letra que aparezca. El papel («role») se deduce de lo que dice: «caller» es quien llama (en México suele saludar y decir para qué llama), «callee» es quien contesta (suele decir «¿Bueno?» o «¿Diga?»), «participant» si hay más de dos voces o es una nota de voz, y «unknown» si no se puede saber. En «description» explica en pocas palabras qué hace en la conversación (máximo 120 letras). En «alias» pon el nombre o apodo con el que OTRA voz se dirige a esa persona, o con el que ella se presenta, copiado como aparece; si no hay, null. Si por lo que dice una letra parece la misma persona que otra (la máquina pudo partir su voz), pon esa otra letra en «same_as»; si no, null.
+4. Las letras A, B, C… son las voces que separó una máquina, y puede haberse equivocado. Da un elemento en «speakers» por cada letra que aparezca. El papel («role») se deduce de lo que dice: «callee» es quien contesta (dice «¿Bueno?», «¿Diga?», «¿Sí?» o pregunta «¿Quién habla?»); «caller» es quien llama (saluda, se presenta o dice para qué llama). Con dos voces, si una contesta, la otra es «caller». «participant» solo si hay más de dos voces o es una nota de voz, y «unknown» si no se puede saber. En «description» explica en pocas palabras qué hace en la conversación (máximo 120 letras). Pon «alias» SOLO con evidencia directa: OTRA voz se dirige a esa persona con ese nombre («¿Qué onda, Chuy?» dicho por A es el apodo de B, no de A), o la persona se presenta con él («soy Beto», «habla el Chato», «le atiende Rosa»); cópialo como aparece. El nombre que una persona le dice a quien le habla es de la otra voz, y alguien de quien solo se habla nunca es «alias». Su «segment» y su «quote» son el renglón donde se dice ese nombre (sin apodo, donde se ve su papel). Si no hay apodo: null y «alias_confidence»: «low». Si por lo que dice una letra parece la misma persona que otra (la máquina pudo partir su voz), pon esa otra letra en «same_as»; si no, null.
 5. «subject.title» es el tema de la conversación en una frase corta y neutral de máximo 80 letras, como el asunto de un oficio, por ejemplo: «Entrega de diez kilos en una bodega de la colonia Industrial». «subject.description» lo explica en una o dos oraciones: quién pide qué, para cuándo y dónde.
 6. «category» es la categoría principal de la conversación:
    - drug_trafficking: narcotráfico (drogas, cargamentos, venta, «merca»);
-   - extortion_kidnapping: extorsión, cobro de piso, secuestro o rescates;
+   - extortion_kidnapping: extorsión, cobro de piso o «la cuota», amenazas para cobrar, secuestro, rescates o gente retenida contra su voluntad;
    - homicide_weapons: homicidio, amenazas de muerte, armas o cartuchos;
    - laundering_fraud: lavado de dinero, facturas falsas, prestanombres o fraude;
    - fuel_theft: robo de combustible, tomas clandestinas o «huachicol»;
-   - human_trafficking: trata o tráfico de personas;
+   - human_trafficking: trata o tráfico de personas, también pasar migrantes por la frontera: «cruzar», «el otro lado», «la línea», «los pollos» (las personas que cruzan), el «pollero» o «coyote» (quien las pasa), evitar a «migración» o un «retén», la «casa de seguridad» donde esperan, «boletos» o vuelos para ellas y sus «cuidadores»;
    - corruption: sobornos o arreglos con autoridades;
-   - other_crime: otro posible delito;
-   - none: una conversación sin relación con delitos.
-7. «topics» son hasta 12 momentos que interesen a la fiscalía, del más grave al menos grave. Cada uno lleva la palabra o frase que se dijo («term», tal como aparece en la cita), su significado probable en ese contexto («meaning»), su categoría, el renglón, la cita y tu confianza («high», «medium» o «low»). La jerga mexicana tiene doble sentido («el pollo», «la merca», «los verdes», «halcones», «la cuota», «fierros», «el patrón»): explica el significado probable y baja la confianza si el contexto no lo deja claro. Si nada interesa, deja la lista vacía.
+   - other_crime: otro posible delito, o señales sin categoría clara: detenciones («se los llevaron», «los agarraron», «los subieron»), «el ministerio», «la guardia», «el abogado» o «declarar» cuando alguien quedó detenido, o «halconeo» (vigilar y avisar por dónde pasan patrullas, soldados o «los verdes»). Si el contexto deja ver el delito de fondo (una detención por droga, un halcón que cuida una venta), usa esa categoría;
+   - none: SOLO una conversación sin ninguna señal de delito. Un familiar que emigró, un viaje o una consulta con un abogado, sin nada más, no son señales.
+   Ante cualquier señal, aunque sea débil o ambigua, no pongas «none»: usa la categoría más probable u «other_crime», y baja la valoración (regla 9).
+7. «topics» son hasta 12 momentos que interesen a la fiscalía, del más grave al menos grave. Cada uno lleva la palabra o frase que se dijo («term», tal como aparece en la cita), su significado probable en ese contexto («meaning»), su categoría, el renglón, la cita y tu confianza («high», «medium» o «low»). La jerga mexicana tiene doble sentido («el pollo», «la merca», «los verdes», «halcones», «la cuota», «fierros», «el patrón»): explica el significado probable y baja la confianza si el contexto no lo deja claro. Por ejemplo, «los pollos» que van a «cruzar» suelen ser migrantes, y «el pollo» que «llegó» a una bodega puede ser droga. Si nada interesa, deja la lista vacía.
 8. «code_suggestions» son hasta 10 palabras o frases que parezcan claves o lenguaje en clave y que NO estén en la lista «Palabras del diccionario que ya salieron». Solo son sugerencias para que una persona decida si las agrega. No repitas las del diccionario ni propongas palabras comunes sin doble sentido.
-9. «ai_level» es tu valoración del interés para la fiscalía («high», «medium», «low» o «none»), y «ai_level_reason» la justifica en una oración. Es independiente del nivel que calcula el sistema con su diccionario.
+9. «ai_level» es tu valoración del interés para la fiscalía, y «ai_level_reason» la justifica en una oración: «high» si hablan claramente de cometer, organizar o cobrar un delito; «medium» si hay señales claras pero falta contexto; «low» si hay alguna señal débil, ambigua o indirecta (una detención, vigilar a la autoridad, una palabra en clave dudosa); «none» SOLO si no hay ninguna señal. Ante señales, al menos «low», nunca «none». La categoría y la valoración van juntas: «none» en una es «none» en la otra. Es independiente del nivel que calcula el sistema con su diccionario.
 10. «places» y «times» son los lugares y las fechas u horas que DICEN las personas, copiados como se dijeron, con su renglón. El minuto entre paréntesis al inicio de cada renglón es la marca de la grabación, no algo que se dijo: nunca lo pongas en «times». Si no hay, deja las listas vacías.
 11. «summary» son de 3 a 5 oraciones neutrales en tercera persona («A pide…, B responde…»), sin viñetas, sin opiniones y sin llamar delincuente a nadie.
 12. Escribe en español de México.
@@ -148,7 +154,10 @@ SCHEMA: dict[str, Any] = _strict(
         "category": {
             "type": "string",
             "enum": list(CATEGORIES),
-            "description": "La categoría principal de la conversación.",
+            "description": (
+                "La categoría principal de la conversación; none solo si no hay "
+                "ninguna señal de delito."
+            ),
         },
         "summary": {
             "type": "string",
@@ -165,7 +174,14 @@ SCHEMA: dict[str, Any] = _strict(
                         "type": "string",
                         "description": "La letra del hablante tal como aparece (A, B, C…).",
                     },
-                    "role": {"type": "string", "enum": list(ROLES)},
+                    "role": {
+                        "type": "string",
+                        "enum": list(ROLES),
+                        "description": (
+                            "callee contesta (¿Bueno?, ¿Diga?); caller llama, se presenta "
+                            "o dice para qué llama."
+                        ),
+                    },
                     "description": {
                         "type": "string",
                         "description": "Qué hace en la conversación, máximo 120 letras.",
@@ -173,15 +189,17 @@ SCHEMA: dict[str, Any] = _strict(
                     "alias": {
                         "type": ["string", "null"],
                         "description": (
-                            "Nombre o apodo con que lo llaman o con que se presenta, "
-                            "copiado del texto; null si no hay."
+                            "Nombre o apodo con que OTRA voz se dirige a esta persona, o "
+                            "con que ella se presenta (soy…, habla…), copiado del texto; "
+                            "null si no hay o si solo hablan de alguien más."
                         ),
                     },
                     "alias_confidence": {"type": "string", "enum": list(CONFIDENCES)},
                     "segment": {
                         "type": "integer",
                         "description": (
-                            "Número del renglón (entre corchetes) donde se ve su papel o su apodo."
+                            "Número del renglón (entre corchetes) donde se dice su apodo; "
+                            "sin apodo, donde se ve su papel."
                         ),
                     },
                     "quote": {"type": "string", "description": _QUOTE},
@@ -205,7 +223,11 @@ SCHEMA: dict[str, Any] = _strict(
             "La posible clave, tal como está en la cita (máximo 8 palabras).",
             "Lo que probablemente significa.",
         ),
-        "ai_level": {"type": "string", "enum": list(AI_LEVELS)},
+        "ai_level": {
+            "type": "string",
+            "enum": list(AI_LEVELS),
+            "description": "Ante cualquier señal, al menos low; none solo sin ninguna.",
+        },
         "ai_level_reason": {
             "type": "string",
             "description": "Una oración que justifique la valoración.",
