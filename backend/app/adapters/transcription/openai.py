@@ -29,9 +29,10 @@ Además:
 - **Pistas**: si OpenAI rechaza ``keywords[]``, reintenta una vez sin ellas.
 - **Dudas**: pide ``include[]=logprobs`` y marca las palabras con menos de
   50 % de seguridad.
-- **Voces dudosas**: un pedazo de hasta 1 s y 2 palabras de una letra que
-  habla muy poco, entre dos frases de otra letra, toma esa letra
-  (``domain/speakers.py``).
+- **Voces dudosas**: si todo lo de una letra que habla muy poco son
+  pedazos de hasta 1 s y 2 palabras, cada uno entre dos frases de otra
+  letra, esos pedazos toman la letra de sus vecinos
+  (``domain/speakers.py``); el log solo dice cuántos.
 - Si el diarize ya no existe o rechaza el audio, con
   ``OPENAI_DIARIZE_FALLBACK=text`` sigue sin hablantes.
 
@@ -562,7 +563,11 @@ class OpenAITranscriber:
         # Sobre las frases finales (ya unidas si fue en pedazos) y antes de
         # unir turnos: un pedazo corto de una voz dudosa entre dos de otra
         # toma su letra (ADR-0007, cambios del 14/12/2026).
-        spoken = smooth_doubtful([segment for segment in raw if segment.text])
+        smoothing = smooth_doubtful([segment for segment in raw if segment.text])
+        if smoothing.pieces:
+            # Solo el conteo: el diarize crudo no se guarda.
+            logger.info("Pedazos de voces dudosas suavizados", extra={"pieces": smoothing.pieces})
+        spoken = smoothing.phrases
         labels = relabel_speakers([segment.speaker for segment in spoken])
         phrases = tuple(
             replace(segment, speaker=label) for label, segment in zip(labels, spoken, strict=True)

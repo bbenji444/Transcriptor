@@ -607,7 +607,7 @@ async def test_stream_del_diarize_raro(reply: httpx2.Response) -> None:
 
 @pytest.mark.parametrize("mode", [TranscribeMode.DIARIZE, TranscribeMode.HYBRID])
 async def test_un_pedazo_de_una_voz_dudosa_entre_dos_de_otra_toma_su_letra(
-    mode: TranscribeMode,
+    mode: TranscribeMode, caplog: pytest.LogCaptureFixture
 ) -> None:
     # Inventada: el diarize le pone otra letra a dos palabras en medio de A
     # (como en una llamada real del 14/12/2026), y esa letra no vuelve.
@@ -621,6 +621,7 @@ async def test_un_pedazo_de_una_voz_dudosa_entre_dos_de_otra_toma_su_letra(
     )
     text = " ".join(p[3] for p in phrases)
     server = FakeOpenAI(text=[ok({"text": text})], diarize=[diarized(*phrases)])
+    caplog.set_level(logging.INFO)
 
     transcript = await transcriber(server, mode=mode).transcribe(AUDIO)
 
@@ -630,6 +631,41 @@ async def test_un_pedazo_de_una_voz_dudosa_entre_dos_de_otra_toma_su_letra(
         ("A", "nueve diez once doce"),
         ("B", "trece catorce quince dieciséis"),
     ]
+    # El log dice cuántos pedazos se suavizaron, sin su texto.
+    [record] = [
+        r for r in caplog.records if r.getMessage() == "Pedazos de voces dudosas suavizados"
+    ]
+    assert record.__dict__["pieces"] == 1
+    assert "diez" not in str(record.__dict__)
+
+
+@pytest.mark.parametrize("mode", [TranscribeMode.DIARIZE, TranscribeMode.HYBRID])
+async def test_quien_contesta_y_pasa_el_telefono_conserva_su_letra(
+    mode: TranscribeMode, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Inventada: B contesta, habla poco con A y pasa el teléfono a C. B es
+    # dudosa, pero su primer renglón abre la llamada: no todo lo suyo es un
+    # pedazo entre dos de otra voz, así que es una persona y no se suaviza.
+    phrases = (
+        ("B", 0.5, 1.0, "bueno"),
+        ("A", 1.3, 3.0, "buenas tardes se encuentra"),
+        ("B", 3.3, 4.0, "sí espéreme"),
+        ("A", 4.2, 4.6, "gracias"),
+        ("C", 5.0, 6.0, "quién habla"),
+        ("A", 6.2, 8.0, "uno dos tres cuatro"),
+        ("C", 8.2, 10.0, "cinco seis siete ocho"),
+    )
+    text = " ".join(p[3] for p in phrases)
+    server = FakeOpenAI(text=[ok({"text": text})], diarize=[diarized(*phrases)])
+
+    transcript = await transcriber(server, mode=mode).transcribe(AUDIO)
+
+    # Las letras se nombran en orden de aparición: B (quien contesta) es «A».
+    letters = {"B": "A", "A": "B", "C": "C"}
+    assert [(s.speaker, s.text) for s in transcript.segments] == [
+        (letters[s], t) for s, _, _, t in phrases
+    ]
+    assert "suavizados" not in caplog.text
 
 
 @pytest.mark.parametrize(

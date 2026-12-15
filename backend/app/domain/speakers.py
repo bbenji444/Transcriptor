@@ -9,18 +9,20 @@ decir con ``same_as`` que una es la misma voz que otra.
 Una letra es dudosa si hay 3 letras o más, no es de las 2 con más tiempo y
 tiene 2 renglones o menos, o menos del 5 % del tiempo.
 
-Además, un suavizado mínimo (``smooth_doubtful``): un pedazo de hasta 1 s y
-2 palabras de una letra dudosa, entre dos renglones de la misma letra, toma
-esa letra (era una pregunta partida, no otra persona).
+Además, un suavizado mínimo (``smooth_doubtful``): si todo lo de una letra
+dudosa son pedazos de hasta 1 s y 2 palabras, cada uno entre dos renglones
+de una misma letra, esos pedazos toman la letra de sus vecinos (era una
+pregunta partida, no otra persona).
 
 Lo usan el prompt del analista (las marca) y el motor OpenAI (suaviza las
-frases del diarize). No hace: no junta letras enteras ni toca una voz
-principal; lo demás de una letra dudosa se queda como está, para que lo
-juzgue la IA (``same_as``).
+frases del diarize). No hace: no toca una voz principal ni una letra
+dudosa con algo que no sea un pedazo así (quien contesta y pasa el
+teléfono, un tercero que habla poco: pueden ser personas reales); esas se
+quedan como están, para que las juzgue la IA (``same_as``).
 """
 
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from app.domain.alignment import merge_turns, speaking_shares
 from app.domain.transcription import Segment, relabel_speakers
@@ -75,15 +77,39 @@ def doubtful_speakers(segments: Sequence[Segment]) -> frozenset[str]:
     )
 
 
-def smooth_doubtful(phrases: Sequence[Segment]) -> tuple[Segment, ...]:
-    """Le da su letra a un pedazo corto de una voz dudosa entre dos de otra voz.
+@dataclass(frozen=True, slots=True)
+class Smoothing:
+    """Lo que dejó el suavizado de las voces dudosas.
 
-    Un tramo de frases seguidas de una letra dudosa (``doubtful_speakers``
-    de los renglones que forman) toma la letra de sus vecinos si:
+    Attributes:
+        phrases: Las frases, con la letra de sus vecinos en los pedazos
+            suavizados y las letras nombradas otra vez en orden de aparición.
+        pieces: Cuántos pedazos (tramos de frases seguidas) cambiaron de
+            letra; sirve para el log (solo el conteo, nunca el texto).
+    """
+
+    phrases: tuple[Segment, ...]
+    pieces: int
+
+
+def smooth_doubtful(phrases: Sequence[Segment]) -> Smoothing:
+    """Le da a una voz dudosa que solo son pedazos cortos la letra de sus vecinos.
+
+    Un tramo de frases seguidas de una letra es un pedazo suavizable si:
 
     - antes y después hay la misma letra;
     - dura hasta ``SMOOTH_MAX_SECONDS``;
     - tiene hasta ``SMOOTH_MAX_WORDS`` palabras.
+
+    Una letra dudosa (``doubtful_speakers`` de los renglones que forman) se
+    suaviza solo si **todos** sus tramos son así: entonces es un corte de la
+    máquina dentro de la voz de al lado, y cada tramo toma la letra de sus
+    vecinos. Si algo suyo no es así (abre la llamada, habla entre dos voces
+    distintas, dice más), puede ser una persona real y no se toca nada
+    suyo. Todo se decide con las letras del diarize: el orden no cambia el
+    resultado, y los vecinos de un pedazo suavizado nunca se suavizan (para
+    eso una letra tendría que estar siempre entre dos de la otra y la otra
+    entre dos de la una, sin fin).
 
     Luego las letras se vuelven a nombrar en orden de aparición, para que no
     quede un hueco («A, C» en lugar de «A, B»). La unión de turnos
@@ -93,32 +119,46 @@ def smooth_doubtful(phrases: Sequence[Segment]) -> tuple[Segment, ...]:
         phrases: Las frases del diarize, en orden de tiempo, con su letra.
 
     Returns:
-        Las mismas frases, con los mismos tiempos y el mismo texto; solo
-        cambia la letra de los pedazos suavizados. Si no hay ninguno, las
-        frases tal cual.
+        Las mismas frases, con los mismos tiempos y el mismo texto (solo
+        cambia la letra de los pedazos suavizados), y cuántos pedazos
+        cambiaron. Si no hay ninguno, las frases tal cual.
     """
     doubtful = doubtful_speakers(merge_turns(phrases))
     if not doubtful:
-        return tuple(phrases)
+        return Smoothing(tuple(phrases), 0)
     runs = _runs(phrases)
-    speakers = [phrase.speaker for phrase in phrases]
-    changed = False
-    for before, (first, last), after in zip(runs, runs[1:], runs[2:], strict=False):
-        letter = phrases[first].speaker
+    # De cada tramo suavizable, la letra de sus vecinos; None si no lo es.
+    targets: list[str | None] = [None] * len(runs)
+    for index in range(1, len(runs) - 1):
+        (first, last), before, after = runs[index], runs[index - 1], runs[index + 1]
         neighbour = phrases[before[0]].speaker
         if (
-            letter in doubtful
-            and phrases[after[0]].speaker == neighbour
+            phrases[after[0]].speaker == neighbour
             and phrases[last - 1].end - phrases[first].start <= SMOOTH_MAX_SECONDS
             and sum(len(phrase.text.split()) for phrase in phrases[first:last]) <= SMOOTH_MAX_WORDS
         ):
-            speakers[first:last] = [neighbour] * (last - first)
-            changed = True
-    if not changed:
-        return tuple(phrases)
+            targets[index] = neighbour
+    # Una letra dudosa se suaviza solo si todos sus tramos son suavizables.
+    kept = {
+        phrases[first].speaker
+        for (first, _), target in zip(runs, targets, strict=True)
+        if target is None
+    }
+    speakers = [phrase.speaker for phrase in phrases]
+    pieces = 0
+    for (first, last), target in zip(runs, targets, strict=True):
+        letter = phrases[first].speaker
+        if target is not None and letter in doubtful and letter not in kept:
+            speakers[first:last] = [target] * (last - first)
+            pieces += 1
+    if not pieces:
+        return Smoothing(tuple(phrases), 0)
     labels = relabel_speakers(speakers)
-    return tuple(
-        replace(phrase, speaker=label) for phrase, label in zip(phrases, labels, strict=True)
+    return Smoothing(
+        tuple(
+            replace(phrase, speaker=label) for phrase, label in zip(phrases, labels, strict=True)
+        ),
+        pieces,
     )
 
 
