@@ -282,6 +282,60 @@ async def test_falla_de_reintento_cancela_la_otra() -> None:
     assert cancelled.is_set()
 
 
+@pytest.mark.parametrize(
+    ("diarize", "fallback", "message"),
+    [
+        (sse(*segments(("A", 0.5, 2.5, "ya llegó")), done=False), "text", "no se entiende"),
+        ("callado", "text", "dejó de contestar"),
+        (
+            httpx2.Response(404, json={"error": {"code": "model_not_found"}}),
+            "fail",
+            "OPENAI_DIARIZE",
+        ),
+    ],
+    ids=["respuesta-rara", "no-contesta", "ya-no-existe-con-fail"],
+)
+async def test_si_el_diarize_falla_sin_caer_a_texto_no_espera_el_texto(
+    diarize: httpx2.Response | str,
+    fallback: str,
+    message: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # El texto se descartaría siempre: esperarlo (y pagar sus ventanas que
+    # aún no salen) no sirve. Se cancela en cuanto falla el diarize.
+    monkeypatch.setattr(engine, "_STREAM_LATENCY_FACTOR", 0.0)
+    monkeypatch.setattr(engine, "_STREAM_MARGIN_SECONDS", 0.2)
+    text_sent = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def slow_text(sent: Sent) -> httpx2.Response:
+        del sent
+        text_sent.set()
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+        return ok({})  # pragma: no cover - la cancelan antes
+
+    async def failing_diarize(sent: Sent) -> httpx2.Response:
+        del sent
+        # El diarize falla con la petición del texto ya en camino.
+        await asyncio.wait_for(text_sent.wait(), timeout=5)
+        if isinstance(diarize, str):
+            await asyncio.sleep(3600)  # nunca contesta: el tope corta
+        return diarize if isinstance(diarize, httpx2.Response) else ok({})
+
+    server = FakeOpenAI(text=[slow_text], diarize=[failing_diarize])
+
+    with pytest.raises(TranscriberUnavailableError, match=message):
+        await asyncio.wait_for(
+            transcriber(server, diarize_fallback=fallback).transcribe(AUDIO), timeout=5
+        )
+
+    assert cancelled.is_set()
+
+
 # --- solo diarize y solo texto ------------------------------------------------------
 
 

@@ -409,9 +409,13 @@ class OpenAITranscriber:
                 done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
                 for task in done:
                     error = task.exception()
-                    if error is not None and not (
-                        isinstance(error, OpenAIError) and not error.retryable
-                    ):
+                    if error is None:
+                        continue
+                    if not isinstance(error, OpenAIError) or error.retryable:
+                        raise error
+                    if task is diar_task and not self._falls_back_to_text(error):
+                        # El texto se descartaría: esperarlo (y pagar las
+                        # ventanas que aún no salen) no sirve.
                         raise error
                 if text_task in done and text_task.exception() is None and pending:
                     await _announce(on_diarizing)
@@ -422,8 +426,7 @@ class OpenAITranscriber:
         text_error = text_task.exception()
         diar_error = diar_task.exception()
         if isinstance(diar_error, OpenAIError):
-            fallback = self._options.diarize_fallback == "text"
-            if text_error is None and fallback and diar_error.failure in _DIARIZE_GONE:
+            if text_error is None and self._falls_back_to_text(diar_error):
                 logger.warning(
                     "El diarize no está disponible; queda sin hablantes",
                     extra={
@@ -465,6 +468,10 @@ class OpenAITranscriber:
             duration_seconds=diarized.duration or decoded.duration_seconds,
             engine=self.name,
         )
+
+    def _falls_back_to_text(self, error: OpenAIError) -> bool:
+        """Si con esta falla del diarize el híbrido sigue con el texto, sin hablantes."""
+        return self._options.diarize_fallback == "text" and error.failure in _DIARIZE_GONE
 
     def _text_only(self, text: _TextResult, decoded: DecodedAudio, engine: str) -> Transcript:
         segments: list[Segment] = []
