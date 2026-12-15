@@ -23,6 +23,9 @@ Además:
 - **Pistas**: si OpenAI rechaza ``keywords[]``, reintenta una vez sin ellas.
 - **Dudas**: pide ``include[]=logprobs`` y marca las palabras con menos de
   50 % de seguridad.
+- **Voces dudosas**: un pedazo de hasta 1 s y 2 palabras de una letra que
+  habla muy poco, entre dos frases de otra letra, toma esa letra
+  (``domain/speakers.py``).
 - Si el diarize ya no existe o rechaza el audio, con
   ``OPENAI_DIARIZE_FALLBACK=text`` sigue sin hablantes.
 
@@ -52,6 +55,7 @@ from app.adapters.openai.client import FormFile, OpenAIClient, OpenAIError, Open
 from app.application.ports.transcriber import AudioInput, StageCallback
 from app.domain.alignment import join_words, merge_hybrid, merge_turns, text_words
 from app.domain.errors import DomainError
+from app.domain.speakers import smooth_doubtful
 from app.domain.transcription import (
     Segment,
     TranscriberUnavailableError,
@@ -503,7 +507,9 @@ class OpenAITranscriber:
             Segment(label, start, end, text)
             for label, (_, start, end, text) in zip(labels, spoken, strict=True)
         )
-        return _Diarized(phrases, duration)
+        # Antes de unir turnos: un pedazo corto de una voz dudosa entre dos de
+        # otra toma su letra (ADR-0007, cambios del 14/12/2026).
+        return _Diarized(smooth_doubtful(phrases), duration)
 
 
 def _encode_window(pcm: bytes, start: float, end: float) -> EncodedAudio:

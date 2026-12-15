@@ -1,10 +1,16 @@
 """Voces dudosas (F7, 14/12/2026): letras del diarize que hablan muy poco.
 
+- cuáles se marcan (``doubtful_speakers``);
+- el suavizado (``smooth_doubtful``): un pedazo corto de una voz dudosa entre
+  dos renglones de otra toma la letra de esa otra; una voz principal no se
+  toca.
+
 Todo con segmentos sintéticos: los tiempos imitan la forma de las llamadas
 medidas, y el texto son palabras de relleno (nunca el de una llamada real).
 """
 
-from app.domain.speakers import doubtful_speakers
+from app.domain.alignment import merge_turns
+from app.domain.speakers import doubtful_speakers, smooth_doubtful
 from app.domain.transcription import Segment
 
 _FILLER = ("uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez")
@@ -100,3 +106,98 @@ def test_sin_tiempo_de_habla_cuentan_solo_los_renglones() -> None:
 
     assert doubtful_speakers(even) == frozenset()
     assert doubtful_speakers(fewer) == frozenset({"B"})
+
+
+# --- suavizado -------------------------------------------------------------------
+
+
+def test_una_pregunta_partida_en_una_voz_dudosa_queda_en_una_letra() -> None:
+    # El diarize partió una pregunta de A en tres pedazos y al de en medio le
+    # puso otra letra (C), que no vuelve a hablar en toda la llamada.
+    phrases = (
+        line("A", 0.0, 6.0, 12),
+        line("B", 6.5, 12.0, 11),
+        line("A", 12.5, 12.9, 1),
+        line("C", 12.9, 13.5, 2),
+        line("A", 13.6, 14.0, 1),
+        line("B", 14.5, 20.0, 11),
+        line("A", 20.5, 26.0, 11),
+    )
+    assert doubtful_speakers(merge_turns(phrases)) == frozenset({"C"})
+
+    smoothed = smooth_doubtful(phrases)
+
+    assert [p.speaker for p in smoothed] == ["A", "B", "A", "A", "A", "B", "A"]
+    # Solo cambia la letra: los tiempos y el texto son los mismos.
+    assert [(p.start, p.end, p.text) for p in smoothed] == [
+        (p.start, p.end, p.text) for p in phrases
+    ]
+    # La unión de turnos que ya existe la deja en un solo renglón.
+    lines = merge_turns(smoothed)
+    assert [(s.speaker, s.text) for s in lines][2] == ("A", "uno uno dos uno")
+    assert len(lines) == 5
+
+
+def test_un_si_de_una_voz_principal_no_cambia() -> None:
+    # B contesta con una palabra entre dos renglones de A: es una de las dos
+    # voces de la llamada, no una dudosa. C sí es dudosa, pero está entre B y
+    # A (no entre dos de la misma letra).
+    phrases = (
+        line("A", 0.0, 6.0, 12),
+        line("B", 6.2, 6.5, 1),
+        line("A", 6.7, 12.0, 11),
+        line("B", 12.5, 20.0, 15),
+        line("C", 20.5, 20.9, 2),
+        line("A", 21.0, 26.0, 10),
+    )
+    assert doubtful_speakers(merge_turns(phrases)) == frozenset({"C"})
+
+    assert smooth_doubtful(phrases) == phrases
+
+
+def test_solo_se_suaviza_hasta_1_s_y_2_palabras() -> None:
+    def call(middle: Segment) -> tuple[Segment, ...]:
+        return (
+            line("A", 0.0, 6.0, 12),
+            line("B", 6.5, 12.0, 11),
+            line("A", 12.5, 12.9, 1),
+            middle,
+            line("A", 14.5, 20.0, 11),
+            line("B", 20.5, 26.0, 11),
+        )
+
+    def middle_speaker(middle: Segment) -> str:
+        return smooth_doubtful(call(middle))[3].speaker
+
+    # Justo en el tope: 1 s y 2 palabras.
+    assert middle_speaker(line("C", 13.0, 14.0, 2)) == "A"
+    # Más largo, o con más palabras: puede ser una respuesta de verdad.
+    assert middle_speaker(line("C", 13.0, 14.2, 2)) == "C"
+    assert middle_speaker(line("C", 13.0, 13.8, 3)) == "C"
+    # Dos frases seguidas de C cuentan juntas, como el renglón que forman:
+    # 0.9 s, pero 3 palabras.
+    two_pieces = (
+        line("A", 0.0, 6.0, 12),
+        line("B", 6.5, 12.0, 11),
+        line("A", 12.5, 12.9, 1),
+        line("C", 13.0, 13.4, 2),
+        line("C", 13.5, 13.9, 1),
+        line("A", 14.5, 20.0, 11),
+        line("B", 20.5, 26.0, 11),
+    )
+    assert [p.speaker for p in smooth_doubtful(two_pieces)][3:5] == ["C", "C"]
+
+
+def test_al_suavizar_se_vuelven_a_nombrar_las_letras() -> None:
+    # En la llamada corta, B (2 palabras en 0.4 s entre dos de A) pasa a A;
+    # C y D se recorren a B y C. D no se toca: su renglón es largo.
+    smoothed = smooth_doubtful(SHORT_CALL)
+
+    assert "".join(p.speaker for p in smoothed) == "AAAAABABABABC"
+
+
+def test_sin_voces_dudosas_no_cambia_nada() -> None:
+    two = (line("A", 0, 6, 12), line("B", 6.2, 6.5, 1), line("A", 6.7, 12, 11))
+
+    assert smooth_doubtful(two) == two
+    assert smooth_doubtful(()) == ()

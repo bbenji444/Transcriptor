@@ -268,6 +268,33 @@ async def test_diarize_solo_junta_turnos() -> None:
     assert server.of(TEXT) == []
 
 
+@pytest.mark.parametrize("mode", [TranscribeMode.DIARIZE, TranscribeMode.HYBRID])
+async def test_un_pedazo_de_una_voz_dudosa_entre_dos_de_otra_toma_su_letra(
+    mode: TranscribeMode,
+) -> None:
+    # Inventada: el diarize le pone otra letra a dos palabras en medio de A
+    # (como en una llamada real del 14/12/2026), y esa letra no vuelve.
+    phrases = (
+        ("A", 0.0, 3.0, "uno dos tres cuatro"),
+        ("B", 3.2, 6.0, "cinco seis siete ocho"),
+        ("A", 6.2, 6.5, "nueve"),
+        ("C", 6.5, 7.1, "diez once"),
+        ("A", 7.2, 7.6, "doce"),
+        ("B", 8.0, 11.0, "trece catorce quince dieciséis"),
+    )
+    text = " ".join(p[3] for p in phrases)
+    server = FakeOpenAI(text=[ok({"text": text})], diarize=[diarized(*phrases)])
+
+    transcript = await transcriber(server, mode=mode).transcribe(AUDIO)
+
+    assert [(s.speaker, s.text) for s in transcript.segments] == [
+        ("A", "uno dos tres cuatro"),
+        ("B", "cinco seis siete ocho"),
+        ("A", "nueve diez once doce"),
+        ("B", "trece catorce quince dieciséis"),
+    ]
+
+
 async def test_texto_solo_un_segmento_por_ventana() -> None:
     body = recorded("transcribe-02-cuota-logprobs.json")
     server = FakeOpenAI(text=[ok(body)])
