@@ -368,9 +368,10 @@ export function SegmentEditor({
     element.setSelectionRange(element.value.length, element.value.length);
   }, []);
 
-  const save = (against: Base = base) => {
+  // `mine`: lo que se manda (lo que hay en el editor, salvo en «Usar el mío»).
+  const save = (against: Base = base, mine: Base = { text: draft, speaker }) => {
     if (pending) return;
-    const clean = cleanSegmentText(draft, maxSegmentChars(segment));
+    const clean = cleanSegmentText(mine.text, maxSegmentChars(segment));
     if (!clean.ok) {
       setInvalid(clean.error);
       field.current?.focus();
@@ -379,7 +380,7 @@ export function SegmentEditor({
     setInvalid(null);
     const input: SegmentEditInput = { baseText: against.text, baseSpeaker: against.speaker };
     if (clean.text !== against.text) input.text = clean.text;
-    if (speaker !== against.speaker) input.speaker = speaker;
+    if (mine.speaker !== against.speaker) input.speaker = mine.speaker;
     if (input.text === undefined && input.speaker === undefined) {
       // Nada cambió: no se manda ni queda en la bitácora.
       onDone(false);
@@ -399,8 +400,17 @@ export function SegmentEditor({
   const keepMine = () => {
     if (!conflict) return;
     const now: Base = { text: conflict.text, speaker: conflict.speaker ?? base.speaker };
+    // «El mío» son los cambios de quien edita, no el renglón viejo que tenía
+    // en pantalla: lo que no tocó se queda como lo dejó la otra persona.
+    const clean = cleanSegmentText(draft, maxSegmentChars(segment));
+    const mine: Base = {
+      text: clean.ok && clean.text === base.text ? now.text : draft,
+      speaker: speaker === base.speaker ? now.speaker : speaker,
+    };
     setBase(now);
-    save(now);
+    setDraft(mine.text);
+    setSpeaker(mine.speaker);
+    save(now, mine);
   };
 
   const cancel = () => {

@@ -569,6 +569,51 @@ describe('alguien más lo cambió', () => {
     expect(notice.textContent).toContain('Quién habla ahora: Hablante A.');
   });
 
+  it('«Usar el mío» no regresa el hablante que la otra persona cambió', async () => {
+    const server = fakeServer();
+    server.replies.push(conflict('A'));
+    await renderHarness(options());
+    fireEvent.click(pencil('0:02'));
+    fireEvent.change(textField(), { target: { value: '¿Ya llegó el pollo?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Usar el mío de todos modos' }));
+    await waitFor(() => {
+      expect(server.writes()).toHaveLength(2);
+    });
+    // Solo cambió el texto: el hablante se queda como lo dejó la otra persona.
+    expect(server.writes()[1]?.body).toEqual({
+      baseText: '¿Ya llegó el pollo, jefe?',
+      baseSpeaker: 'A',
+      text: '¿Ya llegó el pollo?',
+    });
+  });
+
+  it('«Usar el mío» no regresa el texto que la otra persona cambió', async () => {
+    const server = fakeServer();
+    server.replies.push(conflict());
+    await renderHarness(options());
+    fireEvent.click(pencil('0:02'));
+    // La otra persona lo corrige mientras tanto.
+    const other = server.segments[1];
+    if (other) other.text = '¿Ya llegó el pollo, jefe?';
+    fireEvent.click(screen.getByRole('radio', { name: 'Otra persona (C)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Usar el mío de todos modos' }));
+    await waitFor(() => {
+      expect(server.writes()).toHaveLength(2);
+    });
+    // Solo cambió el hablante: el texto se queda como lo dejó la otra persona.
+    expect(server.writes()[1]?.body).toEqual({
+      baseText: '¿Ya llegó el pollo, jefe?',
+      baseSpeaker: 'B',
+      speaker: 'C',
+    });
+    await waitFor(() => {
+      // Por partes: las palabras dudosas van marcadas aparte.
+      expect(row(1).textContent).toContain('¿Ya llegó el pollo, jefe?');
+    });
+  });
+
   it('con el aviso abierto, Ctrl+Enter usa el mío contra lo que dice ahora', async () => {
     const server = fakeServer();
     server.replies.push(conflict());
