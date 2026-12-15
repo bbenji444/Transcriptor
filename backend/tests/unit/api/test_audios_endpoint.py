@@ -1,4 +1,4 @@
-"""``/api/v1/audios`` con los audios en memoria (F3; el análisis, F4).
+"""``/api/v1/audios`` con los audios en memoria (F3; el análisis, F4; la IA, F7).
 
 Sin ``lifespan`` (sin PostgreSQL): el caso de uso se arma con ``FakeAudios``,
 ``FakeVault`` y ``FakeProbe``. Que la base no deje a una persona ver lo de
@@ -7,10 +7,12 @@ otra lo revisa la prueba de integración
 """
 
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from urllib.parse import quote
 
 import httpx2
 import pytest
+from fastapi.testclient import TestClient
 
 from app.api.auth import get_current_user
 from app.api.v1.audios import get_audios
@@ -19,8 +21,19 @@ from app.application.use_cases.credits import ManageCredits
 from app.core.config import Settings
 from app.domain.access import AuthUser, Role
 from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
-from app.domain.audios import AudioLimits, AudioStatus
-from app.domain.transcription import Segment, Transcript
+from app.domain.audios import AUDIO_FILE_UNREADABLE, AudioLimits, AudioStatus
+from app.domain.insight import (
+    AiInsight,
+    AiTopic,
+    Confidence,
+    ConversationSubject,
+    CrimeCategory,
+    Evidence,
+    Mention,
+    SpeakerProfile,
+    SpeakerRole,
+)
+from app.domain.transcription import Doubt, Segment, Transcript
 from app.main import create_app
 from tests.unit.fake_audios import WHEN, FakeAudios, FakeProbe, FakeVault
 from tests.unit.fake_changes import FakeChanges
@@ -31,7 +44,9 @@ pytestmark = pytest.mark.anyio
 BASE = "/api/v1/audios"
 ANA = AuthUser(2, "ana", "Ana", Role.USER)
 PEPE = AuthUser(3, "pepe", "Pepe", Role.USER)
-SETTINGS = AudioSettings(AudioLimits.of(max_mb=1, max_minutes=5), retention_days=90)
+SETTINGS = AudioSettings(
+    AudioLimits.of(max_mb=1, max_minutes=5), retention_days=90, engine="fixture"
+)
 CONTENT = bytes(range(256)) * 4
 TRANSCRIPT = Transcript(
     segments=(Segment("A", 0, 2, "¿Ya llegó el pollo?"),),
@@ -232,6 +247,41 @@ async def test_escuchar_uno_borrado_por_antiguedad(
     assert response.json()["error"]["code"] == "audio_file_gone"
 
 
+async def test_escuchar_uno_que_no_se_descifra_no_dice_la_llave(
+    as_ana: httpx2.AsyncClient, world: World
+) -> None:
+    audio = (await _upload(as_ana)).json()
+    world.vault.unreadable.update(world.vault.files)
+
+    response = await as_ana.get(f"{BASE}/{audio['id']}/file")
+
+    assert response.status_code == 409
+    assert response.json()["error"] == {
+        "code": "audio_file_gone",
+        "message": AUDIO_FILE_UNREADABLE,
+        "details": {},
+    }
+    assert "AUDIO_KEY" not in response.text
+
+
+async def test_el_motivo_de_la_falla_no_dice_con_que_se_transcribio(
+    as_ana: httpx2.AsyncClient, world: World
+) -> None:
+    # Un audio que falló antes de la regla de Benji (11-12/12/2026) guardó
+    # el motivo técnico: la base no se reescribe, pero no se muestra así.
+    old = (await _upload(as_ana)).json()
+    new = (await _upload(as_ana, "otra.mp3")).json()
+    await world.store.fail(old["id"], "OpenAI rechazó la llave (OPENAI_API_KEY).")
+    await world.store.fail(new["id"], "No se pudo leer el audio (¿está dañado?).")
+
+    listed = {a["id"]: a["error"] for a in (await as_ana.get(BASE)).json()["items"]}
+    one = (await as_ana.get(f"{BASE}/{old['id']}")).json()
+
+    assert listed[old["id"]] == "No se pudo transcribir este audio."
+    assert listed[new["id"]] == "No se pudo leer el audio (¿está dañado?)."
+    assert one["audio"]["error"] == "No se pudo transcribir este audio."
+
+
 async def test_mover_renombrar_reintentar_y_borrar(
     as_ana: httpx2.AsyncClient, as_pepe: httpx2.AsyncClient, world: World
 ) -> None:
@@ -331,3 +381,217 @@ async def test_volver_a_analizar(
     assert asked.json()["analysisRequested"] is True
     assert (everything.status_code, everything.json()) == (202, {"count": 1})
     assert pepe_all.json() == {"count": 0}
+
+
+# --- lo de la IA y volver a transcribir (F7) --------------------------------------
+
+INSIGHT = AiInsight(
+    version=1,
+    subject=ConversationSubject("Entrega en la bodega", "A pregunta si ya llegó el pollo."),
+    category=CrimeCategory.DRUG_TRAFFICKING,
+    ai_level=InterestLabel.HIGH,
+    ai_level_reason="Hablan de una entrega.",
+    speakers=(
+        SpeakerProfile(
+            "A",
+            SpeakerRole.CALLER,
+            "Pregunta por la entrega.",
+            None,
+            Confidence.LOW,
+            Evidence(0, 0.0, "¿Ya llegó el pollo?"),
+        ),
+        SpeakerProfile(
+            "B", SpeakerRole.UNKNOWN, "Dice una palabra.", None, Confidence.LOW, None, "A"
+        ),
+    ),
+    topics=(
+        AiTopic(
+            CrimeCategory.DRUG_TRAFFICKING,
+            "el pollo",
+            "Probablemente droga.",
+            Confidence.HIGH,
+            Evidence(0, 0.0, "¿Ya llegó el pollo?"),
+        ),
+    ),
+    code_suggestions=(),
+    places=(),
+    times=(Mention("ya", 0, 0.0),),
+    discarded=1,
+)
+DOUBTFUL = Transcript(
+    segments=(Segment("A", 0, 2, "¿Ya llegó el pollo?", (Doubt(4, 9, 0.42),)),),
+    language="es",
+    duration_seconds=2,
+    engine="openai/gpt-transcribe+gpt-4o-transcribe-diarize",
+)
+
+
+async def test_detalle_trae_insight_doubts_subject_category_redo(
+    as_ana: httpx2.AsyncClient, world: World
+) -> None:
+    audio = (await _upload(as_ana, name="uno.wav")).json()
+    await world.store.finish(audio["id"], DOUBTFUL, AudioStatus.ANALYZING)
+    await world.store.save_analysis(audio["id"], replace(ANALYSIS, insight=INSIGHT))
+
+    detail = (await as_ana.get(f"{BASE}/{audio['id']}")).json()
+    listed = (await as_ana.get(BASE)).json()["items"][0]
+
+    assert (detail["audio"]["subject"], detail["audio"]["category"]) == (
+        "Entrega en la bodega",
+        "drug_trafficking",
+    )
+    assert detail["audio"]["redoPending"] is False
+    assert (listed["subject"], listed["category"]) == ("Entrega en la bodega", "drug_trafficking")
+    assert listed["aiLevel"] == "high"
+    assert detail["segments"][0]["doubts"] == [{"start": 4, "end": 9, "probability": 0.42}]
+    assert detail["analysis"]["insight"] == {
+        "subject": {
+            "title": "Entrega en la bodega",
+            "description": "A pregunta si ya llegó el pollo.",
+        },
+        "category": "drug_trafficking",
+        "aiLevel": "high",
+        "aiLevelReason": "Hablan de una entrega.",
+        "speakers": [
+            {
+                "label": "A",
+                "role": "caller",
+                "description": "Pregunta por la entrega.",
+                "alias": None,
+                "aliasConfidence": "low",
+                "evidence": {"segment": 0, "seconds": 0.0, "quote": "¿Ya llegó el pollo?"},
+                # Un análisis de antes de same_as la trae null.
+                "sameAs": None,
+            },
+            {
+                "label": "B",
+                "role": "unknown",
+                "description": "Dice una palabra.",
+                "alias": None,
+                "aliasConfidence": "low",
+                "evidence": None,
+                "sameAs": "A",
+            },
+        ],
+        "topics": [
+            {
+                "category": "drug_trafficking",
+                "term": "el pollo",
+                "meaning": "Probablemente droga.",
+                "confidence": "high",
+                "evidence": {"segment": 0, "seconds": 0.0, "quote": "¿Ya llegó el pollo?"},
+            }
+        ],
+        "codeSuggestions": [],
+        "places": [],
+        "times": [{"text": "ya", "segment": 0, "seconds": 0.0}],
+        "discarded": 1,
+    }
+
+
+async def test_detalle_sin_insight_da_null(as_ana: httpx2.AsyncClient, world: World) -> None:
+    audio = (await _upload(as_ana)).json()
+    await _analyzed(world, audio["id"])
+
+    detail = (await as_ana.get(f"{BASE}/{audio['id']}")).json()
+
+    assert detail["analysis"]["insight"] is None
+    assert detail["segments"][0]["doubts"] == []
+    assert (detail["audio"]["subject"], detail["audio"]["category"]) == ("", None)
+    assert detail["audio"]["aiLevel"] is None
+
+
+async def test_categoria_desconocida_se_muestra_como_otro_delito(
+    as_ana: httpx2.AsyncClient, world: World
+) -> None:
+    audio = (await _upload(as_ana)).json()
+    world.store.audios[audio["id"]] = replace(
+        world.store.audios[audio["id"]],
+        category="categoria_de_otra_version",
+        ai_level="valoracion_de_otra_version",
+    )
+
+    listed = (await as_ana.get(BASE)).json()["items"][0]
+
+    assert listed["category"] == "other_crime"
+    # Una valoración que esta versión no conoce no se inventa: no se muestra.
+    assert listed["aiLevel"] is None
+
+
+async def test_retranscribe_202(as_ana: httpx2.AsyncClient, world: World) -> None:
+    audio = (await _upload(as_ana)).json()
+    await _analyzed(world, audio["id"])
+
+    response = await as_ana.post(f"{BASE}/{audio['id']}/retranscribe")
+
+    assert response.status_code == 202
+    body = response.json()
+    assert (body["status"], body["redoPending"]) == ("queued", True)
+    assert world.store.audits[-1][1].action == "audio.retranscribe_requested"
+
+
+async def test_retranscribe_403(
+    as_ana: httpx2.AsyncClient, as_pepe: httpx2.AsyncClient, world: World
+) -> None:
+    audio = (await _upload(as_ana, case_id=7)).json()
+    await _analyzed(world, audio["id"])
+
+    response = await as_pepe.post(f"{BASE}/{audio['id']}/retranscribe")
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "audio_forbidden"
+
+
+async def test_retranscribe_404(
+    as_ana: httpx2.AsyncClient, as_pepe: httpx2.AsyncClient, world: World
+) -> None:
+    audio = (await _upload(as_ana)).json()
+    await _analyzed(world, audio["id"])
+
+    hidden = await as_pepe.post(f"{BASE}/{audio['id']}/retranscribe")
+    missing = await as_ana.post(f"{BASE}/999/retranscribe")
+
+    assert (hidden.status_code, missing.status_code) == (404, 404)
+    assert hidden.json()["error"]["code"] == "audio_not_found"
+
+
+async def test_retranscribe_409_no_listo(as_ana: httpx2.AsyncClient, world: World) -> None:
+    queued = (await _upload(as_ana)).json()
+    gone = (await _upload(as_ana, name="viejo.wav")).json()
+    await _analyzed(world, gone["id"])
+    await world.store.mark_purged(gone["id"], world.store.audits[0][1])
+
+    not_ready = await as_ana.post(f"{BASE}/{queued['id']}/retranscribe")
+    no_file = await as_ana.post(f"{BASE}/{gone['id']}/retranscribe")
+
+    assert not_ready.status_code == 409
+    assert not_ready.json()["error"]["code"] == "audio_not_retranscribable"
+    assert no_file.status_code == 409
+    assert no_file.json()["error"]["code"] == "audio_file_gone"
+
+
+async def test_retranscribe_409_creditos(as_ana: httpx2.AsyncClient, world: World) -> None:
+    audio = (await _upload(as_ana)).json()
+    await _analyzed(world, audio["id"])
+    world.credits.balances[ANA.user_id] = 1
+
+    response = await as_ana.post(f"{BASE}/{audio['id']}/retranscribe")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "insufficient_credits"
+
+
+async def test_limits_trae_engine(as_ana: httpx2.AsyncClient) -> None:
+    body = (await as_ana.get(f"{BASE}/limits")).json()
+
+    assert body["engine"] == "fixture"
+    # El motor de prueba no separa hablantes: la pantalla no lo promete.
+    assert body["separatesSpeakers"] is False
+
+
+def test_openapi_documenta_retranscribe() -> None:
+    schema = TestClient(create_app(Settings(auth_mode="dev"))).get("/api/v1/openapi.json").json()
+
+    operation = schema["paths"]["/api/v1/audios/{audio_id}/retranscribe"]["post"]
+    assert {"202", "403", "404", "409"} <= set(operation["responses"])
+    assert "insight" in schema["components"]["schemas"]["AnalysisOut"]["properties"]

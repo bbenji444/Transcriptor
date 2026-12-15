@@ -1,0 +1,52 @@
+{
+  "id": "09-detenidos",
+  "title": "Se los llevaron al ministerio (detención)",
+  "topic": "otro posible delito",
+  "note": "Inventado para las pruebas: ninguna persona, lugar, cuenta ni número es real. Imita una llamada corta con jerga de detención, como las que el análisis dejó en «ninguna» en llamadas reales (14/12/2026), sin copiar ninguna frase.",
+  "turns": [
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "¿Diga?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Laura",
+      "text": "Señor, soy Beto. Le hablo porque se los llevaron a los dos muchachos."
+    },
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "¿Cómo que se los llevaron? ¿Quién?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Laura",
+      "text": "Los agarraron los de la guardia en el crucero, saliendo de la casa. Ahorita están en el ministerio."
+    },
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Háblale al abogado para que no declaren nada hasta que él llegue. Y tú no digas nombres por teléfono."
+    },
+    {
+      "speaker": "B",
+      "voice": "Laura",
+      "text": "Sí, señor. ¿Y lo que quedó guardado en la casa?"
+    },
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Sáquenlo hoy mismo y llévenlo con la tía. Que nadie se acerque al crucero."
+    }
+  ],
+  "keywords": [
+    "se los llevaron",
+    "los agarraron",
+    "la guardia",
+    "el ministerio",
+    "el abogado",
+    "no declaren",
+    "quedó guardado"
+  ]
+}

@@ -9,7 +9,8 @@
  * (#/transcribir, #/audios, …) para que se pueda recargar sin perderla; en
  * «Audios» y «Casos» puede llevar el id de lo abierto (#/audios/12,
  * #/casos/3; `ui/route.ts`). Al cambiar de pantalla, la página vuelve
- * arriba. No hace llamadas HTTP.
+ * arriba y, si el navegador puede, la nueva entra con una transición de
+ * vista corta (F7, `ui/viewTransition.ts`). No hace llamadas HTTP.
  *
  * Sin globo ni estrellas (Benji, 09/12/2026): el fondo es el de Oráculo, la
  * cuadrícula tenue sobre negro, en todas las pantallas.
@@ -26,6 +27,7 @@
  * y el diccionario sin recargar.
  */
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import oraculoIcon from './assets/brand/oraculo-icon.svg';
 import { AccessPage } from './components/Access/AccessPage';
@@ -42,7 +44,9 @@ import { useAppConfig } from './hooks/useAppConfig';
 import { useMe } from './hooks/useAuth';
 import { safeOraculoUrl } from './services/appConfig';
 import type { Me, Section } from './services/auth';
+import { prefersReducedMotion } from './ui/motion';
 import { parseRoute, type Route } from './ui/route';
+import { swapWithTransition } from './ui/viewTransition';
 
 // Cada sección con su icono y el nombre que cabe debajo de él en el menú.
 const ALL_TABS: HudDockItem<Section>[] = [
@@ -150,9 +154,20 @@ function Transcriptor({ me }: { me: Me }) {
 
   useEffect(() => {
     const onHashChange = () => {
-      setRoute(routeFromHash(me));
-      // Otra pantalla empieza arriba (si no, se quedaba a media página).
-      if (main.current) main.current.scrollTop = 0;
+      const next = routeFromHash(me);
+      const swap = () => {
+        // flushSync: la transición de vista toma la foto de la pantalla
+        // nueva en cuanto esto vuelve, así que React tiene que haberla
+        // dibujado ya.
+        flushSync(() => {
+          setRoute(next);
+        });
+        // Otra pantalla empieza arriba (si no, se quedaba a media página).
+        if (main.current) main.current.scrollTop = 0;
+      };
+      // F7 (3.7): con transición si el navegador la tiene y no se pidió
+      // reducir el movimiento; si no, inmediato como antes.
+      swapWithTransition(swap, prefersReducedMotion());
     };
     window.addEventListener('hashchange', onHashChange);
     return () => {

@@ -1,0 +1,145 @@
+{
+ "text": "Bueno, ¿qué honda, sweet? Ya llegó el pollo. Ya, rey; llegaron diez kilos a la bodega de la colonia Industrial. Orale, ¿y la merca viene limpia o la tienen que cortar? Viene pura; el patrón quiere que la repartan mañana temprano, antes de que pasen los verdes.\nManda los halcones a la esquina para que avisen si se acerca una patrulla. Sí; y no hables de esto por aquí, mejor por la otra línea. Ya sé, ya sé, nos vemos en la bodega a las seis.",
+ "task": "transcribe",
+ "duration": 36.854125,
+ "segments": [
+  {
+   "type": "transcript.text.segment",
+   "text": " Bueno,",
+   "speaker": "A",
+   "start": 0.544,
+   "end": 0.8440000000000001,
+   "id": "seg_0"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " ¿qué honda,",
+   "speaker": "A",
+   "start": 1.3439999999999999,
+   "end": 1.7439999999999998,
+   "id": "seg_1"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " sweet?",
+   "speaker": "A",
+   "start": 2.2439999999999998,
+   "end": 2.5439999999999996,
+   "id": "seg_2"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Ya llegó el pollo.",
+   "speaker": "A",
+   "start": 3.3939999999999992,
+   "end": 4.243999999999999,
+   "id": "seg_3"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Ya,",
+   "speaker": "B",
+   "start": 5.243999999999999,
+   "end": 5.443999999999999,
+   "id": "seg_4"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " rey; llegaron diez kilos a la bodega de la colonia Industrial.",
+   "speaker": "B",
+   "start": 5.893999999999999,
+   "end": 9.844,
+   "id": "seg_5"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Orale,",
+   "speaker": "A",
+   "start": 10.994,
+   "end": 11.294,
+   "id": "seg_6"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " ¿y la merca viene limpia o la tienen que cortar?",
+   "speaker": "A",
+   "start": 12.194,
+   "end": 14.444,
+   "id": "seg_7"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Viene pura; el patrón quiere que la repartan mañana temprano,",
+   "speaker": "B",
+   "start": 15.044,
+   "end": 19.244,
+   "id": "seg_8"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " antes de que pasen los verdes.",
+   "speaker": "B",
+   "start": 19.744,
+   "end": 21.294,
+   "id": "seg_9"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Manda los halcones a la esquina para que avisen si se acerca una patrulla.",
+   "speaker": "A",
+   "start": 23.214,
+   "end": 26.964,
+   "id": "seg_10"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Sí; y no hables de esto por aquí,",
+   "speaker": "B",
+   "start": 27.363999999999997,
+   "end": 30.114,
+   "id": "seg_11"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " mejor por la otra línea.",
+   "speaker": "B",
+   "start": 30.564,
+   "end": 31.714,
+   "id": "seg_12"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Ya sé,",
+   "speaker": "A",
+   "start": 32.514,
+   "end": 32.864000000000004,
+   "id": "seg_13"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " ya sé,",
+   "speaker": "A",
+   "start": 33.364000000000004,
+   "end": 33.764,
+   "id": "seg_14"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " nos vemos en la bodega a las seis.",
+   "speaker": "A",
+   "start": 34.564,
+   "end": 36.164,
+   "id": "seg_15"
+  }
+ ],
+ "usage": {
+  "type": "tokens",
+  "total_tokens": 1584,
+  "input_tokens": 472,
+  "input_token_details": {
+   "text_tokens": 24,
+   "audio_tokens": 448
+  },
+  "output_tokens": 1112
+ }
+}

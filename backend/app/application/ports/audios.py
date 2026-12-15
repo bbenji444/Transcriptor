@@ -1,7 +1,9 @@
 """Puertos de los audios: dónde se guardan sus datos, su archivo y cómo se mide (F3).
 
 - ``AudioStore``: la base (audios y su transcripción), con la bitácora en la
-  misma transacción. La seguridad por filas decide qué ve cada quien.
+  misma transacción. La seguridad por filas decide qué ve cada quien. Desde
+  la F7 también corrige y restaura renglones (``SegmentChange``) y une y
+  separa letras de hablante (``SpeakerMerge``, ``SpeakerSplit``).
 - ``AudioJobs``: lo que usa el trabajador para tomar audios de la cola y
   dejar el resultado (la transcripción y, desde la F4, su análisis); corre
   como el sistema (ve todos).
@@ -68,6 +70,63 @@ class ExpiredFile:
     storage_key: str
 
 
+@dataclass(frozen=True, slots=True)
+class SegmentChange:
+    """Una corrección a mano de un renglón, ya revisada (F7, parte 2).
+
+    Attributes:
+        text: El texto nuevo, o ``None`` si no cambia. Cuando cambia se
+            borran las palabras dudosas (eran del texto de la máquina).
+        speaker: El hablante nuevo, o ``None`` si no cambia.
+        base_text: El texto que la persona tenía en pantalla al corregir.
+        base_speaker: El hablante que tenía en pantalla. Si el texto o el
+            hablante de la base ya son otros, no se escribe (choque
+            optimista): así un cambio de hablante tampoco pisa otro.
+        editor_id: Quién corrige.
+    """
+
+    text: str | None
+    speaker: str | None
+    base_text: str
+    base_speaker: str
+    editor_id: int
+
+
+@dataclass(frozen=True, slots=True)
+class SpeakerMerge:
+    """«Unir letras», ya revisado (F7, parte 2; ADR-0008).
+
+    Attributes:
+        positions: Los renglones que tenía ``source`` al revisarlo: son
+            todos los suyos. Si en la base ya no son exactamente esos (otra
+            persona movió uno en medio), no se escribe nada.
+        source: La letra que se une (se queda sin renglones).
+        target: La letra que se queda; tiene que seguir teniendo renglones.
+        editor_id: Quién une.
+    """
+
+    positions: tuple[int, ...]
+    source: str
+    target: str
+    editor_id: int
+
+
+@dataclass(frozen=True, slots=True)
+class SpeakerSplit:
+    """«Separar» una letra unida, ya revisado (F7, parte 2; ADR-0008).
+
+    Attributes:
+        positions: Los renglones que la máquina le puso a ``letter`` y hoy
+            están en otra letra; si en la base ya no son esos, no se escribe.
+        letter: La letra que regresa.
+        editor_id: Quién separa.
+    """
+
+    positions: tuple[int, ...]
+    letter: str
+    editor_id: int
+
+
 class AudioStore(Protocol):
     """Los audios en la base, a nombre de quien pide (RLS)."""
 
@@ -125,6 +184,101 @@ class AudioStore(Protocol):
         """
         ...
 
+    async def request_redo(self, audio_id: int, charge: bool, audit: AuditEntry) -> Audio | None:
+        """Pide volver a transcribir un audio listo y con su archivo (F7).
+
+        Lo regresa a la cola con su texto de antes, que se queda hasta que el
+        nuevo esté listo.
+
+        Args:
+            audio_id: El audio.
+            charge: Si se cobra al terminar (``False``: un superusuario en uno ajeno).
+            audit: El registro de la bitácora.
+
+        Returns:
+            El audio en cola, o ``None`` si no estaba listo, ya no tiene archivo
+            o la persona no puede cambiarlo.
+        """
+        ...
+
+    async def edit_segment(
+        self, audio_id: int, position: int, change: SegmentChange, audit: AuditEntry
+    ) -> Segment | None:
+        """Corrige un renglón y pide volver a analizar el audio, en una transacción (F7).
+
+        La primera corrección copia el texto y el hablante de la máquina a su
+        original; las siguientes no lo tocan. Recuenta los hablantes del audio.
+
+        Args:
+            audio_id: El audio.
+            position: El renglón (desde 0, el mismo número de los hallazgos).
+            change: Lo que queda y el texto que se tenía en pantalla.
+            audit: El registro de la bitácora (sin el texto).
+
+        Returns:
+            El renglón corregido, o ``None`` si no se escribió nada: el audio
+            ya no está listo, la persona no puede cambiarlo, el renglón no
+            existe o su texto ya no es ``change.base_text``.
+        """
+        ...
+
+    async def restore_segment(
+        self, audio_id: int, position: int, audit: AuditEntry
+    ) -> Segment | None:
+        """Regresa un renglón corregido a lo de la máquina y pide volver a analizar (F7).
+
+        Args:
+            audio_id: El audio.
+            position: El renglón.
+            audit: El registro de la bitácora.
+
+        Returns:
+            El renglón restaurado, o ``None`` si no se escribió nada (el audio
+            ya no está listo, no se puede cambiar o el renglón no estaba
+            corregido).
+        """
+        ...
+
+    async def merge_speakers(self, audio_id: int, merge: SpeakerMerge, audit: AuditEntry) -> bool:
+        """Pasa todos los renglones de una letra a otra, todo o nada (F7, parte 2).
+
+        Cada renglón queda como una corrección a mano de su hablante
+        (``reassign`` del dominio): el original de la máquina se guarda la
+        primera vez, el texto y sus dudas no cambian, y uno que queda igual
+        que lo de la máquina deja de contar como corregido. Pide volver a
+        analizar, recuenta los hablantes y anota en la bitácora en la misma
+        transacción.
+
+        Args:
+            audio_id: El audio.
+            merge: Los renglones, las dos letras y quién.
+            audit: El registro de la bitácora (sin el texto).
+
+        Returns:
+            ``False`` si no se escribió nada: el audio ya no está listo, la
+            persona no puede cambiarlo, ``target`` ya no tiene renglones o los
+            de ``source`` ya no son ``merge.positions``.
+        """
+        ...
+
+    async def split_speaker(self, audio_id: int, split: SpeakerSplit, audit: AuditEntry) -> bool:
+        """Regresa a su letra los renglones que la máquina le puso, todo o nada (F7, parte 2).
+
+        Solo cambia el hablante: una corrección del texto se queda (y el
+        renglón sigue corregido); uno que queda igual que lo de la máquina
+        deja de contar como corregido. Pide volver a analizar, recuenta los
+        hablantes y anota en la bitácora en la misma transacción.
+
+        Args:
+            audio_id: El audio.
+            split: Los renglones, la letra y quién.
+            audit: El registro de la bitácora.
+
+        Returns:
+            ``False`` si no se escribió nada (como ``merge_speakers``).
+        """
+        ...
+
 
 class AudioJobs(Protocol):
     """La cola de audios, para el trabajador."""
@@ -139,12 +293,34 @@ class AudioJobs(Protocol):
         """Guarda la transcripción y pasa el audio a ``status`` (listo o a analizar)."""
         ...
 
-    async def fail(self, audio_id: int, message: str) -> None:
-        """Marca el audio como fallido, con el motivo en español."""
+    async def advance(self, audio_id: int, status: AudioStatus) -> None:
+        """Anota la etapa siguiente mientras el motor trabaja (F7).
+
+        Por ahora solo pasa de transcribiendo a «separando hablantes»; desde
+        otra etapa no cambia nada.
+        """
         ...
 
-    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> None:
-        """Guarda el análisis (reemplaza el de antes) y deja el audio listo."""
+    async def fail(self, audio_id: int, message: str) -> AudioStatus:
+        """Marca el audio como fallido, con el motivo en español.
+
+        Returns:
+            En qué quedó: ``FAILED``, o ``DONE`` si era volver a transcribir
+            (se queda con su texto de antes, F7).
+        """
+        ...
+
+    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> bool:
+        """Guarda el análisis (reemplaza el de antes) y deja el audio listo.
+
+        Un «volver a analizar» que se pidió otra vez mientras el trabajador
+        analizaba (por ejemplo, alguien corrigió un renglón, F7) hace viejo
+        este análisis: no se guarda y el pendiente lo rehace con el texto
+        de ahora.
+
+        Returns:
+            ``True`` si se guardó; ``False`` si se descartó por viejo.
+        """
         ...
 
     async def skip_analysis(self, audio_id: int) -> None:
@@ -166,7 +342,8 @@ class AudioJobs(Protocol):
     async def release_stale(self, started_before: datetime) -> list[int]:
         """Recupera los que quedaron a medias (trabajador caído).
 
-        Los que se transcribían regresan a la cola; los que ya estaban
+        Los que se transcribían o separaban hablantes regresan a la cola (un
+        «volver a transcribir» sigue pendiente); los que ya estaban
         transcritos y cobrados solo se vuelven a analizar.
         """
         ...

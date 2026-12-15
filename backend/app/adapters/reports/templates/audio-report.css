@@ -168,6 +168,14 @@ small {
   color: var(--muted);
 }
 
+/* La valoración bajo el nivel en la tabla de la carpeta, como la de la
+   lista de «Audios»; sin «title» en el papel, la categoría va debajo. */
+.valoracion {
+  display: block;
+  margin-top: 2pt;
+  line-height: 1.3;
+}
+
 .muted {
   color: var(--muted);
 }
@@ -509,12 +517,42 @@ table.transcript td.time {
   width: 34pt;
 }
 
+/* «Corregido a mano» (F7, parte 2): el ámbar de papel (view.PALETTE), en
+   rectángulo de esquinas chicas como los chips; quién y cuándo van abajo
+   del texto, porque el papel no tiene tooltip. */
+.corregido {
+  display: block;
+  margin-top: 2pt;
+  padding: 0.5pt 1.5pt;
+  border: 0.6pt solid #a05f00;
+  border-radius: var(--corner);
+  font: 500 5.2pt/1.25 var(--text);
+  color: #a05f00;
+}
+
+.corregido-por {
+  display: block;
+  margin-top: 1.5pt;
+  font-size: 6.4pt;
+  color: var(--muted);
+}
+
+/* La nota del encabezado: cuántos renglones se corrigieron a mano. */
+.nota-corregidos {
+  margin: 6pt 0 0;
+  padding-left: 5pt;
+  border-left: 1.2pt solid #a05f00;
+  font-size: 7.5pt;
+  color: var(--label);
+}
+
+/* Más ancha desde la F7: «A · Quien contesta» parte en dos renglones en
+   vez de salirse de la columna. */
 table.transcript td.speaker {
-  width: 62pt;
+  width: 84pt;
   font: 700 5.6pt/1.9 var(--title);
   letter-spacing: var(--caps-spacing);
   text-transform: uppercase;
-  white-space: nowrap;
   color: var(--label);
 }
 
@@ -550,6 +588,70 @@ table.transcript tr.marked td:first-child {
 td.term {
   font-weight: 500;
   color: var(--tema);
+}
+
+/* ------------------------------------------- F7: hablantes y tema
+   Igual que la pantalla, en papel: sin animaciones, sin color-mix ni
+   flex (WeasyPrint). */
+
+/* «Tema de la conversación»: raya del color de la categoría. */
+.tema {
+  margin: 8pt 0 0;
+  padding: 6pt 8pt;
+  border-left: 2pt solid var(--tema);
+  background: #f6f8fb;
+}
+
+.tema-title {
+  margin: 2pt 0 0;
+  font: 700 10pt/1.35 var(--title);
+  color: var(--ink);
+}
+
+.tema-text {
+  margin: 3pt 0 0;
+  font-size: 8.6pt;
+  line-height: 1.5;
+}
+
+/* La cuenta de color de cada hablante (6 pt, plana). */
+.voz {
+  display: inline-block;
+  width: 6pt;
+  height: 6pt;
+  margin-right: 3pt;
+  border-radius: 50%;
+  vertical-align: -0.5pt;
+}
+
+td.speaker-letter {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Palabra dudosa. */
+.duda {
+  text-decoration: underline dotted #b8864a;
+}
+
+/* La cita del tema para la fiscalía. */
+.cita {
+  font-style: italic;
+  color: var(--muted);
+}
+
+/* El tema para la fiscalía y su cita van juntos: sin raya entre los dos renglones. */
+table.grid tr.topic-row td {
+  padding-bottom: 1pt;
+  border-bottom: 0;
+}
+
+table.grid tr.quote-row td {
+  padding-top: 0;
+}
+
+td.suggestion {
+  font-weight: 500;
 }
 
 /* ------------------------------------------------------------ Cierre */

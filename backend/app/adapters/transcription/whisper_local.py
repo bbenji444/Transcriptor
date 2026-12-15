@@ -27,8 +27,9 @@ import threading
 from collections.abc import Sequence
 from typing import Any
 
-from app.application.ports.transcriber import AudioInput
+from app.application.ports.transcriber import AudioInput, StageCallback
 from app.domain.transcription import (
+    UNREADABLE_AUDIO,
     Segment,
     TranscriberUnavailableError,
     Transcript,
@@ -109,12 +110,19 @@ class WhisperLocalTranscriber:
         """``whisper/<modelo>``."""
         return f"whisper/{self._model_name}"
 
-    async def transcribe(self, audio: AudioInput, hints: Sequence[str] = ()) -> Transcript:
+    async def transcribe(
+        self,
+        audio: AudioInput,
+        hints: Sequence[str] = (),
+        *,
+        on_diarizing: StageCallback | None = None,
+    ) -> Transcript:
         """Transcribe en un hilo aparte, para no detener a los demás.
 
         Args:
             audio: El archivo.
             hints: Palabras del diccionario, como ``initial_prompt``.
+            on_diarizing: Se ignora: este motor no separa hablantes en un paso aparte.
 
         Returns:
             La transcripción (un solo hablante).
@@ -124,6 +132,7 @@ class WhisperLocalTranscriber:
             TranscriberUnavailableError: Si faster-whisper no está instalado
                 o el modelo no se pudo cargar.
         """
+        del on_diarizing
         return await asyncio.to_thread(self._run, audio.content, tuple(hints))
 
     def _load(self) -> Any:
@@ -133,7 +142,7 @@ class WhisperLocalTranscriber:
                     from faster_whisper import WhisperModel  # noqa: PLC0415 - dependencia opcional
                 except ImportError:
                     msg = "Whisper local no está instalado (uv sync --extra whisper)."
-                    raise TranscriberUnavailableError(msg) from None
+                    raise TranscriberUnavailableError(detail=msg) from None
                 try:
                     self._model = WhisperModel(
                         self._model_name,
@@ -144,7 +153,7 @@ class WhisperLocalTranscriber:
                     )
                 except (OSError, RuntimeError, ValueError):
                     msg = f"No se pudo cargar el modelo de Whisper «{self._model_name}»."
-                    raise TranscriberUnavailableError(msg) from None
+                    raise TranscriberUnavailableError(detail=msg) from None
             return self._model
 
     def _run(self, content: bytes, hints: tuple[str, ...]) -> Transcript:
@@ -164,8 +173,8 @@ class WhisperLocalTranscriber:
                 if str(piece.text).strip()
             )
         except (OSError, RuntimeError, ValueError):
-            msg = "Whisper no pudo leer este audio (¿está dañado?)."
-            raise TranscriptionFailedError(msg) from None
+            detail = "Whisper no pudo leer este audio."
+            raise TranscriptionFailedError(UNREADABLE_AUDIO, detail=detail) from None
         return Transcript(
             segments=segments,
             language=str(getattr(info, "language", self._language) or self._language),

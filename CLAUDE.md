@@ -2,7 +2,7 @@
 
 Lee este archivo al inicio de cada sesión. Aquí está **cómo** trabajamos.
 **Qué** construimos está en `docs/ESPECIFICACION.md` (léelo completo antes de planear cualquier fase).
-**Fase activa:** ninguna. F0 (`v0.0.0`), F1 (`v0.1.0`), F2 (`v0.2.0`), F3 (`v0.3.0`), F4 (`v0.4.0`), F5 (`v0.5.0`) y F6 (`v0.6.0`) terminadas el 09/12/2026; el despliegue en la VM espera la aprobación de Benji (`docs/despliegue-vm.md`). Plan aprobado por Benji el 09/12/2026 (`docs/PLAN-PROPUESTO.md`, maqueta en `docs/maqueta/maqueta.html`).
+**Fase activa:** F7 «IA de OpenAI: transcripción con hablantes y análisis», en curso (rama `feat/f7-ia-openai`, desde el 14/12/2026; ADR-0007; versión `0.7.0`), con la parte 2, corregir a mano un renglón (ADR-0008), ya unida desde `feat/f7-correccion`. F0 (`v0.0.0`), F1 (`v0.1.0`), F2 (`v0.2.0`), F3 (`v0.3.0`), F4 (`v0.4.0`), F5 (`v0.5.0`) y F6 (`v0.6.0`) terminadas el 09/12/2026; el despliegue en la VM espera la aprobación de Benji (`docs/despliegue-vm.md`). Plan aprobado por Benji el 09/12/2026 (`docs/PLAN-PROPUESTO.md`, maqueta en `docs/maqueta/maqueta.html`).
 Si una petición puntual en el chat contradice algo de aquí, pregunta antes de actuar.
 
 Viene del `CLAUDE.md` del localizador (`localizador@1da3622`), adaptado: lo que allá era del globo y de las consultas a las compañías aquí es de los audios.
@@ -40,8 +40,11 @@ Viene del `CLAUDE.md` del localizador (`localizador@1da3622`), adaptado: lo que 
 5. **Problemas de fondo.** Esto incluye una especificación contradictoria, un motor de transcripción que no responde como se documentó o una librería deprecada. Detente y presenta causa raíz, evidencia, opciones con pros y contras, y tu recomendación. No improvises un parche silencioso.
 6. **Antes del primer audio real a un motor en la nube**, muestra a Benji qué se va a mandar y a qué servicio, y espera confirmación.
 7. **No inventes APIs.** El formato de cada motor, sus parámetros y sus errores se confirman con su documentación o una respuesta real. Si no puedes confirmarlo, márcalo como `# VERIFICAR:` y avísale a Benji.
+   VERIFICAR abiertos de la F7 (OpenAI, ADR-0007): el tope real de `keywords[]` (probado con 13); `logprobs` en gpt-transcribe (funciona sin estar documentado); OGG con Opus adentro; `retry-after-ms`; el tope de 25 MB que OpenAI no hace cumplir; hasta dónde gpt-transcribe no corta un audio largo (ventanas de 600 s); el costo contra la factura; si la cuenta tiene retención cero; y cuánto aguanta el prompt órdenes dichas en el audio (`make evaluar-ia`).
 
-> **Excepción vigente (09/12/2026):** Benji pidió avanzar en automático por todas las fases («no me pidas nada de momento»), con pruebas de funcionamiento al cerrar cada una. Sigue sin haber push, despliegue ni llamadas reales a motores en la nube: eso espera su aprobación.
+> **Recordatorio fechado — 15/01/2027:** revisar el sucesor de gpt-4o-transcribe-diarize en la página de deprecaciones de OpenAI (lo apaga el 26/02/2027) y medir AssemblyAI y ElevenLabs con `make comparar-motores` (plan B del ADR-0007).
+
+> **Excepción vigente (09/12/2026):** Benji pidió avanzar en automático por todas las fases («no me pidas nada de momento»), con pruebas de funcionamiento al cerrar cada una. Sigue sin haber push ni despliegue: eso espera su aprobación. Llamadas reales a motores en la nube, solo las que él pida: el 14/12/2026 pidió la prueba de punta a punta de la F7 en la app de desarrollo, y nueve llamadas reales salieron a OpenAI (ADR-0007).
 
 ---
 
@@ -133,6 +136,7 @@ Fase: F<N>
 - **Homologación:** antes de crear un botón, panel, selector, chip, ícono o texto, busca el equivalente en `src/components/ui/` (copiado del localizador). Si no existe, se copia del localizador; solo si tampoco existe allá se crea uno nuevo, con el mismo estilo.
 - **Diseño (Benji):** HUD mate, cian `#00d2ff`, Orbitron y Roboto, esquinas de 2 a 4 px, **sin píldoras**, **títulos sin brillo de neón** («no tan neón», como «Casos»).
 - **Textos:** las frases nuevas van en `src/ui/texts.ts` para revisarlas juntas.
+- **Sin procedimiento (regla de Benji, 11-12/12/2026):** ninguna pantalla, reporte PDF o HTML ni mensaje de error que vea un analista dice cómo ni con qué se hizo algo: ni «IA», ni el proveedor (OpenAI, Whisper, AssemblyAI…), ni el modelo, ni «motor», ni tokens, ni costos en dinero. Los créditos sí, y los avisos neutros («Revísalo contra el audio», «Palabra dudosa», «posiblemente la misma voz que A»). Lo técnico va a los logs y a la bitácora de superusuarios. Lo revisan `ui/texts.guard.test.tsx` (pantalla) y `tests/unit/adapters/test_report_sin_procedimiento.py` (reportes, con los nombres de las clases del HTML), con una sola lista de palabras: `backend/app/domain/technical_words.json` (la usa también `shown_error`; una palabra nueva va ahí, con su ejemplo); un error de la transcripción lleva el mensaje neutro y su `detail` técnico solo para el log.
 - Rutas relativas siempre, para que la misma compilación sirva en la raíz y detrás del gateway.
 
 ### 6.3 Base de datos (PostgreSQL)
@@ -170,6 +174,7 @@ Antes de avisar se corren las pruebas completas de backend (con integración) y 
 - **Los repositorios son públicos:** nunca se commitean audios, transcripciones, números, tokens, `.env` ni IP internas.
 - Los audios se guardan **cifrados** en disco y se borran a los 90 días; el texto y el análisis se quedan (ADR-0004).
 - Cada subida, lectura, reporte y cambio del diccionario queda en la bitácora: quién, qué y cuándo.
+- **Sin procedimiento en pantalla ni reportes:** qué servicio, qué modelo y cuánto costó en dinero no se le muestra al analista (§6.2); solo a los logs y a la bitácora, que ven los superusuarios.
 - Detrás del gateway, igual que el localizador: solo se confía en las IP de Oráculo, `GATEWAY_ONLY=si` en la VM, y `make up` se niega a arrancar en `AUTH_MODE=dev` fuera de la propia máquina.
 
 ---
@@ -191,6 +196,7 @@ make migrate         # aplica migraciones Alembic
 make frontend-build  # compila el frontend que sirve nginx
 make audios-sinteticos # audios de prueba con voces de Windows (tests/fixtures/audios/, fuera de git)
 make comparar-motores  # compara los motores con esos audios (docs/comparacion-motores.md)
+make evaluar-ia      # mide el análisis con IA con los guiones sintéticos (docs/evaluacion-ia.md)
 make verificar-copia # compara las piezas copiadas contra el inventario (docs/piezas-del-localizador.md)
 make db-shell        # consola SQL (psql) en la base de desarrollo
 make db-dump         # respaldo de la base en backups/

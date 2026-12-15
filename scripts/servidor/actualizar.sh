@@ -40,7 +40,7 @@ audios_en_marcha() {
   local n
   n="$(PGPASSWORD="${POSTGRES_PASSWORD}" psql -X -qtA -h "${POSTGRES_HOST}" -p "${POSTGRES_PORT}" \
     -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" \
-    -c "SELECT count(*) FROM audios WHERE status IN ('transcribing', 'analyzing')" 2>/dev/null || echo 0)"
+    -c "SELECT count(*) FROM audios WHERE status IN ('transcribing', 'diarizing', 'analyzing')" 2>/dev/null || echo 0)"
   [[ "${n}" != "0" ]]
 }
 

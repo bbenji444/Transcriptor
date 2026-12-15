@@ -1,0 +1,8 @@
+{
+ "error": {
+  "message": "chunking_strategy is required for diarization models",
+  "type": "invalid_request_error",
+  "param": "chunking_strategy",
+  "code": "invalid_value"
+ }
+}

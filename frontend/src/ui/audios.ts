@@ -3,7 +3,8 @@
  * (F3): el nombre y el color de cada estado, la revisión del archivo antes
  * de subirlo, el color de cada hablante, el renglón que suena, la onda del
  * reproductor, el texto para copiar, y las duraciones, tamaños y fechas
- * cortas.
+ * cortas. F7: cuánto habla cada uno, sus turnos sobre la onda y la ayuda
+ * de la cola (sin decir con qué se transcribe).
  *
  * Lo usan «Transcribir», «Audios» y «Casos». No hace: no pide nada al
  * servidor ni toca el DOM (medir la duración de un archivo está en
@@ -52,12 +53,13 @@ export const SPEAKER_COLORS: readonly string[] = [
 export const STATUS_TONE: Readonly<Record<AudioStatus, ChipTone>> = {
   queued: 'slate',
   transcribing: 'cyan',
+  diarizing: 'cyan',
   analyzing: 'cyan',
   done: 'green',
   failed: 'rose',
 };
 
-/** Si el audio sigue en la cola (en cola, transcribiendo o analizando). */
+/** Si el audio sigue en la cola (en cola, transcribiendo, separando hablantes o analizando). */
 export function isActive(status: AudioStatus): boolean {
   return ACTIVE_STATUSES.includes(status);
 }
@@ -213,14 +215,18 @@ export function segmentAt(segments: readonly Segment[], seconds: number): number
   return seconds <= segment.end + SEGMENT_TAIL_SECONDS ? found : -1;
 }
 
-/** Los pasos de la cola: subir, transcribir y analizar (F4). */
-export const QUEUE_STEP_COUNT = 3;
+/**
+ * Los pasos de la cola: subir, transcribir, separar hablantes, analizar y
+ * listo (F7; `TRANSCRIBE_TEXTS.stepNames`).
+ */
+export const QUEUE_STEP_COUNT = 5;
 
 /**
- * Cuántos pasos de la cola ya se cumplieron (subir, transcribir y
- * analizar): sirve para las rayitas de avance de «En proceso».
+ * Cuántos pasos de la cola ya se cumplieron: sirve para las rayitas de
+ * avance de «En proceso». «Listo» solo se cumple al terminar.
  *
- * @returns `done` = pasos terminados; `current` = el que va (o -1).
+ * @returns `done` = pasos terminados; `current` = el que va (o -1 si no va
+ *   ninguno: en cola esperando turno, listo o falló).
  */
 export function queueSteps(status: AudioStatus): { done: number; current: number } {
   switch (status) {
@@ -228,8 +234,10 @@ export function queueSteps(status: AudioStatus): { done: number; current: number
       return { done: 1, current: -1 };
     case 'transcribing':
       return { done: 1, current: 1 };
-    case 'analyzing':
+    case 'diarizing':
       return { done: 2, current: 2 };
+    case 'analyzing':
+      return { done: 3, current: 3 };
     case 'done':
       return { done: QUEUE_STEP_COUNT, current: -1 };
     case 'failed':
@@ -295,6 +303,102 @@ export function waveHeights(
     const speech = segment !== undefined && segment.start <= to;
     return speech ? WAVE_SPEECH_MIN + (1 - WAVE_SPEECH_MIN) * noise(seed + index) : WAVE_QUIET;
   });
+}
+
+/** Lo que pesa en porcentaje una fracción (para `--x` y `--w`). */
+const PERCENT = 100;
+
+/** Qué parte del tiempo con habla dice un hablante. */
+export interface SpeakerShare {
+  speaker: string;
+  /** De 0 a 1. */
+  share: number;
+}
+
+/** Un turno de un hablante sobre la onda, en porcentaje de lo que dura el audio. */
+export interface SpeakerStrip {
+  speaker: string;
+  /** Dónde empieza (`--x`), de 0 a 100. */
+  x: number;
+  /** Lo ancho (`--w`), de 0 a 100. */
+  w: number;
+}
+
+/**
+ * Qué parte del tiempo habla cada uno (F7), de 0 a 1, en el orden en que
+ * aparecen. Se cuenta sobre el tiempo con habla (la suma de los renglones),
+ * no sobre lo que dura el audio: los silencios no cuentan para nadie.
+ *
+ * @param segments Los renglones, en orden de inicio.
+ * @returns Un elemento por hablante; si nadie habla, todos con 0.
+ */
+export function speakerShares(segments: readonly Segment[]): SpeakerShare[] {
+  const seconds = new Map<string, number>();
+  let total = 0;
+  for (const segment of segments) {
+    // Un renglón con el fin antes del inicio (dato raro) no resta.
+    const length = Math.max(0, segment.end - segment.start);
+    seconds.set(segment.speaker, (seconds.get(segment.speaker) ?? 0) + length);
+    total += length;
+  }
+  return [...seconds].map(([speaker, spoken]) => ({
+    speaker,
+    share: total > 0 ? spoken / total : 0,
+  }));
+}
+
+/**
+ * Los tramos de cada hablante sobre la onda (F7), en porcentaje de lo que
+ * dura el audio (`--x` es dónde empieza y `--w` lo ancho). Los renglones
+ * seguidos del mismo hablante se juntan en un tramo, así la tira muestra los
+ * turnos y no cada frase.
+ *
+ * @param segments Los renglones, en orden de inicio.
+ * @param total Lo que dura el audio, en segundos.
+ * @returns Los tramos en orden; vacío si no se sabe lo que dura.
+ */
+export function speakerStrips(segments: readonly Segment[], total: number): SpeakerStrip[] {
+  if (!(total > 0)) return [];
+  const clamp = (seconds: number) => Math.min(Math.max(0, seconds), total);
+  const turns: { speaker: string; start: number; end: number }[] = [];
+  for (const segment of segments) {
+    const last = turns[turns.length - 1];
+    if (last?.speaker === segment.speaker) {
+      last.end = Math.max(last.end, clamp(segment.end));
+    } else {
+      turns.push({
+        speaker: segment.speaker,
+        start: clamp(segment.start),
+        end: clamp(segment.end),
+      });
+    }
+  }
+  return turns
+    .filter((turn) => turn.end > turn.start)
+    .map((turn) => ({
+      speaker: turn.speaker,
+      x: (turn.start * PERCENT) / total,
+      w: ((turn.end - turn.start) * PERCENT) / total,
+    }));
+}
+
+/**
+ * Cómo empieza `AudioLimits.engine` cuando el servicio de hoy tarda menos de
+ * lo que dura el audio (`TRANSCRIBER=openai`, ADR-0007). Solo elige la
+ * ayuda de la cola: el nombre no se pinta (regla de Benji, 11-12/12/2026).
+ */
+const FAST_ENGINE_PREFIX = 'openai/';
+
+/**
+ * La ayuda de la cola: con el servicio rápido tarda un poco menos de lo que
+ * dura el audio; con los demás, casi lo mismo. Ninguna dice cuál es.
+ *
+ * @param engine El servicio de hoy (`AudioLimits.engine`), o vacío.
+ */
+export function queueHintFor(engine: string): string {
+  return engine.startsWith(FAST_ENGINE_PREFIX)
+    ? TRANSCRIBE_TEXTS.queueHintFast
+    : TRANSCRIBE_TEXTS.queueHint;
 }
 
 /**

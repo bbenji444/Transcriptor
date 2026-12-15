@@ -66,6 +66,7 @@ function AudioHistory() {
   const setMine = useAudioFiltersStore((state) => state.setMine);
   const setQ = useAudioFiltersStore((state) => state.setQ);
   const setInterest = useAudioFiltersStore((state) => state.setInterest);
+  const clearFilters = useAudioFiltersStore((state) => state.clear);
   const search = useDebouncedValue(q.trim(), SEARCH_WAIT_MS);
   // Una carpeta que ya no está (se borró o dejaron de compartirla) vuelve a «Todas».
   const folderGone =
@@ -150,6 +151,7 @@ function AudioHistory() {
         <AudioTable
           filters={filters}
           emptyText={filtered ? AUDIOS_PAGE_TEXTS.empty : AUDIOS_PAGE_TEXTS.none}
+          onClearFilters={filtered ? clearFilters : undefined}
         />
       </HudPanel>
     </div>

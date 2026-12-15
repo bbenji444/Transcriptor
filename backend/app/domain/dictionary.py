@@ -12,10 +12,15 @@ Cada entrada es una palabra, una frase o una clave con, si se quiere, su
 significado («el pollo» = cocaína). Aquí se revisa lo que escribe la persona
 y se calcula la forma normalizada con la que se busca y se evita repetir.
 
-Lo usan ``application/use_cases/dictionary.py`` y el análisis
-(``domain/analysis.py``). No hace: no busca en el texto ni guarda nada.
+``transcription_hints`` ordena las entradas para dárselas al motor de
+transcripción como pistas (F7): así escribe bien los nombres y las claves.
+
+Lo usan ``application/use_cases/dictionary.py``, el análisis
+(``domain/analysis.py``) y el trabajador (las pistas). No hace: no busca en
+el texto ni guarda nada.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -228,3 +233,37 @@ class Topic:
     def shared(self) -> bool:
         """Si es del equipo."""
         return self.owner_id is None
+
+
+# Qué pistas van primero (F7): una clave («el pollo») es lo que más le cuesta
+# al motor y lo que más importa escribir bien; una palabra suelta, lo que menos.
+_HINT_KIND_ORDER = {KeywordKind.CODE: 0, KeywordKind.PHRASE: 1, KeywordKind.WORD: 2}
+
+
+def transcription_hints(keywords: Sequence[Keyword], owner_id: int) -> tuple[str, ...]:
+    """Las palabras que se dan al motor como pistas, de la más útil a la menos.
+
+    Primero las personales del dueño, luego las del equipo; dentro de cada grupo,
+    claves, frases y palabras; sin repetir (por ``normalized``). El motor
+    puede tener un tope (``OPENAI_MAX_KEYWORDS``): así lo que se queda fuera
+    es lo menos útil.
+
+    Args:
+        keywords: Las del equipo y las personales del dueño (``KeywordSource``).
+        owner_id: El dueño del audio.
+
+    Returns:
+        Los términos como se escribieron, en orden.
+    """
+    ordered = sorted(
+        keywords,
+        key=lambda k: (k.owner_id != owner_id, _HINT_KIND_ORDER[k.kind], k.term.casefold()),
+    )
+    seen: set[str] = set()
+    hints: list[str] = []
+    for keyword in ordered:
+        if keyword.normalized in seen:
+            continue
+        seen.add(keyword.normalized)
+        hints.append(keyword.term)
+    return tuple(hints)

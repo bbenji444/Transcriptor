@@ -10,7 +10,9 @@
  * reportes, casos y diccionario. Cada fase agrega las frases de lo suyo (F3:
  * subir, escuchar, renombrar, mover, reintentar y borrar audios, el borrado
  * por antigüedad, y las carpetas; F4: el diccionario y «Volver a analizar»;
- * F5: los reportes de un audio y de una carpeta).
+ * F5: los reportes de un audio y de una carpeta; F7: «Volver a transcribir»,
+ * con o sin cobro, la corrección a mano de un renglón y su restauración, y
+ * unir dos letras de hablante y separarlas otra vez).
  *
  * No hace: no pide datos al servidor ni decide qué se ve (solo superusuarios).
  */
@@ -149,6 +151,39 @@ function change(details: Record<string, unknown>): string | null {
   return typeof before === 'number' && typeof after === 'number'
     ? `de ${before.toLocaleString('es-MX')} a ${after.toLocaleString('es-MX')}`
     : null;
+}
+
+/**
+ * «el renglón 13» (o, con `of`, «del renglón 13»), contado desde 1 como lo
+ * cuenta una persona (la bitácora guarda la posición desde 0, como los
+ * hallazgos); si no viene, «un renglón» («de un renglón»).
+ */
+function row(position: unknown, of = false): string {
+  if (typeof position === 'number' && Number.isInteger(position) && position >= 0) {
+    return `${of ? 'del' : 'el'} renglón ${String(position + 1)}`;
+  }
+  return of ? 'de un renglón' : 'un renglón';
+}
+
+/** Una letra de hablante («C», «A2»), o null si el registro trae otra cosa. */
+function speakerLetter(value: unknown): string | null {
+  return typeof value === 'string' && /^[A-Z][0-9]{0,2}$/.test(value) ? value : null;
+}
+
+/** «1 renglón» o «N renglones», si es una cuenta. */
+function lineCount(value: unknown): string | null {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) return null;
+  return value === 1 ? '1 renglón' : `${value.toLocaleString('es-MX')} renglones`;
+}
+
+/** Lo que se corrigió de un renglón: «texto», «hablante» o «texto y hablante». */
+function editedFields(value: unknown): string | null {
+  const fields = Array.isArray(value) ? value : [];
+  const names = [
+    fields.includes('text') ? 'texto' : null,
+    fields.includes('speaker') ? 'hablante' : null,
+  ].filter((name): name is string => name !== null);
+  return names.length > 0 ? names.join(' y ') : null;
 }
 
 type Line = (sentence: string, extra?: string | null, alert?: boolean) => AuditLine;
@@ -393,6 +428,40 @@ export function describeAudit(event: AuditEvent, people: readonly AuditPerson[])
           ? `${who} pidió volver a analizar todos los audios`
           : `${who} pidió volver a analizar sus audios`,
       );
+    }
+    // F7: un superusuario en un audio ajeno no cobra («charged: false»).
+    case 'audio.retranscribe_requested': {
+      const name = quoted(text(d.name)) || 'un audio';
+      const free = d.charged === false ? ' (sin cobro)' : '';
+      return line(`${who} pidió volver a transcribir ${name}${free}`);
+    }
+    // F7, parte 2: la corrección a mano guarda el renglón y qué se cambió,
+    // nunca el texto (CLAUDE.md §6.1).
+    case 'audio.segment_edited': {
+      const fields = editedFields(d.fields);
+      const audio = quoted(text(d.name)) || 'sin nombre';
+      return line(
+        `${who} corrigió ${row(d.position)}${fields ? ` (${fields})` : ''} del audio ${audio}`,
+      );
+    }
+    case 'audio.segment_restored': {
+      const audio = quoted(text(d.name)) || 'sin nombre';
+      return line(`${who} restauró el original ${row(d.position, true)} del audio ${audio}`);
+    }
+    // F7, parte 2: unir dos letras de hablante y separarlas otra vez
+    // (ADR-0008); las letras y cuántos renglones, nunca el texto.
+    case 'audio.speakers_merged': {
+      const audio = quoted(text(d.name)) || 'sin nombre';
+      const from = speakerLetter(d.from);
+      const into = speakerLetter(d.into);
+      const what = from && into ? `la letra ${from} con ${into}` : 'dos letras de hablante';
+      return line(`${who} unió ${what} en el audio ${audio}`, lineCount(d.lines));
+    }
+    case 'audio.speakers_split': {
+      const audio = quoted(text(d.name)) || 'sin nombre';
+      const letter = speakerLetter(d.letter);
+      const what = letter ? `la letra ${letter}` : 'una letra de hablante';
+      return line(`${who} separó otra vez ${what} en el audio ${audio}`, lineCount(d.lines));
     }
     // Diccionario (F4).
     case 'dictionary.topic_created':

@@ -1,4 +1,4 @@
-"""Puertos de los avisos de cambio (ADR-0007).
+"""Puertos de los avisos de cambio (ADR-0007 del localizador).
 
 - ``ChangePublisherPort``: deja un aviso cuando algo cambia (lo usan la
   subida de audios, el trabajador, las carpetas y el diccionario).

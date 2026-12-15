@@ -7,7 +7,7 @@ A diferencia del monitor de noticias, este nginx **no es el del sistema**. `make
 | Ruta | Qué sirve |
 |---|---|
 | `/` | El frontend compilado (`frontend/dist`). |
-| `/api/v1/events` | Los avisos en vivo (Server-Sent Events, ADR-0007): sin búfer ni gzip y con 300 s de espera, para que cada aviso llegue al momento. |
+| `/api/v1/events` | Los avisos en vivo (Server-Sent Events, ADR-0007 del localizador): sin búfer ni gzip y con 300 s de espera, para que cada aviso llegue al momento. |
 | `/api/` | Reenvía a la API (uvicorn en `127.0.0.1:API_PORT`, 8002 en desarrollo). |
 | `/tiles/` | Los PMTiles de `geodata/output/`, con soporte de peticiones Range. |
 

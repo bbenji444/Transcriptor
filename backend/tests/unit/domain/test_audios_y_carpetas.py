@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.domain.audios import (
+    ACTIVE_STATUSES,
     MAX_NAME_CHARS,
     Audio,
     AudioLimits,
@@ -128,3 +129,10 @@ def test_compartir_sin_la_duena_y_sin_repetir() -> None:
 def test_compartir_con_demasiadas_personas() -> None:
     with pytest.raises(CaseValidationError, match=str(MAX_SHARES)):
         share_list(1, range(2, MAX_SHARES + 3))
+
+
+def test_separando_hablantes_esta_activo() -> None:
+    # F7: un audio «separando hablantes» todavía aparta sus créditos y sale en «En proceso».
+    assert AudioStatus.DIARIZING in ACTIVE_STATUSES
+    assert AudioStatus("diarizing") is AudioStatus.DIARIZING
+    assert ACTIVE_STATUSES.isdisjoint({AudioStatus.DONE, AudioStatus.FAILED})

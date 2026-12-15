@@ -13,6 +13,13 @@
  * adelanta con los avisos en vivo (`shownStatus`); uno que se está volviendo
  * a analizar dice «Analizando…» en su interés.
  *
+ * F7: bajo el nombre, el tema de la conversación que dio la IA (cortado a
+ * un renglón; completo al pasar el ratón), y bajo el nivel, la valoración
+ * del análisis («Valoración: Alta») con la cuenta de color de su categoría
+ * (la categoría en palabras, al pasar el ratón y para el lector de
+ * pantalla). Mientras carga, la silueta de la lista; si los filtros no
+ * dejan nada, se dice y se ofrece «Quitar filtros» (`onClearFilters`).
+ *
  * La usan «Audios» (con filtros) y una carpeta de «Casos» (sus audios).
  *
  * No hace: no decide los filtros (los recibe).
@@ -31,10 +38,19 @@ import {
 } from '../../ui/analysis';
 import { formatSeconds, isActive, shownStatus, STATUS_TONE, statusLabel } from '../../ui/audios';
 import { formatMexicoCity } from '../../ui/dates';
+import { CATEGORY_COLOR } from '../../ui/insight';
 import { audioHref, goTo } from '../../ui/route';
-import { ANALYSIS_TEXTS, AUDIO_TEXTS, AUDIOS_PAGE_TEXTS, COMMON_TEXTS } from '../../ui/texts';
+import {
+  ANALYSIS_TEXTS,
+  AUDIO_TEXTS,
+  AUDIOS_PAGE_TEXTS,
+  COMMON_TEXTS,
+  INSIGHT_TEXTS,
+} from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
+import { Icon } from '../ui/Icon';
+import { AudioSkeleton } from './AudioSkeleton';
 
 /** Los temas del audio: una cuenta de color por tema, con sus nombres para el lector de pantalla. */
 function TopicBeads({ audio }: { audio: Audio }) {
@@ -56,7 +72,37 @@ function TopicBeads({ audio }: { audio: Audio }) {
   );
 }
 
-/** El nivel de interés: «Alto · 82», «Sin hallazgos», «Analizando…» o una raya. */
+/**
+ * La valoración del análisis bajo el nivel: la cuenta de color de su
+ * categoría y «Valoración: Alta» (la categoría en palabras, en el `title` y
+ * para el lector de pantalla). Nada si no hay análisis de la IA.
+ */
+function ValuationLine({ audio }: { audio: Audio }) {
+  if (audio.aiLevel === null) return null;
+  const valuation = INSIGHT_TEXTS.aiLevelChip(INSIGHT_TEXTS.aiLevels[audio.aiLevel]);
+  const category = audio.category === null ? '' : INSIGHT_TEXTS.categories[audio.category];
+  return (
+    <small
+      className="tr-tabla-valoracion"
+      title={category ? INSIGHT_TEXTS.listValuation(category, valuation) : valuation}
+    >
+      {audio.category !== null && (
+        <span
+          aria-hidden="true"
+          className="color-3d"
+          style={beadStyle(CATEGORY_COLOR[audio.category])}
+        />
+      )}
+      {valuation}
+      {category && <span className="sr-only">{` · ${category}`}</span>}
+    </small>
+  );
+}
+
+/**
+ * El nivel de interés: «Alto · 82», «Sin hallazgos», «Analizando…» o una
+ * raya; debajo, la valoración del análisis (`ValuationLine`).
+ */
 function InterestCell({ audio, live }: { audio: Audio; live: AudioStage | undefined }) {
   if (isReanalyzing(audio, live)) {
     return (
@@ -68,7 +114,10 @@ function InterestCell({ audio, live }: { audio: Audio; live: AudioStage | undefi
   if (audio.interestLevel === null) return <span className="tr-tabla-vacio">—</span>;
   const label = audio.interestLabel ?? interestLabelFor(audio.interestLevel);
   return (
-    <HudChip tone={INTEREST_TONE[label]}>{interestChipText(label, audio.interestLevel)}</HudChip>
+    <>
+      <HudChip tone={INTEREST_TONE[label]}>{interestChipText(label, audio.interestLevel)}</HudChip>
+      <ValuationLine audio={audio} />
+    </>
   );
 }
 
@@ -78,9 +127,16 @@ interface AudioTableProps {
   showFolder?: boolean;
   /** Qué decir si no hay ninguno. */
   emptyText: string;
+  /** Si hay filtros puestos: quitarlos (sin filtros que quitar, no se ofrece). */
+  onClearFilters?: () => void;
 }
 
-export function AudioTable({ filters, showFolder = true, emptyText }: AudioTableProps) {
+export function AudioTable({
+  filters,
+  showFolder = true,
+  emptyText,
+  onClearFilters,
+}: AudioTableProps) {
   const list = useAudioList(filters);
   const folders = useCases();
   const stages = useLiveStore((state) => state.stages);
@@ -92,12 +148,23 @@ export function AudioTable({ filters, showFolder = true, emptyText }: AudioTable
   // «Subió» sobra si solo se ven los propios.
   const showOwner = !filters.mine;
 
-  if (list.isPending) return <p className="tr-tabla-nota">{COMMON_TEXTS.loading}</p>;
+  if (list.isPending) return <AudioSkeleton kind="table" />;
   if (list.error) {
     return (
       <p role="alert" className="tr-tabla-nota tr-error">
         {list.error.message}
       </p>
+    );
+  }
+  if (audios.length === 0 && onClearFilters) {
+    return (
+      <div className="tr-tabla-nota tr-sin-resultados">
+        <Icon name="search_off" />
+        <p>{emptyText}</p>
+        <HudButton size="sm" variant="ghost" className="tr-btn" onClick={onClearFilters}>
+          {AUDIOS_PAGE_TEXTS.clearFilters}
+        </HudButton>
+      </div>
     );
   }
   if (audios.length === 0) return <p className="tr-tabla-nota">{emptyText}</p>;
@@ -148,6 +215,11 @@ export function AudioTable({ filters, showFolder = true, emptyText }: AudioTable
                     <a href={audioHref(audio.id)} title={audio.name}>
                       {audio.name}
                     </a>
+                    {audio.subject && (
+                      <small className="tr-tabla-tema" title={audio.subject}>
+                        {audio.subject}
+                      </small>
+                    )}
                   </td>
                   <td className="tr-col-opcional tr-tabla-fecha">
                     {formatMexicoCity(audio.createdAt)}

@@ -253,6 +253,33 @@ input {
   color: var(--hud-muted);
 }
 
+/* La valoración bajo el nivel en la tabla de la carpeta, como la de la
+   lista de «Audios» (transcriptor.css). */
+.tr-tabla-valoracion {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  color: var(--hud-muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.tr-tabla-valoracion .color-3d {
+  --color-3d-lado: 8px;
+}
+
+/* Solo para el lector de pantalla (la categoría de la valoración). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .empty {
   margin: 0;
   border: 1px dashed rgb(0 210 255 / 0.25);
@@ -470,6 +497,52 @@ input {
   letter-spacing: 1px;
 }
 
+/* «Corregido a mano» (F7, parte 2): la etiqueta de la pantalla, ámbar mate,
+   rectangular (2 px, sin píldora); al pasar el ratón o con el foco dice
+   quién y cuándo. Parte en dos renglones para caber en la columna del tiempo. */
+.tr-corregido {
+  display: block;
+  width: fit-content;
+  margin-top: 6px;
+  padding: 2px 4px;
+  border: 1px solid color-mix(in srgb, var(--hud-amber) 55%, transparent);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--hud-amber) 8%, transparent);
+  color: var(--hud-amber);
+  font-family: var(--font-sans);
+  font-weight: 400;
+  /* D6: ningún rótulo baja de 10.5 px (en 0.58rem medía menos). */
+  font-size: max(0.6rem, 10.5px);
+  line-height: 1.25;
+  letter-spacing: 0.3px;
+  cursor: help;
+}
+
+.tr-corregido:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 2px;
+}
+
+/* Quién y cuándo, para el lector de pantalla (el title no siempre se lee). */
+.tr-corregido-por {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* La nota del encabezado: cuántos renglones se corrigieron. */
+.tr-corregidos {
+  margin: 10px 0 0;
+  padding-left: 8px;
+  border-left: 2px solid color-mix(in srgb, var(--hud-amber) 60%, transparent);
+  color: var(--hud-muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
 .tr-speaker {
   color: var(--hud-muted);
   font: 400 0.62rem/1 var(--font-display);
@@ -487,6 +560,12 @@ input {
   .tr-seg {
     grid-template-columns: 1fr;
     gap: 4px;
+  }
+
+  /* En una columna la etiqueta cabe junto al tiempo. */
+  .tr-corregido {
+    display: inline-block;
+    margin: 0 0 0 8px;
   }
 }
 
@@ -709,6 +788,239 @@ input {
 
 .tr-closing li {
   margin-bottom: 8px;
+}
+
+/* ------------------------------------------------- F7: hablantes y tema
+   Copiado de transcriptor.css («Pantallas de la F7») sin animaciones: es un
+   documento. La banda del tema va dentro del panel del audio, entre su
+   encabezado y su cuerpo, con el margen de los demás bloques. */
+
+/* «Tema de la conversación». */
+.tr-tema {
+  --t: var(--tema, var(--hud-cyan));
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px 24px;
+  margin: 14px 20px 0;
+  padding: 14px 16px 12px 18px;
+  border: 1px solid rgb(0 210 255 / 0.12);
+  border-left: 2px solid var(--t);
+  border-radius: 2px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--t) 9%, transparent), transparent 70%);
+}
+
+@media (min-width: 860px) {
+  .tr-tema {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+}
+
+.tr-tema h3 {
+  margin: 4px 0 0;
+  color: var(--hud-ink);
+  font: 400 1rem/1.35 var(--font-display);
+  letter-spacing: 1px;
+  text-shadow: none;
+}
+
+.tr-tema h3.tr-tema-largo {
+  font: 500 1rem/1.4 var(--font-sans);
+  letter-spacing: 0.2px;
+}
+
+.tr-tema-main > p {
+  margin: 6px 0 0;
+  color: #cbd5e1;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.tr-tema-main > p.hud-kicker {
+  margin: 0;
+  color: var(--hud-cyan);
+  font: 400 max(0.6rem, 10.5px) / 1.5 var(--font-display);
+}
+
+.tr-tema-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  gap: 6px;
+}
+
+.tr-tema-voces {
+  display: grid;
+  flex-basis: 100%;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+}
+
+.tr-tema-pie {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  color: var(--hud-muted);
+  font-size: 0.72rem;
+}
+
+.tr-mencion {
+  margin: 4px 6px 0 0;
+  padding: 1px 6px;
+  border: 1px solid rgb(0 210 255 / 0.18);
+  border-radius: 2px;
+  background: none;
+  color: #cbd5e1;
+  font: 400 0.78rem/1.5 var(--font-sans);
+  cursor: pointer;
+}
+
+.tr-mencion:hover {
+  border-color: var(--hud-cyan);
+  color: var(--hud-ink);
+}
+
+button.tr-find:focus-visible,
+.tr-mencion:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: -2px;
+}
+
+/* Hablantes: su color en el borde del renglón y en la leyenda. */
+.tr-seg {
+  --hab: var(--hud-muted);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--hab) 50%, transparent);
+}
+
+.tr-speaker {
+  color: color-mix(in srgb, var(--hab) 55%, var(--hud-ink));
+  font-size: 0.6875rem;
+}
+
+.tr-voces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+  list-style: none;
+}
+
+/* Con la nota de «misma voz» no cabe en un renglón del celular: se parte
+   (como en transcriptor.css). */
+.tr-voz {
+  --hab: var(--hud-muted);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+
+.tr-voz-alias {
+  color: color-mix(in srgb, var(--hab) 40%, var(--hud-ink));
+}
+
+.tr-voz-alias--duda {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.tr-voz-barra {
+  position: relative;
+  width: 44px;
+  height: 3px;
+  border-radius: 1px;
+  background: rgb(255 255 255 / 0.06);
+}
+
+.tr-voz-barra i {
+  position: absolute;
+  inset: 0;
+  border-radius: 1px;
+  background: var(--hab);
+  transform: scaleX(var(--s, 0));
+  transform-origin: left;
+}
+
+.tr-voz-nota {
+  color: var(--hud-muted);
+  font-size: 0.72rem;
+}
+
+/* «posiblemente la misma voz que A» (14/12/2026), igual que en la
+   pantalla: una nota mate, sin caja ni brillo. */
+.tr-voz-misma {
+  color: var(--hud-muted);
+  font-size: 0.72rem;
+  font-style: italic;
+}
+
+/* Palabras dudosas. */
+.tr-duda {
+  text-decoration: underline dotted color-mix(in srgb, var(--hud-amber) 75%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+/* Temas para la fiscalía y posibles claves. */
+.tr-fiscalia-temas,
+.tr-sugerencias {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tr-cita {
+  display: block;
+  margin-top: 2px;
+  color: #9fb3b6;
+  font-size: 0.78rem;
+  font-style: italic;
+  quotes: "«" "»";
+}
+
+.tr-conf {
+  display: inline-flex;
+  gap: 2px;
+  align-items: flex-end;
+}
+
+.tr-conf i {
+  width: 4px;
+  height: 6px;
+  border-radius: 1px;
+  background: rgb(255 255 255 / 0.12);
+}
+
+.tr-conf i:nth-child(2) {
+  height: 8px;
+}
+
+.tr-conf i:nth-child(3) {
+  height: 10px;
+}
+
+.tr-conf[data-level="low"] i:nth-child(1),
+.tr-conf[data-level="medium"] i:nth-child(-n + 2),
+.tr-conf[data-level="high"] i {
+  background: var(--tema, var(--hud-cyan));
+}
+
+.tr-sugerencia {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: start;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgb(0 210 255 / 0.08);
 }
 
 @media print {

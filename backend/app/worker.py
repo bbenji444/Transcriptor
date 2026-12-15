@@ -1,8 +1,10 @@
 """El trabajador de la cola de audios (F3, F4): ``python -m app.worker``.
 
 Un proceso aparte de la API (especificación §5): la API solo deja el audio
-en la cola; aquí se transcribe con el motor de ``TRANSCRIBER``, se cobra, se
-analiza con el diccionario y el resumen de ``SUMMARIZER`` y se avisa a la
+en la cola; aquí se transcribe con el motor de ``TRANSCRIBER`` (con las
+palabras del diccionario como pistas si ``TRANSCRIPTION_HINTS``), se cobra, se
+analiza con el diccionario y el resumen de ``SUMMARIZER`` (con ``openai``, la
+IA lee la llamada y propone tema, papeles y temas, F7) y se avisa a la
 pantalla. Así una transcripción larga (Whisper en CPU tarda
 minutos) nunca frena a la API.
 
@@ -32,11 +34,11 @@ from datetime import UTC, datetime, timedelta
 
 import httpx2
 from redis.asyncio import Redis
-from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.adapters.analysis import build_summarizer
+from app.adapters.analysis import build_analyst, build_summarizer
 from app.adapters.analysis.extractive import ExtractiveSummarizer
 from app.adapters.cache.redis_changes import RedisChangeBus
+from app.adapters.persistence.access_scope import create_worker_engine
 from app.adapters.persistence.audios_repository import PostgresAudioJobs
 from app.adapters.persistence.credits_repository import PostgresCredits
 from app.adapters.persistence.dictionary_repository import PostgresDictionary
@@ -77,7 +79,7 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
         settings: Configuración.
         stop: Se activa con SIGTERM o SIGINT.
     """
-    engine = create_async_engine(settings.database_url(), pool_pre_ping=True)
+    engine = create_worker_engine(settings.database_url())
     redis = Redis.from_url(
         settings.redis_url,
         socket_timeout=settings.health_check_timeout_seconds,
@@ -85,23 +87,30 @@ async def run(settings: Settings, stop: asyncio.Event) -> None:
     )
     try:
         async with httpx2.AsyncClient() as client:
+            dictionary = PostgresDictionary(engine)
             worker = TranscribeAudios(
                 jobs=PostgresAudioJobs(engine),
                 vault=build_vault(settings),
                 transcriber=build_transcriber(settings, client),
                 credit_gate=ManageCredits(PostgresCredits(engine)),
                 analyzer=AnalyzeTranscript(
-                    PostgresDictionary(engine),
+                    dictionary,
                     build_summarizer(settings, client),
                     ExtractiveSummarizer(),
+                    analyst=build_analyst(settings, client),
                 ),
                 changes=RedisChangeBus(redis),
                 clock=_utc_now,
+                keywords=dictionary,
+                use_hints=settings.transcription_hints,
             )
-            logger.info(
-                "Trabajador listo",
-                extra={"engine": settings.transcriber, "summarizer": settings.summarizer},
-            )
+            ready: dict[str, object] = {
+                "engine": settings.transcriber,
+                "summarizer": settings.summarizer,
+            }
+            if settings.transcriber == "openai":
+                ready["mode"] = settings.openai_transcribe_mode
+            logger.info("Trabajador listo", extra=ready)
             await worker.recover(_STALE_AT_START)
             await _loop(worker, settings, stop)
     finally:

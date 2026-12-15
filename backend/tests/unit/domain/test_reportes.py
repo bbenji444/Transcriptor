@@ -1,9 +1,10 @@
-"""Reglas del reporte (``app.domain.reports``, F5): nombre del archivo y renglones resaltados."""
+"""Reglas del reporte (``app.domain.reports``, F5 y F7): nombre del archivo y renglones marcados."""
 
 from datetime import date
 
 from app.domain.analysis import FindingView
 from app.domain.reports import Piece, ReportFormat, ReportKind, report_filename, transcript_pieces
+from app.domain.transcription import Doubt
 
 TEXT = "¿Ya llegó el pollo a la plaza?"
 
@@ -74,3 +75,52 @@ def test_ignora_los_que_se_enciman_o_se_salen_del_renglon() -> None:
 
     assert [piece.finding for piece in pieces if piece.finding] == [pollo]
     assert "".join(piece.text for piece in pieces) == TEXT
+
+
+# --- palabras dudosas (F7) --------------------------------------------------------
+
+
+def test_pedazos_con_hallazgo_y_duda_encimados() -> None:
+    pollo = _finding("el pollo")
+    # «pollo» es dudosa y está dentro del hallazgo; «llegó» es dudosa sola.
+    in_finding = Doubt(TEXT.index("pollo"), TEXT.index("pollo") + 5, 0.42)
+    alone = Doubt(TEXT.index("llegó"), TEXT.index("llegó") + 5, 0.3)
+
+    pieces = transcript_pieces(TEXT, [pollo], [in_finding, alone])
+
+    assert pieces == (
+        Piece("¿Ya "),
+        Piece("llegó", None, alone),
+        Piece(" "),
+        Piece("el ", pollo),
+        Piece("pollo", pollo, in_finding),
+        Piece(" a la plaza?"),
+    )
+    assert "".join(piece.text for piece in pieces) == TEXT
+
+
+def test_duda_que_cruza_el_borde_de_un_hallazgo_se_parte() -> None:
+    pollo = _finding("el pollo")
+    crossing = Doubt(TEXT.index("pollo"), TEXT.index("pollo") + 7, 0.4)
+
+    pieces = transcript_pieces(TEXT, [pollo], [crossing])
+
+    assert pieces == (
+        Piece("¿Ya llegó "),
+        Piece("el ", pollo),
+        Piece("pollo", pollo, crossing),
+        Piece(" a", None, crossing),
+        Piece(" la plaza?"),
+    )
+
+
+def test_duda_fuera_del_renglon_se_ignora() -> None:
+    outside = Doubt(len(TEXT) - 2, len(TEXT) + 3, 0.2)
+    empty = Doubt(4, 4, 0.2)
+    overlapped = (Doubt(0, 3, 0.4), Doubt(1, 5, 0.1))
+
+    assert transcript_pieces(TEXT, [], [outside, empty]) == (Piece(TEXT),)
+    assert transcript_pieces(TEXT, [], overlapped) == (
+        Piece("¿Ya", None, overlapped[0]),
+        Piece(TEXT[3:]),
+    )

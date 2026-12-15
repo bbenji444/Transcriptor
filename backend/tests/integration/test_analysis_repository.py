@@ -6,10 +6,16 @@
 - «Volver a analizar»: solo los transcritos, su dueña o el superusuario, y
   el trabajador los toma una vez;
 - lo que quedó «analizando» no se vuelve a transcribir: queda pedido;
-- si se borra el tema, el hallazgo se queda con su nombre y color copiados.
+- un análisis que se volvió a pedir mientras se hacía no se guarda (F7: el
+  texto pudo cambiar con una corrección); el pendiente lo rehace;
+- si se borra el tema, el hallazgo se queda con su nombre y color copiados;
+- lo que dijo la IA (F7, migración 0004) se guarda y se lee, la lista trae su
+  tema y su categoría, quien no ve el audio no lo ve y nadie más que el
+  sistema lo escribe.
 """
 
 from collections.abc import AsyncIterator, Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -27,6 +33,17 @@ from app.core.config import Settings
 from app.domain.access import AuthUser, Role
 from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
 from app.domain.audios import AudioStatus, NewAudio
+from app.domain.insight import (
+    AiInsight,
+    AiTopic,
+    Confidence,
+    ConversationSubject,
+    CrimeCategory,
+    Evidence,
+    Mention,
+    SpeakerProfile,
+    SpeakerRole,
+)
 from app.domain.transcription import Segment, Transcript
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio]
@@ -249,6 +266,37 @@ async def test_lo_que_quedo_analizando_queda_pedido(
     )
 
 
+async def test_un_analisis_pedido_otra_vez_a_medias_no_se_guarda(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana = people[0]
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    topic_id = _topic(sync_engine, "Prueba anal vieja")
+    audio_id = await _done(engine, ana, 1)
+    await jobs.save_analysis(audio_id, _analysis(topic_id))
+    with as_user(ana):
+        await store.request_analysis(audio_id, _audit(ana, "audio.reanalysis_requested"))
+    taken = await jobs.claim_analysis()
+    # Mientras el trabajador analiza, alguien lo vuelve a pedir (F7: corrigió un renglón).
+    with as_user(ana):
+        await store.request_analysis(audio_id, _audit(ana, "audio.reanalysis_requested"))
+
+    stale = await jobs.save_analysis(audio_id, _analysis(topic_id, 39, "Viejo."))
+    again = await jobs.claim_analysis()
+    fresh = await jobs.save_analysis(audio_id, _analysis(topic_id, 12, "Nuevo."))
+    with as_user(ana):
+        detail = await store.get(audio_id)
+
+    assert taken is not None
+    assert again is not None
+    assert (taken.id, again.id) == (audio_id, audio_id)
+    assert (stale, fresh) == (False, True)
+    assert detail is not None
+    assert detail.analysis is not None
+    assert (detail.analysis.level, detail.analysis.summary) == (12, "Nuevo.")
+    assert detail.audio.analysis_requested is False
+
+
 async def test_un_tema_borrado_deja_su_nombre_en_el_hallazgo(
     engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
 ) -> None:
@@ -273,3 +321,139 @@ async def test_un_tema_borrado_deja_su_nombre_en_el_hallazgo(
         assert [(f.topic_id, f.topic_name, f.color) for f in found.analysis.findings] == [
             (None, "Prueba anal", "red")
         ]
+
+
+# --- el análisis de la IA (F7, migración 0004) ---------------------------------------
+
+INSIGHT = AiInsight(
+    version=1,
+    subject=ConversationSubject("Entrega en la bodega", "B avisa que llegó el pollo."),
+    category=CrimeCategory.DRUG_TRAFFICKING,
+    ai_level=InterestLabel.HIGH,
+    ai_level_reason="Hablan de una entrega.",
+    speakers=(
+        SpeakerProfile(
+            "A",
+            SpeakerRole.CALLER,
+            "Pregunta.",
+            None,
+            Confidence.LOW,
+            Evidence(0, 0.0, "Ya llegó el pollo"),
+        ),
+        # same_as va dentro del hablante: el CHECK de la migración 0004 no
+        # mira adentro de las listas y lo deja pasar sin migración nueva.
+        SpeakerProfile("B", SpeakerRole.UNKNOWN, "Una palabra.", None, Confidence.LOW, None, "A"),
+    ),
+    topics=(
+        AiTopic(
+            CrimeCategory.DRUG_TRAFFICKING,
+            "el pollo",
+            "Cocaína",
+            Confidence.MEDIUM,
+            Evidence(0, 0.0, "Ya llegó el pollo"),
+        ),
+    ),
+    code_suggestions=(),
+    places=(),
+    times=(Mention("Ya", 1, 1.6),),
+    discarded=1,
+)
+
+
+def _with_insight(topic_id: int) -> AudioAnalysis:
+    return replace(_analysis(topic_id), summary_engine="openai/gpt-6-luna", insight=INSIGHT)
+
+
+async def test_guarda_y_lee_insight(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana, _, jefa = people
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    topic_id = _topic(sync_engine, "Prueba anal ia")
+    audio_id = await _done(engine, ana, 1)
+
+    await jobs.save_analysis(audio_id, _with_insight(topic_id))
+    with as_user(ana):
+        detail = await store.get(audio_id)
+    # Volver a analizar sin IA (o con la IA caída) lo quita.
+    await jobs.save_analysis(audio_id, _analysis(topic_id))
+    with as_user(jefa):
+        again = await store.get(audio_id)
+
+    assert detail is not None
+    assert detail.analysis is not None
+    assert detail.analysis.insight == INSIGHT
+    assert again is not None
+    assert again.analysis is not None
+    assert again.analysis.insight is None
+
+
+async def test_lista_trae_subject_category_y_valoracion(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana = people[0]
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    topic_id = _topic(sync_engine, "Prueba anal lista")
+    with_ai = await _done(engine, ana, 1)
+    without_ai = await _done(engine, ana, 2)
+    await jobs.save_analysis(with_ai, _with_insight(topic_id))
+    await jobs.save_analysis(without_ai, _analysis(topic_id))
+
+    with as_user(ana):
+        listed = {a.id: a for a in await store.find(ana.user_id, AudioFilter(mine=True))}
+
+    assert (listed[with_ai].subject, listed[with_ai].category) == (
+        "Entrega en la bodega",
+        "drug_trafficking",
+    )
+    assert (listed[without_ai].subject, listed[without_ai].category) == ("", None)
+    # La valoración del análisis, para la lista y la carpeta.
+    assert (listed[with_ai].ai_level, listed[without_ai].ai_level) == ("high", None)
+
+
+async def test_otra_persona_no_ve_el_insight(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana, pepe, _ = people
+    jobs = PostgresAudioJobs(engine)
+    audio_id = await _done(engine, ana, 1)
+    await jobs.save_analysis(audio_id, _with_insight(_topic(sync_engine, "Prueba anal ajena")))
+
+    with as_user(pepe):
+        hidden = await PostgresAudioStore(engine).get(audio_id)
+        listed = await PostgresAudioStore(engine).find(pepe.user_id, AudioFilter())
+
+    assert hidden is None
+    assert audio_id not in [a.id for a in listed]
+    with sync_engine.connect() as conn:
+        conn.execute(text("SELECT set_config('app.role', 'user', true)"))
+        conn.execute(text("SELECT set_config('app.username', :u, true)"), {"u": PEPE})
+        seen = conn.execute(
+            text("SELECT count(*) FROM analyses WHERE audio_id = :id AND insight IS NOT NULL"),
+            {"id": audio_id},
+        )
+        assert seen.scalar_one() == 0
+
+
+async def test_persona_no_escribe_analyses(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana = people[0]
+    jobs = PostgresAudioJobs(engine)
+    audio_id = await _done(engine, ana, 1)
+    await jobs.save_analysis(audio_id, _with_insight(_topic(sync_engine, "Prueba anal escribe")))
+
+    with sync_engine.connect() as conn:
+        # Ni la dueña del audio cambia lo que dijo la IA: solo lo escribe el sistema.
+        conn.execute(text("SELECT set_config('app.role', 'user', true)"))
+        conn.execute(text("SELECT set_config('app.username', :u, true)"), {"u": ANA})
+        changed = conn.execute(
+            text("UPDATE analyses SET insight = NULL WHERE audio_id = :id"), {"id": audio_id}
+        )
+        assert changed.rowcount == 0
+        conn.rollback()
+    with as_user(ana):
+        detail = await PostgresAudioStore(engine).get(audio_id)
+    assert detail is not None
+    assert detail.analysis is not None
+    assert detail.analysis.insight == INSIGHT

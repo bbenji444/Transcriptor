@@ -1,0 +1,51 @@
+{
+  "id": "12-vuelos",
+  "title": "Los vuelos para el grupo (cruce sin decirlo)",
+  "topic": "trata o tráfico de personas",
+  "note": "Inventado para las pruebas: ninguna persona, lugar, cuenta ni número es real. Imita una llamada corta que organiza el viaje de un grupo sin nombrar el cruce, que el análisis dejó en «none» en una llamada real (14/12/2026), sin copiar ninguna frase.",
+  "turns": [
+    {
+      "speaker": "A",
+      "voice": "Laura",
+      "text": "¿Sí, bueno?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Ya está, ya saqué lo de los vuelos para mañana."
+    },
+    {
+      "speaker": "A",
+      "voice": "Laura",
+      "text": "¿Para cuántos?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Para los siete. Los de la camioneta llegan a las cuatro y de ahí los recoge el muchacho."
+    },
+    {
+      "speaker": "A",
+      "voice": "Laura",
+      "text": "Diles que nada de maletas grandes, que pasen como si fueran de paseo."
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Sí. Los papeles se los da el de allá, el que los cuida."
+    },
+    {
+      "speaker": "A",
+      "voice": "Laura",
+      "text": "Va. Y lo de la feria me lo depositas en la tarde."
+    }
+  ],
+  "keywords": [
+    "los vuelos",
+    "los siete",
+    "como si fueran de paseo",
+    "los papeles",
+    "el que los cuida",
+    "la feria"
+  ]
+}

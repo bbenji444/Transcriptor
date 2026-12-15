@@ -18,11 +18,17 @@ from typing import Any, ClassVar
 import httpx2
 import pytest
 
-from app.adapters.transcription import build_transcriber, whisper_local
+from app.adapters.transcription import (
+    build_transcriber,
+    transcriber_name,
+    transcriber_separates_speakers,
+    whisper_local,
+)
 from app.adapters.transcription.assemblyai import AssemblyAITranscriber
 from app.adapters.transcription.cloud import CloudOptions
 from app.adapters.transcription.elevenlabs import ElevenLabsTranscriber
 from app.adapters.transcription.fixture import SIMULATED_TEXT, FixtureTranscriber, fingerprint
+from app.adapters.transcription.openai import OpenAITranscriber
 from app.adapters.transcription.whisper_local import WhisperLocalTranscriber, decode_audio
 from app.application.ports.transcriber import AudioInput
 from app.core.config import Settings
@@ -88,6 +94,13 @@ def assemblyai(handler: Handler) -> AssemblyAITranscriber:
 @pytest.fixture
 def no_wait(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("app.adapters.transcription.assemblyai._POLL_SECONDS", 0)
+
+
+def test_la_llave_no_sale_en_el_repr_de_las_opciones() -> None:
+    options = CloudOptions("llave-inventada-123", "https://aai.test", "universal", "es", 30)
+
+    assert "llave-inventada" not in repr(options)
+    assert "aai.test" in repr(options)
 
 
 async def test_assemblyai_sube_pide_espera_y_borra(no_wait: None) -> None:
@@ -394,8 +407,9 @@ def test_whisper_decodifica_a_16_khz_mono() -> None:
 async def test_whisper_sin_instalar(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "faster_whisper", None)
 
-    with pytest.raises(TranscriberUnavailableError, match="no está instalado"):
+    with pytest.raises(TranscriberUnavailableError) as caught:
         await whisper().transcribe(AUDIO)
+    assert "no está instalado" in caught.value.detail
 
 
 async def test_whisper_modelo_que_no_carga(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -406,8 +420,9 @@ async def test_whisper_modelo_que_no_carga(monkeypatch: pytest.MonkeyPatch) -> N
     module.WhisperModel = broken  # type: ignore[attr-defined]  # módulo falso armado a mano
     monkeypatch.setitem(sys.modules, "faster_whisper", module)
 
-    with pytest.raises(TranscriberUnavailableError, match="No se pudo cargar"):
+    with pytest.raises(TranscriberUnavailableError) as caught:
         await whisper().transcribe(AUDIO)
+    assert "No se pudo cargar" in caught.value.detail
 
 
 # --- elegir el motor -------------------------------------------------------------
@@ -419,6 +434,7 @@ def settings(**values: Any) -> Settings:
         "transcriber": "fixture",
         "assemblyai_api_key": None,
         "elevenlabs_api_key": None,
+        "openai_api_key": None,
         "fixture_transcripts_dir": None,
     }
     return Settings(postgres_password="x", auth_mode="dev", **{**base, **values})
@@ -458,3 +474,62 @@ def test_motor_en_la_nube_sin_llave_o_sin_cliente() -> None:
         build_transcriber(settings(), engine="assemblyai")
     with pytest.raises(ValueError, match="desconocido"):
         build_transcriber(settings(), client_with(lambda _: httpx2.Response(200)), engine="otro")
+
+
+def test_fabrica_openai() -> None:
+    client = client_with(lambda _: httpx2.Response(200))
+
+    engine = build_transcriber(
+        settings(transcriber="openai", openai_api_key=KEY, openai_transcribe_mode="diarize"),
+        client,
+    )
+
+    assert isinstance(engine, OpenAITranscriber)
+    assert engine.name == "openai/gpt-4o-transcribe-diarize"
+    with pytest.raises(ValueError, match="cliente HTTP"):
+        build_transcriber(settings(transcriber="openai", openai_api_key=KEY))
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"transcriber": "fixture"},
+        {"transcriber": "whisper_local", "whisper_model": "small"},
+        {"transcriber": "assemblyai", "assemblyai_api_key": KEY},
+        {"transcriber": "elevenlabs", "elevenlabs_api_key": KEY},
+        {"transcriber": "openai", "openai_api_key": KEY},
+        {"transcriber": "openai", "openai_api_key": KEY, "openai_transcribe_mode": "diarize"},
+        {"transcriber": "openai", "openai_api_key": KEY, "openai_transcribe_mode": "text"},
+    ],
+)
+def test_transcriber_name_igual_al_del_motor(values: dict[str, Any]) -> None:
+    configured = settings(**values)
+    client = client_with(lambda _: httpx2.Response(200))
+
+    assert transcriber_name(configured) == build_transcriber(configured, client).name
+
+
+@pytest.mark.parametrize(
+    ("values", "separates"),
+    [
+        ({"transcriber": "fixture"}, False),
+        ({"transcriber": "whisper_local"}, False),
+        ({"transcriber": "assemblyai", "assemblyai_api_key": KEY}, True),
+        ({"transcriber": "elevenlabs", "elevenlabs_api_key": KEY}, True),
+        ({"transcriber": "openai", "openai_api_key": KEY}, True),
+        (
+            {"transcriber": "openai", "openai_api_key": KEY, "openai_transcribe_mode": "diarize"},
+            True,
+        ),
+        ({"transcriber": "openai", "openai_api_key": KEY, "openai_transcribe_mode": "text"}, False),
+    ],
+)
+def test_que_motores_separan_hablantes(values: dict[str, Any], separates: bool) -> None:
+    assert transcriber_separates_speakers(settings(**values)) is separates
+
+
+def test_fabrica_openai_sin_llave_no_arranca() -> None:
+    with pytest.raises(ValueError, match="OPENAI_API_KEY"):
+        settings(transcriber="openai")
+    with pytest.raises(ValueError, match="OPENAI_API_KEY"):
+        build_transcriber(settings(), client_with(lambda _: httpx2.Response(200)), engine="openai")

@@ -3,7 +3,10 @@
 - lo que escribe la persona se limpia y se revisa (nombre, color, palabra,
   significado, tipo);
 - las palabras se encuentran sin mayúsculas ni acentos, con plurales
-  simples, con el artículo de entrada opcional y sin encimarse;
+  simples, con el artículo de entrada flexible (opcional ante dos
+  palabras o más; ante una sola, cambia por otro determinante o una
+  palabra de cantidad, y solo desaparece si la palabra no es un color ni
+  el verbo de «lo …» y se dice en el número de la clave) y sin encimarse;
 - el nivel de interés sigue la fórmula de ``analysis.py``.
 """
 
@@ -186,6 +189,125 @@ def test_el_articulo_de_entrada_es_opcional() -> None:
     findings = find_keywords(_segments("Ya llegó lo del pollo"), KEYWORDS)
 
     assert [(f.term, f.keyword_id) for f in findings] == [("el pollo", 1)]
+
+
+# Claves de artículo más una palabra, como «los verdes» del diccionario de
+# inicio: sin artículo, la palabra sola suele ser un adjetivo de lo que va
+# antes (falsa alarma vista el 14/12/2026; el texto es inventado).
+ARTICLE_KEYWORDS = [
+    _kw(11, NARCO, "los verdes", "Militares"),
+    _kw(12, NARCO, "la blanca", "Cocaína"),
+    _kw(13, NARCO, "lo levantamos", "Lo secuestramos"),
+    _kw(14, ARMAS, "el cuerno de chivo", "Fusil"),
+    _kw(15, ARMAS, "fierro", "Arma"),
+]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Es la muchacha de los ojos verdes",
+        "Se fue en la camioneta blanca",
+        "Ya levantamos la cosecha",
+    ],
+)
+def test_sin_su_articulo_una_sola_palabra_no_es_la_clave(text: str) -> None:
+    assert find_keywords(_segments(text), ARTICLE_KEYWORDS) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("Ahí vienen los verdes", "los verdes"),
+        ("Cuidado con esos verdes", "verdes"),
+        ("Pásame la de las verdes", "verdes"),
+        ("Le hablé al de la blanca", "la blanca"),
+        ("Esa blanca está cortada", "blanca"),
+        ("Ya los levantamos", "levantamos"),
+        ("Traigo un cuerno de chivo", "cuerno de chivo"),
+        ("Traigo cuerno de chivo", "cuerno de chivo"),
+        ("Guarda el FIERRO", "FIERRO"),
+        ("Fierros no hay", "Fierros"),
+    ],
+)
+def test_el_articulo_cambia_por_otro_determinante_pero_no_desaparece(text: str, said: str) -> None:
+    findings = find_keywords(_segments(text), ARTICLE_KEYWORDS)
+
+    assert [text[f.start : f.end] for f in findings] == [said]
+
+
+# Las claves de inicio con artículo y una palabra que no es un color
+# (revisión del 15/12/2026): pedir determinante a todas dejaba de marcar
+# usos comunes, con la palabra después de un verbo, una preposición, una
+# palabra de cantidad o al llamar a alguien. Las frases son inventadas.
+NOUN_KEYWORDS = [
+    _kw(21, NARCO, "el rescate", "Pago por soltar a la víctima"),
+    _kw(22, NARCO, "la plaza", "Territorio de venta"),
+    _kw(23, NARCO, "la cuota", "Pago de la extorsión"),
+    _kw(24, NARCO, "la merca", "Droga para vender"),
+    _kw(25, NARCO, "el patrón", "Jefe del grupo"),
+    _kw(26, ARMAS, "el parque", "Munición"),
+    _kw(27, NARCO, "el perico", "Cocaína"),
+    _kw(28, NARCO, "el pollo", "Cocaína"),
+    _kw(29, NARCO, "los verdes", "Militares"),
+]
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("Piden dos millones de rescate", "rescate"),
+        ("Ya pidieron rescate", "rescate"),
+        ("Es el nuevo jefe de plaza", "plaza"),
+        ("Hay que pagar cuota cada semana", "cuota"),
+        ("Cobran cuota a todos", "cuota"),
+        ("Traigo pura merca", "merca"),
+        ("Quiero merca", "merca"),
+        ("Sí, patrón, ahorita voy", "patrón"),
+        ("Oiga patrón", "patrón"),
+        ("Patrón, ya llegué", "Patrón"),
+        ("Nos quedamos sin parque", "parque"),
+        ("Mándame más perico", "perico"),
+        ("¿Tienes perico?", "perico"),
+        ("Cuota pagada", "Cuota"),
+        ("Ya llegaron los paquetes y las cuotas", "cuotas"),
+        ("Hay puros verdes en la caseta", "verdes"),
+        ("Andan muchos verdes", "verdes"),
+        ("Vi dos verdes en la esquina", "verdes"),
+        ("Vi 2 verdes en la esquina", "verdes"),
+    ],
+)
+def test_sin_su_articulo_un_sustantivo_cuenta_solo_y_un_color_tras_una_cantidad(
+    text: str, said: str
+) -> None:
+    findings = find_keywords(_segments(text), NOUN_KEYWORDS)
+
+    assert [text[f.start : f.end] for f in findings] == [said]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Sin artículo, el plural de una clave en singular es otra cosa: los
+        # migrantes de un cruce (guion 08), no «el pollo» de una bodega.
+        "Ah, sí. ¿Cuántos pollos son esta vez?",
+        "Hay parques y plazas en la colonia",
+        # Un color sigue siendo un color después de otra palabra.
+        "Iba vestido de verde",
+        "Ya están más verdes",
+        "Quedó todo verde",
+    ],
+)
+def test_sin_su_articulo_no_cuenta_otro_numero_ni_un_color_suelto(text: str) -> None:
+    assert find_keywords(_segments(text), NOUN_KEYWORDS) == []
+
+
+def test_la_regla_del_articulo_respeta_los_acentos() -> None:
+    segments = _segments("Le avisé al PATRÓN", "Su patron no sabe", "Pregúntale al patrón")
+
+    findings = find_keywords(segments, KEYWORDS)
+
+    assert [(f.segment, f.keyword_id) for f in findings] == [(0, 4), (1, 4), (2, 4)]
 
 
 def test_plurales_y_frases() -> None:

@@ -262,31 +262,17 @@
   border-radius: 1px;
   background: rgb(0 210 255 / 0.1);
 }
+/* F7 (D10): la barra crece suave con cada avance (`--p`, de 0 a 1) en lugar
+   de volver a correr desde cero. */
 .tr-bar > span {
   display: block;
   height: 100%;
-  width: var(--v);
+  width: 100%;
   border-radius: inherit;
   background: linear-gradient(90deg, rgb(0 144 184), var(--hud-cyan));
+  transform: scaleX(var(--p, 0));
   transform-origin: left;
-  animation: hud-fill 1.1s var(--hud-ease) both;
-}
-.tr-stages {
-  display: flex;
-  gap: 4px;
-  margin-top: 6px;
-}
-.tr-stages span {
-  flex: 1;
-  height: 3px;
-  border-radius: 1px;
-  background: rgb(0 210 255 / 0.1);
-}
-.tr-stages span.ok {
-  background: var(--hud-cyan);
-}
-.tr-stages span.now {
-  background: rgb(0 210 255 / 0.5);
+  transition: transform 0.35s linear;
 }
 
 /* El resultado: reproductor y texto a la izquierda, análisis a la derecha. */
@@ -998,14 +984,6 @@ a.hud-btn {
   gap: 8px 16px;
   padding: 10px 20px 0;
 }
-.tr-speakers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 /* La caja del texto es la referencia para seguir el renglón que suena
    (`offsetTop` de cada renglón). */
 .tr-transcript {
@@ -1303,16 +1281,24 @@ button.tr-dict-topic:focus-visible {
 .hud-kicker + .tr-analizando {
   margin: 8px 0 0;
 }
+/* F7, parte 2: renglones que cambiaron después del análisis. La misma nota
+   y el mismo filo ámbar que en el reporte (.tr-corregidos de web-report.css). */
+.tr-side-block .tr-analisis-viejo {
+  margin: 12px 0 0;
+  padding-left: 8px;
+  border-left: 2px solid color-mix(in srgb, var(--hud-amber) 60%, transparent);
+  line-height: 1.5;
+}
 .tr-analisis-pide {
   display: grid;
   justify-items: start;
   gap: 2px;
   margin-top: 12px;
 }
-.tr-summary-motor {
+.tr-summary-fecha {
   font-variant-numeric: tabular-nums;
 }
-.tr-summary-motor:empty {
+.tr-summary-fecha:empty {
   display: none;
 }
 
@@ -1539,5 +1525,1280 @@ button.tr-dict-topic {
   .tr-wave-bars {
     gap: 1px;
     overflow: hidden;
+  }
+}
+
+/* ── Pantallas de la F7: hablantes, tema e IA ───────────────────────────── */
+/* Solo se anima transform, opacity, clip-path y colores, entre 0.08 y 0.6 s;
+   esquinas de 1 a 4 px; títulos sin brillo; letra de 10.5 px como mínimo. */
+
+/* Defectos de la auditoría de la F7 (D1–D3, D5–D9, D13–D16). Van antes que
+   lo nuevo para que lo nuevo pueda apoyarse en ellos. */
+
+/* D1, D8: las columnas de arriba no se desbordan (un `1fr` suelto crece con
+   el nombre más largo de la cola) y la zona para soltar llega a la altura de
+   la cola. */
+.tr-top {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 860px) {
+  .tr-top {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+}
+.tr-drop {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tr-col > .tr-drop {
+  flex: 1;
+}
+
+/* D2: en la lista, el nombre toma lo que sobra y cede espacio (con
+   `max-width: 0` la celda deja de empujar a las demás y el texto se corta
+   con «…»); el tema va debajo, en gris. */
+.tr-tabla td.tr-tabla-nombre {
+  width: 100%;
+  max-width: 0;
+}
+.tr-tabla-tema {
+  display: block;
+  overflow: hidden;
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* F7: bajo el nivel, la valoración del análisis con la cuenta de color de
+   su categoría (la categoría en palabras va en el `title`). Cabe a 375 px:
+   «Valoración: Ninguna» es lo más largo y mide como el chip de arriba. */
+.tr-tabla-valoracion {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  color: var(--hud-muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.tr-tabla-valoracion .color-3d {
+  --color-3d-lado: 8px;
+}
+
+/* D3: con las cinco secciones, el menú cabe a 375 px sin deslizarse. */
+@media (max-width: 419px) {
+  .encabezado .hud-dock-link {
+    padding: 2px;
+  }
+  .encabezado .hud-dock-icon {
+    width: 32px;
+    height: 32px;
+    font-size: 16px;
+  }
+}
+
+/* D5: el rojo de hud.css (#ff3333) sobre el negro no se leía en un chip
+   chico; uno más claro del mismo tono. */
+.hud-chip--rose {
+  --chip: #ff7070;
+}
+/* D6: ningún rótulo ni chip baja de 10.5 px (se leían de 9). */
+.hud-kicker,
+.hud-chip {
+  font-size: max(0.6rem, 10.5px);
+} /* D7: los tiempos en letra de texto con cifras del mismo ancho: en Orbitron
+   el 1 y el 7 se confundían y la columna bailaba al avanzar. */
+.tr-seg-time,
+.tr-find-time,
+.tr-time {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3px;
+}
+.tr-find-time {
+  min-width: 3.4em;
+  text-align: right;
+}
+
+/* D9: «Borrar» se aparta de las demás acciones; en el celular, dos columnas
+   parejas en lugar de una escalera de botones de distinto ancho. */
+@media (min-width: 640px) {
+  .tr-actions > .hud-btn--danger {
+    margin-left: auto;
+  }
+}
+@media (max-width: 639px) {
+  .tr-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* Un rótulo largo («Volver a transcribir») se parte en dos renglones en
+     vez de salirse de su columna. */
+  .tr-actions > .hud-btn {
+    min-width: 0;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+  }
+  /* La confirmación de borrar («¿Borrar? · Sí · Cancelar») ocupa el renglón. */
+  .tr-actions > [role='group'] {
+    flex-wrap: wrap;
+    grid-column: 1 / -1;
+  }
+}
+
+/* D13: el foco de teclado se ve igual de claro en todo lo que se toca. */
+button.tr-find:focus-visible,
+button.tr-dict-topic:focus-visible,
+.tr-mencion:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: -2px;
+}
+
+/* D15: al arrastrar encima, la zona se marca con un borde y un marco
+   interior, sin brillo; la onda se acelera. */
+.tr-drop.is-over {
+  border-color: var(--hud-cyan);
+  background: rgb(0 210 255 / 0.06);
+  box-shadow: none;
+  outline: 1px solid rgb(0 210 255 / 0.45);
+  outline-offset: -6px;
+}
+.tr-drop.is-over .tr-drop-wave i {
+  animation-duration: 0.7s;
+}
+
+/* D16: en una carpeta abierta, las migas van arriba y el rótulo con el
+   nombre grande en su propio renglón, como en «Audios»; lo demás, debajo. */
+.tr-carpeta-arriba > .caso-migas,
+.tr-carpeta-arriba .caso-encabezado-texto {
+  flex-basis: 100%;
+}
+.tr-carpeta-arriba .caso-encabezado-texto {
+  display: block;
+  margin-top: 6px;
+}
+.tr-carpeta-titulo {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.tr-carpeta-arriba .caso-encabezado-meta {
+  margin-top: 6px;
+}
+
+/* 3.1 Etapas con nombre: una rayita y su nombre por paso; la que va corre.
+   Encima del área que abre el renglón (.tr-q-open::after), como
+   .tr-q-accion: si no, el puntero nunca llega a cada paso y su título
+   («Separando a quién habla»…) no aparece. Esa franja ya no abre el
+   resultado; el nombre y la línea de estado, sí. */
+.tr-steps {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tr-step {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.tr-step::before {
+  content: '';
+  height: 3px;
+  border-radius: 1px;
+  background: rgb(0 210 255 / 0.1);
+  transition: background-color 0.45s var(--hud-ease);
+}
+.tr-step[data-state='ok']::before {
+  background: var(--hud-cyan);
+}
+.tr-step[data-state='now']::before {
+  background: linear-gradient(
+    90deg,
+    rgb(0 210 255 / 0.2) 0 35%,
+    var(--hud-cyan) 50%,
+    rgb(0 210 255 / 0.2) 65% 100%
+  );
+  background-size: 300% 100%;
+  animation: tr-step-run 1.8s linear infinite;
+}
+.tr-step span {
+  overflow: hidden;
+  color: var(--hud-muted);
+  font: 400 0.6875rem/1.2 var(--font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.3s;
+}
+.tr-step[data-state='ok'] span {
+  color: #9fb3b6;
+}
+.tr-step[data-state='now'] span {
+  color: var(--hud-ink);
+  font-weight: 500;
+}
+@keyframes tr-step-run {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+/* En el celular no caben cinco nombres: solo se lee el del paso que va. */
+@media (max-width: 639px) {
+  .tr-step:not([data-state='now']) span {
+    visibility: hidden;
+  }
+}
+/* La palomita salta solo cuando el audio termina mientras se ve. */
+.tr-q-icono--recien,
+.tr-pop {
+  animation: tr-pop 0.45s var(--hud-ease) both;
+}
+@keyframes tr-pop {
+  0% {
+    opacity: 0;
+    scale: 0.6;
+  }
+  60% {
+    scale: 1.08;
+  }
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tr-step[data-state='now']::before {
+    animation: none;
+    background: rgb(0 210 255 / 0.55);
+  }
+  .tr-bar > span {
+    transition: none;
+  }
+  .tr-q-icono--recien,
+  .tr-pop {
+    animation: none;
+  }
+}
+
+/* 3.2 Tema de la conversación: banda a todo lo ancho con el color de su
+   categoría a la izquierda. */
+.tr-tema {
+  --t: var(--tema, var(--hud-cyan));
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px 24px;
+  margin: 14px 0 0;
+  padding: 14px 16px 12px 18px;
+  border: 1px solid rgb(0 210 255 / 0.12);
+  border-left: 2px solid var(--t);
+  border-radius: 2px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--t) 9%, transparent), transparent 70%);
+}
+@media (min-width: 860px) {
+  .tr-tema {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  }
+}
+.tr-tema h4 {
+  margin: 4px 0 0;
+  color: var(--hud-ink);
+  font: 400 1rem/1.35 var(--font-display);
+  letter-spacing: 1px;
+  text-shadow: none;
+  overflow-wrap: anywhere;
+}
+.tr-tema h4.tr-tema-largo {
+  font: 500 1rem/1.4 var(--font-sans);
+  letter-spacing: 0.2px;
+}
+.tr-tema-main > p {
+  margin: 6px 0 0;
+  color: #cbd5e1;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+.tr-tema-main > p.hud-kicker {
+  margin: 0;
+}
+.tr-menciones-rotulo {
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+}
+.tr-tema-side {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  gap: 6px;
+}
+.tr-tema-cat .color-3d {
+  --color-3d: var(--t);
+}
+.tr-tema-voces {
+  display: grid;
+  flex-basis: 100%;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+}
+.tr-tema-pie {
+  grid-column: 1 / -1;
+  margin: 2px 0 0;
+  color: var(--hud-muted);
+  font-size: 0.72rem;
+}
+.tr-mencion {
+  margin: 4px 6px 0 0;
+  padding: 1px 6px;
+  border: 1px solid rgb(0 210 255 / 0.18);
+  border-radius: 2px;
+  background: none;
+  color: #cbd5e1;
+  font: 400 0.78rem/1.5 var(--font-sans);
+  cursor: pointer;
+  transition:
+    border-color 0.2s var(--hud-ease),
+    color 0.2s var(--hud-ease);
+}
+.tr-mencion small {
+  color: var(--hud-muted);
+  font-variant-numeric: tabular-nums;
+}
+.tr-mencion:hover {
+  border-color: var(--hud-cyan);
+  color: var(--hud-ink);
+}
+/* En el celular todo lo que se toca mide 44 px (secciones-celular.css); esa
+   hoja solo alcanza a los botones del HUD, y las menciones (lugares, horas
+   y el tiempo de una clave) quedaban en unos 23 px, pegadas entre sí. */
+@media (max-width: 767px) {
+  .seccion-tactil .tr-mencion {
+    min-height: var(--seccion-toque);
+    padding-inline: 10px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-tema {
+    animation: tr-tema-in 0.55s var(--hud-ease) 0.15s both;
+  }
+  .tr-tema h4 {
+    animation: hud-rise 0.5s var(--hud-ease) 0.35s both;
+  }
+  .tr-tema-side > * {
+    animation: hud-rise 0.4s var(--hud-ease) both;
+    animation-delay: calc(0.45s + var(--i, 0) * 60ms);
+  }
+}
+@keyframes tr-tema-in {
+  from {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0);
+  }
+}
+
+/* Las voces (en la tarjeta del tema y en la leyenda del texto). Con la
+   nota de «misma voz» no caben en un renglón del celular: se parten. */
+.tr-voz {
+  --hab: var(--hud-muted);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+.tr-voz-alias {
+  color: color-mix(in srgb, var(--hab) 40%, var(--hud-ink));
+}
+.tr-voz-alias--duda {
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+/* «posiblemente la misma voz que A» (la IA, 14/12/2026): una nota mate,
+   como las demás notas de la leyenda; sin caja ni brillo. */
+.tr-voz-misma {
+  color: var(--hud-muted);
+  font-size: 0.72rem;
+  font-style: italic;
+}
+
+/* 3.3 Hablantes: el color de cada uno a la izquierda de su renglón; si sigue
+   el mismo, no se repite su nombre. */
+.tr-seg {
+  --hab: var(--hud-muted);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--hab) 50%, transparent);
+}
+.tr-seg[aria-current='true'] {
+  box-shadow: inset 3px 0 0 var(--hab);
+}
+.tr-speaker {
+  color: color-mix(in srgb, var(--hab, var(--hud-muted)) 55%, var(--hud-ink));
+  font-size: 0.6875rem;
+}
+.tr-seg--sigue {
+  padding-top: 2px;
+}
+.tr-seg--sigue .tr-speaker {
+  visibility: hidden;
+}
+@media (max-width: 700px) {
+  .tr-seg {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px 10px;
+  }
+  .tr-seg p {
+    grid-column: 1 / -1;
+  }
+}
+.tr-voces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tr-voz-barra {
+  position: relative;
+  width: 44px;
+  height: 3px;
+  border-radius: 1px;
+  background: rgb(255 255 255 / 0.06);
+}
+.tr-voz-barra i {
+  position: absolute;
+  inset: 0;
+  border-radius: 1px;
+  background: var(--hab);
+  transform: scaleX(var(--s, 0));
+  transform-origin: left;
+}
+.tr-voz-pct {
+  color: var(--hud-muted);
+  font-variant-numeric: tabular-nums;
+}
+.tr-voz-nota {
+  color: var(--hud-muted);
+  font-size: 0.72rem;
+}
+/* «Unir letras» (F7, parte 2; ADR-0008): la leyenda con sus botones y, abajo,
+   el error de «Separar» si lo hubo. Los botones son de texto, chicos y mates
+   (sin píldora): en el celular miden 44 px (secciones-celular.css). */
+.tr-unir {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.tr-voz .tr-voz-unir,
+.tr-voz-unidas .tr-voz-unir {
+  padding: 3px 8px;
+}
+/* «Letras unidas a mano: C → A · Separar C»: baja de renglón en vez de salirse. */
+.tr-voz-unidas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.tr-turnos {
+  position: absolute;
+  inset: auto 0 -7px;
+  height: 3px;
+}
+.tr-turnos i {
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  width: var(--w);
+  height: 100%;
+  border-radius: 1px;
+  background: var(--hab);
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-voz-barra i {
+    animation: tr-crece 0.5s var(--hud-ease) 0.2s both;
+  }
+  .tr-turnos i {
+    animation: tr-aparece 0.4s var(--hud-ease) both;
+  }
+}
+@keyframes tr-crece {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes tr-aparece {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Palabras dudosas: subrayado punteado ámbar; al pasar el ratón, qué tan
+   seguro estaba el motor. */
+.tr-duda {
+  text-decoration: underline dotted color-mix(in srgb, var(--hud-amber) 75%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+/* Lo que salió del diccionario, para no confundirlo con lo de la IA. */
+.tr-level-fuente {
+  margin: 2px 0 0;
+  color: var(--hud-muted);
+  font: 400 0.6875rem/1.3 var(--font-sans);
+  letter-spacing: 0.3px;
+}
+
+/* Temas para la fiscalía y posibles claves: la cita en cursiva y la
+   confianza en tres rayitas del color de su categoría. */
+.tr-fiscalia-temas,
+.tr-sugerencias {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tr-fiscalia-tema .tr-find-text {
+  min-width: 0;
+}
+.tr-cita {
+  display: block;
+  margin-top: 2px;
+  color: #9fb3b6;
+  font-size: 0.78rem;
+  font-style: italic;
+  quotes: '«' '»';
+}
+.tr-conf {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  align-items: flex-end;
+}
+.tr-conf i {
+  width: 4px;
+  height: 6px;
+  border-radius: 1px;
+  background: rgb(255 255 255 / 0.12);
+}
+.tr-conf i:nth-child(2) {
+  height: 8px;
+}
+.tr-conf i:nth-child(3) {
+  height: 10px;
+}
+.tr-conf[data-level='low'] i:nth-child(1),
+.tr-conf[data-level='medium'] i:nth-child(-n + 2),
+.tr-conf[data-level='high'] i {
+  background: var(--tema, var(--hud-cyan));
+}
+.tr-sugerencia {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgb(0 210 255 / 0.08);
+}
+.tr-sugerencia-texto b {
+  color: var(--hud-ink);
+  font-weight: 500;
+}
+.tr-sugerencia-texto small {
+  display: block;
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+}
+.tr-sugerencia-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  align-items: center;
+}
+.tr-sugerencia-acciones .tr-mencion {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.tr-sugerencia-hecha {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 6px 10px;
+  align-items: center;
+}
+.tr-sugerencia-hecha p {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: 0;
+  color: #cbd5e1;
+  font-size: 0.78rem;
+}
+.tr-sugerencia-hecha .hud-icon {
+  color: var(--hud-green);
+}
+@media (max-width: 419px) {
+  .tr-sugerencia {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tr-sugerencia-acciones {
+    justify-content: flex-start;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-fiscalia-tema,
+  .tr-sugerencia {
+    animation: hud-rise 0.36s var(--hud-ease) both;
+    animation-delay: calc(min(var(--i, 0), 12) * 40ms + 120ms);
+  }
+}
+
+/* Volviendo a transcribir: aviso cian (no de falla) con el radar de la cola. */
+.tr-banner--rehacer {
+  align-items: center;
+  border-color: rgb(0 210 255 / 0.3);
+}
+.tr-banner--rehacer .tr-q-radar {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+/* 3.4 El texto entra escalonado la primera vez y la onda crece. */
+@media (prefers-reduced-motion: no-preference) {
+  .tr-transcript.is-entering .tr-seg {
+    animation: tr-seg-in 0.36s var(--hud-ease) both;
+    animation-delay: calc(min(var(--i, 0), 16) * 30ms + 120ms);
+  }
+  .tr-wave-bars i {
+    transform-origin: center;
+    animation: tr-bar-in 0.5s var(--hud-ease) both;
+    animation-delay: calc(var(--k, 0) * 6ms);
+  }
+}
+@keyframes tr-seg-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+@keyframes tr-bar-in {
+  from {
+    transform: scaleY(0.15);
+    opacity: 0.3;
+  }
+}
+
+/* 3.5 Medidor: el anillo termina junto con la cifra (COUNT_UP_MS = 900). */
+.tr-level-gauge .fill {
+  animation: tr-gauge 0.9s var(--hud-ease) 0s forwards;
+}
+.tr-level-gauge b {
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-level-word {
+    animation: hud-rise 0.4s var(--hud-ease) 0.9s both;
+  }
+}
+
+/* 3.6 Esqueletos: la forma de lo que va a aparecer, con un brillo que pasa. */
+.tr-skel {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgb(0 210 255 / 0.06);
+}
+.tr-skel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(0 210 255 / 0.09), transparent);
+  transform: translateX(-100%);
+  animation: hud-shine 1.4s linear infinite;
+}
+.tr-skel--titulo {
+  width: min(60%, 22rem);
+  height: 16px;
+}
+.tr-skel--linea {
+  height: 10px;
+  margin: 12px 0;
+}
+.tr-skel--linea:nth-child(3n) {
+  width: 72%;
+}
+.tr-skel--onda {
+  height: 48px;
+  margin: 18px 0 8px;
+}
+.tr-skel--chip {
+  width: 64px;
+  height: 18px;
+}
+.tr-skel-audio {
+  padding: 18px 20px 20px;
+}
+.tr-skel-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.tr-skel-cola {
+  padding: 8px 20px;
+}
+.tr-skel-renglon {
+  padding: 8px 0;
+}
+.tr-skel-renglon .tr-skel--linea {
+  margin: 8px 0 0;
+}
+.tr-skel-fila td {
+  padding-block: 4px;
+}
+.tr-result--carga {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.tr-result--carga > .tr-skel-audio {
+  flex: 1;
+  min-width: 0;
+}
+.tr-result--carga > .hud-icon-btn {
+  margin: 14px 16px 0 0;
+}
+
+/* 3.9 Sin resultados con filtros: el ícono, la frase y «Quitar filtros». */
+.tr-sin-resultados {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.tr-sin-resultados > .hud-icon {
+  color: var(--hud-muted);
+  font-size: 28px;
+}
+.tr-sin-resultados > p {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-skel::after {
+    display: none;
+  }
+  .tr-voz-barra i,
+  .tr-turnos i {
+    animation: none;
+  }
+  /* La regla de 3.5 va después de la de F4: hay que apagarla otra vez. */
+  .tr-level-gauge .fill {
+    animation: none;
+    stroke-dashoffset: var(--gauge-offset, 18);
+  }
+}
+
+/* 3.9 «Transcribir» sin audio abierto: en vez de la caja punteada que
+   respiraba, la silueta quieta de un resultado (la onda y tres renglones)
+   y la frase encima. No se anima: no hay nada que esperar. */
+.tr-result-vacio {
+  position: relative;
+  display: grid;
+  min-height: 9.5rem;
+  place-items: center;
+  overflow: hidden;
+  padding: 24px 20px;
+  border: 1px solid rgb(0 210 255 / 0.08);
+  border-radius: 2px;
+  text-align: center;
+}
+.tr-vacio-silueta {
+  position: absolute;
+  inset: 20px 20px auto;
+  display: grid;
+  gap: 12px;
+}
+.tr-vacio-silueta > span {
+  height: 10px;
+  border-radius: 2px;
+  background: rgb(0 210 255 / 0.05);
+}
+.tr-vacio-silueta > span:nth-child(3) {
+  width: 84%;
+}
+.tr-vacio-silueta > span:nth-child(4) {
+  width: 62%;
+}
+.tr-vacio-silueta > .tr-vacio-onda {
+  height: 40px;
+  margin-bottom: 4px;
+}
+.tr-result-vacio > p {
+  position: relative;
+  max-width: 34rem;
+  margin: 0;
+  color: var(--hud-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+/* 3.8 Microinteracciones: el botón cede 1 px al apretarlo y el de
+   reproducir se encoge un poco; los colores cambian suave. Solo sin
+   «Reducir movimiento» (hud.css apaga sus transiciones en ese caso y esta
+   hoja va después: fuera de la consulta las volvería a prender). */
+@media (prefers-reduced-motion: no-preference) {
+  .hud-btn {
+    transition:
+      background-color 0.2s var(--hud-ease),
+      border-color 0.2s var(--hud-ease),
+      color 0.2s var(--hud-ease),
+      translate 0.08s ease-out;
+  }
+  .hud-btn:active:not(:disabled) {
+    translate: 0 1px;
+  }
+  .tr-play {
+    transition:
+      background-color 0.2s,
+      scale 0.12s ease-out;
+  }
+  .tr-play:active:not(:disabled) {
+    scale: 0.94;
+  }
+  .tr-play .hud-icon {
+    transition: opacity 0.15s;
+  }
+}
+/* Al pasar por un hallazgo, su tiempo se aclara junto con el renglón. */
+button.tr-find:hover .tr-find-time {
+  color: var(--hud-ink);
+}
+
+/* 3.7 Transiciones de vista al cambiar de pantalla (`ui/viewTransition.ts`):
+   la vieja se desvanece rápido y la nueva sube 8 px. Solo el contenido: el
+   encabezado y el menú no se mueven (la raíz no se anima). El nombre se
+   pone solo mientras dura la transición: puesto siempre, haría de <main> un
+   contexto de apilamiento aparte. Un navegador sin `:active-view-transition`
+   descarta la regla y el cambio queda inmediato. Con «Reducir movimiento» ni
+   se pide la transición. */
+:root:active-view-transition main[data-seccion] {
+  view-transition-name: tr-pagina;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-old(tr-pagina) {
+  animation: tr-vt-out 0.14s ease-in both;
+}
+::view-transition-new(tr-pagina) {
+  animation: tr-vt-in 0.26s var(--hud-ease) both;
+}
+@keyframes tr-vt-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes tr-vt-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+/* D14: con «Reducir movimiento», nada se repite ni se mueve. index.css deja
+   cada animación en 1 ms, pero las infinitas (la onda de la zona para
+   soltar, el radar, el destello) seguían corriendo cada milisegundo: un
+   parpadeo. Aquí corren una sola vez y quedan en su último cuadro. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* F7, parte 2: corregir a mano un renglón (components/Audios/SegmentCorrection.tsx).
+   El lápiz aparece al pasar el ratón o con el foco; en pantallas táctiles o
+   angostas se ve siempre, discreto. Todo rectangular (2 px), sin píldoras;
+   lo corregido va en ámbar mate, igual que en los reportes (web-report.css). */
+.tr-seg--corregible {
+  position: relative;
+  padding-right: 40px;
+}
+.tr-seg-lapiz {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--hud-muted);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    opacity 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+.tr-seg-lapiz .hud-icon {
+  font-size: 16px;
+}
+.tr-seg:hover .tr-seg-lapiz,
+.tr-seg:focus-within .tr-seg-lapiz {
+  opacity: 1;
+}
+.tr-seg-lapiz:hover:not([aria-disabled='true']) {
+  border-color: rgb(0 210 255 / 0.35);
+  background: rgb(0 210 255 / 0.08);
+  color: var(--hud-cyan);
+}
+.tr-seg-lapiz:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 2px;
+}
+.tr-seg-lapiz[aria-disabled='true'] {
+  color: color-mix(in srgb, var(--hud-muted) 55%, transparent);
+  cursor: not-allowed;
+}
+@media (hover: none), (max-width: 700px) {
+  .tr-seg-lapiz {
+    opacity: 0.7;
+  }
+}
+
+/* El renglón que se corrige: el editor ocupa el lugar del hablante y el texto. */
+.tr-seg.tr-seg--editando {
+  padding-right: 8px;
+  background: color-mix(in srgb, var(--hud-cyan) 4%, transparent);
+  cursor: default;
+}
+.tr-seg-editor {
+  display: flex;
+  grid-column: 2 / -1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.tr-seg .tr-seg-campo {
+  min-height: 2.6rem;
+  overflow: hidden;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  resize: none;
+}
+.tr-hablantes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tr-hablante {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--hab) 35%, transparent);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--hud-muted);
+  font: 400 0.6875rem/1 var(--font-display);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+.tr-hablante .color-3d {
+  --color-3d-lado: 9px;
+}
+.tr-hablante:hover:not(:disabled) {
+  color: var(--hud-ink);
+}
+.tr-hablante[aria-checked='true'] {
+  border-color: var(--hab);
+  background: color-mix(in srgb, var(--hab) 16%, transparent);
+  color: var(--hud-ink);
+}
+.tr-hablante:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+:is(.tr-hablante, .tr-seg-enlace, .tr-corregido):focus-visible {
+  border-radius: 2px;
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 2px;
+}
+.tr-seg-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.tr-seg .tr-seg-pie .tr-campo-nota {
+  margin: 0;
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+}
+.tr-seg-botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tr-seg .tr-seg-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 0 0;
+  color: #fda4af;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.tr-seg-choque {
+  padding: 10px 12px;
+  border-left: 2px solid var(--hud-amber);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--hud-amber) 7%, transparent);
+}
+.tr-seg .tr-seg-choque p {
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+}
+.tr-seg-choque blockquote {
+  margin: 0 0 10px;
+  color: var(--hud-muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+/* «Corregido a mano»: debajo del tiempo; en una columna, junto a él. */
+.tr-seg-cabeza {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.tr-corregido {
+  display: inline-block;
+  padding: 2px 4px;
+  border: 1px solid color-mix(in srgb, var(--hud-amber) 55%, transparent);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--hud-amber) 8%, transparent);
+  color: var(--hud-amber);
+  font-family: var(--font-sans);
+  font-weight: 400;
+  /* D6: ningún rótulo baja de 10.5 px (en 0.58rem medía menos). */
+  font-size: max(0.6rem, 10.5px);
+  line-height: 1.25;
+  letter-spacing: 0.3px;
+  text-align: left;
+  cursor: pointer;
+}
+.tr-corregido:hover,
+.tr-corregido[aria-expanded='true'] {
+  background: color-mix(in srgb, var(--hud-amber) 16%, transparent);
+}
+/* Para el lector de pantalla (quién y cuándo, por qué está apagado): no se ve. */
+.tr-solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.tr-seg-cuerpo {
+  min-width: 0;
+}
+.tr-seg-extras {
+  margin-top: 4px;
+}
+.tr-seg-extras-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+.tr-seg-enlace {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--hud-muted) 45%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.tr-seg-enlace:hover:not([aria-disabled='true']) {
+  color: var(--hud-cyan);
+  text-decoration-color: var(--hud-cyan);
+}
+.tr-seg-enlace[aria-disabled='true'],
+.tr-seg-extras .hud-btn[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.tr-seg-original {
+  margin-top: 6px;
+  padding: 4px 0 4px 10px;
+  border-left: 2px solid color-mix(in srgb, var(--hud-muted) 40%, transparent);
+}
+/* Quién corrigió y cuándo: lo que en la pantalla táctil no da el `title`. */
+.tr-seg .tr-seg-original-quien {
+  margin: 0 0 4px;
+  color: var(--hud-amber);
+  font-size: 0.75rem;
+}
+.tr-seg .tr-seg-original-kicker {
+  margin: 0 0 2px;
+  color: var(--hud-muted);
+  font-family: var(--font-display);
+  font-weight: 400;
+  /* D6: ningún rótulo baja de 10.5 px (en 0.625rem medía menos). */
+  font-size: max(0.6rem, 10.5px);
+  line-height: 1.4;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.tr-seg-original-kicker span {
+  color: color-mix(in srgb, var(--hab) 55%, var(--hud-muted));
+}
+.tr-seg .tr-seg-original-texto {
+  color: color-mix(in srgb, var(--hud-muted) 85%, transparent);
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+@media (max-width: 700px) {
+  .tr-seg-editor,
+  .tr-seg-cuerpo {
+    grid-column: 1 / -1;
+  }
+  .tr-seg-cabeza {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+  }
+  /* A 375 px, «¿Restaurar? · Sí, restaurar · Cancelar» no cabe en una
+     línea junto a «Ver original»: baja de renglón en vez de salirse. */
+  .tr-seg-extras .hud-reveal {
+    flex-wrap: wrap;
+  }
+  /* Los botones del renglón y del aviso de choque («Usar el mío de todos
+     modos») parten su texto antes que desbordar la pantalla. */
+  .tr-seg :is(.tr-seg-botones, .tr-seg-extras) .hud-btn {
+    white-space: normal;
+  }
+}
+/* En el celular todo lo que se toca mide 44 px (secciones-celular.css, como
+   .tr-mencion): esa hoja solo alcanza a los botones del HUD, y el lápiz
+   (28 px, la única entrada a la corrección; fallarlo por poco mueve el
+   audio), los hablantes del editor y de la ventana «Unir letras» (que se
+   dibuja aparte, sobre body), «Ver original» y «Corregido a mano» son
+   botones sueltos de 19 a 28 px; el aviso de «Unir letras» va sobre body,
+   fuera de esa hoja. */
+@media (max-width: 767px) {
+  .seccion-tactil .tr-seg-lapiz {
+    width: var(--seccion-toque);
+    height: var(--seccion-toque);
+  }
+  /* El texto no queda debajo del lápiz: 6 px de cada lado, como en escritorio. */
+  .seccion-tactil .tr-seg--corregible:not(.tr-seg--editando) {
+    padding-right: calc(var(--seccion-toque) + 12px);
+  }
+  .seccion-tactil :is(.tr-hablante, .tr-seg-enlace, .tr-corregido) {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--seccion-toque);
+  }
+  /* La ventana «Unir letras» se dibuja aparte, sobre body (como en
+     secciones-celular.css). */
+  body:has(.seccion-tactil) .mando-modal .tr-hablante {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--seccion-toque);
+  }
+  /* El aviso «C se unió con A. · Deshacer» también va sobre body, fuera de
+     .seccion-tactil: sin esto, «Deshacer» medía 24 px y la «×», 32.
+     UndoToast es copia del localizador y no se toca (ADR-0001): la clase
+     va en lo que lo envuelve (SpeakerMerge). */
+  .tr-aviso-deshacer .hud-btn {
+    min-height: var(--seccion-toque);
+  }
+  .tr-aviso-deshacer .hud-icon-btn {
+    flex: none;
+    width: var(--seccion-toque);
+    height: var(--seccion-toque);
+  }
+}
+
+/* «Volver a transcribir» con correcciones a mano: lo que se perdería. */
+.tr-aviso-correcciones {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--hud-amber);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--hud-amber) 7%, transparent);
+  color: var(--hud-amber);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+/* Entrar al modo edición y volver con lo guardado: sobrio (150 a 180 ms) y
+   quieto con «Reducir movimiento». */
+@media (prefers-reduced-motion: no-preference) {
+  .tr-seg-editor {
+    animation: tr-corr-in 0.15s var(--hud-ease) both;
+  }
+  .tr-seg--guardado :is(p, .tr-corregido) {
+    animation: tr-corr-in 0.18s var(--hud-ease) both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tr-seg-lapiz,
+  .tr-hablante {
+    transition: none;
+  }
+}
+@keyframes tr-corr-in {
+  from {
+    opacity: 0;
+    translate: 0 2px;
   }
 }

@@ -1,19 +1,27 @@
-"""Audios, archivos y carpetas en memoria para las pruebas de los casos de uso (F3, F4).
+"""Audios, archivos y carpetas en memoria para las pruebas de los casos de uso (F3, F4, F7).
 
 ``FakeAudios`` hace de ``AudioStore`` y de ``AudioJobs`` a la vez y aplica
 a mano lo que en la base hace la seguridad por filas: cada quien ve lo suyo,
 lo de carpetas compartidas con él y el superusuario, todo (``viewer``).
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 
 from app.application.audit import AuditEntry
-from app.application.ports.audios import AudioFile, AudioFilter, ExpiredFile
+from app.application.ports.audios import (
+    AudioFile,
+    AudioFilter,
+    ExpiredFile,
+    SegmentChange,
+    SpeakerMerge,
+    SpeakerSplit,
+)
 from app.domain.analysis import AudioAnalysis
 from app.domain.audios import (
     ACTIVE_STATUSES,
+    AUDIO_FILE_UNREADABLE,
     AnalysisJob,
     Audio,
     AudioDetail,
@@ -24,9 +32,12 @@ from app.domain.audios import (
     UnsupportedAudioError,
 )
 from app.domain.cases import Case, CaseDraft, CaseStatus, Person
-from app.domain.transcription import Segment, Transcript
+from app.domain.corrections import lines_of, reassign, split_lines
+from app.domain.transcription import ManualEdit, Segment, Transcript
 
 WHEN = datetime(2026, 12, 9, 18, 0, tzinfo=UTC)
+# Lo técnico de un archivo que no se descifra: solo para el log.
+UNREADABLE_DETAIL = "No se pudo descifrar (¿cambió AUDIO_KEY?)."
 
 
 class FakeAudios:
@@ -56,6 +67,12 @@ class FakeAudios:
         self.retry_at: dict[int, datetime] = {}
         self.analyses: dict[int, AudioAnalysis] = {}
         self.fail_save_analysis = False
+        # Volver a transcribir pendiente (F7): audio → si se cobra.
+        self.redo: dict[int, bool] = {}
+        self.fail_advance = False
+        # Lo que pasa justo antes de escribir una corrección (F7): otra persona
+        # que cambia el renglón o el audio entre la lectura y la escritura.
+        self.before_write: Callable[[], None] | None = None
 
     # --- AudioStore ------------------------------------------------------------------
 
@@ -101,7 +118,7 @@ class FakeAudios:
         return [
             a.cost
             for a in self.audios.values()
-            if a.user_id == user_id and a.status in ACTIVE_STATUSES
+            if a.user_id == user_id and a.status in ACTIVE_STATUSES and self.redo.get(a.id, True)
         ]
 
     async def owns_case(self, user_id: int, case_id: int) -> bool:
@@ -185,6 +202,137 @@ class FakeAudios:
         self.audits.append((0, audit))
         return len(chosen)
 
+    async def request_redo(self, audio_id: int, charge: bool, audit: AuditEntry) -> Audio | None:
+        audio = self.audios.get(audio_id)
+        writable = audio is not None and (
+            audio.user_id == self.viewer or self.viewer in self.superusers
+        )
+        if (
+            audio is None
+            or not writable
+            or audio.status != AudioStatus.DONE
+            or audio.file_deleted_at is not None
+        ):
+            return None
+        self.redo[audio_id] = charge
+        self.retry_at.pop(audio_id, None)
+        self.audios[audio_id] = replace(
+            audio,
+            status=AudioStatus.QUEUED,
+            error="",
+            attempts=0,
+            analysis_requested=False,
+            redo_pending=True,
+        )
+        self.audits.append((audio_id, audit))
+        return self.audios[audio_id]
+
+    def _writable(self, audio_id: int) -> tuple[Segment, ...] | None:
+        """Los renglones si la base dejaría cambiarlos (dueña o superusuario, audio listo)."""
+        if self.before_write is not None:
+            self.before_write()
+        audio = self.audios.get(audio_id)
+        if (
+            audio is None
+            or not (audio.user_id == self.viewer or self.viewer in self.superusers)
+            or audio.status != AudioStatus.DONE
+            or audio.redo_pending
+        ):
+            return None
+        return self.segments.get(audio_id, ())
+
+    def _writable_segment(self, audio_id: int, position: int) -> Segment | None:
+        """El renglón si la base dejaría cambiarlo."""
+        segments = self._writable(audio_id)
+        if segments is None:
+            return None
+        return segments[position] if 0 <= position < len(segments) else None
+
+    def _put_segments(self, audio_id: int, changed: dict[int, Segment]) -> None:
+        segments = [
+            changed.get(index, segment) for index, segment in enumerate(self.segments[audio_id])
+        ]
+        self.segments[audio_id] = tuple(segments)
+        self.audios[audio_id] = replace(
+            self.audios[audio_id],
+            analysis_requested=True,
+            speakers=len({s.speaker for s in segments}),
+        )
+
+    def _put_segment(self, audio_id: int, position: int, segment: Segment) -> None:
+        self._put_segments(audio_id, {position: segment})
+
+    def _reassign_all(
+        self, audio_id: int, positions: Sequence[int], speaker: str, editor_id: int
+    ) -> None:
+        segments = self.segments[audio_id]
+        name = f"Persona {editor_id}"
+        self._put_segments(
+            audio_id, {p: reassign(segments[p], speaker, editor_id, name, WHEN) for p in positions}
+        )
+
+    async def merge_speakers(self, audio_id: int, merge: SpeakerMerge, audit: AuditEntry) -> bool:
+        segments = self._writable(audio_id)
+        if segments is None or not any(s.speaker == merge.target for s in segments):
+            return False
+        if lines_of(segments, merge.source) != merge.positions:
+            return False
+        self._reassign_all(audio_id, merge.positions, merge.target, merge.editor_id)
+        self.audits.append((audio_id, audit))
+        return True
+
+    async def split_speaker(self, audio_id: int, split: SpeakerSplit, audit: AuditEntry) -> bool:
+        segments = self._writable(audio_id)
+        if segments is None or split_lines(segments, split.letter) != split.positions:
+            return False
+        self._reassign_all(audio_id, split.positions, split.letter, split.editor_id)
+        self.audits.append((audio_id, audit))
+        return True
+
+    async def edit_segment(
+        self, audio_id: int, position: int, change: SegmentChange, audit: AuditEntry
+    ) -> Segment | None:
+        old = self._writable_segment(audio_id, position)
+        if old is None or (old.text, old.speaker) != (change.base_text, change.base_speaker):
+            return None
+        first = old.edit or ManualEdit(0, "", WHEN, old.text, old.speaker)
+        edited = replace(
+            old,
+            text=old.text if change.text is None else change.text,
+            speaker=old.speaker if change.speaker is None else change.speaker,
+            doubts=old.doubts if change.text is None else (),
+            changed_at=WHEN,
+            edit=ManualEdit(
+                change.editor_id,
+                f"Persona {change.editor_id}",
+                WHEN,
+                first.original_text,
+                first.original_speaker,
+            ),
+        )
+        self._put_segment(audio_id, position, edited)
+        self.audits.append((audio_id, audit))
+        return edited
+
+    async def restore_segment(
+        self, audio_id: int, position: int, audit: AuditEntry
+    ) -> Segment | None:
+        old = self._writable_segment(audio_id, position)
+        if old is None or old.edit is None:
+            return None
+        same_text = old.edit.original_text == old.text
+        restored = replace(
+            old,
+            text=old.edit.original_text,
+            speaker=old.edit.original_speaker,
+            doubts=old.doubts if same_text else (),
+            edit=None,
+            changed_at=WHEN,
+        )
+        self._put_segment(audio_id, position, restored)
+        self.audits.append((audio_id, audit))
+        return restored
+
     # --- AudioJobs -------------------------------------------------------------------
 
     async def claim(self, now: datetime) -> AudioJob | None:
@@ -203,13 +351,26 @@ class FakeAudios:
                     storage_key=self.keys[audio.id],
                     cost=audio.cost,
                     attempts=claimed.attempts,
+                    redo=audio.id in self.redo,
+                    chargeable=self.redo.get(audio.id, True),
                 )
         return None
+
+    async def advance(self, audio_id: int, status: AudioStatus) -> None:
+        if self.fail_advance:
+            msg = "la base no respondió"
+            raise RuntimeError(msg)
+        audio = self.audios[audio_id]
+        if audio.status == AudioStatus.TRANSCRIBING:
+            self.audios[audio_id] = replace(audio, status=status)
 
     async def finish(
         self, audio_id: int, transcript: Transcript, status: AudioStatus = AudioStatus.DONE
     ) -> None:
         self.segments[audio_id] = transcript.segments
+        # El análisis viejo apuntaba a los renglones de antes.
+        self.analyses.pop(audio_id, None)
+        self.redo.pop(audio_id, None)
         self.audios[audio_id] = replace(
             self.audios[audio_id],
             status=status,
@@ -218,12 +379,28 @@ class FakeAudios:
             speakers=len(transcript.speakers),
             error="",
             finished_at=WHEN,
+            redo_pending=False,
+            interest_level=None,
+            interest_label=None,
+            topics=(),
+            finding_count=0,
+            subject="",
+            category=None,
+            ai_level=None,
         )
 
-    async def fail(self, audio_id: int, message: str) -> None:
+    async def fail(self, audio_id: int, message: str) -> AudioStatus:
+        audio = self.audios[audio_id]
+        if self.redo.pop(audio_id, None) is not None:
+            # Volver a transcribir que falla: listo, con el texto de antes.
+            self.audios[audio_id] = replace(
+                audio, status=AudioStatus.DONE, error=message, redo_pending=False
+            )
+            return AudioStatus.DONE
         self.audios[audio_id] = replace(
-            self.audios[audio_id], status=AudioStatus.FAILED, error=message, finished_at=WHEN
+            audio, status=AudioStatus.FAILED, error=message, finished_at=WHEN
         )
+        return AudioStatus.FAILED
 
     async def postpone(self, audio_id: int, retry_at: datetime, message: str) -> None:
         self.audios[audio_id] = replace(
@@ -231,12 +408,15 @@ class FakeAudios:
         )
         self.retry_at[audio_id] = retry_at
 
-    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> None:
+    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> bool:
         if self.fail_save_analysis:
             msg = "la base no respondió"
             raise RuntimeError(msg)
-        self.analyses[audio_id] = analysis
         audio = self.audios[audio_id]
+        if audio.status == AudioStatus.DONE and audio.analysis_requested:
+            # Lo volvieron a pedir a medias: este análisis ya es viejo.
+            return False
+        self.analyses[audio_id] = analysis
         self.audios[audio_id] = replace(
             audio,
             status=AudioStatus.DONE if audio.status == AudioStatus.ANALYZING else audio.status,
@@ -244,7 +424,11 @@ class FakeAudios:
             interest_label=analysis.label,
             topics=analysis.topics,
             finding_count=len(analysis.findings),
+            subject=analysis.insight.subject.title if analysis.insight else "",
+            category=str(analysis.insight.category) if analysis.insight else None,
+            ai_level=str(analysis.insight.ai_level) if analysis.insight else None,
         )
+        return True
 
     async def skip_analysis(self, audio_id: int) -> None:
         audio = self.audios[audio_id]
@@ -266,7 +450,7 @@ class FakeAudios:
         stale = [
             a.id
             for a in self.audios.values()
-            if a.status in {AudioStatus.TRANSCRIBING, AudioStatus.ANALYZING}
+            if a.status in {AudioStatus.TRANSCRIBING, AudioStatus.DIARIZING, AudioStatus.ANALYZING}
         ]
         for audio_id in stale:
             audio = self.audios[audio_id]
@@ -297,6 +481,8 @@ class FakeVault:
     def __init__(self) -> None:
         self.files: dict[str, bytes] = {}
         self.deleted: list[str] = []
+        # Los que ya no se descifran (cambió AUDIO_KEY o se alteraron).
+        self.unreadable: set[str] = set()
 
     async def store(self, content: bytes) -> str:
         key = f"{len(self.files) + len(self.deleted) + 1:032x}"
@@ -307,6 +493,8 @@ class FakeVault:
         if storage_key not in self.files:
             msg = "El archivo del audio ya no está."
             raise AudioFileGoneError(msg)
+        if storage_key in self.unreadable:
+            raise AudioFileGoneError(AUDIO_FILE_UNREADABLE, detail=UNREADABLE_DETAIL)
         return self.files[storage_key]
 
     async def delete(self, storage_key: str) -> None:

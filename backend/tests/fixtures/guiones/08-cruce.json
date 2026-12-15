@@ -1,0 +1,54 @@
+{
+  "id": "08-cruce",
+  "title": "Gente que va a cruzar (tráfico de migrantes)",
+  "topic": "trata o tráfico de personas",
+  "note": "Inventado para las pruebas: ninguna persona, lugar, cuenta ni número es real. Imita el vocabulario de cruce que el análisis dejó pasar en llamadas reales (14/12/2026), sin copiar ninguna frase.",
+  "turns": [
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "¿Bueno?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Helena",
+      "text": "Quiubo, habla el Chato. Te marco por lo de la gente que quiere cruzar al otro lado."
+    },
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Ah, sí. ¿Cuántos pollos son esta vez?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Helena",
+      "text": "Seis, cuatro grandes y dos chiquitos. Ya están en la casa de seguridad, con el cuidador."
+    },
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Bien. El pollero los pasa por la línea el jueves en la madrugada. Son ocho mil por cabeza."
+    },
+    {
+      "speaker": "B",
+      "voice": "Helena",
+      "text": "Ya les compré los boletos del camión hasta la frontera. Dicen que migración puso un retén en la carretera."
+    },
+    {
+      "speaker": "A",
+      "voice": "Pablo",
+      "text": "Que se bajen antes del retén y se vayan caminando por el monte. Nadie lleva papeles ni celular."
+    }
+  ],
+  "keywords": [
+    "cruzar",
+    "el otro lado",
+    "pollos",
+    "casa de seguridad",
+    "cuidador",
+    "pollero",
+    "la línea",
+    "boletos",
+    "retén"
+  ]
+}

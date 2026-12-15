@@ -6,6 +6,10 @@
   cifras, view.gauge_svg), el CSS y el script del repositorio pasan tal cual.
   La política de contenido no deja pedir nada afuera: solo corre el script
   con la huella de este archivo.
+  F7: la banda «Tema de la conversación», los temas para la fiscalía y las
+  posibles claves solo salen si la IA analizó el audio (view.has_insight);
+  la leyenda de hablantes y su color en cada renglón, siempre. Es el mismo
+  marcado que SubjectCard, SpeakerLegend y AiTopicsBlock de la pantalla.
 #}
 <!doctype html>
 <html lang="es">
@@ -65,15 +69,16 @@
     {% if views %}
     <div class="tr-table-wrap">
       <table class="hud-table">
-        <thead><tr><th>Audio</th><th>Subido</th><th>Duración</th><th>Temas</th><th>Interés</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Audio</th><th>Tema</th><th>Subido</th><th>Duración</th><th>Temas</th><th>Interés</th><th>Estado</th></tr></thead>
         <tbody>
         {% for view in views %}
           <tr>
             <td>{% if view.detail.segments %}<a href="#{{ view.anchor }}">{{ view.detail.audio.name }}</a>{% else %}{{ view.detail.audio.name }}{% endif %}<br><small class="muted">{{ view.detail.audio.owner_name }}</small></td>
+            <td>{{ view.subject_title or "—" }}</td>
             <td>{{ view.detail.audio.created_at | mx_datetime }}</td>
             <td>{{ view.detail.audio.duration_seconds | clock }}</td>
             <td>{% for topic in view.topics %}<span class="color-3d t-{{ topic.color | topic_color }}" title="{{ topic.name }}"></span> {% else %}<span class="muted">—</span>{% endfor %}</td>
-            <td><span class="hud-chip t-{{ view.level_color }}">{{ view.level_text }}</span></td>
+            <td><span class="hud-chip t-{{ view.level_color }}">{{ view.level_text }}</span>{% if view.has_insight %}<small class="tr-tabla-valoracion" title="{{ view.category_name }} · {{ view.ai_level_text }}"><span class="color-3d t-{{ view.category_color }}" aria-hidden="true"></span>{{ view.ai_level_text }}<span class="sr-only"> · {{ view.category_name }}</span></small>{% endif %}</td>
             <td>{{ view.status }}</td>
           </tr>
         {% endfor %}
@@ -104,12 +109,41 @@
       <b>{{ audio.name }}</b>
       <div class="tr-meta">
         <span class="hud-chip t-green">{{ view.status }}</span>
+        {% if view.has_insight %}<span class="hud-chip t-{{ view.category_color }}">{{ view.category_name }}</span>{% endif %}
         <span class="hud-chip">{{ audio.duration_seconds | clock }}</span>
         {% if audio.speakers %}<span class="hud-chip">{{ audio.speakers | count("hablante", "hablantes") }}</span>{% endif %}
         <span class="hud-chip">{{ audio.created_at | mx_datetime }}</span>
         {% if not is_case and data.case %}<span class="hud-chip">{{ data.case.name }}</span>{% endif %}
       </div>
+      {% if view.edited_note %}<p class="tr-corregidos">{{ view.edited_note }}</p>{% endif %}
+      {% if view.merged_note %}<p class="tr-corregidos">{{ view.merged_note }}</p>{% endif %}
+      {% if view.stale_note %}<p class="tr-corregidos">{{ view.stale_note }}</p>{% endif %}
     </div>
+    {% if view.has_insight %}
+    <section class="tr-tema t-{{ view.category_color }}" aria-labelledby="{{ view.anchor }}-tema">
+      <div class="tr-tema-main">
+        <p class="hud-kicker">Tema de la conversación</p>
+        <h3 id="{{ view.anchor }}-tema"{% if view.subject_title | length > 48 %} class="tr-tema-largo"{% endif %}>{{ view.subject_title or "No se pudo decir de qué trata esta conversación." }}</h3>
+        {% if view.subject_description %}<p>{{ view.subject_description }}</p>{% endif %}
+        {% for label, items in (("Lugares", view.places), ("Fechas y horas", view.times)) if items %}
+        <p class="tr-tema-menciones"><span class="muted">{{ label }}:</span> {% for item in items %}<button type="button" class="tr-mencion" data-goto="{{ view.anchor }}-l{{ item.line }}">{{ item.text }}</button>{% endfor %}</p>
+        {% endfor %}
+      </div>
+      <div class="tr-tema-side">
+        <span class="hud-chip t-slate"><span class="color-3d t-{{ view.category_color }}"></span> {{ view.category_name }}</span>
+        <span class="hud-chip t-{{ view.ai_level_color }}" title="{{ view.ai_level_reason }} · Es aparte del nivel del diccionario.">{{ view.ai_level_text }}</span>
+        {% if view.speakers | selectattr("role") | list or view.speakers | selectattr("alias") | list or view.speakers | selectattr("same_as") | list %}
+        <ul class="tr-tema-voces">
+          {% for speaker in view.speakers if speaker.role or speaker.alias or speaker.same_as %}
+          <li class="tr-voz" style="--hab: {{ speaker.color }}"><span class="color-3d" style="--tema: {{ speaker.color }}"></span>{{ speaker.title }}{% if speaker.alias %} <span class="tr-voz-alias{% if speaker.alias_doubtful %} tr-voz-alias--duda{% endif %}"{% if speaker.alias_doubtful %} title="Apodo dudoso: puede ser un error de la transcripción."{% endif %}>«{{ speaker.alias }}»</span>{% endif %}{% if speaker.same_as %} <span class="tr-voz-misma">{{ speaker.same_as }}</span>{% endif %}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+      {% if view.ai_level_reason %}<p class="tr-tema-pie">Motivo de la valoración: {{ view.ai_level_reason }}</p>{% endif %}
+      <p class="tr-tema-pie">Revísalo contra el audio.</p>
+    </section>
+    {% endif %}
     <div class="tr-body">
       <div>
         <div class="tr-tools">
@@ -119,15 +153,32 @@
           {% endfor %}
           <span class="tr-count" data-count></span>
         </div>
+        {% if view.speakers %}
+        <ul class="tr-voces" aria-label="Hablantes">
+          {% for speaker in view.speakers %}
+          <li class="tr-voz" style="--hab: {{ speaker.color }}" title="{{ speaker.share_title }}">
+            <span class="color-3d" style="--tema: {{ speaker.color }}"></span>
+            <span>{{ speaker.title }}</span>
+            {% if speaker.alias %}<span class="tr-voz-alias{% if speaker.alias_doubtful %} tr-voz-alias--duda{% endif %}"{% if speaker.alias_doubtful %} title="Apodo dudoso: puede ser un error de la transcripción."{% endif %}>«{{ speaker.alias }}»</span>{% endif %}
+            <span class="tr-voz-barra"><i style="--s: {{ "%.3f" | format(speaker.ratio) }}"></i></span>
+            <span class="tr-voz-nota">{{ speaker.share }}</span>
+            {% if speaker.same_as %}<span class="tr-voz-misma">{{ speaker.same_as }}</span>{% endif %}
+          </li>
+          {% endfor %}
+          {% if view.lines | selectattr("doubtful") | list %}
+          <li class="tr-voz-nota"><span class="tr-duda">Subrayado punteado</span>: palabra dudosa</li>
+          {% endif %}
+        </ul>
+        {% endif %}
         <div class="tr-transcript">
         {% for line in view.lines %}
-          <div class="tr-seg{% if line.marked %} marked{% endif %}" id="{{ view.anchor }}-l{{ line.index }}" data-line>
-            <span class="tr-seg-time">{{ line.time }}</span>
+          <div class="tr-seg{% if line.marked %} marked{% endif %}" id="{{ view.anchor }}-l{{ line.index }}" style="--hab: {{ line.color }}" data-line>
+            <span class="tr-seg-time">{{ line.time }}{% if line.edited %}<span class="tr-corregido" tabindex="0" title="{{ line.edited_by }}">corregido a mano<span class="tr-corregido-por">. {{ line.edited_by }}</span></span>{% endif %}</span>
             <span class="tr-speaker">{{ line.speaker }}</span>
-            <p>{% for piece in line.pieces %}{% if piece.finding %}<span class="tr-mark t-{{ piece.finding.color | topic_color }}" data-topic="{{ piece.finding.topic_name }}" data-clave="{{ piece.finding.term }}{% if piece.finding.meaning %} = {{ piece.finding.meaning }}{% endif %} · {{ piece.finding.topic_name }}">{{ piece.text }}</span>{% else %}{{ piece.text }}{% endif %}{% endfor %}</p>
+            <p>{% for piece in line.pieces %}{% if piece.doubt %}<span class="tr-duda" title="Palabra dudosa">{% endif %}{% if piece.finding %}<span class="tr-mark t-{{ piece.finding.color | topic_color }}" data-topic="{{ piece.finding.topic_name }}" data-clave="{{ piece.finding.term }}{% if piece.finding.meaning %} = {{ piece.finding.meaning }}{% endif %} · {{ piece.finding.topic_name }}">{{ piece.text }}</span>{% else %}{{ piece.text }}{% endif %}{% if piece.doubt %}</span>{% endif %}{% endfor %}</p>
           </div>
         {% else %}
-          <p class="empty">El motor no encontró habla en este audio.</p>
+          <p class="empty">No se encontró habla en este audio.</p>
         {% endfor %}
         </div>
       </div>
@@ -172,11 +223,44 @@
           <p class="muted">No se encontraron palabras ni claves del diccionario.</p>
           {% endif %}
         </div>
+        {% if view.has_insight %}
+        <div class="tr-side-block">
+          <div class="hud-kicker">Temas para la fiscalía</div>
+          {% if view.ai_topics %}
+          <ul class="tr-fiscalia-temas tr-finds" aria-label="Temas para la fiscalía (toca uno para ir a ese momento)">
+          {% for row in view.ai_topics %}
+            <li><button type="button" class="tr-find tr-fiscalia-tema t-{{ row.color }}" data-goto="{{ view.anchor }}-l{{ row.line }}" aria-label="Ir a «{{ row.term }}» en {{ row.time }}">
+              <span class="color-3d"></span>
+              <span class="tr-find-text"><b>{{ row.term }}</b><small>{% if row.meaning %}{{ row.meaning }} · {% endif %}{{ row.category }} · {{ row.speaker }}</small><q class="tr-cita">{{ row.quote }}</q></span>
+              <span class="tr-conf" data-level="{{ row.level }}" title="Confianza {{ row.confidence | lower }}"><i></i><i></i><i></i></span>
+              <span class="tr-find-time">{{ row.time }}</span>
+            </button></li>
+          {% endfor %}
+          </ul>
+          {% else %}
+          <p class="tr-summary-note">No se encontró nada de interés para la fiscalía.</p>
+          {% endif %}
+        </div>
+        {% if view.suggestions %}
+        <div class="tr-side-block">
+          <div class="hud-kicker">Posibles claves</div>
+          <p class="tr-summary-note">Posibles claves que no están en el diccionario. Nadie las ha revisado.</p>
+          <ul class="tr-sugerencias">
+          {% for row in view.suggestions %}
+            <li class="tr-sugerencia">
+              <span><b>{{ row.term }}</b>{% if row.meaning %}<small class="muted"> · {{ row.meaning }}</small>{% endif %}<q class="tr-cita">{{ row.quote }}</q></span>
+              <button type="button" class="tr-mencion" data-goto="{{ view.anchor }}-l{{ row.line }}" aria-label="Ir a «{{ row.term }}» en {{ row.time }}">{{ row.time }}</button>
+            </li>
+          {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+        {% endif %}
         <div class="tr-side-block">
           <div class="hud-kicker">Resumen</div>
           {% if analysis and analysis.summary %}
           <p class="tr-summary">{{ analysis.summary }}</p>
-          <p class="tr-summary-note">{% if view.summary_ai %}Resumen hecho por IA. Revísalo contra el audio. · {% endif %}Motor: {{ view.summary_engine }}</p>
+          {% if view.summary_note %}<p class="tr-summary-note">{{ view.summary_note }}</p>{% endif %}
           {% else %}
           <p class="muted">Este audio no tiene resumen{% if not analysis %}: todavía no se analiza{% endif %}.</p>
           {% endif %}
@@ -196,10 +280,12 @@
   <section class="hud-panel tr-closing">
     <div class="hud-section-title">Cómo leer este reporte</div>
     <ul>
-      <li>La transcripción la hizo un motor automático; los nombres, cifras y palabras dudosas se confirman escuchando el audio.</li>
+      <li>Los nombres, cifras y palabras dudosas se confirman escuchando el audio.</li>
       <li>Las palabras resaltadas son las del diccionario de temas y claves del equipo, con el color de su tema; al pasar el ratón dicen qué significan. Los botones de cada tema las prenden o apagan, y «Buscar en el texto» deja solo los renglones que lo dicen.</li>
       <li>El nivel de interés va de 0 a 100: sube con cada palabra distinta del diccionario y un poco menos con las que se repiten. Alto desde 70, medio desde 40.</li>
-      <li>El resumen extractivo junta las frases con más hallazgos; el que hace una IA se revisa contra el audio antes de usarlo.</li>
+      <li>El resumen breve junta las frases con más hallazgos. El resumen, el tema de la conversación, los papeles, los temas para la fiscalía y las posibles claves se revisan contra el audio antes de usarlos; la valoración va aparte del nivel del diccionario.</li>
+      <li>Los renglones con la marca «corregido a mano» los corrigió una persona del equipo; al pasar el ratón dice quién y cuándo. El texto es el corregido y el original se conserva en el sistema.</li>
+      <li>Cada hablante tiene su color; las palabras con subrayado punteado son dudosas: revísalas en el audio.</li>
       <li>Este archivo no se conecta a internet. El audio no viene adentro: se escucha en el transcriptor mientras se guarde (90 días).</li>
     </ul>
   </section>

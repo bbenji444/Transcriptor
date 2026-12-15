@@ -49,6 +49,7 @@ from app.adapters.reports.render import ReportRenderer
 from app.adapters.security.qr import SegnoQrRenderer
 from app.adapters.security.secret_box import AesGcmSecretBox
 from app.adapters.storage.audio_vault import build_vault
+from app.adapters.transcription import transcriber_name, transcriber_separates_speakers
 from app.api.auth import dev_user, install_auth, resolve_dev_user
 from app.api.errors import register_error_handlers
 from app.api.v1 import OPENAPI_TAGS, api_router
@@ -61,6 +62,7 @@ from app.application.use_cases.audit_trail import ReadAuditTrail
 from app.application.use_cases.cases import ManageCases
 from app.application.use_cases.changes import ChangeHub
 from app.application.use_cases.check_health import CheckSystemHealth
+from app.application.use_cases.corrections import CorrectTranscript
 from app.application.use_cases.credits import ManageCredits
 from app.application.use_cases.dictionary import ManageDictionary
 from app.application.use_cases.login import PasswordLogin
@@ -164,9 +166,13 @@ def _wire_audios(
         settings=AudioSettings(
             limits=AudioLimits.of(settings.audio_max_mb, settings.audio_max_minutes),
             retention_days=settings.audio_retention_days,
+            engine=transcriber_name(settings),
+            separates_speakers=transcriber_separates_speakers(settings),
         ),
         clock=_utc_now,
     )
+    # La corrección a mano de la transcripción (F7, parte 2).
+    app.state.corrections = CorrectTranscript(PostgresAudioStore(engine), changes)
     app.state.cases = ManageCases(PostgresCases(engine), changes)
     app.state.dictionary = ManageDictionary(PostgresDictionary(engine), changes)
     app.state.reports = GenerateReports(
@@ -223,7 +229,7 @@ def _close_streams_on_exit(hub: ChangeHub) -> Callable[[], None]:
 def _start_live_updates(
     app: FastAPI, settings: Settings, redis: Redis
 ) -> tuple[RedisChangeBus, Callable[[], Awaitable[None]]]:
-    """Avisos en vivo (ADR-0007): el stream de Redis y quien lo reparte.
+    """Avisos en vivo (ADR-0007 del localizador): el stream de Redis y quien lo reparte.
 
     Todos los procesos escriben y leen el mismo stream. La lectura bloquea
     hasta 5 s, así que va en un cliente propio, sin el ``socket_timeout``

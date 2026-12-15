@@ -18,8 +18,12 @@ import { apiUrl } from '../config/api';
 /** Qué tipo de cosa cambió (las llaves de la caché que se vuelven a pedir). */
 export type ChangeType = 'audio' | 'case' | 'dictionary';
 
-/** En qué va un audio: en cola, transcribiendo, analizando, listo o falló. */
-export type AudioStage = '' | 'queued' | 'transcribing' | 'analyzing' | 'done' | 'failed';
+/**
+ * En qué va un audio: en cola, transcribiendo, separando hablantes (F7),
+ * analizando, listo o falló.
+ */
+export type AudioStage =
+  '' | 'queued' | 'transcribing' | 'diarizing' | 'analyzing' | 'done' | 'failed';
 
 /** Un aviso de cambio. */
 export interface LiveChange {
@@ -40,7 +44,15 @@ export const LIVE_EVENTS = {
 } as const;
 
 const CHANGE_TYPES: readonly string[] = ['audio', 'case', 'dictionary'];
-const STAGES: readonly string[] = ['', 'queued', 'transcribing', 'analyzing', 'done', 'failed'];
+const STAGES: readonly string[] = [
+  '',
+  'queued',
+  'transcribing',
+  'diarizing',
+  'analyzing',
+  'done',
+  'failed',
+];
 
 /**
  * La dirección del flujo.

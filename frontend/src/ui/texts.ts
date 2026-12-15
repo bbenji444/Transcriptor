@@ -3,7 +3,13 @@
  * §6.2). Las del localizador que siguen sirviendo (créditos, el selector de
  * hora) vienen de su `ui/texts.ts`; cada fase agrega aquí las de su pantalla
  * (F3: Transcribir, Audios y Casos; F4: el análisis y el Diccionario; F5: los
- * reportes).
+ * reportes; F7: la etapa «Separando hablantes», el tema y los temas para la
+ * fiscalía, «Volver a transcribir» y la corrección a mano de un renglón).
+ *
+ * Regla de Benji (11-12/12/2026): ninguna frase dice cómo ni con qué se hizo
+ * algo (sin «IA», proveedores, modelos, «motor» ni costos en dinero); lo
+ * técnico va solo a los logs y a la bitácora de superusuarios
+ * (`components/Access/auditText.ts`). `texts.guard.test.tsx` lo revisa.
  */
 
 /** Frases del selector de hora (`HudTimePicker`, del localizador). */
@@ -214,7 +220,18 @@ export const TRANSCRIBE_TEXTS = {
   queueActive: (count: number) => (count === 1 ? '1 activo' : `${String(count)} activos`),
   queueEmpty: 'Aquí aparecen tus audios mientras se suben, se transcriben y se analizan.',
   queueHint: 'La transcripción tarda casi lo mismo que dura el audio. No hace falta recargar.',
-  steps: 'Subir · Transcribir · Analizar',
+  // F7: cuando el servicio de hoy tarda menos (`queueHintFor` en ui/audios.ts).
+  queueHintFast: 'Tarda un poco menos de lo que dura el audio. No hace falta recargar.',
+  steps: 'Subir · Transcribir · Separar hablantes · Analizar · Listo',
+  // F7: los cinco pasos con nombre (`QUEUE_STEP_COUNT`), en el mismo orden.
+  stepNames: ['Subir', 'Transcribir', 'Hablantes', 'Analizar', 'Listo'],
+  stepTitles: [
+    'Subido al servidor',
+    'Transcribiendo el audio',
+    'Separando a quién habla',
+    'Analizando la conversación',
+    'Listo',
+  ],
   waiting: 'Esperando turno para subir',
   uploading: (percent: number) => `Subiendo · ${String(percent)} %`,
   uploadFailed: (reason: string) => `No se subió · ${reason}`,
@@ -223,6 +240,7 @@ export const TRANSCRIBE_TEXTS = {
   queued: (elapsed: string) => `En cola · ${elapsed}`,
   transcribing: (elapsed: string, duration: string) =>
     `Transcribiendo · ${elapsed} · audio de ${duration}`,
+  diarizing: (elapsed: string) => `Separando hablantes · ${elapsed}`,
   analyzing: (elapsed: string) => `Analizando · ${elapsed}`,
   done: (ago: string) => `Listo · ${ago}`,
   failed: (reason: string) => `Falló · ${reason}`,
@@ -251,6 +269,7 @@ export const AUDIO_TEXTS = {
   status: {
     queued: 'En cola',
     transcribing: 'Transcribiendo',
+    diarizing: 'Separando hablantes',
     analyzing: 'Analizando',
     done: 'Listo',
     failed: 'Falló',
@@ -266,10 +285,11 @@ export const AUDIO_TEXTS = {
   gone: (days: number) =>
     `Audio borrado por antigüedad (se guarda ${days.toLocaleString('es-MX')} días); el texto se queda.`,
   fileError: 'No se pudo cargar el audio para escucharlo. El texto sigue aquí.',
-  noSpeech: 'El motor no encontró habla en este audio.',
+  noSpeech: 'No se encontró habla en este audio.',
   queuedNote:
     'Está en la cola. El texto aparece aquí en cuanto se transcriba; no hace falta recargar.',
   transcribingNote: 'Se está transcribiendo. El texto aparece aquí en cuanto termine.',
+  diarizingNote: 'Ya está el texto; se está separando a quién habla. Aparece aquí en un momento.',
   analyzingNote: 'Ya se transcribió y se está analizando. El texto aparece aquí en un momento.',
   failedTitle: 'La transcripción falló',
   failedNoCharge: 'No se cobró nada por este intento.',
@@ -280,7 +300,6 @@ export const AUDIO_TEXTS = {
   dataTitle: 'Datos',
   sideLabel: 'Análisis y datos del audio',
   duration: 'Duración',
-  engine: 'Motor',
   language: 'Idioma',
   speakersLabel: 'Hablantes',
   folder: 'Carpeta',
@@ -314,6 +333,118 @@ export const AUDIO_TEXTS = {
   back: 'Audios',
   notFound: 'Ese audio ya no existe o no tienes acceso.',
   readOnly: (owner: string) => `Lo subió ${owner}: solo esa persona lo cambia o lo borra.`,
+  // F7: «Volver a transcribir» (la dueña paga como un audio nuevo; un
+  // superusuario en un audio ajeno, no) y la carga del audio abierto.
+  retranscribe: 'Volver a transcribir',
+  retranscribeLabel: (name: string) => `Volver a transcribir «${name}»`,
+  retranscribeTitle: '¿Volver a transcribir?',
+  // `speakers`: si hoy se separan hablantes (`null`: no se sabe). No dice con
+  // qué se transcribe (regla de Benji, 11-12/12/2026).
+  retranscribeBody: (speakers: boolean | null) =>
+    speakers === true
+      ? 'Se transcribe otra vez, separando hablantes, y se vuelve a analizar.'
+      : speakers === false
+        ? 'Se transcribe otra vez, sin separar hablantes, y se vuelve a analizar.'
+        : 'Se transcribe otra vez y se vuelve a analizar.',
+  retranscribeCost: (cost: number) =>
+    `Cuesta ${credits(cost)}, como un audio nuevo. Se cobra al terminar; si falla, no se cobra y se queda la transcripción de ahora.`,
+  retranscribeFree: 'Lo pides como superusuario: no se le cobra a nadie.',
+  retranscribeConfirm: 'Volver a transcribir',
+  retranscribeCancel: 'Cancelar',
+  // F7, parte 2: los renglones nuevos reemplazan a los corregidos a mano.
+  retranscribeLosesEdits: (count: number) =>
+    count === 1
+      ? 'Se perderá la corrección a mano de este audio (1 renglón).'
+      : `Se perderán las ${count.toLocaleString('es-MX')} correcciones a mano de este audio.`,
+  redoBanner: 'Volviendo a transcribir. Mientras, ves la transcripción anterior.',
+  // El motivo ya trae su punto final («… se reintenta solo.»): no se dobla.
+  redoFailed: (reason: string) =>
+    `No se pudo volver a transcribir${reason ? `: ${reason.trim().replace(/\.$/, '')}` : ''}. Se conserva la transcripción anterior y no se cobró.`,
+  loadingAudio: 'Cargando audio…',
+} as const;
+
+/**
+ * La corrección a mano de un renglón de la transcripción (F7, parte 2): el
+ * lápiz, el modo edición, la etiqueta «Corregido a mano», ver y restaurar
+ * el original, y el aviso si alguien más lo cambió a la vez.
+ */
+export const CORRECTION_TEXTS = {
+  edit: (time: string) => `Corregir el renglón del minuto ${time}`,
+  editHint: 'Corregir este renglón',
+  // Por qué el lápiz está apagado.
+  lockedBusy: 'Se corrige cuando el audio esté listo.',
+  lockedRedo: 'Se está volviendo a transcribir: se corrige cuando termine.',
+  lockedOther: 'Termina o cancela la corrección que tienes abierta.',
+  editorLabel: (time: string) => `Corrección del renglón del minuto ${time}`,
+  textLabel: 'Texto del renglón',
+  speakerLabel: 'Quién habla',
+  newSpeaker: (letter: string) => `Otra persona (${letter})`,
+  save: 'Guardar',
+  saving: 'Guardando…',
+  cancel: 'Cancelar',
+  keysHint: 'Ctrl+Enter (⌘+Enter en Mac) guarda · Esc cancela',
+  // Lo mismo que revisa el servidor (domain/corrections.py).
+  empty: 'El renglón no puede quedar vacío.',
+  tooLong: (max: number) => `El renglón puede tener hasta ${max.toLocaleString('es-MX')} letras.`,
+  badChars: 'El renglón trae caracteres que no se pueden guardar; vuelve a escribirlo.',
+  editedTag: 'Corregido a mano',
+  editedBy: (name: string, date: string) => (date ? `Por ${name} el ${date}` : `Por ${name}`),
+  // Si el servidor no dice quién (la persona ya no existe).
+  someone: 'alguien del equipo',
+  showOriginal: 'Ver original',
+  hideOriginal: 'Ocultar original',
+  originalKicker: 'Texto original',
+  restore: 'Restaurar original',
+  restoreVerb: 'restaurar',
+  // Para el lector de pantalla: «Restaurar original del renglón del minuto 0:21».
+  restoreWhat: (time: string) => `del renglón del minuto ${time}`,
+  conflict: 'Alguien más cambió este renglón mientras lo editabas. Esto es lo que dice ahora:',
+  // Si la otra persona también cambió quién habla: «Quién habla ahora: Hablante A.»
+  conflictSpeaker: (who: string) => `Quién habla ahora: ${who}.`,
+  useMine: 'Usar el mío de todos modos',
+  discardMine: 'Descartar el mío',
+} as const;
+
+/**
+ * «Unir letras» (F7, parte 2; ADR-0008): cuando una misma voz quedó en dos
+ * letras, todos sus renglones pasan a la otra de un jalón. Las letras no se
+ * vuelven a nombrar. Ni aquí ni en la nota se dice cómo se separaron.
+ */
+export const MERGE_TEXTS = {
+  // El botón directo, cuando el análisis cree que es la misma voz que otra letra.
+  mergeWith: (into: string) => `Unir con ${into}`,
+  // El nombre empieza con lo que se lee en el botón (WCAG 2.5.3, quien lo
+  // dice por voz) y después dice de qué letra es.
+  mergeWithLabel: (from: string, into: string) => `Unir con ${into}: letra ${from}`,
+  choose: 'Unir con…',
+  chooseLabel: (from: string) => `Unir con…: letra ${from}`,
+  hint: 'Pasa todos sus renglones a otra letra; se puede deshacer.',
+  // Una letra que agregó el lápiz («Otra persona»): no hay qué separar al deshacer.
+  addedByHand: 'Esta letra se agregó a mano: pasa sus renglones con el lápiz.',
+  // Mientras se une o se separa otra letra.
+  busy: 'Espera a que termine el cambio de hablantes.',
+  title: 'Unir letras',
+  question: (from: string) => `¿Con qué letra se une ${from}?`,
+  body: (count: number, from: string, into: string) =>
+    count === 1
+      ? `El renglón de ${from} pasará a ${into}. Conserva su original y se puede restaurar.`
+      : `Los ${count.toLocaleString('es-MX')} renglones de ${from} pasarán a ${into}. Cada renglón conserva su original y se puede restaurar.`,
+  confirm: 'Unir',
+  merging: 'Uniendo…',
+  cancel: 'Cancelar',
+  // El aviso de abajo, con «Deshacer».
+  merged: (from: string, into: string) => `${from} se unió con ${into}.`,
+  // La nota de la leyenda (y del reporte): «Letras unidas a mano: C → A».
+  mergedNote: (items: string) => `Letras unidas a mano: ${items}`,
+  mergedItem: (letter: string, into: readonly string[]) => `${letter} → ${joinNames(into)}`,
+  split: (letter: string) => `Separar ${letter}`,
+  splitLabel: (letter: string) => `Separar ${letter}: sus renglones regresan a ${letter}`,
+  splitHint: 'Regresa sus renglones a esta letra; las correcciones del texto se quedan.',
+  splitting: 'Separando…',
+  splitDone: (letter: string, count: number) =>
+    count === 1
+      ? `${letter} se separó otra vez: 1 renglón regresó.`
+      : `${letter} se separó otra vez: ${count.toLocaleString('es-MX')} renglones regresaron.`,
 } as const;
 
 /** «Audios»: el historial con sus filtros. */
@@ -347,6 +478,8 @@ export const AUDIOS_PAGE_TEXTS = {
   noTopics: 'Sin temas',
   topicsOf: (names: readonly string[]) => `Temas: ${joinNames(names)}`,
   empty: 'No hay audios con estos filtros.',
+  // F7 (3.9): cuando los filtros no dejan nada.
+  clearFilters: 'Quitar filtros',
   none: 'Todavía no hay audios. Súbelos en «Transcribir».',
 } as const;
 
@@ -366,6 +499,8 @@ export const CASE_TEXTS = {
   updated: (date: string) => `Actualizada ${date}`,
   created: (date: string) => `Creada ${date}`,
   back: 'Carpetas',
+  /** Rótulo sobre el nombre de una carpeta abierta (como «Audio» en un audio). */
+  kicker: 'Carpeta',
   breadcrumb: 'Ruta',
   edit: 'Editar',
   share: 'Compartir',
@@ -452,19 +587,103 @@ export const ANALYSIS_TEXTS = {
   markTitle: (term: string, meaning: string, topic: string) =>
     meaning ? `${term} = ${meaning} · ${topic}` : `${term} · ${topic}`,
   summaryTitle: 'Resumen',
-  summaryAi: 'Resumen hecho por IA. Revísalo contra el audio.',
-  summaryExtractive: 'Resumen extractivo: las frases con más hallazgos.',
-  engine: (name: string) => `Motor: ${name}`,
+  // La nota del resumen no dice cómo se hizo (regla de Benji, 11-12/12/2026);
+  // el breve (las frases con más hallazgos) sí dice qué trae.
+  summaryReview: 'Revísalo contra el audio.',
+  summaryShort: 'Resumen breve: las frases con más hallazgos.',
   summaryEmpty: 'Sin resumen.',
   reanalyze: 'Volver a analizar',
   reanalyzeLabel: (name: string) => `Volver a analizar «${name}»`,
   reanalyzeHint: 'Con el diccionario de hoy. No se vuelve a transcribir ni cobra créditos.',
   analyzing: 'Analizando…',
   analyzingNote: 'Se está analizando con el diccionario de hoy. No hace falta recargar.',
+  // F7, parte 2: después de corregir a mano un renglón.
+  updatingNote: 'Actualizando el análisis…',
+  // Lo mismo que dice el reporte (`stale_note` de reports/labels.py).
+  staleNote: (count: number) =>
+    `${count === 1 ? '1 renglón cambió' : `${count.toLocaleString('es-MX')} renglones cambiaron`} después del último análisis; sus hallazgos y sus citas no se marcan hasta que el análisis se rehaga.`,
   notAnalyzed: 'Este audio todavía no se analiza.',
   waiting: 'El análisis aparece aquí cuando termine de transcribirse.',
   failed: 'No hay análisis: la transcripción falló.',
   analyzedAt: (date: string) => `Analizado el ${date}`,
+  // F7: la etiqueta del nivel, que sale del diccionario (la valoración va aparte).
+  dictionaryTag: 'Diccionario',
+} as const;
+
+/**
+ * El análisis de la conversación (F7): el tema, la categoría, la valoración
+ * (aparte del nivel del diccionario), los hablantes con su papel, los temas
+ * para la fiscalía, las posibles claves y las palabras dudosas. Se pide
+ * revisarlo contra el audio, sin decir cómo se hizo ni con qué (regla de
+ * Benji, 11-12/12/2026).
+ */
+export const INSIGHT_TEXTS = {
+  subjectKicker: 'Tema de la conversación',
+  subjectMissing: 'No se pudo decir de qué trata esta conversación.',
+  subjectFoot: 'Revísalo contra el audio.',
+  categories: {
+    drug_trafficking: 'Narcotráfico',
+    extortion_kidnapping: 'Extorsión y secuestro',
+    homicide_weapons: 'Homicidio y armas',
+    laundering_fraud: 'Lavado y fraude',
+    fuel_theft: 'Robo de combustible',
+    // El valor guardado sigue siendo `human_trafficking`; cubre también el
+    // tráfico de migrantes (revisión de 17 llamadas reales, 14/12/2026).
+    human_trafficking: 'Trata o tráfico de personas',
+    corruption: 'Corrupción',
+    other_crime: 'Otro posible delito',
+    none: 'Sin relación con delitos',
+  },
+  // «Valoración» es femenino: «Valoración: Alta», no «Alto» (el nivel del
+  // diccionario sí es masculino: «Interés alto»).
+  aiLevels: { high: 'Alta', medium: 'Media', low: 'Baja', none: 'Ninguna' },
+  aiLevelChip: (word: string) => `Valoración: ${word}`,
+  // En la tabla de «Audios» y de una carpeta: la categoría junto a la
+  // valoración, para el `title` (el lector de pantalla la oye aparte).
+  listValuation: (category: string, valuation: string) => `${category} · ${valuation}`,
+  aiLevelHint: 'Es aparte del nivel del diccionario.',
+  placesLabel: 'Lugares',
+  timesLabel: 'Fechas y horas',
+  mentionGo: (text: string, time: string) => `Ir a «${text}» en ${time}`,
+  roles: { caller: 'Quien llama', callee: 'Quien contesta', participant: 'Participa', unknown: '' },
+  speakerTitle: (letter: string, role: string) =>
+    role ? `${letter} · ${role}` : `Hablante ${letter}`,
+  alias: (alias: string) => `«${alias}»`,
+  aliasDoubt: 'Apodo dudoso: puede ser un error de la transcripción.',
+  // Lo mismo para el lector de pantalla (el `title` no se lee ni sale al tocar).
+  aliasDoubtSr: ' (apodo dudoso)',
+  // Esta letra y otra posiblemente son la misma persona (su voz salió partida).
+  sameAs: (letter: string) => `posiblemente la misma voz que ${letter}`,
+  voicesLabel: 'Hablantes',
+  // Quien habla muy poco no habla «0 %»: menos del 1 % se dice así.
+  sharePercent: (percent: number, spoke: boolean) =>
+    spoke && percent < 1 ? '<1 %' : `${String(percent)} %`,
+  shareTitle: (who: string, percent: number, spoke: boolean) =>
+    spoke && percent < 1
+      ? `${who} habla menos del 1 % del tiempo`
+      : `${who} habla el ${String(percent)} % del tiempo`,
+  topicsTitle: 'Temas para la fiscalía',
+  topicsLabel: 'Temas para la fiscalía (toca uno para ir a ese momento)',
+  topicsEmpty: 'No se encontró nada de interés para la fiscalía.',
+  confidence: { high: 'Confianza alta', medium: 'Confianza media', low: 'Confianza baja' },
+  quote: (text: string) => `«${text}»`,
+  topicGo: (term: string, time: string) => `Ir a «${term}» en ${time}`,
+  suggestionsTitle: 'Posibles claves',
+  suggestionsHint: 'Posibles claves que no están en tu diccionario. No se agregan solas.',
+  addToDictionary: 'Agregar al diccionario',
+  addLabel: (term: string) => `Agregar «${term}» al diccionario`,
+  added: (topic: string) => `Agregada a «${topic}». Vuelve a analizar para marcarla en este audio.`,
+  addTitle: 'Agregar clave al diccionario',
+  addTopic: 'Tema',
+  addTerm: 'Palabra o frase',
+  addMeaning: 'Qué significa',
+  addShared: 'Para todo el equipo',
+  addSubmit: 'Agregar',
+  cancel: 'Cancelar',
+  doubt: (percent: number) => `Palabra dudosa (${String(percent)} %): revísala en el audio`,
+  // Lo mismo para el lector de pantalla, justo después de la palabra.
+  doubtSr: (percent: number) => ` (palabra dudosa, ${String(percent)} %)`,
+  doubtsLegend: 'Subrayado punteado: palabra dudosa',
 } as const;
 
 /**
