@@ -5,8 +5,13 @@ Busca las palabras del diccionario en cada segmento:
 - sin distinguir mayúsculas ni acentos (``normalize_words``: «Cocaína» y
   «cocaina» son lo mismo; la «ñ» se respeta);
 - con plurales simples: «kilo» encuentra «kilos» y «cuota», «cuotas»;
-- con el artículo de entrada opcional: la clave «el pollo» también marca
-  «del pollo» o «pollo» a secas, porque la gente no siempre lo dice igual;
+- con el artículo de entrada flexible, porque la gente no siempre lo dice
+  igual: si después del artículo quedan dos palabras o más, el artículo es
+  opcional («el cuerno de chivo» marca «cuerno de chivo»); si queda una
+  sola, el artículo puede cambiar por otro determinante pero no
+  desaparecer: «el pollo» marca «del pollo», «al pollo» o «ese pollo», y
+  «los verdes» marca «esos verdes» pero no «ojos verdes», donde la palabra
+  sola es un adjetivo de lo que va antes (``_DETERMINERS``);
 - sin encimar: si dos claves caen en las mismas palabras gana la más larga
   («diez kilos» antes que «kilos»).
 
@@ -38,9 +43,51 @@ if TYPE_CHECKING:
     # Solo para la anotación: insight.py importa InterestLabel de aquí.
     from app.domain.insight import AiInsight
 
-# Artículos que pueden faltar al inicio de una clave: «el pollo» marca
-# también «del pollo» y «pollo».
-_OPTIONAL_LEADING = frozenset({"el", "la", "los", "las", "lo", "un", "una", "unos", "unas"})
+# Artículos que pueden ir al inicio de una clave («el pollo», «los verdes»).
+_LEADING_ARTICLES = frozenset({"el", "la", "los", "las", "lo", "un", "una", "unos", "unas"})
+# Lo que puede ocupar el lugar del artículo cuando a la clave solo le queda
+# una palabra: el artículo pegado a la preposición («del», «al»), otro
+# artículo («las verdes»), los demostrativos, los posesivos y «otro». Sin
+# nada de eso antes, la palabra sola suele ser un adjetivo de lo que va
+# antes y no la clave: «los verdes» (militares) marcaba «ojos verdes» y daba
+# Narcotráfico con nivel 39 en 2 de 17 llamadas reales (medido el
+# 14/12/2026); «la blanca», igual con «camioneta blanca». Son palabras
+# normalizadas (sin acentos), como las de ``tokenize``.
+_DETERMINERS = _LEADING_ARTICLES | frozenset(
+    {
+        "del",
+        "al",
+        "este",
+        "esta",
+        "estos",
+        "estas",
+        "ese",
+        "esa",
+        "esos",
+        "esas",
+        "aquel",
+        "aquella",
+        "aquellos",
+        "aquellas",
+        "mi",
+        "mis",
+        "tu",
+        "tus",
+        "su",
+        "sus",
+        "nuestro",
+        "nuestra",
+        "nuestros",
+        "nuestras",
+        "otro",
+        "otra",
+        "otros",
+        "otras",
+    }
+)
+# Desde cuántas palabras después del artículo este se puede quitar sin más:
+# dos ya no se confunden con un adjetivo suelto («cuerno de chivo»).
+_MIN_WORDS_WITHOUT_ARTICLE = 2
 # Plural simple del español: «-es» tras consonante («cargadores») o «-s»
 # tras vocal («kilos»). Las palabras de menos de 5 letras se dejan igual
 # para no confundir «es», «más» o «tres» con otra cosa.
@@ -148,19 +195,40 @@ def stem(word: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class _Pattern:
+    """Las palabras (ya sin plural) que marcan una clave.
+
+    ``after``: las palabras con que tiene que ir justo antes en el renglón
+    (``None``: con cualquiera o al inicio).
+    """
+
     keyword: Keyword
     words: tuple[str, ...]
+    after: frozenset[str] | None = None
+
+    def fits(self, stems: Sequence[str], words: Sequence[str], index: int) -> bool:
+        """Si el patrón empieza en la palabra ``index`` del renglón."""
+        if tuple(stems[index : index + len(self.words)]) != self.words:
+            return False
+        return self.after is None or (index > 0 and words[index - 1] in self.after)
 
 
 def _patterns(keywords: Iterable[Keyword]) -> list[_Pattern]:
+    """Los patrones de cada clave: la clave tal cual y, si empieza con artículo, sin él.
+
+    Sin el artículo, lo que queda vale solo si tiene dos palabras o más, o
+    si va justo después de un determinante (``_DETERMINERS``): «el pollo»
+    marca «del pollo», pero «los verdes» no marca «ojos verdes».
+    """
     patterns: list[_Pattern] = []
     for keyword in keywords:
         words = tuple(stem(w) for w in keyword.normalized.split())
         if not words:
             continue
         patterns.append(_Pattern(keyword, words))
-        if len(words) > 1 and words[0] in _OPTIONAL_LEADING:
-            patterns.append(_Pattern(keyword, words[1:]))
+        if len(words) > 1 and words[0] in _LEADING_ARTICLES:
+            rest = words[1:]
+            after = None if len(rest) >= _MIN_WORDS_WITHOUT_ARTICLE else _DETERMINERS
+            patterns.append(_Pattern(keyword, rest, after))
     # La más larga primero: «diez kilos» gana a «kilos».
     patterns.sort(key=lambda p: -len(p.words))
     return patterns
@@ -205,13 +273,11 @@ def find_keywords(segments: Sequence[Segment], keywords: Iterable[Keyword]) -> l
     findings: list[Finding] = []
     for position, segment in enumerate(segments):
         tokens = tokenize(segment.text)
-        stems = [stem(t.word) for t in tokens]
+        words = [t.word for t in tokens]
+        stems = [stem(word) for word in words]
         index = 0
         while index < len(tokens):
-            match = next(
-                (p for p in patterns if tuple(stems[index : index + len(p.words)]) == p.words),
-                None,
-            )
+            match = next((p for p in patterns if p.fits(stems, words, index)), None)
             if match is None:
                 index += 1
                 continue

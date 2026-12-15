@@ -32,7 +32,7 @@ Cada entrada es una **palabra o frase** con, opcionalmente, su **significado** (
 
 - Cada segmento se parte en palabras sin mayúsculas, acentos ni puntuación (la «ñ» se respeta), recordando en qué letras del texto original cae cada una, para resaltarla.
 - **Plurales simples:** «-es» tras consonante («cargadores» → «cargador») y «-s» tras vocal («kilos» → «kilo»), solo en palabras de 5 letras o más, para no confundir «es», «mes» o «tres».
-- **Artículo de entrada opcional:** la clave «el pollo» también marca «del pollo» o «pollo».
+- **Artículo de entrada flexible** (regla corregida el 14/12/2026, abajo): si después del artículo quedan dos palabras o más, el artículo es opcional («el cuerno de chivo» marca «cuerno de chivo»); si queda una sola, el artículo puede cambiar por otro determinante pero no desaparecer («el pollo» marca «del pollo», «al pollo» o «ese pollo»).
 - **Sin encimar:** si dos claves caen en las mismas palabras gana la más larga («diez kilos» antes que «kilos»).
 - Una palabra no marca pedazos de otra («pollito» no es «pollo»).
 
@@ -62,3 +62,13 @@ Narcotráfico (violeta), Extorsión y secuestro (ámbar), Homicidio y armas (roj
 - Si el trabajador se cae mientras analiza un audio recién transcrito, al arrancar ese audio queda listo y pedido para analizar (no se transcribe ni se cobra otra vez). Si se cae a medio «Volver a analizar», la petición se pierde y se pide de nuevo.
 - Si el análisis falla (la base no respondió), el audio queda listo sin análisis y se puede volver a pedir.
 - Un análisis guardado copia el nombre y el color de cada tema: si después se borra o cambia el tema, se sigue leyendo igual hasta que se vuelva a analizar.
+
+### Cambio del 14/12/2026: el artículo ya no desaparece ante una sola palabra
+
+- **Qué pasó:** con 17 llamadas reales de la app de desarrollo, la clave «los verdes» (militares) marcó «ojos verdes» en 2 y les dio Narcotráfico con nivel 39. Quitar el artículo dejaba «verdes» solo, y una palabra suelta después de otra suele ser un adjetivo de lo que va antes («ojos verdes», «camioneta blanca»). Lo mismo pasaba con «la blanca» y con «lo levantamos» («ya levantamos la cosecha»).
+- **Decisión (regla general, `_patterns` y `_DETERMINERS` en `app/domain/analysis.py`):** una clave que empieza con artículo («el», «la», «los», «las», «lo», «un», «una», «unos», «unas») se busca tal cual y, además:
+  - si después del artículo quedan **dos palabras o más**, también sin él («el cuerno de chivo» → «cuerno de chivo»);
+  - si queda **una sola**, esa palabra cuenta solo si va **justo después de un determinante**: el artículo pegado a la preposición («del», «al»), otro artículo («las verdes»), un demostrativo («ese», «esos», «aquel»…), un posesivo («su», «sus», «nuestro»…) u «otro». «El pollo» marca «lo del pollo» y «ese pollo»; «los verdes» marca «esos verdes» pero no «ojos verdes». Al inicio del renglón tampoco cuenta: el motor parte frases entre renglones y lo de antes puede estar en el renglón anterior.
+  - Las claves de una sola palabra («fierro», «cristal») y los acentos no cambian: los determinantes se comparan sin acentos, como todo lo demás.
+- **Medido** con las 17 llamadas reales (solo en la máquina, sin salir a ningún servicio): los dos hallazgos falsos de «los verdes» desaparecen (llamadas con hallazgos: 2 → 0; ninguna tenía otro). Las pruebas con guiones sintéticos siguen marcando lo mismo.
+- **Consecuencia:** «pollo» a secas, sin nada antes, ya no marca «el pollo». Si un equipo quiere la palabra suelta, la agrega como clave propia («pollo»). Los audios ya analizados cambian al «Volver a analizar».

@@ -3,7 +3,9 @@
 - lo que escribe la persona se limpia y se revisa (nombre, color, palabra,
   significado, tipo);
 - las palabras se encuentran sin mayúsculas ni acentos, con plurales
-  simples, con el artículo de entrada opcional y sin encimarse;
+  simples, con el artículo de entrada flexible (opcional ante dos
+  palabras o más; ante una sola, cambia por otro determinante pero no
+  desaparece) y sin encimarse;
 - el nivel de interés sigue la fórmula de ``analysis.py``.
 """
 
@@ -186,6 +188,59 @@ def test_el_articulo_de_entrada_es_opcional() -> None:
     findings = find_keywords(_segments("Ya llegó lo del pollo"), KEYWORDS)
 
     assert [(f.term, f.keyword_id) for f in findings] == [("el pollo", 1)]
+
+
+# Claves de artículo más una palabra, como «los verdes» del diccionario de
+# inicio: sin artículo, la palabra sola suele ser un adjetivo de lo que va
+# antes (falsa alarma vista el 14/12/2026; el texto es inventado).
+ARTICLE_KEYWORDS = [
+    _kw(11, NARCO, "los verdes", "Militares"),
+    _kw(12, NARCO, "la blanca", "Cocaína"),
+    _kw(13, NARCO, "lo levantamos", "Lo secuestramos"),
+    _kw(14, ARMAS, "el cuerno de chivo", "Fusil"),
+    _kw(15, ARMAS, "fierro", "Arma"),
+]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Es la muchacha de los ojos verdes",
+        "Se fue en la camioneta blanca",
+        "Ya levantamos la cosecha",
+    ],
+)
+def test_sin_su_articulo_una_sola_palabra_no_es_la_clave(text: str) -> None:
+    assert find_keywords(_segments(text), ARTICLE_KEYWORDS) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "said"),
+    [
+        ("Ahí vienen los verdes", "los verdes"),
+        ("Cuidado con esos verdes", "verdes"),
+        ("Pásame la de las verdes", "verdes"),
+        ("Le hablé al de la blanca", "la blanca"),
+        ("Esa blanca está cortada", "blanca"),
+        ("Ya los levantamos", "levantamos"),
+        ("Traigo un cuerno de chivo", "cuerno de chivo"),
+        ("Traigo cuerno de chivo", "cuerno de chivo"),
+        ("Guarda el FIERRO", "FIERRO"),
+        ("Fierros no hay", "Fierros"),
+    ],
+)
+def test_el_articulo_cambia_por_otro_determinante_pero_no_desaparece(text: str, said: str) -> None:
+    findings = find_keywords(_segments(text), ARTICLE_KEYWORDS)
+
+    assert [text[f.start : f.end] for f in findings] == [said]
+
+
+def test_la_regla_del_articulo_respeta_los_acentos() -> None:
+    segments = _segments("Le avisé al PATRÓN", "Su patron no sabe", "Pregúntale al patrón")
+
+    findings = find_keywords(segments, KEYWORDS)
+
+    assert [(f.segment, f.keyword_id) for f in findings] == [(0, 4), (1, 4), (2, 4)]
 
 
 def test_plurales_y_frases() -> None:
