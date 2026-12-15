@@ -36,6 +36,7 @@ from app.adapters.reports.labels import (
     edited_note,
     interest_text,
     language_name,
+    merged_note,
     mexico_datetime,
     percent_text,
     same_voice_text,
@@ -57,6 +58,7 @@ from app.adapters.reports.view import audio_view, case_topics, gauge_svg
 from app.application.use_cases.analysis import FALLBACK_SUFFIX
 from app.domain.analysis import InterestLabel
 from app.domain.audios import AudioDetail
+from app.domain.corrections import MergedSpeaker
 from app.domain.insight import Confidence, CrimeCategory, Evidence, SpeakerProfile, SpeakerRole
 from app.domain.transcription import ManualEdit, Segment
 from tests.unit.report_data import (
@@ -499,6 +501,69 @@ def test_las_palabras_de_la_correccion() -> None:
     assert edited_note(3) == (
         "3 renglones corregidos a mano; el texto original se conserva en el sistema."
     )
+
+
+def _merged() -> AudioDetail:
+    """El audio de siempre con una tercera letra «C» que se unió a mano con «A».
+
+    La máquina partió a quien habla primero en «A» y «C»; Luis unió C con A
+    (sus dos renglones quedan corregidos a mano, sin cambiar el texto).
+    """
+    found = detail()
+    first, second = found.segments
+    joined = (
+        first,
+        second,
+        Segment("A", 8.0, 9.5, "Va.", edit=ManualEdit(4, "Luis Gómez", WHEN, "Va.", "C")),
+        Segment("A", 10.0, 11.0, "Sale.", edit=ManualEdit(4, "Luis Gómez", WHEN, "Sale.", "C")),
+    )
+    return replace(found, segments=joined)
+
+
+def test_la_nota_de_letras_unidas() -> None:
+    view = audio_view(_merged())
+
+    assert view.merged_note == "Letras unidas a mano: C → A."
+    # Los renglones unidos salen como «corregido a mano» y con la letra de hoy.
+    assert [(line.letter, line.edited) for line in view.lines] == [
+        ("A", False),
+        ("B", False),
+        ("A", True),
+        ("A", True),
+    ]
+    # Sin volver a nombrar ni dejar huecos raros: los hablantes de hoy.
+    assert [speaker.letter for speaker in view.speakers] == ["A", "B"]
+    assert audio_view(detail()).merged_note == ""
+    assert audio_view(_corrected()).merged_note == ""
+
+
+def test_la_nota_de_letras_unidas_en_las_palabras_del_reporte() -> None:
+    assert merged_note((MergedSpeaker("C", ("A",), 2),)) == "Letras unidas a mano: C → A."
+    assert merged_note((MergedSpeaker("C", ("A",), 2), MergedSpeaker("D", ("B",), 1))) == (
+        "Letras unidas a mano: C → A; D → B."
+    )
+    # Una letra repartida entre dos (después se movió un renglón con el lápiz).
+    assert merged_note((MergedSpeaker("C", ("A", "B"), 2),)) == ("Letras unidas a mano: C → A y B.")
+    assert merged_note((MergedSpeaker("C", ("A", "B", "D"), 3),)) == (
+        "Letras unidas a mano: C → A, B y D."
+    )
+
+
+def test_el_pdf_y_el_html_dicen_las_letras_unidas_arriba(renderer: ReportRenderer) -> None:
+    report = audio_report(_merged())
+
+    pdf = _body(renderer.pdf_markup(report))
+    text = " ".join(_pdf_text(renderer.pdf(report)).split())
+    page = _body(renderer.html(report))
+
+    assert '<p class="nota-corregidos">Letras unidas a mano: C → A.</p>' in pdf
+    assert pdf.index("Letras unidas") < pdf.index("Transcripción por hablante")
+    assert "Letras unidas a mano: C → A." in text
+    assert pdf.count('<span class="corregido">corregido a mano</span>') == 2
+    assert '<p class="tr-corregidos">Letras unidas a mano: C → A.</p>' in page
+    assert page.count('class="tr-corregido"') == 2
+    # Sin una nota vacía cuando no hay letras unidas.
+    assert "Letras unidas" not in _body(renderer.html(audio_report(_corrected())))
 
 
 def _changed_after_analysis() -> AudioDetail:

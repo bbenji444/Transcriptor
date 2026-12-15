@@ -5,7 +5,8 @@ que lleva adentro, también los nombres de sus clases) nombran la IA, un
 proveedor, un modelo, el «motor», los tokens ni un costo en dinero. Se arma
 un reporte inventado con todo lo que puede salir: lo que dijo la IA (tema,
 valoración, papeles, temas para la fiscalía, una posible clave, un lugar),
-una palabra dudosa, un renglón corregido a mano, un renglón que cambió
+una palabra dudosa, un renglón corregido a mano, una letra unida a mano
+(«Letras unidas a mano: C → B»), un renglón que cambió
 después del análisis, el resumen de respaldo (el extractivo cuando la IA no
 respondió) y uno hecho por la IA; también el de una carpeta con un audio
 que falló, el de un audio sin habla y el de un análisis que no supo de qué
@@ -58,14 +59,17 @@ def renderer() -> ReportRenderer:
 
 
 def _everything() -> AudioDetail:
-    """El audio con IA, un renglón corregido después del análisis y el resumen de respaldo."""
+    """El audio con IA, un renglón corregido después del análisis y el resumen de respaldo.
+
+    El segundo renglón, además, era de una letra «C» que se unió a mano con B.
+    """
     found = with_insight()
     assert found.analysis is not None
     first, second = found.segments
     later = WHEN + timedelta(minutes=5)
     # El primero se corrigió antes del análisis; el segundo, después.
     before = ManualEdit(4, "Luis Gómez", WHEN, first.text, first.speaker)
-    after = ManualEdit(4, "Luis Gómez", later, second.text, second.speaker)
+    after = ManualEdit(4, "Luis Gómez", later, second.text, "C")
     corrected = replace(first, text="¿Ya llegó el pollo? Mañana me pagas la cuota.", edit=before)
     stale = replace(second, text="Sí, ya lo tenemos en la casa de seguridad.", edit=after)
     stale = replace(stale, changed_at=later)
@@ -112,7 +116,11 @@ def _reports() -> dict[str, ReportData]:
 # tema») son los que antes decían «El motor no encontró habla…», «La IA no
 # encontró nada…» y «La IA no pudo decir…» (revisión del 14/12/2026).
 _SHOWS: dict[str, tuple[str, ...]] = {
-    "respaldo": ("Tema de la conversación", "Resumen breve: las frases con más hallazgos."),
+    "respaldo": (
+        "Tema de la conversación",
+        "Resumen breve: las frases con más hallazgos.",
+        "Letras unidas a mano: C → B.",
+    ),
     "resumen de la IA": ("Tema de la conversación", "Revísalo contra el audio."),
     "carpeta": ("Tema de la conversación", "Resumen breve: las frases con más hallazgos."),
     "sin habla": ("No se encontró habla en este audio.",),

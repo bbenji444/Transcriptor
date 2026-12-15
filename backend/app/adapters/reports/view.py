@@ -34,6 +34,7 @@ from app.adapters.reports.labels import (
     edited_note,
     interest_text,
     language_name,
+    merged_note,
     mexico_datetime,
     percent_text,
     same_voice_text,
@@ -48,7 +49,7 @@ from app.adapters.reports.labels import (
 from app.domain.alignment import speaking_shares
 from app.domain.analysis import FindingView, InterestLabel, TopicResult
 from app.domain.audios import AudioDetail
-from app.domain.corrections import changed_after_analysis
+from app.domain.corrections import changed_after_analysis, merged_speakers
 from app.domain.dictionary import DEFAULT_TOPIC_COLOR
 from app.domain.insight import AiInsight, AiTopic, Confidence, Mention, SpeakerProfile
 from app.domain.reports import Piece, transcript_pieces
@@ -302,6 +303,8 @@ class AudioView:
         stale_note: «1 renglón cambió después del último análisis; …», o
             vacío si ninguno: sus hallazgos y sus citas no se
             marcan porque son del texto de antes.
+        merged_note: «Letras unidas a mano: C → A.», o vacío si no se unió
+            ninguna (ADR-0008); las letras no se vuelven a nombrar.
     """
 
     detail: AudioDetail
@@ -334,6 +337,7 @@ class AudioView:
     times: tuple[MentionView, ...] = ()
     edited_note: str = ""
     stale_note: str = ""
+    merged_note: str = ""
 
 
 # El fondo del medidor: la línea tenue de la pantalla y un gris claro en papel.
@@ -598,6 +602,7 @@ def audio_view(detail: AudioDetail) -> AudioView:
         speakers=speakers.views(),
         edited_note=edited_note(detail.edited_segments) if detail.edited_segments else "",
         stale_note=stale_note(len(stale)) if stale else "",
+        merged_note=merged_note(merged_speakers(detail.segments)),
     )
     return _with_insight(view, insight, speakers)
 

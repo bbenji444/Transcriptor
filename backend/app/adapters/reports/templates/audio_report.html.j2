@@ -101,6 +101,9 @@
   {% if view.edited_note %}
   <p class="nota-corregidos">{{ view.edited_note }}</p>
   {% endif %}
+  {% if view.merged_note %}
+  <p class="nota-corregidos">{{ view.merged_note }}</p>
+  {% endif %}
   {% if view.stale_note %}
   <p class="nota-corregidos">{{ view.stale_note }}</p>
   {% endif %}

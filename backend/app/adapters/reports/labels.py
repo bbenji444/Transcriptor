@@ -6,7 +6,7 @@ Las fechas van en hora de la Ciudad de México. Lo de la IA (F7): las
 categorías, los papeles, la confianza y el color de cada hablante, con los
 textos de ``INSIGHT_TEXTS`` y los colores de ``ui/insight.ts`` y
 ``ui/audios.ts``. La corrección a mano (F7, parte 2): la marca de cada
-renglón corregido y la nota del encabezado.
+renglón corregido y la nota del encabezado, con las letras unidas.
 
 Ningún texto dice cómo ni con qué se hizo algo (regla de Benji,
 11-12/12/2026): sin «IA», proveedor, modelo ni «motor»; eso queda en los
@@ -16,11 +16,13 @@ No hace: no decide qué va en el reporte ni lo dibuja.
 """
 
 import math
+from collections.abc import Sequence
 from datetime import datetime
 
 from app.application.clock import MEXICO_CITY
 from app.domain.analysis import InterestLabel
 from app.domain.audios import AudioStatus
+from app.domain.corrections import MergedSpeaker
 from app.domain.insight import Confidence, CrimeCategory, SpeakerProfile, SpeakerRole
 
 _SECONDS_PER_MINUTE = 60
@@ -303,6 +305,33 @@ def edited_note(count: int) -> str:
     """
     lines = count_text(count, "renglón corregido", "renglones corregidos")
     return f"{lines} a mano; el texto original se conserva en el sistema."
+
+
+def merged_note(merged: Sequence[MergedSpeaker]) -> str:
+    """La nota del encabezado de un audio con letras unidas a mano (ADR-0008).
+
+    No dice cómo se unieron (regla de Benji, 11-12/12/2026), solo qué letra
+    pasó a cuál; cada renglón unido ya lleva su marca de «corregido a mano».
+
+    Args:
+        merged: Las letras de la máquina que ya no hablan, con las letras a
+            las que pasaron sus renglones (``merged_speakers`` del dominio).
+
+    Returns:
+        «Letras unidas a mano: C → A.», «…: C → A; D → B.» o, si una letra
+        quedó repartida, «…: C → A y B.»; vacío si no hay ninguna.
+    """
+    if not merged:
+        return ""
+    parts = "; ".join(f"{item.letter} → {_joined(item.into)}" for item in merged)
+    return f"Letras unidas a mano: {parts}."
+
+
+def _joined(letters: Sequence[str]) -> str:
+    """«A», «A y B», «A, B y D»."""
+    if len(letters) == 1:
+        return letters[0]
+    return f"{', '.join(letters[:-1])} y {letters[-1]}"
 
 
 def stale_note(count: int) -> str:
