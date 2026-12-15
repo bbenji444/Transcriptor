@@ -62,6 +62,7 @@ from app.application.use_cases.audit_trail import ReadAuditTrail
 from app.application.use_cases.cases import ManageCases
 from app.application.use_cases.changes import ChangeHub
 from app.application.use_cases.check_health import CheckSystemHealth
+from app.application.use_cases.corrections import CorrectTranscript
 from app.application.use_cases.credits import ManageCredits
 from app.application.use_cases.dictionary import ManageDictionary
 from app.application.use_cases.login import PasswordLogin
@@ -170,6 +171,8 @@ def _wire_audios(
         ),
         clock=_utc_now,
     )
+    # La corrección a mano de la transcripción (F7, parte 2).
+    app.state.corrections = CorrectTranscript(PostgresAudioStore(engine), changes)
     app.state.cases = ManageCases(PostgresCases(engine), changes)
     app.state.dictionary = ManageDictionary(PostgresDictionary(engine), changes)
     app.state.reports = GenerateReports(

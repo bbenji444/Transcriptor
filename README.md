@@ -70,6 +70,10 @@ Con `TRANSCRIBER=openai` el texto sale separado por hablante y con `SUMMARIZER=o
 
 En un audio ya transcrito o en una carpeta, «Generar reporte» baja el PDF o el HTML (ADR-0006). Se arman al pedirlos (WeasyPrint para el PDF) y no se guardan; las plantillas están en `backend/app/adapters/reports/`.
 
+## Corregir a mano (F7)
+
+En un audio listo, la dueña o un superusuario corrige ahí mismo el texto o el hablante de un renglón con el lápiz (Ctrl+Enter guarda, Esc cancela). Lo que escribió la máquina se conserva: el renglón lleva «Corregido a mano» con quién y cuándo, «Ver original» lo muestra y «Restaurar original» lo regresa. Al guardar se rehace el análisis sin cobrar créditos, y cada corrección queda en la bitácora sin el texto. Si alguien más cambió el renglón mientras tanto, la pantalla lo avisa en vez de pisarlo. «Volver a transcribir» borra las correcciones y lo avisa antes. Las reglas están en el [ADR-0008](docs/adr/0008-correccion-manual-de-la-transcripcion.md).
+
 ## Prueba de motores (F2)
 
 ```

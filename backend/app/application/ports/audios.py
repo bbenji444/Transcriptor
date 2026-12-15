@@ -1,7 +1,8 @@
 """Puertos de los audios: dónde se guardan sus datos, su archivo y cómo se mide (F3).
 
 - ``AudioStore``: la base (audios y su transcripción), con la bitácora en la
-  misma transacción. La seguridad por filas decide qué ve cada quien.
+  misma transacción. La seguridad por filas decide qué ve cada quien. Desde
+  la F7 también corrige y restaura renglones (``SegmentChange``).
 - ``AudioJobs``: lo que usa el trabajador para tomar audios de la cola y
   dejar el resultado (la transcripción y, desde la F4, su análisis); corre
   como el sistema (ve todos).
@@ -66,6 +67,28 @@ class ExpiredFile:
 
     audio_id: int
     storage_key: str
+
+
+@dataclass(frozen=True, slots=True)
+class SegmentChange:
+    """Una corrección a mano de un renglón, ya revisada (F7, parte 2).
+
+    Attributes:
+        text: El texto nuevo, o ``None`` si no cambia. Cuando cambia se
+            borran las palabras dudosas (eran del texto de la máquina).
+        speaker: El hablante nuevo, o ``None`` si no cambia.
+        base_text: El texto que la persona tenía en pantalla al corregir.
+        base_speaker: El hablante que tenía en pantalla. Si el texto o el
+            hablante de la base ya son otros, no se escribe (choque
+            optimista): así un cambio de hablante tampoco pisa otro.
+        editor_id: Quién corrige.
+    """
+
+    text: str | None
+    speaker: str | None
+    base_text: str
+    base_speaker: str
+    editor_id: int
 
 
 class AudioStore(Protocol):
@@ -142,6 +165,44 @@ class AudioStore(Protocol):
         """
         ...
 
+    async def edit_segment(
+        self, audio_id: int, position: int, change: SegmentChange, audit: AuditEntry
+    ) -> Segment | None:
+        """Corrige un renglón y pide volver a analizar el audio, en una transacción (F7).
+
+        La primera corrección copia el texto y el hablante de la máquina a su
+        original; las siguientes no lo tocan. Recuenta los hablantes del audio.
+
+        Args:
+            audio_id: El audio.
+            position: El renglón (desde 0, el mismo número de los hallazgos).
+            change: Lo que queda y el texto que se tenía en pantalla.
+            audit: El registro de la bitácora (sin el texto).
+
+        Returns:
+            El renglón corregido, o ``None`` si no se escribió nada: el audio
+            ya no está listo, la persona no puede cambiarlo, el renglón no
+            existe o su texto ya no es ``change.base_text``.
+        """
+        ...
+
+    async def restore_segment(
+        self, audio_id: int, position: int, audit: AuditEntry
+    ) -> Segment | None:
+        """Regresa un renglón corregido a lo de la máquina y pide volver a analizar (F7).
+
+        Args:
+            audio_id: El audio.
+            position: El renglón.
+            audit: El registro de la bitácora.
+
+        Returns:
+            El renglón restaurado, o ``None`` si no se escribió nada (el audio
+            ya no está listo, no se puede cambiar o el renglón no estaba
+            corregido).
+        """
+        ...
+
 
 class AudioJobs(Protocol):
     """La cola de audios, para el trabajador."""
@@ -173,8 +234,17 @@ class AudioJobs(Protocol):
         """
         ...
 
-    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> None:
-        """Guarda el análisis (reemplaza el de antes) y deja el audio listo."""
+    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> bool:
+        """Guarda el análisis (reemplaza el de antes) y deja el audio listo.
+
+        Un «volver a analizar» que se pidió otra vez mientras el trabajador
+        analizaba (por ejemplo, alguien corrigió un renglón, F7) hace viejo
+        este análisis: no se guarda y el pendiente lo rehace con el texto
+        de ahora.
+
+        Returns:
+            ``True`` si se guardó; ``False`` si se descartó por viejo.
+        """
         ...
 
     async def skip_analysis(self, audio_id: int) -> None:

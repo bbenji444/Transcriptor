@@ -1,9 +1,11 @@
 /**
  * «¿Volver a transcribir?» (F7, ADR-0007): antes de mandar otra vez el audio
  * al motor de hoy se dice con qué proveedor (sin el modelo, que va en
- * «Datos»), si separa hablantes y que se vuelve a analizar, y cuánto cuesta: a la dueña, como un audio nuevo (se
- * cobra al terminar; si falla, no se cobra y se queda la transcripción de
- * ahora); a un superusuario en un audio ajeno, nada.
+ * «Datos»), si separa hablantes y que se vuelve a analizar, y cuánto
+ * cuesta: a la dueña, como un audio nuevo (se cobra al terminar; si falla,
+ * no se cobra y se queda la transcripción de ahora); a un superusuario en
+ * un audio ajeno, nada. F7, parte 2: si hay renglones corregidos a mano,
+ * avisa que se perderán.
  *
  * La abre `AudioView`, que manda la petición (`onConfirm`) y muestra sus
  * errores junto a los de las demás acciones. No hace: no decide quién puede
@@ -13,6 +15,7 @@ import { engineProvider } from '../../ui/audios';
 import { AUDIO_TEXTS } from '../../ui/texts';
 import { Modal } from '../Deliveries/Modal';
 import { HudButton } from '../ui/HudButton';
+import { Icon } from '../ui/Icon';
 
 interface RetranscribeDialogProps {
   /** El motor que transcribe hoy (`AudioLimits.engine`), o vacío si no se sabe. */
@@ -23,6 +26,11 @@ interface RetranscribeDialogProps {
   cost: number;
   /** Un superusuario en un audio ajeno: no se le cobra a nadie. */
   free: boolean;
+  /**
+   * Cuántos renglones se corrigieron a mano (F7, parte 2): los renglones
+   * nuevos los reemplazan, así que se avisa antes.
+   */
+  editedSegments?: number;
   /** Mientras se manda la petición. */
   pending: boolean;
   onConfirm: () => void;
@@ -34,6 +42,7 @@ export function RetranscribeDialog({
   separatesSpeakers,
   cost,
   free,
+  editedSegments = 0,
   pending,
   onConfirm,
   onClose,
@@ -52,6 +61,12 @@ export function RetranscribeDialog({
       <p className="tr-campo-nota">
         {free ? AUDIO_TEXTS.retranscribeFree : AUDIO_TEXTS.retranscribeCost(cost)}
       </p>
+      {editedSegments > 0 && (
+        <p className="tr-aviso-correcciones" role="note">
+          <Icon name="warning" />
+          <span>{AUDIO_TEXTS.retranscribeLosesEdits(editedSegments)}</span>
+        </p>
+      )}
       <div className="flex justify-end gap-2">
         <HudButton variant="ghost" size="sm" onClick={onClose}>
           {AUDIO_TEXTS.retranscribeCancel}

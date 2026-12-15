@@ -6,13 +6,13 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { Segment, SpeakerProfile } from '../../services/audios';
+import { NOT_EDITED, type Segment, type SpeakerProfile } from '../../services/audios';
 import { SpeakerLegend } from './SpeakerLegend';
 
 const SEGMENTS: Segment[] = [
-  { speaker: 'A', start: 0, end: 6, text: 'Bueno, ¿qué pasó?', doubts: [] },
-  { speaker: 'B', start: 6, end: 8, text: 'Ya está.', doubts: [] },
-  { speaker: 'A', start: 8, end: 10, text: 'El jueves.', doubts: [] },
+  { speaker: 'A', start: 0, end: 6, text: 'Bueno, ¿qué pasó?', doubts: [], ...NOT_EDITED },
+  { speaker: 'B', start: 6, end: 8, text: 'Ya está.', doubts: [], ...NOT_EDITED },
+  { speaker: 'A', start: 8, end: 10, text: 'El jueves.', doubts: [], ...NOT_EDITED },
 ];
 
 const CALLER: SpeakerProfile = {
@@ -112,6 +112,7 @@ describe('SpeakerLegend', () => {
         end: 12,
         text: 'Va.',
         doubts: [{ start: 0, end: 2, probability: 0.3 }],
+        ...NOT_EDITED,
       },
     ];
     render(<SpeakerLegend segments={withDoubt} profiles={new Map()} />);

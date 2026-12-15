@@ -5,12 +5,12 @@ a mano lo que en la base hace la seguridad por filas: cada quien ve lo suyo,
 lo de carpetas compartidas con él y el superusuario, todo (``viewer``).
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 
 from app.application.audit import AuditEntry
-from app.application.ports.audios import AudioFile, AudioFilter, ExpiredFile
+from app.application.ports.audios import AudioFile, AudioFilter, ExpiredFile, SegmentChange
 from app.domain.analysis import AudioAnalysis
 from app.domain.audios import (
     ACTIVE_STATUSES,
@@ -24,7 +24,7 @@ from app.domain.audios import (
     UnsupportedAudioError,
 )
 from app.domain.cases import Case, CaseDraft, CaseStatus, Person
-from app.domain.transcription import Segment, Transcript
+from app.domain.transcription import ManualEdit, Segment, Transcript
 
 WHEN = datetime(2026, 12, 9, 18, 0, tzinfo=UTC)
 
@@ -59,6 +59,9 @@ class FakeAudios:
         # Volver a transcribir pendiente (F7): audio → si se cobra.
         self.redo: dict[int, bool] = {}
         self.fail_advance = False
+        # Lo que pasa justo antes de escribir una corrección (F7): otra persona
+        # que cambia el renglón o el audio entre la lectura y la escritura.
+        self.before_write: Callable[[], None] | None = None
 
     # --- AudioStore ------------------------------------------------------------------
 
@@ -213,6 +216,75 @@ class FakeAudios:
         self.audits.append((audio_id, audit))
         return self.audios[audio_id]
 
+    def _writable_segment(self, audio_id: int, position: int) -> Segment | None:
+        """El renglón si la base dejaría cambiarlo (dueña o superusuario, audio listo)."""
+        if self.before_write is not None:
+            self.before_write()
+        audio = self.audios.get(audio_id)
+        if (
+            audio is None
+            or not (audio.user_id == self.viewer or self.viewer in self.superusers)
+            or audio.status != AudioStatus.DONE
+            or audio.redo_pending
+        ):
+            return None
+        segments = self.segments.get(audio_id, ())
+        return segments[position] if 0 <= position < len(segments) else None
+
+    def _put_segment(self, audio_id: int, position: int, segment: Segment) -> None:
+        segments = list(self.segments[audio_id])
+        segments[position] = segment
+        self.segments[audio_id] = tuple(segments)
+        self.audios[audio_id] = replace(
+            self.audios[audio_id],
+            analysis_requested=True,
+            speakers=len({s.speaker for s in segments}),
+        )
+
+    async def edit_segment(
+        self, audio_id: int, position: int, change: SegmentChange, audit: AuditEntry
+    ) -> Segment | None:
+        old = self._writable_segment(audio_id, position)
+        if old is None or (old.text, old.speaker) != (change.base_text, change.base_speaker):
+            return None
+        first = old.edit or ManualEdit(0, "", WHEN, old.text, old.speaker)
+        edited = replace(
+            old,
+            text=old.text if change.text is None else change.text,
+            speaker=old.speaker if change.speaker is None else change.speaker,
+            doubts=old.doubts if change.text is None else (),
+            changed_at=WHEN,
+            edit=ManualEdit(
+                change.editor_id,
+                f"Persona {change.editor_id}",
+                WHEN,
+                first.original_text,
+                first.original_speaker,
+            ),
+        )
+        self._put_segment(audio_id, position, edited)
+        self.audits.append((audio_id, audit))
+        return edited
+
+    async def restore_segment(
+        self, audio_id: int, position: int, audit: AuditEntry
+    ) -> Segment | None:
+        old = self._writable_segment(audio_id, position)
+        if old is None or old.edit is None:
+            return None
+        same_text = old.edit.original_text == old.text
+        restored = replace(
+            old,
+            text=old.edit.original_text,
+            speaker=old.edit.original_speaker,
+            doubts=old.doubts if same_text else (),
+            edit=None,
+            changed_at=WHEN,
+        )
+        self._put_segment(audio_id, position, restored)
+        self.audits.append((audio_id, audit))
+        return restored
+
     # --- AudioJobs -------------------------------------------------------------------
 
     async def claim(self, now: datetime) -> AudioJob | None:
@@ -287,12 +359,15 @@ class FakeAudios:
         )
         self.retry_at[audio_id] = retry_at
 
-    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> None:
+    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> bool:
         if self.fail_save_analysis:
             msg = "la base no respondió"
             raise RuntimeError(msg)
-        self.analyses[audio_id] = analysis
         audio = self.audios[audio_id]
+        if audio.status == AudioStatus.DONE and audio.analysis_requested:
+            # Lo volvieron a pedir a medias: este análisis ya es viejo.
+            return False
+        self.analyses[audio_id] = analysis
         self.audios[audio_id] = replace(
             audio,
             status=AudioStatus.DONE if audio.status == AudioStatus.ANALYZING else audio.status,
@@ -303,6 +378,7 @@ class FakeAudios:
             subject=analysis.insight.subject.title if analysis.insight else "",
             category=str(analysis.insight.category) if analysis.insight else None,
         )
+        return True
 
     async def skip_analysis(self, audio_id: int) -> None:
         audio = self.audios[audio_id]

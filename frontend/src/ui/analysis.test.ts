@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import type { Audio, Doubt, Finding, Segment } from '../services/audios';
+import { type Audio, type Doubt, type Finding, NOT_EDITED, type Segment } from '../services/audios';
 import {
   beadStyle,
   findingsBySegment,
@@ -157,7 +157,7 @@ describe('hallazgos', () => {
 
   it('lo que se dijo sale del texto; si no cuadra, la palabra del diccionario', () => {
     const segments: Segment[] = [
-      { speaker: 'A', start: 0, end: 2, text: 'Ya llegó del pollo.', doubts: [] },
+      { speaker: 'A', start: 0, end: 2, text: 'Ya llegó del pollo.', doubts: [], ...NOT_EDITED },
     ];
     expect(spokenText(segments, finding(9, 18))).toBe('del pollo');
     expect(spokenText(segments, finding(40, 50))).toBe('el pollo');

@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import type { AudioLimits, Segment } from '../services/audios';
+import { type AudioLimits, NOT_EDITED, type Segment } from '../services/audios';
 import {
   ago,
   checkAudioFile,
@@ -47,9 +47,9 @@ const LIMITS: AudioLimits = {
 const MB = 1024 * 1024;
 
 const SEGMENTS: Segment[] = [
-  { speaker: 'A', start: 0, end: 2, text: 'Bueno.', doubts: [] },
-  { speaker: 'B', start: 2.5, end: 6, text: '¿Ya está?', doubts: [] },
-  { speaker: 'A', start: 20, end: 25, text: 'El jueves.', doubts: [] },
+  { speaker: 'A', start: 0, end: 2, text: 'Bueno.', doubts: [], ...NOT_EDITED },
+  { speaker: 'B', start: 2.5, end: 6, text: '¿Ya está?', doubts: [], ...NOT_EDITED },
+  { speaker: 'A', start: 20, end: 25, text: 'El jueves.', doubts: [], ...NOT_EDITED },
 ];
 
 describe('nombres de archivo', () => {
@@ -204,7 +204,7 @@ describe('cola', () => {
 
 /** Un renglón de prueba (sin dudas). */
 function said(speaker: string, start: number, end: number): Segment {
-  return { speaker, start, end, text: '…', doubts: [] };
+  return { speaker, start, end, text: '…', doubts: [], ...NOT_EDITED };
 }
 
 describe('hablantes (F7)', () => {

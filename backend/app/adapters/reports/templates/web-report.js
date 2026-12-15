@@ -4,7 +4,10 @@
  *
  * En cada audio:
  * - «Buscar en el texto» deja solo los renglones que dicen lo que se
- *   escribe (sin acentos ni mayúsculas) y lo marca;
+ *   escribe (sin acentos ni mayúsculas) y lo marca. Se compara solo lo
+ *   dicho (el <p>), lo mismo que se marca: ni la hora ni el hablante, ni
+ *   quién corrigió el renglón (F7, parte 2), que va escondido a la vista
+ *   para el lector de pantalla;
  * - los botones de cada tema prenden o apagan sus palabras resaltadas;
  * - tocar un hallazgo (desde la F7 también un tema de la IA, una posible
  *   clave o un lugar u hora mencionados) lleva a su renglón y lo ilumina
@@ -75,7 +78,8 @@
     var shown = 0;
     clearHits(audio);
     lines.forEach(function (line) {
-      var match = !wanted || fold(line.textContent).indexOf(wanted) >= 0;
+      var said = line.querySelector("p");
+      var match = !wanted || (said !== null && fold(said.textContent).indexOf(wanted) >= 0);
       line.hidden = !match;
       if (match) {
         shown += 1;

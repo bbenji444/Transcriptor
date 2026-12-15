@@ -18,11 +18,16 @@ cuentas que no dependen de ningún motor:
 ``Doubt`` marca una palabra que el motor escribió con poca seguridad (F7):
 se subraya en pantalla para revisarla en el audio, nunca se corrige sola.
 
+``ManualEdit`` dice que una persona corrigió el renglón a mano (F7, parte 2):
+quién, cuándo y lo que había escrito la máquina (las reglas de la corrección
+están en ``domain/corrections.py``).
+
 No hace: no llama a ningún motor ni lee archivos.
 """
 
 import unicodedata
 from dataclasses import dataclass
+from datetime import datetime
 
 from app.domain.errors import DomainError, ServiceUnavailableError
 
@@ -61,6 +66,25 @@ class Doubt:
 
 
 @dataclass(frozen=True, slots=True)
+class ManualEdit:
+    """La corrección a mano de un renglón (F7, parte 2; ADR-0008).
+
+    Attributes:
+        editor_id: Quién hizo la última corrección.
+        editor_name: Su nombre para mostrar (vacío si no se pidió).
+        edited_at: Cuándo (UTC).
+        original_text: Lo que escribió la máquina antes de la primera corrección.
+        original_speaker: El hablante que puso la máquina.
+    """
+
+    editor_id: int
+    editor_name: str
+    edited_at: datetime
+    original_text: str
+    original_speaker: str
+
+
+@dataclass(frozen=True, slots=True)
 class Segment:
     """Un tramo del audio dicho por una persona.
 
@@ -68,9 +92,14 @@ class Segment:
         speaker: Letra del hablante («A», «B»…), en el orden en que aparece.
         start: Segundo en que empieza.
         end: Segundo en que termina.
-        text: Lo que dijo, tal como lo escribió el motor.
+        text: Lo que dijo: lo que escribió el motor o, si una persona lo
+            corrigió, lo corregido (siempre lo vigente).
         doubts: Las palabras de ``text`` que el motor escribió con poca
-            seguridad (F7); vacío si el motor no lo dice.
+            seguridad (F7); vacío si el motor no lo dice o si se corrigió.
+        edit: La corrección a mano, si la hubo (F7, parte 2).
+        changed_at: La última vez que una persona cambió su texto o su
+            hablante (al corregir o al restaurar); ``None`` si nunca. Si es
+            posterior al análisis, sus hallazgos son de un texto que ya no está.
     """
 
     speaker: str
@@ -78,6 +107,8 @@ class Segment:
     end: float
     text: str
     doubts: tuple[Doubt, ...] = ()
+    edit: ManualEdit | None = None
+    changed_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

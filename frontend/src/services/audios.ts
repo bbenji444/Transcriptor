@@ -29,7 +29,20 @@
  * - `POST   audios/{id}/retranscribe` → el audio (202): volver a
  *   transcribirlo con el motor de hoy (F7; la dueña o un superusuario, y
  *   solo si está listo y tiene su archivo; si no, 403 o 409);
- * - `DELETE audios/{id}` → 204.
+ * - `DELETE audios/{id}` → 204;
+ * - `PATCH  audios/{id}/segments/{position}` `{text?, speaker?, baseText, baseSpeaker}` →
+ *   el renglón corregido a mano (F7, parte 2; `position` desde 0). Errores:
+ *   403 `audio_forbidden`, 404 `audio_not_found` o `segment_not_found`, 409
+ *   `audio_busy` o `segment_changed` (con `details.current_text` y
+ *   `details.current_speaker`: lo que dice ahora), 422 si el texto o el
+ *   hablante no sirven;
+ * - `POST   audios/{id}/segments/{position}/restore` → el renglón con lo que
+ *   escribió la máquina (mismas respuestas).
+ *
+ * F7, parte 2: cada renglón del detalle dice si se corrigió a mano (`edited`,
+ * `editedBy`, `editedAt`, `originalText`, `originalSpeaker`) y el audio del
+ * detalle trae `editedSegments` y `canEdit` (van en `AudioDetail`: la lista
+ * no los trae).
  *
  * F7: el detalle trae `audio.subject`, `audio.category`, `audio.redoPending`,
  * las palabras dudosas de cada renglón (`segments[].doubts`) y lo que dijo
@@ -45,7 +58,7 @@
  * qué se muestra.
  */
 import { apiUrl } from '../config/api';
-import { badFormat, requestJson, sendFile } from './http';
+import { ApiError, badFormat, requestJson, sendFile } from './http';
 
 /**
  * En qué va un audio: en cola, transcribiendo, separando hablantes (F7: el
@@ -304,7 +317,38 @@ export interface Segment {
   text: string;
   /** Las palabras dudosas de este renglón (F7); vacío si el motor no las da. */
   doubts: Doubt[];
+  /**
+   * Si una persona lo corrigió a mano (F7, parte 2). `text` y `speaker` son
+   * siempre lo vigente; lo que escribió la máquina va en `originalText` y
+   * `originalSpeaker` (los dos `null` si no se corrigió).
+   */
+  edited: boolean;
+  /** El nombre de quien lo corrigió la última vez, o `null`. */
+  editedBy: string | null;
+  /** Cuándo (ISO 8601), o `null`. */
+  editedAt: string | null;
+  originalText: string | null;
+  originalSpeaker: string | null;
+  /**
+   * La última vez que una persona cambió su texto o su hablante (ISO 8601),
+   * también al restaurar; `null` si nunca. Si es posterior al análisis, sus
+   * hallazgos son del texto de antes y no se resaltan.
+   */
+  changedAt: string | null;
 }
+
+/** Lo de la corrección a mano de un renglón que nunca se corrigió ni cambió. */
+export const NOT_EDITED = {
+  edited: false,
+  editedBy: null,
+  editedAt: null,
+  originalText: null,
+  originalSpeaker: null,
+  changedAt: null,
+} as const satisfies Pick<
+  Segment,
+  'edited' | 'editedBy' | 'editedAt' | 'originalText' | 'originalSpeaker' | 'changedAt'
+>;
 
 /** Un audio con su transcripción y su análisis. */
 export interface AudioDetail {
@@ -312,6 +356,36 @@ export interface AudioDetail {
   segments: Segment[];
   /** `null` mientras no se analiza (en la cola, falló, o es de antes de la F4). */
   analysis: AudioAnalysis | null;
+  /** Cuántos renglones se corrigieron a mano (se pierden al volver a transcribir). */
+  editedSegments: number;
+  /**
+   * Si quien lo ve puede corregirlo ahora: es su dueña o un superusuario y
+   * el audio está listo (sin «Volver a transcribir» pendiente).
+   */
+  canEdit: boolean;
+}
+
+/** Lo que se corrige de un renglón; lo que no venga se queda igual. */
+export interface SegmentEditInput {
+  text?: string;
+  /** La letra del hablante: uno del audio o la siguiente libre. */
+  speaker?: string;
+  /**
+   * El texto y el hablante que la persona tenía en pantalla al empezar: si
+   * cualquiera de los dos ya es otro, el servidor responde `segment_changed`
+   * (choque optimista; así un cambio de hablante tampoco pisa otro).
+   */
+  baseText: string;
+  baseSpeaker: string;
+}
+
+/** Un renglón después de corregirlo o restaurarlo. */
+export interface CorrectedSegment {
+  /** Su número, desde 0. */
+  position: number;
+  segment: Segment;
+  /** Si el análisis quedó pedido para rehacerse con el texto nuevo. */
+  analysisPending: boolean;
 }
 
 /** Lo que responde «Volver a analizar» todos. */
@@ -671,7 +745,40 @@ export function parseSegment(body: unknown): Segment {
   if (typeof speaker !== 'string' || typeof text !== 'string') throw badFormat();
   if (!isSeconds(start) || !isSeconds(end)) throw badFormat();
   // Un servidor de antes de la F7 no manda `doubts`: queda vacío.
-  return { speaker, start, end, text, doubts: tolerantList(body.doubts, parseDoubt) };
+  const doubts = tolerantList(body.doubts, parseDoubt);
+  // Ni la corrección a mano (F7, parte 2): queda como no corregido.
+  const changedAt = typeof body.changedAt === 'string' ? body.changedAt : null;
+  if (body.edited !== true) {
+    return { speaker, start, end, text, doubts, ...NOT_EDITED, changedAt };
+  }
+  const { editedAt } = body;
+  return {
+    speaker,
+    start,
+    end,
+    text,
+    doubts,
+    changedAt,
+    edited: true,
+    editedBy: textOr(body.editedBy) || null,
+    editedAt: typeof editedAt === 'string' ? editedAt : null,
+    originalText: typeof body.originalText === 'string' ? body.originalText : null,
+    originalSpeaker: typeof body.originalSpeaker === 'string' ? body.originalSpeaker : null,
+  };
+}
+
+/**
+ * Revisa la forma de un renglón corregido o restaurado (F7, parte 2).
+ *
+ * @throws {ApiError} `bad_format` si falta algo.
+ */
+export function parseCorrectedSegment(body: unknown): CorrectedSegment {
+  if (!isObject(body) || !isCount(body.position)) throw badFormat();
+  return {
+    position: body.position,
+    segment: parseSegment(body),
+    analysisPending: body.analysisPending === true,
+  };
 }
 
 /**
@@ -749,11 +856,70 @@ export async function listAudios(
 export async function getAudio(id: number, signal?: AbortSignal): Promise<AudioDetail> {
   const body = await requestJson(apiUrl(audioPath(id)), { signal });
   if (!isObject(body) || !Array.isArray(body.segments)) throw badFormat();
+  // Lo de la corrección a mano viene en el audio del detalle (F7, parte 2);
+  // un servidor de antes no lo manda: sin correcciones y sin lápiz.
+  const raw = isObject(body.audio) ? body.audio : {};
   return {
     audio: parseAudio(body.audio),
     segments: body.segments.map(parseSegment),
     analysis: parseAnalysis(body.analysis),
+    editedSegments: isCount(raw.editedSegments) ? raw.editedSegments : 0,
+    canEdit: raw.canEdit === true,
   };
+}
+
+function segmentPath(id: number, position: number, rest = ''): string {
+  return audioPath(id, `/segments/${encodeURIComponent(String(position))}${rest}`);
+}
+
+/**
+ * Corrige a mano el texto o el hablante de un renglón (F7, parte 2). Lo que
+ * escribió la máquina se conserva en el servidor y el análisis se rehace.
+ *
+ * @param id El audio.
+ * @param position El renglón (desde 0).
+ * @param input Lo que cambia y el texto y el hablante que había en pantalla
+ *   (`baseText`, `baseSpeaker`).
+ * @returns El renglón como quedó.
+ * @throws {ApiError} 409 `segment_changed` si alguien más lo cambió (en
+ *   `details.current_text` lo que dice ahora) o `audio_busy` si el audio no
+ *   está listo; 403 si no es tuyo; 404 si no existe; 422 si el texto o el
+ *   hablante no sirven.
+ */
+export async function editSegment(
+  id: number,
+  position: number,
+  input: SegmentEditInput,
+): Promise<CorrectedSegment> {
+  const body = await requestJson(apiUrl(segmentPath(id, position)), {
+    method: 'PATCH',
+    body: input,
+  });
+  return parseCorrectedSegment(body);
+}
+
+/**
+ * Regresa un renglón corregido a lo que escribió la máquina (F7, parte 2).
+ *
+ * @returns El renglón como quedó (igual, si no estaba corregido).
+ * @throws {ApiError} Las mismas que `editSegment`, salvo `segment_changed`.
+ */
+export async function restoreSegment(id: number, position: number): Promise<CorrectedSegment> {
+  const body = await requestJson(apiUrl(segmentPath(id, position, '/restore')), {
+    method: 'POST',
+  });
+  return parseCorrectedSegment(body);
+}
+
+/**
+ * Lo que dice ahora un renglón que alguien más cambió mientras se corregía
+ * (`segment_changed`), o `null` si el error es otro.
+ */
+export function changedSegment(error: unknown): { text: string; speaker: string | null } | null {
+  if (!(error instanceof ApiError) || error.code !== 'segment_changed') return null;
+  const { current_text: text, current_speaker: speaker } = error.details;
+  if (typeof text !== 'string') return null;
+  return { text, speaker: typeof speaker === 'string' ? speaker : null };
 }
 
 /**

@@ -10,12 +10,12 @@ from types import ModuleType
 
 import pytest
 
-from app.application.use_cases import access, login
+from app.application.use_cases import access, corrections, login
 from app.application.use_cases import credits as credit_book
 from app.domain.audit_trail import GROUP_PREFIXES, AuditGroup, AuditQuery
 
 # Los casos de uso con acciones ``ACTION_*`` (crecen por fase).
-_REGISTRAN = (credit_book,)
+_REGISTRAN = (credit_book, corrections)
 # Los que nombran sus acciones de otra forma (vienen así del monitor).
 _SUELTAS = (
     access.LOGIN_OK,

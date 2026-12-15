@@ -3,13 +3,23 @@
  * «Volver a transcribir» en el audio abierto (F7, accesibilidad): `Modal`
  * (copia del localizador) no devuelve el foco al cerrarse y el botón que la
  * abrió desaparece en cuanto se pide; el foco no se puede quedar en `<body>`.
+ * F7, parte 2: la ventana junta el aviso del motor de hoy y el de las
+ * correcciones a mano que se perderían; y lo del análisis de un renglón que
+ * cambió después de analizarse no se muestra en ningún lado (como en el
+ * reporte, ADR-0008 §6), con la misma nota que el reporte.
  * Los hooks de la API se simulan (sin servidor); el audio es inventado.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Audio } from '../../services/audios';
+import {
+  type Audio,
+  type AudioAnalysis,
+  type Finding,
+  NOT_EDITED,
+  type Segment,
+} from '../../services/audios';
 import { AudioView } from './AudioView';
 
 const AUDIO: Audio = {
@@ -43,20 +53,41 @@ const AUDIO: Audio = {
   redoPending: false,
 };
 
+/** El motor de hoy de fábrica (`audios/limits`). */
+const OPENAI = {
+  engine: 'openai/gpt-transcribe+gpt-4o-transcribe-diarize',
+  separatesSpeakers: true,
+};
+
 // Lo que devuelve la API simulada; «Volver a transcribir» lo cambia.
-const api = vi.hoisted(() => ({ audio: null as Audio | null }));
+const api = vi.hoisted(() => ({
+  audio: null as Audio | null,
+  limits: { engine: '', separatesSpeakers: null as boolean | null },
+  editedSegments: 0,
+  segments: [] as Segment[],
+  analysis: null as AudioAnalysis | null,
+}));
 
 vi.mock('../../hooks/useAudios', () => {
   const idle = () => ({ mutate: vi.fn(), isPending: false, error: null });
   return {
-    useAudio: () => ({ data: { audio: api.audio, segments: [], analysis: null }, error: null }),
-    useAudioLimits: () => ({
-      data: { engine: 'openai/gpt-transcribe+gpt-4o-transcribe-diarize', separatesSpeakers: true },
+    useAudio: () => ({
+      data: {
+        audio: api.audio,
+        segments: api.segments,
+        analysis: api.analysis,
+        editedSegments: api.editedSegments,
+        canEdit: true,
+      },
+      error: null,
     }),
+    useAudioLimits: () => ({ data: api.limits }),
     useRetryAudio: idle,
     useDeleteAudio: idle,
     useAnalyzeAudio: idle,
     useUpdateAudio: idle,
+    useEditSegment: idle,
+    useRestoreSegment: idle,
     useIsSuperuser: () => false,
     useRetranscribeAudio: () => ({
       // Como la API: el audio queda pidiendo transcribirse otra vez.
@@ -92,6 +123,10 @@ function openDialog() {
 
 beforeEach(() => {
   api.audio = AUDIO;
+  api.limits = OPENAI;
+  api.editedSegments = 0;
+  api.segments = [];
+  api.analysis = null;
 });
 
 afterEach(() => {
@@ -120,5 +155,135 @@ describe('AudioView: volver a transcribir', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(button);
+  });
+
+  it('con Whisper hoy y renglones corregidos, la ventana trae los dos avisos', () => {
+    api.limits = { engine: 'whisper/large-v3-turbo', separatesSpeakers: false };
+    api.editedSegments = 3;
+    renderView();
+    openDialog();
+    const dialog = screen.getByRole('dialog', { name: '¿Volver a transcribir?' });
+    expect(
+      within(dialog).getByText(
+        'Se transcribe otra vez con Whisper local, que no separa hablantes, y se vuelve a analizar.',
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).getByRole('note').textContent).toBe(
+      'Se perderán las 3 correcciones a mano de este audio.',
+    );
+  });
+});
+
+describe('AudioView: un renglón corregido después del análisis', () => {
+  const ANALYZED_AT = '2026-12-14T18:01:00Z';
+  /** El hallazgo «pollo» en las letras 12 a 17 de «Ya llegó el pollo, jefe». */
+  const POLLO: Finding = {
+    segment: 1,
+    start: 12,
+    end: 17,
+    seconds: 3,
+    term: 'pollo',
+    meaning: 'Cocaína',
+    topicId: 1,
+    topicName: 'Narcotráfico',
+    color: 'violet',
+  };
+  const MERCA: Finding = { ...POLLO, segment: 0, start: 4, end: 9, seconds: 0, term: 'merca' };
+
+  beforeEach(() => {
+    api.segments = [
+      { speaker: 'A', start: 0, end: 2, text: 'Hay merca.', doubts: [], ...NOT_EDITED },
+      {
+        speaker: 'B',
+        start: 3,
+        end: 6,
+        // Corregido (el rehecho del análisis falló): sus posiciones ya no cuadran.
+        text: 'Ya llegó, jefe',
+        doubts: [],
+        edited: true,
+        editedBy: 'Ana López',
+        editedAt: '2026-12-14T18:05:00Z',
+        originalText: 'Ya llegó el pollo, jefe',
+        originalSpeaker: 'B',
+        changedAt: '2026-12-14T18:05:00Z',
+      },
+    ];
+    api.analysis = {
+      level: 70,
+      label: 'high',
+      summary: 'Hablan de una entrega.',
+      summaryEngine: 'openai/gpt-6-luna',
+      topics: [
+        { topicId: 1, name: 'Narcotráfico', color: 'violet', hits: 2, distinct: 2, score: 70 },
+      ],
+      findings: [MERCA, POLLO],
+      analyzedAt: ANALYZED_AT,
+      insight: {
+        subject: { title: 'Entrega', description: 'Avisan que llegó algo.' },
+        category: 'drug_trafficking',
+        aiLevel: 'high',
+        aiLevelReason: 'Hablan en clave.',
+        speakers: [],
+        topics: [
+          {
+            category: 'drug_trafficking',
+            term: 'el pollo',
+            meaning: 'Cocaína',
+            confidence: 'high',
+            evidence: { segment: 1, seconds: 3, quote: 'Ya llegó el pollo' },
+          },
+        ],
+        codeSuggestions: [
+          {
+            category: 'drug_trafficking',
+            term: 'el pollo',
+            meaning: 'Cocaína',
+            confidence: 'medium',
+            evidence: { segment: 1, seconds: 3, quote: 'llegó el pollo, jefe' },
+          },
+        ],
+        places: [{ text: 'la bodega', segment: 1, seconds: 3 }],
+        times: [],
+        discarded: 0,
+      },
+    };
+  });
+
+  it('la lista de hallazgos no muestra lo de ese renglón ni corta su texto nuevo', () => {
+    renderView();
+    const list = screen.getByRole('list', { name: 'Hallazgos (toca uno para ir a ese momento)' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items).toHaveLength(1);
+    expect(items[0]?.textContent).toContain('merca');
+    // «Ya llegó, jefe» cortado en 12-17 daría «fe»: no se muestra como dicho.
+    expect(within(list).queryByText('fe')).toBeNull();
+    expect(screen.getByText('1 tema · 1 hallazgo')).toBeTruthy();
+  });
+
+  it('ni las citas de la IA, ni sus posibles claves, ni sus lugares', () => {
+    renderView();
+    expect(screen.queryByText('Ya llegó el pollo')).toBeNull();
+    expect(screen.queryByText('llegó el pollo, jefe')).toBeNull();
+    expect(screen.queryByRole('button', { name: /la bodega/ })).toBeNull();
+    // La banda del tema sigue: es de toda la llamada.
+    expect(screen.getByRole('region', { name: 'Entrega' })).toBeTruthy();
+  });
+
+  it('dice por qué, con la nota del reporte', () => {
+    renderView();
+    expect(
+      screen.getByText(
+        '1 renglón cambió después del último análisis; sus hallazgos y las citas de la IA no se marcan hasta que el análisis se rehaga.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('con el análisis hecho después de corregir, todo se muestra y no hay nota', () => {
+    if (api.analysis) api.analysis = { ...api.analysis, analyzedAt: '2026-12-14T18:10:00Z' };
+    renderView();
+    const list = screen.getByRole('list', { name: 'Hallazgos (toca uno para ir a ese momento)' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getByText('Ya llegó el pollo')).toBeTruthy();
+    expect(screen.queryByText(/cambió después del último análisis/)).toBeNull();
   });
 });

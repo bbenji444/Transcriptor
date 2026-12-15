@@ -22,7 +22,11 @@
  * (`CodeSuggestionsBlock`, con «Agregar al diccionario» a quien puede volver
  * a analizar); tocar uno lleva el audio a ese momento (`onJumpTo`). Lo de la
  * IA nunca cambia el nivel: es aparte. Mientras el audio se analiza (por
- * primera vez o de nuevo) se dice «Analizando…».
+ * primera vez o de nuevo) se dice «Analizando…». F7, parte 2: si se rehace
+ * por una corrección a mano, «Actualizando el análisis…» (`updating`); y si
+ * hay renglones que cambiaron después del análisis (`staleLines`), la nota
+ * del reporte: sus hallazgos y las citas de la IA no se muestran (`AudioView`
+ * ya los quitó del análisis que llega aquí).
  *
  * Lo usa `AudioView`. No hace: no pide nada al servidor ni mueve el
  * reproductor (avisa con `onJump` y `onJumpTo`).
@@ -136,6 +140,16 @@ interface AnalysisPanelProps {
   status: AudioStatus;
   /** Se está volviendo a analizar (pedido o en curso). */
   reanalyzing: boolean;
+  /**
+   * Se rehace porque alguien corrigió a mano un renglón (F7, parte 2): se
+   * dice «Actualizando el análisis…».
+   */
+  updating?: boolean;
+  /**
+   * Cuántos renglones cambiaron después del análisis (F7, parte 2): lo suyo
+   * ya no viene en `analysis` y se dice por qué, como en el reporte.
+   */
+  staleLines?: number;
   /** Si quien ve puede pedir «Volver a analizar» (la dueña o un superusuario). */
   canReanalyze: boolean;
   /** Mientras se manda la petición. */
@@ -153,6 +167,8 @@ export function AnalysisPanel({
   segments,
   status,
   reanalyzing,
+  updating = false,
+  staleLines = 0,
   canReanalyze,
   requesting,
   onReanalyze,
@@ -172,7 +188,7 @@ export function AnalysisPanel({
   const analyzingNote = (reanalyzing || status === 'analyzing') && (
     <p className="tr-analizando" role="status">
       <span aria-hidden="true" className="hud-radar tr-q-radar" />
-      <span>{ANALYSIS_TEXTS.analyzingNote}</span>
+      <span>{updating ? ANALYSIS_TEXTS.updatingNote : ANALYSIS_TEXTS.analyzingNote}</span>
     </p>
   );
 
@@ -222,6 +238,11 @@ export function AnalysisPanel({
             </p>
           </div>
         </div>
+        {staleLines > 0 && (
+          <p className="tr-summary-note tr-analisis-viejo">
+            {ANALYSIS_TEXTS.staleNote(staleLines)}
+          </p>
+        )}
       </div>
       {analysis.topics.length > 0 && (
         <div className="tr-side-block">

@@ -470,6 +470,52 @@ input {
   letter-spacing: 1px;
 }
 
+/* «Corregido a mano» (F7, parte 2): la etiqueta de la pantalla, ámbar mate,
+   rectangular (2 px, sin píldora); al pasar el ratón o con el foco dice
+   quién y cuándo. Parte en dos renglones para caber en la columna del tiempo. */
+.tr-corregido {
+  display: block;
+  width: fit-content;
+  margin-top: 6px;
+  padding: 2px 4px;
+  border: 1px solid color-mix(in srgb, var(--hud-amber) 55%, transparent);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--hud-amber) 8%, transparent);
+  color: var(--hud-amber);
+  font-family: var(--font-sans);
+  font-weight: 400;
+  /* D6: ningún rótulo baja de 10.5 px (en 0.58rem medía menos). */
+  font-size: max(0.6rem, 10.5px);
+  line-height: 1.25;
+  letter-spacing: 0.3px;
+  cursor: help;
+}
+
+.tr-corregido:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 2px;
+}
+
+/* Quién y cuándo, para el lector de pantalla (el title no siempre se lee). */
+.tr-corregido-por {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* La nota del encabezado: cuántos renglones se corrigieron. */
+.tr-corregidos {
+  margin: 10px 0 0;
+  padding-left: 8px;
+  border-left: 2px solid color-mix(in srgb, var(--hud-amber) 60%, transparent);
+  color: var(--hud-muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
 .tr-speaker {
   color: var(--hud-muted);
   font: 400 0.62rem/1 var(--font-display);
@@ -487,6 +533,12 @@ input {
   .tr-seg {
     grid-template-columns: 1fr;
     gap: 4px;
+  }
+
+  /* En una columna la etiqueta cabe junto al tiempo. */
+  .tr-corregido {
+    display: inline-block;
+    margin: 0 0 0 8px;
   }
 }
 

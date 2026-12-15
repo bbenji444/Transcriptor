@@ -15,7 +15,11 @@ from sqlalchemy import URL, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.adapters.persistence.access_scope import create_api_engine, create_worker_engine
+from app.adapters.persistence.access_scope import (
+    as_system,
+    create_api_engine,
+    create_worker_engine,
+)
 from app.core.config import Settings
 from app.core.logging import JsonFormatter
 
@@ -46,6 +50,23 @@ async def test_el_engine_no_repite_los_parametros(
     error = await _fail(build, settings)
 
     assert "[SQL parameters hidden due to hide_parameters=True]" in str(error)
+
+
+@ENGINES
+async def test_un_error_sin_la_fila_tampoco_trae_el_texto(
+    build: Callable[[URL], AsyncEngine], settings: Settings
+) -> None:
+    # Como un bloqueo o un corte al guardar una corrección: el mensaje de la
+    # base no repite la fila, así que solo hide_parameters esconde el texto.
+    engine = build(settings.database_url(test=True))
+    try:
+        with as_system(), pytest.raises(DBAPIError) as caught:
+            async with engine.begin() as conn:
+                await conn.execute(text("SELECT CAST(:x AS text), 1 / 0"), {"x": SECRET})
+    finally:
+        await engine.dispose()
+
+    assert SECRET not in str(caught.value)
 
 
 @ENGINES

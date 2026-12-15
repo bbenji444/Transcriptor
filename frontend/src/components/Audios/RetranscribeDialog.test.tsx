@@ -2,9 +2,10 @@
 /**
  * «¿Volver a transcribir?» (F7): a la dueña le dice cuánto cuesta; a un
  * superusuario en un audio ajeno, que no se cobra; confirmar manda la
- * petición y, mientras va, el botón se apaga.
+ * petición y, mientras va, el botón se apaga. F7, parte 2: si hay renglones
+ * corregidos a mano, avisa que se perderán.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { RetranscribeDialog } from './RetranscribeDialog';
@@ -15,11 +16,21 @@ afterEach(() => {
   cleanup();
 });
 
+interface DialogOptions {
+  pending?: boolean;
+  engine?: string;
+  separatesSpeakers?: boolean | null;
+  editedSegments?: number;
+}
+
 function renderDialog(
   free: boolean,
-  pending = false,
-  engine = ENGINE,
-  separatesSpeakers: boolean | null = true,
+  {
+    pending = false,
+    engine = ENGINE,
+    separatesSpeakers = true,
+    editedSegments,
+  }: DialogOptions = {},
 ) {
   const onConfirm = vi.fn();
   const onClose = vi.fn();
@@ -29,6 +40,7 @@ function renderDialog(
       separatesSpeakers={separatesSpeakers}
       cost={2}
       free={free}
+      editedSegments={editedSegments}
       pending={pending}
       onConfirm={onConfirm}
       onClose={onClose}
@@ -53,7 +65,7 @@ describe('RetranscribeDialog', () => {
   });
 
   it('con un motor que no separa hablantes no lo promete', () => {
-    renderDialog(false, false, 'whisper/large-v3-turbo', false);
+    renderDialog(false, { engine: 'whisper/large-v3-turbo', separatesSpeakers: false });
     expect(
       screen.getByText(
         'Se transcribe otra vez con Whisper local, que no separa hablantes, y se vuelve a analizar.',
@@ -63,7 +75,7 @@ describe('RetranscribeDialog', () => {
   });
 
   it('si no se sabe el motor tampoco promete hablantes', () => {
-    renderDialog(false, false, '', null);
+    renderDialog(false, { engine: '', separatesSpeakers: null });
     expect(
       screen.getByText('Se transcribe otra vez con el motor de hoy y se vuelve a analizar.'),
     ).toBeTruthy();
@@ -84,10 +96,46 @@ describe('RetranscribeDialog', () => {
   });
 
   it('mientras va la petición, el botón se apaga', () => {
-    const { onConfirm } = renderDialog(false, true);
+    const { onConfirm } = renderDialog(false, { pending: true });
     const button = screen.getByRole<HTMLButtonElement>('button', { name: '…' });
     expect(button.disabled).toBe(true);
     fireEvent.click(button);
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('si hay correcciones a mano, avisa cuántas se perderán', () => {
+    renderDialog(false, { editedSegments: 3 });
+    expect(screen.getByRole('note').textContent).toBe(
+      'Se perderán las 3 correcciones a mano de este audio.',
+    );
+    cleanup();
+    renderDialog(false, { editedSegments: 1 });
+    expect(screen.getByRole('note').textContent).toBe(
+      'Se perderá la corrección a mano de este audio (1 renglón).',
+    );
+    cleanup();
+    renderDialog(false, { editedSegments: 0 });
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('un motor sin hablantes y correcciones a mano: se ven los dos avisos', () => {
+    renderDialog(false, {
+      engine: 'whisper/large-v3-turbo',
+      separatesSpeakers: false,
+      editedSegments: 2,
+    });
+    const dialog = screen.getByRole('dialog', { name: '¿Volver a transcribir?' });
+    // El de la parte 1 (no promete hablantes) y su costo…
+    expect(
+      within(dialog).getByText(
+        'Se transcribe otra vez con Whisper local, que no separa hablantes, y se vuelve a analizar.',
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).getByText(/^Cuesta 2 créditos, como un audio nuevo/)).toBeTruthy();
+    // …y el de la corrección a mano, en la misma ventana, antes de los botones.
+    const note = within(dialog).getByRole('note');
+    expect(note.textContent).toBe('Se perderán las 2 correcciones a mano de este audio.');
+    const confirm = within(dialog).getByRole('button', { name: 'Volver a transcribir' });
+    expect(note.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

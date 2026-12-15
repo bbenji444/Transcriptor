@@ -17,6 +17,11 @@ Este módulo las llena:
   ponen nada: sin variables, las políticas los tratan como el sistema
   (corren en el servidor, no por HTTP).
 
+Los dos engines esconden los parámetros de las consultas en sus errores
+(``hide_parameters``) y ``app.core.logging`` escribe los errores de la base
+sin su mensaje: un error al guardar una transcripción, el análisis o una
+corrección no lleva el texto al log (CLAUDE.md §6.1).
+
 No hace: no decide quién es la persona (eso es de ``app.api.auth``) ni
 define las políticas (las migraciones).
 """

@@ -6,6 +6,8 @@
 - «Volver a analizar»: solo los transcritos, su dueña o el superusuario, y
   el trabajador los toma una vez;
 - lo que quedó «analizando» no se vuelve a transcribir: queda pedido;
+- un análisis que se volvió a pedir mientras se hacía no se guarda (F7: el
+  texto pudo cambiar con una corrección); el pendiente lo rehace;
 - si se borra el tema, el hallazgo se queda con su nombre y color copiados;
 - lo que dijo la IA (F7, migración 0004) se guarda y se lee, la lista trae su
   tema y su categoría, quien no ve el audio no lo ve y nadie más que el
@@ -262,6 +264,37 @@ async def test_lo_que_quedo_analizando_queda_pedido(
         1,
         False,
     )
+
+
+async def test_un_analisis_pedido_otra_vez_a_medias_no_se_guarda(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana = people[0]
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    topic_id = _topic(sync_engine, "Prueba anal vieja")
+    audio_id = await _done(engine, ana, 1)
+    await jobs.save_analysis(audio_id, _analysis(topic_id))
+    with as_user(ana):
+        await store.request_analysis(audio_id, _audit(ana, "audio.reanalysis_requested"))
+    taken = await jobs.claim_analysis()
+    # Mientras el trabajador analiza, alguien lo vuelve a pedir (F7: corrigió un renglón).
+    with as_user(ana):
+        await store.request_analysis(audio_id, _audit(ana, "audio.reanalysis_requested"))
+
+    stale = await jobs.save_analysis(audio_id, _analysis(topic_id, 39, "Viejo."))
+    again = await jobs.claim_analysis()
+    fresh = await jobs.save_analysis(audio_id, _analysis(topic_id, 12, "Nuevo."))
+    with as_user(ana):
+        detail = await store.get(audio_id)
+
+    assert taken is not None
+    assert again is not None
+    assert (taken.id, again.id) == (audio_id, audio_id)
+    assert (stale, fresh) == (False, True)
+    assert detail is not None
+    assert detail.analysis is not None
+    assert (detail.analysis.level, detail.analysis.summary) == (12, "Nuevo.")
+    assert detail.audio.analysis_requested is False
 
 
 async def test_un_tema_borrado_deja_su_nombre_en_el_hallazgo(

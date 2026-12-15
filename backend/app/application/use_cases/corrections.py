@@ -1,0 +1,265 @@
+"""Corregir a mano un renglón de la transcripción y restaurar el original (F7, parte 2).
+
+``CorrectTranscript.edit`` (``EditSegment`` del diseño), en este orden:
+
+1. el audio, si la persona lo ve (404 si no);
+2. que pueda corregirlo: la dueña o un superusuario (403 para quien lo ve
+   por una carpeta compartida, como «Volver a transcribir»);
+3. que el audio esté listo y sin «Volver a transcribir» pendiente (409
+   ``audio_busy``); un «Volver a analizar» pendiente no bloquea, así se
+   corrigen varios renglones seguidos;
+4. el renglón (404 ``segment_not_found``), el texto y el hablante (422);
+5. el choque optimista: si el texto o el hablante de la base ya no son los
+   que la persona tenía en pantalla (``base_text``, ``base_speaker``), 409
+   ``segment_changed`` con lo que dice ahora, para que dos analistas no se
+   pisen (tampoco con un cambio de hablante);
+6. si no cambió nada, se responde sin escribir ni anotar;
+7. si cambió, el repositorio guarda en una transacción: el original de la
+   máquina (solo la primera vez), quién y cuándo, borra las dudas si cambió
+   el texto, pide volver a analizar (el mecanismo de la F4: no se cobra) y
+   deja el registro en la bitácora.
+
+``CorrectTranscript.restore`` (``RestoreSegment``) regresa el renglón a lo de
+la máquina con las mismas reglas de quién y cuándo; si no estaba corregido,
+no hace nada.
+
+El análisis se rehace en el trabajador con el texto vigente: los hallazgos
+se recalculan y sus letras vuelven a cuadrar.
+
+Nunca va el texto en la bitácora ni en los logs: solo el nombre del audio,
+el número de renglón y qué se cambió (CLAUDE.md §6.1).
+
+No hace: no analiza ni habla HTTP.
+"""
+
+import logging
+from dataclasses import dataclass
+
+from app.application.audit import Actor, AuditEntry
+from app.application.ports.audios import AudioStore, SegmentChange
+from app.application.ports.changes import ChangePublisherPort
+from app.domain.access import AuthUser
+from app.domain.audios import Audio, AudioDetail, AudioForbiddenError, AudioNotFoundError
+from app.domain.changes import Change, ChangeKind
+from app.domain.corrections import (
+    AudioBusyError,
+    EmptySegmentEditError,
+    SegmentChangedError,
+    SegmentNotFoundError,
+    check_speaker,
+    clean_segment_text,
+    is_busy,
+    max_segment_chars,
+    may_correct,
+)
+from app.domain.errors import DomainError
+from app.domain.transcription import Segment
+
+logger = logging.getLogger(__name__)
+
+ACTION_SEGMENT_EDITED = "audio.segment_edited"
+ACTION_SEGMENT_RESTORED = "audio.segment_restored"
+FIELD_TEXT = "text"
+FIELD_SPEAKER = "speaker"
+_NOT_FOUND = "Ese audio no existe o no lo puedes ver."
+_NO_SEGMENT = "Ese renglón no existe en la transcripción."
+_NOT_YOURS = "Solo quien subió el audio o un superusuario corrige la transcripción."
+_BUSY = "El audio se está procesando o espera volver a transcribirse; se corrige cuando esté listo."
+_CHANGED = "Alguien más cambió este renglón mientras lo editabas."
+_EMPTY = "Manda el texto o el hablante del renglón."
+
+
+@dataclass(frozen=True, slots=True)
+class SegmentEdit:
+    """Lo que pide la persona al corregir un renglón.
+
+    Attributes:
+        text: El texto nuevo (``None``: no lo cambia).
+        speaker: El hablante nuevo (``None``: no lo cambia).
+        base_text: El texto que tenía en pantalla al empezar a corregir.
+        base_speaker: El hablante que tenía en pantalla.
+    """
+
+    text: str | None
+    speaker: str | None
+    base_text: str
+    base_speaker: str
+
+
+@dataclass(frozen=True, slots=True)
+class CorrectedSegment:
+    """El renglón como quedó.
+
+    Attributes:
+        position: Su número (desde 0).
+        segment: El renglón, con su corrección si la tiene.
+        analysis_pending: Si el análisis está pedido para rehacerse.
+    """
+
+    position: int
+    segment: Segment
+    analysis_pending: bool
+
+
+class CorrectTranscript:
+    """La corrección a mano de la transcripción.
+
+    Args:
+        store: Los audios en la base (con la seguridad por filas de quien pide).
+        changes: Dónde se dejan los avisos en vivo.
+    """
+
+    def __init__(self, store: AudioStore, changes: ChangePublisherPort) -> None:
+        self._store = store
+        self._changes = changes
+
+    async def edit(
+        self, user: AuthUser, audio_id: int, position: int, wanted: SegmentEdit, ip: str | None
+    ) -> CorrectedSegment:
+        """Corrige el texto o el hablante de un renglón.
+
+        Args:
+            user: Quién corrige.
+            audio_id: El audio.
+            position: El renglón (desde 0).
+            wanted: El texto y el hablante nuevos, y el texto que tenía en pantalla.
+            ip: IP de la petición (bitácora).
+
+        Returns:
+            El renglón como quedó (sin cambios, si no cambió nada).
+
+        Raises:
+            AudioNotFoundError: Si el audio no existe o no lo ve.
+            AudioForbiddenError: Si no es suyo y no es superusuario.
+            AudioBusyError: Si el audio no está listo o espera volver a transcribirse.
+            SegmentNotFoundError: Si el renglón no existe.
+            EmptySegmentEditError: Si no trae ni texto ni hablante.
+            InvalidSegmentTextError: Si el texto no sirve.
+            InvalidSpeakerError: Si el hablante no es de este audio.
+            SegmentChangedError: Si alguien más cambió el renglón.
+        """
+        if wanted.text is None and wanted.speaker is None:
+            raise EmptySegmentEditError(_EMPTY)
+        detail = await self._editable(user, audio_id)
+        current = _segment_at(detail, position)
+        machine_text = current.edit.original_text if current.edit else current.text
+        text = (
+            clean_segment_text(wanted.text, max_segment_chars(machine_text))
+            if wanted.text is not None
+            else current.text
+        )
+        speaker = (
+            check_speaker(wanted.speaker, detail.segments)
+            if wanted.speaker is not None
+            else current.speaker
+        )
+        if current.text != wanted.base_text or current.speaker != wanted.base_speaker:
+            raise _changed(current)
+        fields = [FIELD_TEXT] if text != current.text else []
+        if speaker != current.speaker:
+            fields.append(FIELD_SPEAKER)
+        if not fields:
+            return CorrectedSegment(position, current, detail.audio.analysis_requested)
+        audio = detail.audio
+        audit = AuditEntry(
+            Actor(user.username, ip),
+            ACTION_SEGMENT_EDITED,
+            {"name": audio.name, "position": position, "fields": fields},
+        )
+        # Lo que no cambia va en None: la base deja lo que tenga en ese momento.
+        change = SegmentChange(
+            text=text if FIELD_TEXT in fields else None,
+            speaker=speaker if FIELD_SPEAKER in fields else None,
+            base_text=wanted.base_text,
+            base_speaker=wanted.base_speaker,
+            editor_id=user.user_id,
+        )
+        saved = await self._store.edit_segment(audio_id, position, change, audit)
+        if saved is None:
+            raise await self._why_not_saved(user, audio_id, position)
+        logger.info(
+            "Renglón corregido a mano",
+            extra={"audio_id": audio_id, "position": position, "fields": fields},
+        )
+        await self._publish(audio)
+        return CorrectedSegment(position, saved, analysis_pending=True)
+
+    async def restore(
+        self, user: AuthUser, audio_id: int, position: int, ip: str | None
+    ) -> CorrectedSegment:
+        """Regresa un renglón corregido a lo que escribió la máquina.
+
+        Args:
+            user: Quién restaura.
+            audio_id: El audio.
+            position: El renglón (desde 0).
+            ip: IP de la petición (bitácora).
+
+        Returns:
+            El renglón como quedó (igual, si no estaba corregido).
+
+        Raises:
+            AudioNotFoundError: Si el audio no existe o no lo ve.
+            AudioForbiddenError: Si no es suyo y no es superusuario.
+            AudioBusyError: Si el audio no está listo o espera volver a transcribirse.
+            SegmentNotFoundError: Si el renglón no existe.
+        """
+        detail = await self._editable(user, audio_id)
+        current = _segment_at(detail, position)
+        if current.edit is None:
+            return CorrectedSegment(position, current, detail.audio.analysis_requested)
+        audio = detail.audio
+        audit = AuditEntry(
+            Actor(user.username, ip),
+            ACTION_SEGMENT_RESTORED,
+            {"name": audio.name, "position": position},
+        )
+        saved = await self._store.restore_segment(audio_id, position, audit)
+        if saved is None:
+            # Otra persona lo restauró o el audio dejó de estar listo a la vez.
+            fresh = await self._editable(user, audio_id)
+            now = _segment_at(fresh, position)
+            return CorrectedSegment(position, now, fresh.audio.analysis_requested)
+        logger.info("Renglón restaurado", extra={"audio_id": audio_id, "position": position})
+        await self._publish(audio)
+        return CorrectedSegment(position, saved, analysis_pending=True)
+
+    async def _editable(self, user: AuthUser, audio_id: int) -> AudioDetail:
+        """El audio si la persona lo ve, puede corregirlo y está listo."""
+        detail = await self._store.get(audio_id)
+        if detail is None:
+            raise AudioNotFoundError(_NOT_FOUND)
+        if not may_correct(detail.audio, user):
+            raise AudioForbiddenError(_NOT_YOURS)
+        if is_busy(detail.audio):
+            raise AudioBusyError(_BUSY)
+        return detail
+
+    async def _why_not_saved(self, user: AuthUser, audio_id: int, position: int) -> DomainError:
+        """Por qué la base no escribió: algo cambió entre la lectura y la escritura."""
+        try:
+            detail = await self._editable(user, audio_id)
+            current = _segment_at(detail, position)
+        except DomainError as error:
+            return error
+        return _changed(current)
+
+    async def _publish(self, audio: Audio) -> None:
+        # Quien tenga el audio abierto vuelve a pedirlo; el trabajador avisa al analizar.
+        await self._changes.publish(
+            Change(ChangeKind.AUDIO, audio.id, audio.user_id, str(audio.status))
+        )
+
+
+def _segment_at(detail: AudioDetail, position: int) -> Segment:
+    # Los renglones se guardan con position 0, 1, 2… en orden (repositorio).
+    if not 0 <= position < len(detail.segments):
+        raise SegmentNotFoundError(_NO_SEGMENT, {"position": position})
+    return detail.segments[position]
+
+
+def _changed(current: Segment) -> SegmentChangedError:
+    # Lo que dice ahora va en la respuesta (para la pantalla), nunca en el log.
+    return SegmentChangedError(
+        _CHANGED, {"current_text": current.text, "current_speaker": current.speaker}
+    )

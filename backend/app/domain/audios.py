@@ -349,6 +349,11 @@ class AudioDetail:
     segments: tuple[Segment, ...]
     analysis: AudioAnalysis | None = None
 
+    @property
+    def edited_segments(self) -> int:
+        """Cuántos renglones se corrigieron a mano (F7; se pierden al volver a transcribir)."""
+        return sum(1 for segment in self.segments if segment.edit is not None)
+
 
 @dataclass(frozen=True, slots=True)
 class NewAudio:

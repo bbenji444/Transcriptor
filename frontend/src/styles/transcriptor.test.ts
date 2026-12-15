@@ -2,7 +2,9 @@
 /**
  * Reglas de `transcriptor.css` que jsdom no dibuja pero que sí se pueden
  * leer (F7): el tamaño de toque en el celular de lo que se agregó en la F7
- * y que los pasos de la cola queden encima del área que abre el renglón.
+ * (también los controles de la corrección a mano, parte 2), que la nota de
+ * «misma voz» de un hablante parta su renglón y que los pasos de la cola
+ * queden encima del área que abre el renglón.
  * Se lee la hoja del disco (Vitest entrega vacío un `.css?raw`), se carga en
  * el CSSOM de jsdom y se buscan sus reglas; no mide píxeles (eso se ve en el
  * navegador a 375 px).
@@ -13,6 +15,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 // Vitest corre en la carpeta frontend/ (`npm run test`).
 const css = readFileSync('src/styles/transcriptor.css', 'utf8');
+
+/** El corte del celular de secciones-celular.css (donde `--seccion-toque` vale 44 px). */
+const PHONE = '(max-width: 767px)';
 
 let rules: CSSRule[];
 
@@ -41,7 +46,7 @@ beforeAll(() => {
 
 describe('transcriptor.css', () => {
   it('en el celular, las menciones miden lo mismo que lo demás que se toca', () => {
-    const [entry] = find('.seccion-tactil .tr-mencion', '(max-width: 767px)');
+    const [entry] = find('.seccion-tactil .tr-mencion', PHONE);
     expect(entry?.rule.style.getPropertyValue('min-height')).toBe('var(--seccion-toque)');
   });
 
@@ -55,6 +60,24 @@ describe('transcriptor.css', () => {
     // Texto mate, sin caja: ni píldora ni brillo.
     expect(note?.rule.style.getPropertyValue('border-radius')).toBe('');
     expect(note?.rule.style.getPropertyValue('text-shadow')).toBe('');
+  });
+
+  it('en el celular, el lápiz de la corrección mide 44 px y el texto no queda debajo', () => {
+    const [pencil] = find('.seccion-tactil .tr-seg-lapiz', PHONE);
+    expect(pencil?.rule.style.getPropertyValue('width')).toBe('var(--seccion-toque)');
+    expect(pencil?.rule.style.getPropertyValue('height')).toBe('var(--seccion-toque)');
+    // El renglón deja lugar al lápiz (6 px de cada lado), salvo mientras se edita.
+    const [row] = find('.seccion-tactil .tr-seg--corregible:not(.tr-seg--editando)', PHONE);
+    expect(row?.rule.style.getPropertyValue('padding-right')).toBe(
+      'calc(var(--seccion-toque) + 12px)',
+    );
+  });
+
+  it('en el celular, los hablantes, «Ver original» y «Corregido a mano» miden 44 px', () => {
+    const [entry] = find('.seccion-tactil :is(.tr-hablante, .tr-seg-enlace, .tr-corregido)', PHONE);
+    expect(entry?.rule.style.getPropertyValue('min-height')).toBe('var(--seccion-toque)');
+    expect(entry?.rule.style.getPropertyValue('display')).toBe('inline-flex');
+    expect(entry?.rule.style.getPropertyValue('align-items')).toBe('center');
   });
 
   it('los pasos de la cola quedan encima del área que abre el renglón', () => {
