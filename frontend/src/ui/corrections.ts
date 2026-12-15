@@ -162,6 +162,10 @@ export function staleSegments(
  * cita, los lugares, las horas y la cita de cada hablante. Sus posiciones y
  * sus citas son del texto de antes: la lista «Hallazgos» cortaría el texto
  * nuevo con posiciones viejas y mostraría como dicho algo que no se dijo.
+ * La «misma voz» de un hablante (`sameAs`) no es una cita y se queda, salvo
+ * que señale a una letra que ya no habla: una corrección puede cambiar
+ * quién habla, y entonces también se quita el papel de esa letra (el
+ * aterrizaje del análisis rehecho hace lo mismo).
  *
  * Es la misma regla que el reporte (`_without_lines` y los hallazgos de
  * `audio_view` en `app/adapters/reports/view.py`), para que la pantalla y
@@ -171,21 +175,26 @@ export function staleSegments(
  *
  * @param analysis El análisis que se muestra, o `null`.
  * @param stale Los renglones viejos (`staleSegments`).
+ * @param segments La transcripción de hoy (de ella salen las letras que hablan).
  * @returns El mismo análisis si no hay renglones viejos; si no, uno nuevo sin lo de ellos.
  */
 export function withoutStaleLines(
   analysis: AudioAnalysis | null,
   stale: ReadonlySet<number>,
+  segments: readonly Pick<Segment, 'speaker'>[],
 ): AudioAnalysis | null {
   if (!analysis || stale.size === 0) return analysis;
   const fresh = (item: { segment: number }) => !stale.has(item.segment);
+  const speaking = new Set(segments.map((segment) => segment.speaker));
   const insight = analysis.insight && {
     ...analysis.insight,
-    speakers: analysis.insight.speakers.map((profile) =>
-      profile.evidence && stale.has(profile.evidence.segment)
-        ? { ...profile, evidence: null }
-        : profile,
-    ),
+    speakers: analysis.insight.speakers
+      .filter((profile) => speaking.has(profile.label))
+      .map((profile) => ({
+        ...profile,
+        evidence: profile.evidence && fresh(profile.evidence) ? profile.evidence : null,
+        sameAs: profile.sameAs !== null && speaking.has(profile.sameAs) ? profile.sameAs : null,
+      })),
     topics: analysis.insight.topics.filter((topic) => fresh(topic.evidence)),
     codeSuggestions: analysis.insight.codeSuggestions.filter((topic) => fresh(topic.evidence)),
     places: analysis.insight.places.filter(fresh),

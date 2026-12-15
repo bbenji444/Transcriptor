@@ -242,13 +242,16 @@ describe('el análisis sin los renglones que cambiaron', () => {
     },
   };
 
+  /** Los que hablan hoy en la transcripción (los dos de la IA). */
+  const SPEAKING = [{ speaker: 'A' }, { speaker: 'B' }];
+
   it('sin renglones viejos, el mismo análisis', () => {
-    expect(withoutStaleLines(ANALYSIS, new Set())).toBe(ANALYSIS);
-    expect(withoutStaleLines(null, new Set([1]))).toBeNull();
+    expect(withoutStaleLines(ANALYSIS, new Set(), SPEAKING)).toBe(ANALYSIS);
+    expect(withoutStaleLines(null, new Set([1]), SPEAKING)).toBeNull();
   });
 
   it('quita los hallazgos y lo de la IA de esos renglones, como el reporte', () => {
-    const shown = withoutStaleLines(ANALYSIS, new Set([1]));
+    const shown = withoutStaleLines(ANALYSIS, new Set([1]), SPEAKING);
     expect(shown?.findings.map((item) => item.term)).toEqual(['la merca']);
     const insight = shown?.insight;
     expect(insight?.topics.map((item) => item.term)).toEqual(['la merca']);
@@ -260,7 +263,7 @@ describe('el análisis sin los renglones que cambiaron', () => {
   });
 
   it('«misma voz» no es una cita: se queda aunque el renglón de su cita cambie', () => {
-    const shown = withoutStaleLines(ANALYSIS, new Set([0]));
+    const shown = withoutStaleLines(ANALYSIS, new Set([0]), SPEAKING);
     expect(
       shown?.insight?.speakers.map((item) => [item.evidence?.quote ?? null, item.sameAs]),
     ).toEqual([
@@ -269,8 +272,16 @@ describe('el análisis sin los renglones que cambiaron', () => {
     ]);
   });
 
+  it('sin la «misma voz» hacia una letra que ya no habla, ni el papel de esa letra', () => {
+    // Pasaron a B el único renglón de A: lo de la IA es de antes de eso.
+    const shown = withoutStaleLines(ANALYSIS, new Set([1]), [{ speaker: 'B' }, { speaker: 'B' }]);
+    expect(shown?.insight?.speakers.map((item) => [item.label, item.sameAs])).toEqual([
+      ['B', null],
+    ]);
+  });
+
   it('el nivel, los temas del diccionario y el resumen son del audio entero: se quedan', () => {
-    const shown = withoutStaleLines(ANALYSIS, new Set([0, 1]));
+    const shown = withoutStaleLines(ANALYSIS, new Set([0, 1]), SPEAKING);
     expect(shown?.level).toBe(80);
     expect(shown?.topics).toEqual(ANALYSIS.topics);
     expect(shown?.summary).toBe('Hablan de una entrega.');
@@ -278,7 +289,7 @@ describe('el análisis sin los renglones que cambiaron', () => {
   });
 
   it('sin análisis de la IA, solo los hallazgos', () => {
-    const shown = withoutStaleLines({ ...ANALYSIS, insight: null }, new Set([0]));
+    const shown = withoutStaleLines({ ...ANALYSIS, insight: null }, new Set([0]), SPEAKING);
     expect(shown?.findings.map((item) => item.term)).toEqual(['el pollo']);
     expect(shown?.insight).toBeNull();
   });

@@ -192,7 +192,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
     [detail.data, touched, reanalyzingNow],
   );
   const shownAnalysis = useMemo(
-    () => withoutStaleLines(detail.data?.analysis ?? null, stale),
+    () => withoutStaleLines(detail.data?.analysis ?? null, stale, detail.data?.segments ?? []),
     [detail.data, stale],
   );
 

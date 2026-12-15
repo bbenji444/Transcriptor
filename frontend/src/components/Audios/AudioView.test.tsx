@@ -290,6 +290,39 @@ describe('AudioView: un renglón corregido después del análisis', () => {
     expect(screen.getAllByText('Corregido a mano').length).toBeGreaterThan(0);
   });
 
+  it('no dice «misma voz que A» si el único renglón de A pasó a otra letra', () => {
+    const insight = api.analysis?.insight;
+    if (api.analysis && insight) {
+      const profile = {
+        role: 'unknown' as const,
+        description: '',
+        alias: null,
+        aliasConfidence: 'high' as const,
+        evidence: null,
+      };
+      api.analysis = {
+        ...api.analysis,
+        insight: {
+          ...insight,
+          speakers: [
+            { ...profile, label: 'A', role: 'caller' as const, sameAs: null },
+            { ...profile, label: 'B', sameAs: 'A' },
+          ],
+        },
+      };
+    }
+    // «Hay merca.» era de B: A ya no habla hasta que el análisis se rehaga.
+    api.segments = api.segments.map((segment) => ({
+      ...segment,
+      speaker: 'B',
+      changedAt: '2026-12-14T18:05:00Z',
+    }));
+    renderView();
+    expect(screen.queryByText('posiblemente la misma voz que A')).toBeNull();
+    // Ni el papel de A en la banda del tema.
+    expect(screen.queryByText('A · Quien llama')).toBeNull();
+  });
+
   it('dice por qué, con la nota del reporte', () => {
     renderView();
     expect(
