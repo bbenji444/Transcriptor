@@ -93,16 +93,22 @@ _CLOCK_SHAPE = re.compile(r"\(?(?:\d{1,2}:)?\d{1,2}:\d{2}\)?")
 # dice la propia letra es de a quien le habla o de quien habla. Medido con
 # 17 llamadas reales el 14/12/2026: de 10 apodos guardados, la regla quita
 # 3 (2 que la letra le decía a la otra persona y 1 dicho en tercera persona)
-# y deja 7.
+# y deja 7. «llamo» solo con «me» antes (revisión del 15/12/2026): «ahorita
+# te llamo, Beto» se despide de Beto.
 _INTRODUCTIONS = (
     ("soy",),
     ("soy", "yo"),
     ("habla",),
     ("aqui",),
-    ("llamo",),
+    ("me", "llamo"),
     ("nombre", "es"),
     ("atiende",),
 )
+# «Aquí» presenta solo si el nombre va justo después, sin pausa, y cierra la
+# frase («Aquí el Flaco.», «Aquí Beto, ¿qué onda?»): «Aquí, Chuy, ya
+# llegamos» le habla a Chuy y «Aquí Chuy dice que sí» habla de alguien que
+# está al lado (revisión del 15/12/2026).
+_HERE = ("aqui",)
 # El artículo que puede ir entre la presentación y el apodo («habla el Chato»).
 _ALIAS_ARTICLES = frozenset({"el", "la"})
 
@@ -378,15 +384,47 @@ def _key(text: str) -> str:
     return " ".join(normalize_words(text))
 
 
-def _introduces(words: Sequence[str], start: int, alias: Sequence[str]) -> bool:
-    """Si las palabras antes de ``start`` son una presentación («soy», «habla el»…)."""
+def _words_and_pauses(text: str) -> tuple[list[str], list[bool]]:
+    """Las palabras normalizadas y, de cada una, si después hay puntuación o se acaba el texto.
+
+    Las palabras son las mismas de ``normalize_words``: el texto se parte
+    por espacios y cada pedazo se normaliza aparte.
+    """
+    words: list[str] = []
+    pauses: list[bool] = []
+    for chunk in text.split():
+        found = normalize_words(chunk)
+        if pauses and not chunk[0].isalnum():
+            pauses[-1] = True
+        if not found:
+            continue
+        words.extend(found)
+        # Dentro de un pedazo, lo que separa dos palabras es puntuación.
+        pauses.extend([True] * (len(found) - 1))
+        pauses.append(not chunk[-1].isalnum())
+    if pauses:
+        pauses[-1] = True
+    return words, pauses
+
+
+def _introduces(words: Sequence[str], pauses: Sequence[bool], start: int, size: int) -> bool:
+    """Si las palabras antes de ``start`` presentan el apodo de ``size`` palabras.
+
+    «soy», «habla el», «me llamo»…; «aquí», solo pegado al apodo y con el
+    apodo al final de la frase (``_HERE``).
+    """
     before = list(words[:start])
-    if alias[0] not in _ALIAS_ARTICLES and before and before[-1] in _ALIAS_ARTICLES:
+    if words[start] not in _ALIAS_ARTICLES and before and before[-1] in _ALIAS_ARTICLES:
         before.pop()
-    return any(
-        len(before) >= len(intro) and tuple(before[-len(intro) :]) == intro
-        for intro in _INTRODUCTIONS
-    )
+    for intro in _INTRODUCTIONS:
+        if len(before) < len(intro) or tuple(before[-len(intro) :]) != intro:
+            continue
+        if intro != _HERE:
+            return True
+        joined = not any(pauses[len(before) - 1 : start])
+        if joined and pauses[start + size - 1]:
+            return True
+    return False
 
 
 def alias_said_directly(alias: str, label: str, segments: Sequence[Segment]) -> bool:
@@ -394,8 +432,10 @@ def alias_said_directly(alias: str, label: str, segments: Sequence[Segment]) -> 
 
     Vale si otra letra lo dice (le habla a esa persona o habla de ella)
     sin que sea su propia presentación, o si la propia letra se presenta
-    con él («soy Beto», «habla el Chato», «me llamo Toño»). Un nombre que
-    la propia letra dice sin presentarse es de otra persona.
+    con él («soy Beto», «habla el Chato», «me llamo Toño», «Aquí el
+    Flaco.»). Un nombre que la propia letra dice sin presentarse es de otra
+    persona: «ahorita te llamo, Beto», «Aquí, Chuy, ya llegamos» o «Aquí
+    Chuy dice que sí».
 
     Args:
         alias: El apodo que propone la IA.
@@ -418,11 +458,11 @@ def alias_said_directly(alias: str, label: str, segments: Sequence[Segment]) -> 
         return False
     size = len(target)
     for segment in segments:
-        words = normalize_words(segment.text)
+        words, pauses = _words_and_pauses(segment.text)
         starts = [i for i in range(len(words) - size + 1) if words[i : i + size] == target]
         if not starts:
             continue
-        introduced = any(_introduces(words, start, target) for start in starts)
+        introduced = any(_introduces(words, pauses, start, size) for start in starts)
         if (segment.speaker == label) == introduced:
             return True
     return False

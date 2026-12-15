@@ -22,6 +22,7 @@ from app.domain.insight import (
     ProposedSpeaker,
     ProposedTopic,
     SpeakerRole,
+    alias_said_directly,
     clip,
     ground_insight,
     locate_evidence,
@@ -190,7 +191,7 @@ INTRODUCED = (
     Segment("A", 0.5, 1.0, "¿Bueno?"),
     Segment("B", 1.6, 4.0, "Quiubo, habla el Chato. Oye, dile a la Güera que ya voy."),
     Segment("A", 4.6, 5.5, "Sí, soy yo, Lupe. ¿Qué pasó?"),
-    Segment("B", 6.0, 7.0, "Aquí el Flaco me dijo que mi nombre es Toño."),
+    Segment("B", 6.0, 7.0, "Aquí el Flaco, ¿cómo estás? Mi nombre es Toño, por cierto."),
     Segment("A", 7.5, 9.0, "Le atiende Leti, para servirle."),
 )
 
@@ -221,6 +222,33 @@ def test_apodo_con_que_la_letra_se_presenta_se_queda(
     )
 
     assert insight.speakers[0].alias == kept
+
+
+@pytest.mark.parametrize(
+    ("said", "speaker_keeps"),
+    [
+        # «te llamo» y «le llamo» no son «me llamo»: A le habla a Beto o a Chuy.
+        ("Sale, ahorita te llamo, Beto.", False),
+        ("Ya luego le llamo, Chuy.", False),
+        # «Aquí» solo presenta si el nombre va justo después y cierra la frase:
+        # con la coma, A le habla a Chuy; sin pausa después, habla de otro.
+        ("Aquí, Chuy, ya llegamos.", False),
+        ("Aquí Chuy dice que sí.", False),
+        ("Aquí el Flaco me dijo que sí.", False),
+        # Las presentaciones de verdad se quedan con la letra que habla.
+        ("Me llamo Beto, para servirle.", True),
+        ("Aquí Chuy, ¿qué onda?", True),
+        ("Aquí el Flaco.", True),
+        ("Quiubo, aquí Beto", True),
+    ],
+)
+def test_llamar_o_decir_aqui_no_siempre_es_presentarse(said: str, speaker_keeps: bool) -> None:
+    alias = "el Flaco" if "Flaco" in said else ("Beto" if "Beto" in said else "Chuy")
+    segments = (Segment("B", 0.0, 1.0, "¿Bueno?"), Segment("A", 1.5, 3.0, said))
+
+    assert alias_said_directly(alias, "A", segments) is speaker_keeps
+    # Si no se presenta, el nombre es de la otra voz (o de alguien de quien se habla).
+    assert alias_said_directly(alias, "B", segments) is not speaker_keeps
 
 
 def test_sin_apodo_la_confianza_del_apodo_es_baja() -> None:
