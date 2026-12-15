@@ -67,6 +67,7 @@ const AUDIO = {
   analysisRequested: false,
   subject: '',
   category: null,
+  aiLevel: null,
   redoPending: false,
 };
 
@@ -146,11 +147,13 @@ describe('parseAudio', () => {
       ...AUDIO,
       subject: 'Entrega de diez kilos',
       category: 'drug_trafficking',
+      aiLevel: 'medium',
       redoPending: true,
     });
     expect(audio).toMatchObject({
       subject: 'Entrega de diez kilos',
       category: 'drug_trafficking',
+      aiLevel: 'medium',
       redoPending: true,
     });
   });
@@ -160,9 +163,15 @@ describe('parseAudio', () => {
       ...AUDIO,
       subject: undefined,
       category: 'piratería',
+      aiLevel: 'altísima',
       redoPending: 'sí',
     });
-    expect(audio).toMatchObject({ subject: '', category: null, redoPending: false });
+    expect(audio).toMatchObject({
+      subject: '',
+      category: null,
+      aiLevel: null,
+      redoPending: false,
+    });
   });
 
   it('un nivel fuera de 0 a 100 o una etiqueta que no conoce no se muestran', () => {

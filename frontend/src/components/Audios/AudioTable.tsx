@@ -14,9 +14,11 @@
  * a analizar dice «Analizando…» en su interés.
  *
  * F7: bajo el nombre, el tema de la conversación que dio la IA (cortado a
- * un renglón; completo al pasar el ratón). Mientras carga, la silueta de la
- * lista; si los filtros no dejan nada, se dice y se ofrece «Quitar filtros»
- * (`onClearFilters`).
+ * un renglón; completo al pasar el ratón), y bajo el nivel, la valoración
+ * del análisis («Valoración: Alta») con la cuenta de color de su categoría
+ * (la categoría en palabras, al pasar el ratón y para el lector de
+ * pantalla). Mientras carga, la silueta de la lista; si los filtros no
+ * dejan nada, se dice y se ofrece «Quitar filtros» (`onClearFilters`).
  *
  * La usan «Audios» (con filtros) y una carpeta de «Casos» (sus audios).
  *
@@ -36,8 +38,15 @@ import {
 } from '../../ui/analysis';
 import { formatSeconds, isActive, shownStatus, STATUS_TONE, statusLabel } from '../../ui/audios';
 import { formatMexicoCity } from '../../ui/dates';
+import { CATEGORY_COLOR } from '../../ui/insight';
 import { audioHref, goTo } from '../../ui/route';
-import { ANALYSIS_TEXTS, AUDIO_TEXTS, AUDIOS_PAGE_TEXTS, COMMON_TEXTS } from '../../ui/texts';
+import {
+  ANALYSIS_TEXTS,
+  AUDIO_TEXTS,
+  AUDIOS_PAGE_TEXTS,
+  COMMON_TEXTS,
+  INSIGHT_TEXTS,
+} from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { Icon } from '../ui/Icon';
@@ -63,7 +72,37 @@ function TopicBeads({ audio }: { audio: Audio }) {
   );
 }
 
-/** El nivel de interés: «Alto · 82», «Sin hallazgos», «Analizando…» o una raya. */
+/**
+ * La valoración del análisis bajo el nivel: la cuenta de color de su
+ * categoría y «Valoración: Alta» (la categoría en palabras, en el `title` y
+ * para el lector de pantalla). Nada si no hay análisis de la IA.
+ */
+function ValuationLine({ audio }: { audio: Audio }) {
+  if (audio.aiLevel === null) return null;
+  const valuation = INSIGHT_TEXTS.aiLevelChip(INSIGHT_TEXTS.aiLevels[audio.aiLevel]);
+  const category = audio.category === null ? '' : INSIGHT_TEXTS.categories[audio.category];
+  return (
+    <small
+      className="tr-tabla-valoracion"
+      title={category ? INSIGHT_TEXTS.listValuation(category, valuation) : valuation}
+    >
+      {audio.category !== null && (
+        <span
+          aria-hidden="true"
+          className="color-3d"
+          style={beadStyle(CATEGORY_COLOR[audio.category])}
+        />
+      )}
+      {valuation}
+      {category && <span className="sr-only">{` · ${category}`}</span>}
+    </small>
+  );
+}
+
+/**
+ * El nivel de interés: «Alto · 82», «Sin hallazgos», «Analizando…» o una
+ * raya; debajo, la valoración del análisis (`ValuationLine`).
+ */
 function InterestCell({ audio, live }: { audio: Audio; live: AudioStage | undefined }) {
   if (isReanalyzing(audio, live)) {
     return (
@@ -75,7 +114,10 @@ function InterestCell({ audio, live }: { audio: Audio; live: AudioStage | undefi
   if (audio.interestLevel === null) return <span className="tr-tabla-vacio">—</span>;
   const label = audio.interestLabel ?? interestLabelFor(audio.interestLevel);
   return (
-    <HudChip tone={INTEREST_TONE[label]}>{interestChipText(label, audio.interestLevel)}</HudChip>
+    <>
+      <HudChip tone={INTEREST_TONE[label]}>{interestChipText(label, audio.interestLevel)}</HudChip>
+      <ValuationLine audio={audio} />
+    </>
   );
 }
 

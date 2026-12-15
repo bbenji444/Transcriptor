@@ -88,7 +88,7 @@ describe('SubjectCard', () => {
   it('la categoría, la valoración con su motivo y el pie, sin decir con qué', () => {
     renderCard();
     expect(screen.getByText('Narcotráfico')).toBeTruthy();
-    const level = screen.getByText('Valoración: Alto').closest('[title]');
+    const level = screen.getByText('Valoración: Alta').closest('[title]');
     expect(level?.getAttribute('title')).toBe(
       'Hablan de una entrega en clave. · Es aparte del nivel del diccionario.',
     );

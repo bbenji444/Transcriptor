@@ -1568,6 +1568,22 @@ button.tr-dict-topic {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* F7: bajo el nivel, la valoración del análisis con la cuenta de color de
+   su categoría (la categoría en palabras va en el `title`). Cabe a 375 px:
+   «Valoración: Ninguna» es lo más largo y mide como el chip de arriba. */
+.tr-tabla-valoracion {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  color: var(--hud-muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.tr-tabla-valoracion .color-3d {
+  --color-3d-lado: 8px;
+}
 
 /* D3: con las cinco secciones, el menú cabe a 375 px sin deslizarse. */
 @media (max-width: 419px) {

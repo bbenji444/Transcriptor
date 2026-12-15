@@ -68,7 +68,7 @@
         <td class="time">{{ view.detail.audio.created_at | mx_datetime }}</td>
         <td class="num">{{ view.detail.audio.duration_seconds | clock }}</td>
         <td>{% for topic in view.topics %}<span class="t-{{ topic.color | topic_color }}"><span class="swatch"></span></span>{% else %}<span class="muted">—</span>{% endfor %}</td>
-        <td><span class="chip t-{{ view.level_color }}">{{ view.level_text }}</span></td>
+        <td><span class="chip t-{{ view.level_color }}">{{ view.level_text }}</span>{% if view.has_insight %}<small class="valoracion t-{{ view.category_color }}"><span class="swatch"></span>{{ view.ai_level_text }}<br>{{ view.category_name }}</small>{% endif %}</td>
         <td>{{ view.status }}</td>
       </tr>
     {% endfor %}

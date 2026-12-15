@@ -1,0 +1,45 @@
+{
+  "id": "15-maribel",
+  "title": "Buscan a Maribel: lo tienen amarrado (privación de la libertad)",
+  "topic": "extorsión y secuestro",
+  "note": "Inventado para las pruebas: ninguna persona, lugar, cuenta ni número es real. Imita una llamada donde el nombre que se pregunta es de un tercero (en una llamada real quedó como apodo de una letra) y una privación de la libertad subestimada (14/12/2026), sin copiar ninguna frase.",
+  "turns": [
+    {
+      "speaker": "A",
+      "voice": "Laura",
+      "text": "¿Bueno?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "¿Está Maribel? Comuníqueme con Maribel."
+    },
+    {
+      "speaker": "A",
+      "voice": "Laura",
+      "text": "No, no está. ¿Quién la busca?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Dígale que su hermano está con nosotros. Si no paga lo que debe, no lo soltamos."
+    },
+    {
+      "speaker": "A",
+      "voice": "Laura",
+      "text": "¿Cómo que con ustedes? ¿Dónde lo tienen?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Aquí está amarrado y bien cuidado. Que tenga listo el dinero para el viernes."
+    }
+  ],
+  "keywords": [
+    "está con nosotros",
+    "si no paga",
+    "no lo soltamos",
+    "amarrado",
+    "el dinero"
+  ]
+}

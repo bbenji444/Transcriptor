@@ -23,9 +23,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from app.adapters.reports.labels import (
+    AI_LEVEL_NAMES,
     CATEGORY_COLORS,
     CONFIDENCE_NAMES,
-    INTEREST_NAMES,
     ROLE_NAMES,
     category_name,
     clock_text,
@@ -38,6 +38,7 @@ from app.adapters.reports.labels import (
     mexico_datetime,
     percent_text,
     same_voice_text,
+    share_title,
     size_text,
     speaker_color,
     speaker_title,
@@ -201,7 +202,8 @@ class SpeakerView:
         alias_doubtful: Si la IA no está segura del apodo (puede ser un error
             de la transcripción).
         description: Qué hace en la llamada, o vacío.
-        share: Qué parte del tiempo habla («58 %»).
+        share: Qué parte del tiempo habla («58 %», o «<1 %» si habla muy poco).
+        share_title: Lo mismo en una frase, para el ``title`` del HTML.
         ratio: Esa parte de 0 a 1 (el largo de su barra en el HTML).
         color: Su color (``#rrggbb``).
         same_as: «posiblemente la misma voz que A» si la IA cree que el motor
@@ -218,6 +220,7 @@ class SpeakerView:
     ratio: float
     color: str
     same_as: str = ""
+    share_title: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -291,7 +294,7 @@ class AudioView:
         subject_description: Su explicación, o vacío.
         category_name: La categoría de la IA en palabras.
         category_color: Su color (clave de ``PALETTE``).
-        ai_level_text: La valoración de la IA («Valoración: Alto»).
+        ai_level_text: La valoración de la IA («Valoración: Alta»).
         ai_level_reason: Por qué.
         ai_level_color: El color de esa valoración (como el del nivel).
         ai_topics: Los temas para la fiscalía.
@@ -411,6 +414,7 @@ class _Speakers:
             alias_doubtful=bool(alias and profile and profile.alias_confidence is Confidence.LOW),
             description=profile.description if profile else "",
             share=percent_text(share),
+            share_title=share_title(self.title(letter), share),
             ratio=min(max(share, 0.0), 1.0),
             color=speaker_color(letter),
             same_as=same_voice_text(profile.same_as) if profile and profile.same_as else "",
@@ -524,7 +528,7 @@ def _with_insight(view: AudioView, insight: AiInsight | None, speakers: _Speaker
         subject_description=insight.subject.description,
         category_name=category_name(insight.category),
         category_color=CATEGORY_COLORS[insight.category],
-        ai_level_text=f"Valoración: {INTEREST_NAMES[insight.ai_level]}",
+        ai_level_text=f"Valoración: {AI_LEVEL_NAMES[insight.ai_level]}",
         ai_level_reason=insight.ai_level_reason,
         ai_level_color=LEVEL_COLORS[insight.ai_level],
         ai_topics=tuple(_topic_row(topic, speakers) for topic in insight.topics),

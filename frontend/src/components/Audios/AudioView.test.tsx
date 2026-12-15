@@ -54,6 +54,7 @@ const AUDIO: Audio = {
   analysisRequested: false,
   subject: '',
   category: null,
+  aiLevel: null,
   redoPending: false,
 };
 

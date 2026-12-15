@@ -83,7 +83,7 @@ wsl make comparar-motores    # las pasa por cada motor y deja la tabla en docs/c
 
 Los guiones están en `backend/tests/fixtures/guiones/`; los audios quedan en `backend/tests/fixtures/audios/` y no van a git. Whisper local se instala solo la primera vez (`--extra whisper`) y baja su modelo (unos 1.6 GB) a `WHISPER_DOWNLOAD_DIR`. Los motores en la nube solo se llaman con `NUBE=si` y su llave en `.env`: el resultado y la decisión van en el [ADR-0002](docs/adr/0002-motor-de-transcripcion-y-resumen.md).
 
-Con OpenAI (F7) se comparan sus tres modos y, con `PISTAS=guiones,ninguna`, con y sin las claves de los guiones como pistas; `AUDIOS=` apunta a otra carpeta de audios. `make evaluar-ia NUBE=si` mide el análisis con IA y deja la tabla en `docs/evaluacion-ia.md`:
+Con OpenAI (F7) se comparan sus tres modos y, con `PISTAS=guiones,ninguna`, con y sin las claves de los guiones como pistas; `AUDIOS=` apunta a otra carpeta de audios. `make evaluar-ia NUBE=si` mide el análisis con IA (las transcripciones de los audios sintéticos y, tal cual, los guiones que todavía no tienen audio) y deja la tabla en `docs/evaluacion-ia.md`:
 
 ```
 wsl make comparar-motores MOTORES=openai,openai_diarize,openai_texto PISTAS=guiones,ninguna NUBE=si AUDIOS=…

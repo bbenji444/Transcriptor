@@ -253,6 +253,33 @@ input {
   color: var(--hud-muted);
 }
 
+/* La valoración bajo el nivel en la tabla de la carpeta, como la de la
+   lista de «Audios» (transcriptor.css). */
+.tr-tabla-valoracion {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  color: var(--hud-muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.tr-tabla-valoracion .color-3d {
+  --color-3d-lado: 8px;
+}
+
+/* Solo para el lector de pantalla (la categoría de la valoración). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .empty {
   margin: 0;
   border: 1px dashed rgb(0 210 255 / 0.25);

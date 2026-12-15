@@ -108,6 +108,7 @@ _COLUMNS = """
     coalesce(an.finding_count, 0) AS finding_count,
     coalesce(an.insight #>> '{subject,title}', '') AS subject,
     an.insight ->> 'category' AS category,
+    an.insight ->> 'ai_level' AS ai_level,
     a.redo_requested_at
 """
 _FROM = "audios a LEFT JOIN analyses an ON an.audio_id = a.id"
@@ -558,6 +559,7 @@ def _audio(row: RowMapping, names: dict[int, str]) -> Audio:
         analysis_requested=row["analysis_requested_at"] is not None,
         subject=row["subject"],
         category=row["category"],
+        ai_level=row["ai_level"],
         redo_pending=row["redo_requested_at"] is not None,
     )
 

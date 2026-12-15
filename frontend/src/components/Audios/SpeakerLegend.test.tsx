@@ -48,6 +48,18 @@ describe('SpeakerLegend', () => {
     );
   });
 
+  it('quien habla menos del 1 % no sale con «0 %»', () => {
+    const segments: Segment[] = [
+      { speaker: 'A', start: 0, end: 300, text: 'Bueno, te cuento.', doubts: [], ...NOT_EDITED },
+      { speaker: 'B', start: 300, end: 300.5, text: 'Ajá.', doubts: [], ...NOT_EDITED },
+    ];
+    render(<SpeakerLegend segments={segments} profiles={new Map()} />);
+    expect(items()[1]?.textContent).toContain('<1 %');
+    expect(items()[1]?.textContent).not.toContain('0 %');
+    expect(items()[1]?.title).toBe('Hablante B habla menos del 1 % del tiempo');
+    expect(items()[0]?.textContent).toContain('100 %');
+  });
+
   it('el apodo dudoso va punteado y dice por qué', () => {
     render(<SpeakerLegend segments={SEGMENTS} profiles={new Map([['A', CALLER]])} />);
     const alias = screen.getByText('«Chuy»');

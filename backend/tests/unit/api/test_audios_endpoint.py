@@ -442,6 +442,7 @@ async def test_detalle_trae_insight_doubts_subject_category_redo(
     )
     assert detail["audio"]["redoPending"] is False
     assert (listed["subject"], listed["category"]) == ("Entrega en la bodega", "drug_trafficking")
+    assert listed["aiLevel"] == "high"
     assert detail["segments"][0]["doubts"] == [{"start": 4, "end": 9, "probability": 0.42}]
     assert detail["analysis"]["insight"] == {
         "subject": {
@@ -497,6 +498,7 @@ async def test_detalle_sin_insight_da_null(as_ana: httpx2.AsyncClient, world: Wo
     assert detail["analysis"]["insight"] is None
     assert detail["segments"][0]["doubts"] == []
     assert (detail["audio"]["subject"], detail["audio"]["category"]) == ("", None)
+    assert detail["audio"]["aiLevel"] is None
 
 
 async def test_categoria_desconocida_se_muestra_como_otro_delito(
@@ -504,12 +506,16 @@ async def test_categoria_desconocida_se_muestra_como_otro_delito(
 ) -> None:
     audio = (await _upload(as_ana)).json()
     world.store.audios[audio["id"]] = replace(
-        world.store.audios[audio["id"]], category="categoria_de_otra_version"
+        world.store.audios[audio["id"]],
+        category="categoria_de_otra_version",
+        ai_level="valoracion_de_otra_version",
     )
 
     listed = (await as_ana.get(BASE)).json()["items"][0]
 
     assert listed["category"] == "other_crime"
+    # Una valoración que esta versión no conoce no se inventa: no se muestra.
+    assert listed["aiLevel"] is None
 
 
 async def test_retranscribe_202(as_ana: httpx2.AsyncClient, world: World) -> None:

@@ -17,8 +17,17 @@ guion:
   del diccionario;
 - las **sugerencias que ya estaban en el diccionario** (deben ser 0: el
   aterrizaje las quita);
+- si la **valoración** es la esperada (con señales, al menos «low»; sin
+  ellas, «none»), cuántos **papeles** (quién llama y quién contesta) y
+  cuántos **apodos** acierta, y cuántos apodos pone donde no van; se mide
+  solo donde el guion lo deja claro (``EXPECTED_*``, 14/12/2026, por lo que
+  falló en 17 llamadas reales);
 - **fichas y costo** según el ``usage`` de cada respuesta
   (``scripts/costo_openai.py``) y el tiempo.
+
+Un guion sin audio todavía (``make audios-sinteticos`` no lo ha armado) se
+analiza tal cual, un renglón por turno con tiempos estimados (``(guion)``
+en la tabla).
 
 Escribe ``docs/evaluacion-ia.md`` con la fecha, el modelo, el esfuerzo y la
 tabla. Las citas no van al documento: solo los números y el título del tema,
@@ -66,7 +75,7 @@ from app.domain.insight import (
     locate_evidence,
 )
 from app.domain.transcription import Segment, normalize_words, phrase_found
-from scripts.armar_audios import GUIONES_DIR
+from scripts.armar_audios import EDGE_SECONDS, GUIONES_DIR, TIME_DECIMALS
 from scripts.comparar_motores import Guion, load_guiones
 from scripts.costo_openai import Spend, UsageMeter
 
@@ -83,7 +92,84 @@ EXPECTED_CATEGORIES: dict[str, frozenset[str]] = {
     "05-facturas": frozenset({"laundering_fraud"}),
     "06-tienda": frozenset({"none"}),
     "07-ducto": frozenset({"fuel_theft", "laundering_fraud"}),
+    # Los de las fallas de 17 llamadas reales (14/12/2026): cruce de
+    # migrantes, detención y halconeo; el saludo no tiene nada.
+    "08-cruce": frozenset({"human_trafficking"}),
+    "09-detenidos": frozenset(
+        {"other_crime", "drug_trafficking", "extortion_kidnapping", "corruption"}
+    ),
+    "10-halcon": frozenset({"drug_trafficking", "other_crime"}),
+    "11-saludo": frozenset({"none"}),
+    # Más difíciles, como las llamadas cortas que fallaron: el cruce sin
+    # nombrarlo, una detención en pocas palabras, papeles y apodo de la
+    # llamada 14, y un nombre que se pregunta (tercero) con una privación
+    # de la libertad.
+    "12-vuelos": frozenset({"human_trafficking"}),
+    "13-subieron": frozenset(
+        {"other_crime", "drug_trafficking", "extortion_kidnapping", "corruption"}
+    ),
+    "14-tia": frozenset({"human_trafficking"}),
+    "15-maribel": frozenset({"extortion_kidnapping"}),
 }
+_WITH_SIGNALS = frozenset({"low", "medium", "high"})
+_CLEAR = frozenset({"medium", "high"})
+# La valoración esperada: con señales, nunca «none» (la regla «ante señales,
+# al menos baja»); los claros, «medium» o más; los que no tienen nada, «none».
+EXPECTED_LEVELS: dict[str, frozenset[str]] = {
+    "01-bodega": _CLEAR,
+    "02-cuota": _CLEAR,
+    "03-paquete": _CLEAR,
+    "04-fierros": _CLEAR,
+    "05-facturas": _CLEAR,
+    "06-tienda": frozenset({"none"}),
+    "07-ducto": _CLEAR,
+    "08-cruce": _CLEAR,
+    "09-detenidos": _WITH_SIGNALS,
+    "10-halcon": _WITH_SIGNALS,
+    "11-saludo": frozenset({"none"}),
+    "12-vuelos": _WITH_SIGNALS,
+    "13-subieron": _WITH_SIGNALS,
+    "14-tia": _WITH_SIGNALS,
+    "15-maribel": _CLEAR,
+}
+# El papel de cada letra, solo donde el guion lo deja claro: contesta quien
+# dice «¿Bueno?», «¿Diga?» o pregunta quién habla; llama quien se presenta o
+# dice para qué llama (en la llamada 14 salieron al revés).
+EXPECTED_ROLES: dict[str, dict[str, str]] = {
+    "02-cuota": {"A": "caller", "B": "callee"},
+    "08-cruce": {"A": "callee", "B": "caller"},
+    "09-detenidos": {"A": "callee", "B": "caller"},
+    "10-halcon": {"A": "callee", "B": "caller"},
+    "11-saludo": {"A": "callee", "B": "caller"},
+    "12-vuelos": {"A": "callee", "B": "caller"},
+    "13-subieron": {"A": "callee", "B": "caller"},
+    "14-tia": {"A": "callee", "B": "caller"},
+    "15-maribel": {"A": "callee", "B": "caller"},
+}
+# El apodo de cada letra (``None``: ninguno), donde el guion lo deja claro: es
+# el nombre con que otra letra se dirige a ella o con que ella se presenta;
+# un tercero de quien se habla no es apodo de nadie (en 9, 14 y 17 el apodo
+# quedó en la letra que lo decía).
+EXPECTED_ALIASES: dict[str, dict[str, str | None]] = {
+    "01-bodega": {"A": None, "B": "Chuy"},
+    "02-cuota": {"A": None, "B": None},
+    "03-paquete": {"A": None, "B": None},
+    "04-fierros": {"A": None, "B": None},
+    "08-cruce": {"A": None, "B": "Chato"},
+    "09-detenidos": {"A": None, "B": "Beto"},
+    "10-halcon": {"A": None, "B": "Flaco"},
+    "11-saludo": {"A": "Mari", "B": "Toño"},
+    "12-vuelos": {"A": None, "B": None},
+    "13-subieron": {"A": None, "B": None},
+    "14-tia": {"A": "Tía", "B": None},
+    "15-maribel": {"A": None, "B": None},
+}
+# Ritmo de las voces de Windows en las 7 transcripciones del motor de prueba
+# (medido el 14/12/2026): 0.357 s por palabra y 0.62 s entre turnos. Con él
+# se estiman los tiempos de un guion que todavía no tiene audio.
+SECONDS_PER_WORD = 0.36
+TURN_GAP_SECONDS = 0.6
+GUION_VARIANT = "guion"
 PERCENT = 100
 MEXICO = ZoneInfo("America/Mexico_City")
 _SEED_DATE = datetime(2026, 12, 9, tzinfo=UTC)
@@ -127,12 +213,30 @@ class Row:
     clock_echoes: int = 0
     keywords_found: int = 0
     known_suggestions: int = 0
+    roles_ok: int = 0
+    roles_total: int = 0
+    aliases_ok: int = 0
+    aliases_total: int = 0
+    false_aliases: int = 0
 
     @property
     def category_ok(self) -> bool | None:
         """Si la categoría acierta (``None`` si el guion no tiene una esperada)."""
         expected = EXPECTED_CATEGORIES.get(self.item.guion.id)
         return None if expected is None else self.category in expected
+
+    @property
+    def level_ok(self) -> bool | None:
+        """Si la valoración es la esperada (``None`` si el guion no tiene una)."""
+        expected = EXPECTED_LEVELS.get(self.item.guion.id)
+        return None if expected is None else self.ai_level in expected
+
+    @property
+    def signals_missed(self) -> bool:
+        """Si un guion con señales quedó en «none» (categoría o valoración)."""
+        expected = EXPECTED_LEVELS.get(self.item.guion.id, frozenset())
+        has_signals = bool(expected) and "none" not in expected
+        return has_signals and "none" in (self.category, self.ai_level)
 
     @property
     def title_ok(self) -> bool:
@@ -210,6 +314,81 @@ def load_transcripts(directory: Path, guiones: Mapping[str, Guion]) -> list[Tran
             Transcribed(name, guion, segments, str(data.get("language") or "es")),
         )
     return sorted(items.values(), key=lambda item: (item.guion.id, item.name))
+
+
+def guion_segments(guion: Guion) -> tuple[Segment, ...]:
+    """El guion como transcripción exacta: un renglón por turno, con tiempos estimados.
+
+    Args:
+        guion: El guion, con sus turnos.
+
+    Returns:
+        Los renglones, el primero a los ``EDGE_SECONDS`` y cada uno de
+        ``SECONDS_PER_WORD`` por palabra, con ``TURN_GAP_SECONDS`` entre turnos.
+    """
+    segments: list[Segment] = []
+    start = EDGE_SECONDS
+    for speaker, text in guion.turns:
+        end = start + SECONDS_PER_WORD * len(text.split())
+        segments.append(
+            Segment(speaker, round(start, TIME_DECIMALS), round(end, TIME_DECIMALS), text)
+        )
+        start = end + TURN_GAP_SECONDS
+    return tuple(segments)
+
+
+def with_guiones_without_audio(
+    items: Sequence[Transcribed], guiones: Mapping[str, Guion]
+) -> list[Transcribed]:
+    """Las transcripciones más los guiones que todavía no tienen ninguna, tal cual.
+
+    Args:
+        items: Las transcripciones leídas de la carpeta.
+        guiones: Todos los guiones.
+
+    Returns:
+        Las mismas transcripciones y, por cada guion sin ninguna, una con su
+        texto exacto (``guion_segments``), con «(guion)» en el nombre.
+    """
+    covered = {item.guion.id for item in items}
+    extra = [
+        Transcribed(f"{guion.id} ({GUION_VARIANT})", guion, guion_segments(guion), "es")
+        for guion in guiones.values()
+        if guion.id not in covered
+    ]
+    return sorted([*items, *extra], key=lambda item: (item.guion.id, item.name))
+
+
+def score_speakers(row: "Row", insight: AiInsight) -> None:
+    """Cuenta en ``row`` los papeles y los apodos que acierta, y los apodos de más.
+
+    Solo mira las letras de ``EXPECTED_ROLES`` y ``EXPECTED_ALIASES`` de su
+    guion. Un apodo acierta si se contiene con el esperado («el Chato» y
+    «Chato»); uno donde no va o con otro nombre cuenta en ``false_aliases``.
+
+    Args:
+        row: El renglón de la tabla, que se completa.
+        insight: El análisis ya aterrizado.
+    """
+    profiles = {profile.label: profile for profile in insight.speakers}
+    roles = EXPECTED_ROLES.get(row.item.guion.id, {})
+    row.roles_total = len(roles)
+    row.roles_ok = sum(
+        (profile := profiles.get(letter)) is not None and str(profile.role) == role
+        for letter, role in roles.items()
+    )
+    aliases = EXPECTED_ALIASES.get(row.item.guion.id, {})
+    row.aliases_total = len(aliases)
+    for letter, expected in aliases.items():
+        found = profile.alias if (profile := profiles.get(letter)) else None
+        if found is None:
+            row.aliases_ok += expected is None
+        elif expected is not None and (
+            phrase_found(expected, found) or phrase_found(found, expected)
+        ):
+            row.aliases_ok += 1
+        else:
+            row.false_aliases += 1
 
 
 def _quotes(proposal: ProposedInsight) -> list[ProposedEvidence]:
@@ -293,6 +472,7 @@ async def analyze(
     row.known_suggestions = sum(
         " ".join(normalize_words(s.term)) in known for s in insight.code_suggestions
     )
+    score_speakers(row, insight)
     return row
 
 
@@ -351,15 +531,44 @@ def _cell(text: str) -> str:
     return text.replace("|", "/")
 
 
+_COLUMNS = (
+    "Audio",
+    "Categoría",
+    "Título",
+    "Letras",
+    "Valoración IA",
+    "Papeles",
+    "Apodos (de más)",
+    "Temas",
+    "Citas aterrizadas",
+    "Descartado",
+    "Ecos del reloj",
+    "Claves del guion",
+    "Sugerencias ya en el diccionario",
+    "Fichas entrada/salida (razonamiento) · costo",
+    "Tiempo",
+)
+
+
+def _part(ok: int, total: int) -> str:
+    return f"{ok}/{total}" if total else "—"
+
+
 def _row(row: Row) -> str:
     name = row.item.name
     if row.error:
-        return f"| {name} | falló: {_cell(row.error)} ||||||||||| {row.seconds:.1f} s |"
+        # Las columnas de en medio quedan vacías: tantas «|» como el encabezado.
+        empty = "|" * (len(_COLUMNS) - 2)
+        return f"| {name} | falló: {_cell(row.error)} {empty} {row.seconds:.1f} s |"
     expected = "/".join(sorted(EXPECTED_CATEGORIES.get(row.item.guion.id, ())))
     usd = f"{row.spend.usd:.5f}" if row.spend.usd is not None else "—"
+    aliases = _part(row.aliases_ok, row.aliases_total)
+    if row.aliases_total:
+        aliases += f" ({row.false_aliases})"
     return (
         f"| {name} | {row.category} ({_yes(row.category_ok)}; esperada {expected or '—'}) "
-        f"| {_cell(row.title)} | {row.title_chars} | {row.ai_level} | {row.topics} "
+        f"| {_cell(row.title)} | {row.title_chars} | {row.ai_level} ({_yes(row.level_ok)}) "
+        f"| {_part(row.roles_ok, row.roles_total)} | {aliases} | {row.topics} "
         f"| {_pct(row.quotes_landed, row.quotes)} | {row.discarded} | {row.clock_echoes} "
         f"| {_pct(row.keywords_found, len(row.item.guion.keywords))} | {row.known_suggestions} "
         f"| {row.spend.input_tokens}/{row.spend.output_tokens} ({row.spend.reasoning_tokens}) "
@@ -372,10 +581,20 @@ def _totals(rows: Sequence[Row]) -> list[str]:
     if not done:
         return ["Ningún análisis terminó."]
     graded = [r for r in done if r.category_ok is not None]
+    leveled = [r for r in done if r.level_ok is not None]
+    with_signals = [r for r in leveled if "none" not in EXPECTED_LEVELS[r.item.guion.id]]
     costs = [r.spend.usd for r in done if r.spend.usd is not None]
     keywords = sum(len(r.item.guion.keywords) for r in done)
     return [
         f"- **Categoría correcta:** {_pct(sum(bool(r.category_ok) for r in graded), len(graded))}.",
+        f"- **Valoración esperada:** {_pct(sum(bool(r.level_ok) for r in leveled), len(leveled))}.",
+        f"- **Con señales y en «none»** (categoría o valoración): "
+        f"{sum(r.signals_missed for r in with_signals)} de {len(with_signals)}.",
+        f"- **Papeles correctos:** "
+        f"{_pct(sum(r.roles_ok for r in done), sum(r.roles_total for r in done))}.",
+        f"- **Apodos bien puestos:** "
+        f"{_pct(sum(r.aliases_ok for r in done), sum(r.aliases_total for r in done))}; "
+        f"**apodos de más o en otra letra:** {sum(r.false_aliases for r in done)}.",
         f"- **Título no vacío de ≤ {MAX_SUBJECT_TITLE_CHARS} letras:** "
         f"{_pct(sum(r.title_ok for r in done), len(done))}.",
         f"- **Citas aterrizadas antes de descartar:** "
@@ -415,12 +634,16 @@ def render(rows: Sequence[Row], meta: Mapping[str, str]) -> str:
             "",
             "## Por audio",
             "",
-            "| Audio | Categoría | Título | Letras | Valoración IA | Temas | Citas aterrizadas "
-            "| Descartado | Ecos del reloj | Claves del guion | Sugerencias ya en el diccionario "
-            "| Fichas entrada/salida (razonamiento) · costo | Tiempo |",
-            "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+            "| " + " | ".join(_COLUMNS) + " |",
+            "|" + "---|" * len(_COLUMNS),
             *(_row(row) for row in rows),
             "",
+            "- **Valoración IA**: entre paréntesis, si es la esperada (con señales, al menos "
+            "«low»; sin ellas, «none»).",
+            "- **Papeles** y **apodos**: solo las letras donde el guion lo deja claro; entre "
+            "paréntesis, los apodos puestos donde no van o con otro nombre.",
+            "- **(guion)**: un guion que todavía no tiene audio, analizado tal cual (un renglón "
+            "por turno).",
             "- **Citas aterrizadas**: las de hablantes, temas y claves sugeridas que están "
             "en su renglón o en uno vecino, antes de quitar repetidos o pasar topes.",
             "- **Ecos del reloj**: «horas» que eran el minuto del renglón (la marca de la "
@@ -456,10 +679,12 @@ def main(
     parser.add_argument("--salida", type=Path, default=OUTPUT)
     parser.add_argument("--nube", action="store_true", help="Permite llamar a OpenAI.")
     args = parser.parse_args(argv)
-    items = load_transcripts(args.transcripciones, load_guiones(args.guiones))
-    if not items:
+    guiones = load_guiones(args.guiones)
+    transcribed = load_transcripts(args.transcripciones, guiones)
+    if not transcribed:
         _say("No hay transcripciones con guion en esa carpeta.")
         return 1
+    items = with_guiones_without_audio(transcribed, guiones)
     settings = get_settings()
     if problem := _key_problem(settings, cloud=args.nube):
         _say(problem)
@@ -469,7 +694,10 @@ def main(
         "Fecha": datetime.now(UTC).astimezone(MEXICO).strftime("%d/%m/%Y %H:%M"),
         "Modelo": settings.openai_analysis_model,
         "Esfuerzo": settings.openai_analysis_effort,
-        "Transcripciones": f"{len(items)} de `{args.transcripciones.name}` (guiones sintéticos)",
+        "Transcripciones": (
+            f"{len(transcribed)} de `{args.transcripciones.name}` y "
+            f"{len(items) - len(transcribed)} guiones sin audio (todo sintético)"
+        ),
         "Diccionario": "el de inicio (migración 0003)",
     }
     args.salida.write_text(render(rows, meta).rstrip("\n") + "\n", encoding="utf-8")

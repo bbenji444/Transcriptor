@@ -1,0 +1,39 @@
+{
+  "id": "11-saludo",
+  "title": "Saludo y comida del domingo (sin interés)",
+  "topic": "ninguno",
+  "note": "Inventado para las pruebas: ninguna persona, lugar, cuenta ni número es real. Sirve para medir quién llama, quién contesta y a quién le toca cada nombre (quien llama nombra a quien contesta y se presenta).",
+  "turns": [
+    {
+      "speaker": "A",
+      "voice": "Laura",
+      "text": "¿Bueno?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Hola, Mari, habla Toño. ¿Cómo sigue tu mamá?"
+    },
+    {
+      "speaker": "A",
+      "voice": "Laura",
+      "text": "Ay, Toño, ya mejor, gracias. Ayer la dieron de alta."
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Qué bueno. Oye, ¿siempre sí vamos a la comida del domingo?"
+    },
+    {
+      "speaker": "A",
+      "voice": "Laura",
+      "text": "Sí, nos vemos a las dos en casa de mi hermana."
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Va, yo llevo el refresco y el pastel. Salúdame a todos."
+    }
+  ],
+  "keywords": []
+}

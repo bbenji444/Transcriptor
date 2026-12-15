@@ -388,7 +388,7 @@ async def test_guarda_y_lee_insight(
     assert again.analysis.insight is None
 
 
-async def test_lista_trae_subject_y_category(
+async def test_lista_trae_subject_category_y_valoracion(
     engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
 ) -> None:
     ana = people[0]
@@ -407,6 +407,8 @@ async def test_lista_trae_subject_y_category(
         "drug_trafficking",
     )
     assert (listed[without_ai].subject, listed[without_ai].category) == ("", None)
+    # La valoración del análisis, para la lista y la carpeta.
+    assert (listed[with_ai].ai_level, listed[without_ai].ai_level) == ("high", None)
 
 
 async def test_otra_persona_no_ve_el_insight(

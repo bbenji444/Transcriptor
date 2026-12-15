@@ -6,6 +6,8 @@ Los renglones son los de la llamada sintética 01-bodega (guion inventado).
 from dataclasses import replace
 from typing import Any
 
+import pytest
+
 from app.domain.analysis import InterestLabel
 from app.domain.insight import (
     DISCARD_LISTS,
@@ -157,16 +159,120 @@ def test_apodo_que_no_esta_en_el_texto_se_quita() -> None:
     insight = ground_insight(
         _proposal(
             speakers=(
-                _speaker("A", 1, "qué onda, Chuy", alias="  Chuy "),
-                _speaker("B", 3, "llegaron diez kilos", alias="El Güero"),
+                _speaker("A", 2, "Ya llegó el pollo.", alias="El Güero"),
+                # A le dice «Chuy» a B: es el apodo de B.
+                _speaker("B", 3, "llegaron diez kilos", alias="  Chuy "),
             )
         ),
         SEGMENTS,
         (),
     )
 
-    assert [(s.label, s.alias) for s in insight.speakers] == [("A", "Chuy"), ("B", None)]
+    assert [(s.label, s.alias) for s in insight.speakers] == [("A", None), ("B", "Chuy")]
     assert insight.discarded == 1
+
+
+def test_apodo_que_solo_dice_la_misma_letra_sin_presentarse_se_quita() -> None:
+    # A dice «¿qué onda, Chuy?»: le habla a Chuy, así que Chuy no es A (la
+    # falla de 3 de 17 llamadas reales, 14/12/2026).
+    insight = ground_insight(
+        _proposal(speakers=(_speaker("A", 1, "qué onda, Chuy", alias="Chuy"),)),
+        SEGMENTS,
+        (),
+    )
+
+    assert insight.speakers[0].alias is None
+    assert insight.speakers[0].evidence is not None
+    assert dict(insight.discarded_by_list)["speakers"] == 1
+
+
+INTRODUCED = (
+    Segment("A", 0.5, 1.0, "¿Bueno?"),
+    Segment("B", 1.6, 4.0, "Quiubo, habla el Chato. Oye, dile a la Güera que ya voy."),
+    Segment("A", 4.6, 5.5, "Sí, soy yo, Lupe. ¿Qué pasó?"),
+    Segment("B", 6.0, 7.0, "Aquí el Flaco me dijo que mi nombre es Toño."),
+    Segment("A", 7.5, 9.0, "Le atiende Leti, para servirle."),
+)
+
+
+@pytest.mark.parametrize(
+    ("label", "alias", "kept"),
+    [
+        ("B", "el Chato", "el Chato"),
+        ("B", "Chato", "Chato"),
+        ("A", "Lupe", "Lupe"),
+        ("B", "Toño", "Toño"),
+        ("B", "Flaco", "Flaco"),
+        ("A", "Leti", "Leti"),
+        # B habla de la Güera; A no la dice: no es apodo de B.
+        ("B", "la Güera", None),
+        # A no se presenta como el Chato: lo dice B (y B se presenta así).
+        ("A", "el Chato", None),
+    ],
+)
+def test_apodo_con_que_la_letra_se_presenta_se_queda(
+    label: str, alias: str, kept: str | None
+) -> None:
+    quote = {"A": "soy yo, Lupe", "B": "habla el Chato"}[label]
+    segment = {"A": 3, "B": 2}[label]
+
+    insight = ground_insight(
+        _proposal(speakers=(_speaker(label, segment, quote, alias=alias),)), INTRODUCED, ()
+    )
+
+    assert insight.speakers[0].alias == kept
+
+
+def test_sin_apodo_la_confianza_del_apodo_es_baja() -> None:
+    sure = replace(_speaker("B", 3, "llegaron diez kilos"), alias_confidence="high")
+
+    insight = ground_insight(_proposal(speakers=(sure,)), SEGMENTS, ())
+
+    assert (insight.speakers[0].alias, insight.speakers[0].alias_confidence) == (
+        None,
+        Confidence.LOW,
+    )
+    assert insight.discarded == 0
+
+
+def test_ante_temas_de_delito_la_categoria_no_queda_en_ninguna() -> None:
+    # «Ante señales, al menos baja, nunca ninguna»: si la IA ve un tema de
+    # delito, la llamada no es «sin relación con delitos».
+    insight = ground_insight(
+        _proposal(
+            category="none",
+            ai_level="none",
+            topics=(
+                _topic("pura", 5, "Viene pura", category="none"),
+                _topic("la merca", 4, "la merca viene limpia", confidence="low"),
+            ),
+        ),
+        SEGMENTS,
+        (),
+    )
+
+    assert insight.category is CrimeCategory.DRUG_TRAFFICKING
+    assert insight.ai_level is InterestLabel.LOW
+    assert insight.discarded == 0
+
+
+def test_con_categoria_de_delito_la_valoracion_es_al_menos_baja() -> None:
+    insight = ground_insight(
+        _proposal(category="extortion_kidnapping", ai_level="none"), SEGMENTS, ()
+    )
+
+    assert (insight.category, insight.ai_level) == (
+        CrimeCategory.EXTORTION_KIDNAPPING,
+        InterestLabel.LOW,
+    )
+
+
+def test_sin_senales_se_queda_en_ninguna() -> None:
+    calm = ground_insight(_proposal(category="none", ai_level="none"), SEGMENTS, ())
+    medium = ground_insight(_proposal(ai_level="medium"), SEGMENTS, ())
+
+    assert (calm.category, calm.ai_level) == (CrimeCategory.NONE, InterestLabel.NONE)
+    assert medium.ai_level is InterestLabel.MEDIUM
 
 
 def test_hablante_sin_evidencia_se_conserva_sin_cita() -> None:
@@ -301,7 +407,9 @@ def test_categoria_invalida_queda_otro_delito() -> None:
     )
 
     assert insight.category is CrimeCategory.OTHER_CRIME
-    assert insight.ai_level is InterestLabel.NONE
+    # La valoración inválida sería «none», pero con «otro posible delito» es
+    # al menos «low» (ante señales, nunca ninguna).
+    assert insight.ai_level is InterestLabel.LOW
     assert (insight.topics[0].category, insight.topics[0].confidence) == (
         CrimeCategory.OTHER_CRIME,
         Confidence.LOW,

@@ -9,13 +9,22 @@ dijo:
 - una cita tiene que estar palabra por palabra (sin acentos ni mayúsculas,
   con ``phrase_found``) en el renglón que dice la IA o en uno vecino, porque
   a veces se equivoca de renglón por uno;
-- el papel de un hablante solo vale si su letra existe en la transcripción,
-  y su apodo, si aparece en el texto; si la IA dice que es la misma voz que
-  otra letra (``same_as``), esa otra letra tiene que existir y no ser la
-  suya;
+- el papel de un hablante solo vale si su letra existe en la transcripción;
+  su apodo, solo con evidencia directa (``alias_said_directly``): otra letra
+  lo dice (se dirige a esa persona) o la propia letra se presenta con él
+  («soy Beto», «habla el Chato»); un nombre que solo dice la propia letra
+  sin presentarse es de otra persona. Sin apodo, su confianza es baja. Si
+  la IA dice que es la misma voz que otra letra (``same_as``), esa otra
+  letra tiene que existir y no ser la suya;
 - un tema vale si su cita aterriza y su término está en la cita o en el
   renglón;
 - una clave sugerida además no puede estar ya en el diccionario.
+
+La categoría y la valoración van juntas («ante señales, al menos baja,
+nunca ninguna», ``_signals_floor``): si la IA dice «none» pero da un tema
+con categoría de delito, la llamada toma la del primero (el más grave), y
+si valoró la llamada sin darle categoría, queda en «otro posible delito»;
+con una categoría de delito, la valoración es al menos «low».
 
 Lo que no aterriza se cuenta en ``discarded`` para mostrarlo, y por lista
 en ``discarded_by_list`` (solo para el log). Un hablante cuya cita no
@@ -78,6 +87,24 @@ DISCARD_LISTS = (
 # La forma de la marca de un renglón («00:12», «1:00:12»), como la escribe
 # line_clock; con o sin los paréntesis con que la recibe la IA.
 _CLOCK_SHAPE = re.compile(r"\(?(?:\d{1,2}:)?\d{1,2}:\d{2}\)?")
+# Lo que dice quien se presenta justo antes de su nombre, ya normalizado
+# («soy Beto», «soy yo, Lupe», «habla el Chato», «aquí el Flaco», «me llamo
+# Toño», «mi nombre es…», «le atiende Leti»). Sin eso, un nombre que solo
+# dice la propia letra es de a quien le habla o de quien habla. Medido con
+# 17 llamadas reales el 14/12/2026: de 10 apodos guardados, la regla quita
+# 3 (2 que la letra le decía a la otra persona y 1 dicho en tercera persona)
+# y deja 7.
+_INTRODUCTIONS = (
+    ("soy",),
+    ("soy", "yo"),
+    ("habla",),
+    ("aqui",),
+    ("llamo",),
+    ("nombre", "es"),
+    ("atiende",),
+)
+# El artículo que puede ir entre la presentación y el apodo («habla el Chato»).
+_ALIAS_ARTICLES = frozenset({"el", "la"})
 
 
 class CrimeCategory(StrEnum):
@@ -351,6 +378,85 @@ def _key(text: str) -> str:
     return " ".join(normalize_words(text))
 
 
+def _introduces(words: Sequence[str], start: int, alias: Sequence[str]) -> bool:
+    """Si las palabras antes de ``start`` son una presentación («soy», «habla el»…)."""
+    before = list(words[:start])
+    if alias[0] not in _ALIAS_ARTICLES and before and before[-1] in _ALIAS_ARTICLES:
+        before.pop()
+    return any(
+        len(before) >= len(intro) and tuple(before[-len(intro) :]) == intro
+        for intro in _INTRODUCTIONS
+    )
+
+
+def alias_said_directly(alias: str, label: str, segments: Sequence[Segment]) -> bool:
+    """Si hay evidencia directa de que ``alias`` es el apodo de la letra ``label``.
+
+    Vale si otra letra lo dice (le habla a esa persona o habla de ella)
+    sin que sea su propia presentación, o si la propia letra se presenta
+    con él («soy Beto», «habla el Chato», «me llamo Toño»). Un nombre que
+    la propia letra dice sin presentarse es de otra persona.
+
+    Args:
+        alias: El apodo que propone la IA.
+        label: La letra a la que se lo pone.
+        segments: La transcripción, en orden.
+
+    Returns:
+        ``True`` si algún renglón lo respalda; ``False`` si no o si el apodo
+        no tiene palabras.
+
+    Example:
+        >>> said = (Segment("A", 0, 1, "¿Qué onda, Chuy?"), Segment("B", 1, 2, "Soy Beto."))
+        >>> alias_said_directly("Chuy", "B", said), alias_said_directly("Chuy", "A", said)
+        (True, False)
+        >>> alias_said_directly("Beto", "B", said)
+        True
+    """
+    target = normalize_words(alias)
+    if not target:
+        return False
+    size = len(target)
+    for segment in segments:
+        words = normalize_words(segment.text)
+        starts = [i for i in range(len(words) - size + 1) if words[i : i + size] == target]
+        if not starts:
+            continue
+        introduced = any(_introduces(words, start, target) for start in starts)
+        if (segment.speaker == label) == introduced:
+            return True
+    return False
+
+
+def _signals_floor(
+    category: CrimeCategory, level: InterestLabel, topics: Sequence[AiTopic]
+) -> tuple[CrimeCategory, InterestLabel]:
+    """La categoría y la valoración, juntas: ante señales, al menos baja, nunca ninguna.
+
+    Medido el 14/12/2026: en 1 de 17 llamadas reales y en 1 de 15 guiones
+    la IA valoró «low» y dejó la categoría en «none».
+
+    Args:
+        category: La categoría que dio la IA (ya revisada).
+        level: La valoración que dio la IA (ya revisada).
+        topics: Los temas que aterrizaron, de lo más grave a lo menos.
+
+    Returns:
+        La categoría (la del primer tema de delito, u «otro posible delito»
+        si la IA valoró la llamada sin darle categoría) y la valoración (al
+        menos «low» con una categoría de delito). Sin señales, las mismas.
+    """
+    if category is CrimeCategory.NONE:
+        flagged = next((t.category for t in topics if t.category is not CrimeCategory.NONE), None)
+        if flagged is not None:
+            category = flagged
+        elif level is not InterestLabel.NONE:
+            category = CrimeCategory.OTHER_CRIME
+    if category is not CrimeCategory.NONE and level is InterestLabel.NONE:
+        level = InterestLabel.LOW
+    return category, level
+
+
 class _Grounder:
     """Revisa una propuesta contra los renglones y cuenta lo que descarta."""
 
@@ -396,7 +502,7 @@ class _Grounder:
             if label in profiles:
                 continue
             alias = " ".join((speaker.alias or "").split())[:MAX_ALIAS_CHARS].strip() or None
-            if alias is not None and not any(phrase_found(alias, s.text) for s in self.segments):
+            if alias is not None and not alias_said_directly(alias, label, self.segments):
                 self.drop("speakers")
                 alias = None
             evidence = self.locate(speaker.evidence)
@@ -411,7 +517,12 @@ class _Grounder:
                 role=_enum(SpeakerRole, speaker.role, SpeakerRole.UNKNOWN),
                 description=clip(speaker.description, MAX_ROLE_DESCRIPTION_CHARS),
                 alias=alias,
-                alias_confidence=_enum(Confidence, speaker.alias_confidence, Confidence.LOW),
+                # Sin apodo no hay de qué estar seguro.
+                alias_confidence=(
+                    _enum(Confidence, speaker.alias_confidence, Confidence.LOW)
+                    if alias is not None
+                    else Confidence.LOW
+                ),
                 evidence=evidence,
                 same_as=same_as,
             )
@@ -532,6 +643,7 @@ def ground_insight(
     suggestions = grounder.suggestions(proposal.code_suggestions, known_terms)
     places = grounder.mentions(proposal.places, "places")
     times = grounder.mentions(proposal.times, "times")
+    category, ai_level = _signals_floor(category, ai_level, topics)
     return AiInsight(
         version=INSIGHT_VERSION,
         subject=ConversationSubject(

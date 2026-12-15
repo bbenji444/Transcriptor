@@ -322,6 +322,7 @@ class Audio:
         analysis_requested: Si alguien pidió «Volver a analizar» y aún no se hace.
         subject: El título del tema de la conversación según la IA (vacío sin IA, F7).
         category: El código de la categoría de la IA (``None`` sin IA, F7).
+        ai_level: El código de la valoración de la IA (``None`` sin IA, F7).
         redo_pending: Si alguien pidió volver a transcribirlo y todavía no
             termina (F7).
     """
@@ -352,6 +353,7 @@ class Audio:
     analysis_requested: bool = False
     subject: str = ""
     category: str | None = None
+    ai_level: str | None = None
     redo_pending: bool = False
 
     @property

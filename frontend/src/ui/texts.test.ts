@@ -37,8 +37,27 @@ describe('volver a transcribir', () => {
 });
 
 describe('el análisis de la conversación', () => {
-  it('la valoración, aparte del nivel del diccionario', () => {
-    expect(INSIGHT_TEXTS.aiLevelChip('Alto')).toBe('Valoración: Alto');
+  it('la valoración, aparte del nivel del diccionario, en femenino', () => {
+    expect(INSIGHT_TEXTS.aiLevelChip(INSIGHT_TEXTS.aiLevels.high)).toBe('Valoración: Alta');
+    expect(INSIGHT_TEXTS.aiLevelChip(INSIGHT_TEXTS.aiLevels.medium)).toBe('Valoración: Media');
+    expect(INSIGHT_TEXTS.aiLevelChip(INSIGHT_TEXTS.aiLevels.low)).toBe('Valoración: Baja');
+    expect(INSIGHT_TEXTS.aiLevelChip(INSIGHT_TEXTS.aiLevels.none)).toBe('Valoración: Ninguna');
+  });
+
+  it('la trata y el tráfico de personas van juntos', () => {
+    expect(INSIGHT_TEXTS.categories.human_trafficking).toBe('Trata o tráfico de personas');
+  });
+
+  it('quien habla muy poco habla «<1 %», no «0 %»', () => {
+    expect(INSIGHT_TEXTS.sharePercent(0, true)).toBe('<1 %');
+    expect(INSIGHT_TEXTS.sharePercent(0, false)).toBe('0 %');
+    expect(INSIGHT_TEXTS.sharePercent(1, true)).toBe('1 %');
+    expect(INSIGHT_TEXTS.shareTitle('Hablante C', 0, true)).toBe(
+      'Hablante C habla menos del 1 % del tiempo',
+    );
+    expect(INSIGHT_TEXTS.shareTitle('A · Quien llama', 80, true)).toBe(
+      'A · Quien llama habla el 80 % del tiempo',
+    );
   });
 
   it('el hablante con papel o sin él, y la palabra dudosa', () => {
