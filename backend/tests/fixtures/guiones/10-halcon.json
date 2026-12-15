@@ -1,0 +1,45 @@
+{
+  "id": "10-halcon",
+  "title": "Aviso desde la esquina (halconeo)",
+  "topic": "narcotráfico",
+  "note": "Inventado para las pruebas: ninguna persona, lugar, cuenta ni número es real. Imita un posible halconeo, que el análisis dejó con nivel bajo en llamadas reales (14/12/2026), sin copiar ninguna frase.",
+  "turns": [
+    {
+      "speaker": "A",
+      "voice": "Helena",
+      "text": "¿Diga?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Aquí el Flaco, desde la esquina de la gasolinera. Van pasando dos patrullas rumbo al centro."
+    },
+    {
+      "speaker": "A",
+      "voice": "Helena",
+      "text": "¿Van solas o con los soldados?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Atrás va una camioneta de soldados. Le aviso en cuanto den la vuelta."
+    },
+    {
+      "speaker": "A",
+      "voice": "Helena",
+      "text": "Órale. No te muevas de ahí y échale un grito a la Güera, la del puente."
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Simón. Si se paran en la entrada de la colonia le marco otra vez."
+    }
+  ],
+  "keywords": [
+    "patrullas",
+    "soldados",
+    "le aviso",
+    "no te muevas de ahí",
+    "le marco otra vez"
+  ]
+}

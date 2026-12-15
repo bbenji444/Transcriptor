@@ -26,6 +26,15 @@ from app.adapters.media.recode import DecodedAudio
 from app.adapters.transcription.fixture import FixtureTranscriber
 from app.application.ports.transcriber import AudioInput, StageCallback
 from app.core.config import Settings
+from app.domain.analysis import InterestLabel
+from app.domain.insight import (
+    AiInsight,
+    Confidence,
+    ConversationSubject,
+    CrimeCategory,
+    SpeakerProfile,
+    SpeakerRole,
+)
 from app.domain.transcription import Transcript, TranscriptionFailedError
 from scripts import armar_audios, comparar_motores, evaluar_ia
 from scripts.armar_audios import EDGE_SECONDS, PHONE_RATE, SOURCE_RATE, build_guion, read_wav
@@ -797,15 +806,28 @@ def test_evaluar_ia_mide_con_la_respuesta_grabada(
     )
 
     assert code == 0
-    # Las 14 transcripciones del motor de prueba son 7 distintas (limpio y teléfono iguales).
-    assert paths == ["/v1/responses"] * 7
+    # Las 14 transcripciones del motor de prueba son 7 distintas (limpio y
+    # teléfono iguales), más los 4 guiones que todavía no tienen audio.
+    assert paths == ["/v1/responses"] * 11
     doc = output.read_text(encoding="utf-8")
     assert "- **Modelo:** gpt-6-luna" in doc
+    assert "- **Transcripciones:** 7 de `transcripciones` y 4 guiones sin audio" in doc
     assert "| 01-bodega | drug_trafficking (sí; esperada drug_trafficking) |" in doc
     assert "| 06-tienda | drug_trafficking (no; esperada none) |" in doc
-    assert "- **Categoría correcta:** 1/7 (14 %)." in doc
+    assert "| 08-cruce (guion) | drug_trafficking (no; esperada human_trafficking) |" in doc
+    # 01, 09 (detención: cualquier delito) y 10 (halconeo) aceptan narcotráfico.
+    assert "- **Categoría correcta:** 3/11 (27 %)." in doc
+    # La respuesta grabada dice «high»: fallan los dos que no tienen nada (06 y 11).
+    assert "- **Valoración esperada:** 9/11 (82 %)." in doc
+    assert "- **Con señales y en «none»** (categoría o valoración): 0 de 9." in doc
+    # A contesta y B llama: al revés en 02-cuota, bien en los cuatro nuevos.
+    assert "- **Papeles correctos:** 8/10 (80 %)." in doc
+    # Sus apodos no están en el texto de los guiones: se quitan y faltan 6.
+    assert "- **Apodos bien puestos:** 10/16 (62 %); **apodos de más o en otra letra:** 0." in doc
     assert "- **Sugerencias que ya estaban en el diccionario:** 0." in doc
     assert "| Descartado | Ecos del reloj | Claves del guion |" in doc
+    assert "| Valoración IA | Papeles | Apodos (de más) |" in doc
+    assert "| high (sí) | 2/2 | 1/2 (0) |" in doc
     assert "766/1184 (97)" in doc
     assert "Tabla en" in capsys.readouterr().out
     # Las citas no van al documento.
@@ -853,6 +875,95 @@ async def test_evaluar_ia_cuenta_citas_claves_y_fallas() -> None:
     error = next(line for line in table.splitlines() if "falló:" in line)
     assert error.count("|") == header.count("|")
     assert "Ningún análisis terminó." in evaluar_ia.render([failed], {})
+
+
+def test_un_guion_sin_audio_se_analiza_tal_cual() -> None:
+    guiones = load_guiones(REAL_GUIONES)
+    items = evaluar_ia.load_transcripts(REAL_TRANSCRIPTS, guiones)
+
+    every = evaluar_ia.with_guiones_without_audio(items, guiones)
+
+    assert len(every) == len(guiones) == 11
+    added = [item for item in every if item.name.endswith("(guion)")]
+    assert [item.guion.id for item in added] == [
+        "08-cruce",
+        "09-detenidos",
+        "10-halcon",
+        "11-saludo",
+    ]
+    saludo = added[-1].segments
+    assert [(s.speaker, s.text) for s in saludo] == list(guiones["11-saludo"].turns)
+    # «¿Bueno?» es una palabra: 0.5 s de orilla, 0.36 s y 0.6 s de pausa.
+    assert (saludo[0].start, saludo[0].end, saludo[1].start) == (0.5, 0.86, 1.46)
+
+
+def _profile(label: str, role: str, alias: str | None) -> SpeakerProfile:
+    return SpeakerProfile(label, SpeakerRole(role), "", alias, Confidence.LOW, None)
+
+
+@pytest.mark.parametrize(
+    ("speakers", "expected"),
+    [
+        # Bien: contesta A (Mari), llama B (se presenta como Toño).
+        (
+            (_profile("A", "callee", "Mari"), _profile("B", "caller", "habla Toño")),
+            (2, 2, 2, 2, 0),
+        ),
+        # Papeles al revés y los apodos cruzados (la llamada 14 y la 17).
+        (
+            (_profile("A", "caller", "Toño"), _profile("B", "callee", "Mari")),
+            (0, 2, 0, 2, 2),
+        ),
+        # Sin apodos y sin B: faltan, pero no son de más.
+        ((_profile("A", "unknown", None),), (0, 2, 0, 2, 0)),
+    ],
+)
+def test_cuenta_papeles_y_apodos_contra_el_guion(
+    speakers: tuple[SpeakerProfile, ...], expected: tuple[int, int, int, int, int]
+) -> None:
+    guion = load_guiones(REAL_GUIONES)["11-saludo"]
+    row = evaluar_ia.Row(evaluar_ia.Transcribed("11-saludo", guion, (), "es"), 1.0)
+    insight = AiInsight(
+        1,
+        ConversationSubject("", ""),
+        CrimeCategory.NONE,
+        InterestLabel.NONE,
+        "",
+        speakers,
+        (),
+        (),
+        (),
+        (),
+        0,
+    )
+
+    evaluar_ia.score_speakers(row, insight)
+
+    assert (
+        row.roles_ok,
+        row.roles_total,
+        row.aliases_ok,
+        row.aliases_total,
+        row.false_aliases,
+    ) == expected
+
+
+def test_un_guion_con_senales_en_none_se_cuenta() -> None:
+    guiones = load_guiones(REAL_GUIONES)
+    cruce = evaluar_ia.Transcribed("08-cruce", guiones["08-cruce"], (), "es")
+    saludo = evaluar_ia.Transcribed("11-saludo", guiones["11-saludo"], (), "es")
+
+    missed = evaluar_ia.Row(cruce, 1.0, category="none", ai_level="low")
+    seen = evaluar_ia.Row(cruce, 1.0, category="human_trafficking", ai_level="medium")
+    calm = evaluar_ia.Row(saludo, 1.0, category="none", ai_level="none")
+
+    assert (missed.signals_missed, missed.level_ok) == (True, False)
+    assert (seen.signals_missed, seen.level_ok, seen.category_ok) == (False, True, True)
+    assert (calm.signals_missed, calm.level_ok) == (False, True)
+    text = "\n".join(evaluar_ia._totals([missed, seen, calm]))
+    assert "- **Con señales y en «none»** (categoría o valoración): 1 de 2." in text
+    assert "- **Valoración esperada:** 2/3 (67 %)." in text
+    assert "- **Papeles correctos:** —." in text
 
 
 @pytest.mark.anyio

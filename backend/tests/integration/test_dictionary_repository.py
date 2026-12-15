@@ -59,6 +59,13 @@ SCRIPT_TOPICS = {
     "05-facturas": "Lavado y fraude",
     "06-tienda": None,
     "07-ducto": "Lavado y fraude",
+    # Los guiones de la evaluación del 14/12/2026: el diccionario de inicio
+    # no tiene claves de cruce, detención ni halconeo; en el cruce solo
+    # marca «casa de seguridad», que es de extorsión y secuestro.
+    "08-cruce": "Extorsión y secuestro",
+    "09-detenidos": None,
+    "10-halcon": None,
+    "11-saludo": None,
 }
 
 
