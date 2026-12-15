@@ -348,6 +348,14 @@ def recorded(name: str) -> dict[str, Any]:
     return data
 
 
+def as_stream(reply: dict[str, Any]) -> bytes:
+    """Una respuesta grabada del diarize como llega en stream (SSE): frases, final y [DONE]."""
+    events = [{**segment, "type": "transcript.text.segment"} for segment in reply["segments"]]
+    events.append({"type": "transcript.text.done", "text": reply["text"], "usage": reply["usage"]})
+    lines = [f"data: {json.dumps(event)}\n\n" for event in events] + ["data: [DONE]\n\n"]
+    return "".join(lines).encode()
+
+
 class HintsSeen:
     """Un motor de prueba que anota las pistas que recibe."""
 
@@ -449,8 +457,9 @@ async def test_openai_mide_el_costo_con_usage(tmp_path: Path) -> None:
     text = recorded("transcribe-01-bodega-telefono.json")
 
     def handler(request: httpx2.Request) -> httpx2.Response:
-        body = diarize if b"gpt-4o-transcribe-diarize" in request.content else text
-        return httpx2.Response(200, json=body)
+        if b"gpt-4o-transcribe-diarize" in request.content:
+            return httpx2.Response(200, content=as_stream(diarize))
+        return httpx2.Response(200, json=text)
 
     config = settings(openai_api_key=SecretStr("llave-de-prueba"))
     runs = await compare(

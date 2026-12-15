@@ -62,6 +62,7 @@ Con `TRANSCRIBER=openai` el texto sale separado por hablante y con `SUMMARIZER=o
 
 - **Qué sale a OpenAI (EE. UU.):** el audio con un nombre neutro, las claves del diccionario como pistas (pueden llevar apodos de las claves personales) y el texto para el análisis, con `store: false`. La llave, el texto, las citas y los apodos nunca van a los logs.
 - **Costo medido:** ~1.62 USD por hora de audio en modo híbrido (~1.35 con `OPENAI_TRANSCRIBE_MODE=diarize`); con 60 h al mes, unos 97 USD más ~1 USD de análisis (VERIFICAR contra la factura).
+- **Audios largos:** el diarize acepta hasta 1400 s por petición; un audio de más de 1380 s se le manda en pedazos de hasta 20 min que se enciman 30 s, y las letras de los hablantes se unen por la parte común (ADR-0007, «Cambios del 14/12/2026»). Con OpenAI el audio llega hasta 60 min.
 - **Fecha límite:** OpenAI apaga gpt-4o-transcribe-diarize el 26/02/2027. Desde ese día `OPENAI_DIARIZE_FALLBACK=text` sigue transcribiendo sin hablantes; antes del 15/01/2027 se miden AssemblyAI y ElevenLabs (plan B del ADR-0007).
 - **Medir:** los tres modos con `make comparar-motores` y el análisis con `make evaluar-ia` (ver «Prueba de motores» abajo).
 

@@ -23,7 +23,7 @@ Solo gpt-transcribe acepta claves (`keywords[]`): un apodo salió bien únicamen
 ## Decisión
 
 1. **`TRANSCRIBER=openai`, modo híbrido por omisión** (`OPENAI_TRANSCRIBE_MODE=hybrid`): en paralelo, gpt-transcribe da el texto (con las claves del diccionario como pistas) y gpt-4o-transcribe-diarize da los hablantes y los tiempos; las palabras del texto se reparten en los segmentos del diarize alineándolas palabra por palabra (`domain/alignment.py`, con rescate de frases que el texto se salta). Hay dos modos más: `diarize` (solo el diarize, 20 % más barato) y `text` (sin hablantes). Si el diarize no responde con hablantes, el híbrido usa los tiempos del texto.
-2. **El archivo** va tal cual si OpenAI acepta su tipo y pesa ≤ 24 MiB; si no, se recodifica a MP3 mono de 16 kHz a 48 kbps con PyAV. El texto se parte en ventanas de ≤ 600 s cortadas en silencio; el diarize nunca se parte (si se partiera, las letras de los hablantes cambiarían a media llamada). Con OpenAI, `AUDIO_MAX_MINUTES` no pasa de 60, y la duración se mide al leer el audio, antes de mandar nada.
+2. **El archivo** va tal cual si OpenAI acepta su tipo y pesa ≤ 24 MiB; si no, se recodifica a MP3 mono de 16 kHz a 48 kbps con PyAV. El texto se parte en ventanas de ≤ 600 s cortadas en silencio; el diarize va entero hasta 1380 s y, más largo, en pedazos con traslape (ver «Cambios del 14/12/2026»). Con OpenAI, `AUDIO_MAX_MINUTES` no pasa de 60, y la duración se mide al leer el audio, antes de mandar nada.
 3. **Etapa `diarizing`** («Separando hablantes») en la cola, guardada en la base.
 4. **Análisis con IA** (`SUMMARIZER=openai`): una sola llamada a `POST /v1/responses` con `gpt-6-luna`, `effort: low`, `store: false` y un esquema estricto da el resumen (topado a 1200 letras), el tema, la categoría, el papel de cada hablante, los temas para la fiscalía con su cita, las posibles claves nuevas, la valoración de la IA y los lugares y horas. La transcripción va entre etiquetas `<transcripcion>` como dato, nunca como instrucción.
 5. **Aterrizaje en el servidor:** toda cita tiene que estar en el renglón que dice la IA (o en uno vecino); lo que no, se descarta y se cuenta. Un apodo que no está en el texto se descarta; una sugerencia que ya está en el diccionario, también.
@@ -52,5 +52,25 @@ Solo gpt-transcribe acepta claves (`keywords[]`): un apodo salió bien únicamen
 - **Recordatorio en CLAUDE.md:** el 15/01/2027, revisar la página de deprecaciones de OpenAI.
 - **Costo:** ~0.027 USD por minuto en híbrido; con las 60 h al mes del plan, unos 97 USD/mes más ~1 USD de análisis, contra ~9 USD/mes que estimaba el plan con AssemblyAI. `diarize` baja un 20 %. VERIFICAR la cifra en el panel de facturación.
 - **Privacidad:** a OpenAI (EE. UU.) salen el audio (con nombre neutro `audio-<id>.<ext>`), las claves del diccionario (pueden incluir apodos de las claves personales) y el texto para el análisis. Se manda `store: false`; según su política general, OpenAI guarda 30 días para revisar abusos (VERIFICAR si la cuenta tiene retención cero). La llave, el texto, las citas y los apodos nunca van a los logs; los errores de la base salen sin sus datos. Antes del primer audio real se le muestra a Benji qué sale y a dónde.
-- **Latencia:** de 0.55 a 0.9 veces la duración; con un solo trabajador, la cola crece con audios largos.
+- **Latencia:** de 0.55 a 0.9 veces la duración sin stream en audios cortos; con stream, 0.39 veces en el guion de 21 min (495 s). Con un solo trabajador, la cola crece con audios largos.
 - **VERIFICAR abiertos:** el tope real de `keywords[]` (probado con 13); `logprobs` en gpt-transcribe (funciona, no está documentado); OGG con Opus adentro; `retry-after-ms`; que OpenAI no hace cumplir los 25 MB (por eso el tope de 24 MiB del backend); hasta dónde gpt-transcribe no corta un audio largo (ventanas de 600 s); el costo contra la factura; la retención cero; y cuánto aguanta el prompt órdenes dichas dentro del audio (`make evaluar-ia`).
+
+## Cambios del 14/12/2026
+
+Con llamadas reales salieron dos problemas que las pruebas con audios cortos no mostraban. Lo de abajo se midió ese día con la API real y audios sintéticos (conversaciones largas armadas con los guiones).
+
+### El diarize de audios largos
+
+**Contexto.** Una petición de gpt-4o-transcribe-diarize sin stream que tarda más de unos 2 min nunca regresa: el servidor no manda nada y el cliente espera hasta su timeout (un audio de 21 min se quedó colgado 33 min), y luego lo multiplicaban los 4 intentos de tenacity y los 3 del trabajador. Con `stream=true` sí regresa: el guion de 21 min tardó 495 s, con un evento `transcript.text.segment` cada 14 s o menos. Además, el modelo rechaza audios de más de 1400 s con un 400 `invalid_value`. Para unir pedazos, `known_speaker_references` no sirve (con referencias las letras salieron revueltas), y emparejar por tiempo sí: con 20 s de zona común, las parejas correctas compartieron 3.7 s o más y las equivocadas nada.
+
+**Decisión.**
+- El diarize va **siempre en stream** (SSE). Las frases salen de los eventos `transcript.text.segment` (hablante, inicio, fin y texto); los `delta` se ignoran, y si el flujo se cierra sin `transcript.text.done` la respuesta no se entiende.
+- Nueva falla `TIMEOUT` del cliente: 120 s sin ningún evento, o el tope total de la petición (0.6 veces lo que dura su audio más 120 s). **No se reintenta**: reintentar lo que no contesta solo multiplica la espera; el trabajador sigue con sus 3 intentos, y cada uno cuesta una sola petición. `TRANSCRIPTION_TIMEOUT_SECONDS` ya solo manda sobre el texto.
+- Hasta **1380 s** el diarize va en una sola petición (así no cambian las letras; 20 s de margen bajo el tope de 1400 s por el relleno del MP3).
+- Más largo, en `ceil(duración / 1200)` **pedazos parejos** cortados en silencios (`silence_cuts`), cada uno con **30 s de traslape** hacia atrás, recodificados a MP3 y en paralelo con el tope de simultáneas; sin `known_speaker_references`. `domain/speaker_stitching.py` empareja las letras de cada pedazo con las del anterior por los segundos que comparten en el traslape (la asignación de suma máxima; con menos de 2 s una letra recibe una nueva), deja cada frase en el pedazo dueño de su punto medio y vuelve a nombrar las letras en orden de aparición.
+- Un 400 por duración no cae a «sin hablantes»: no debería pasar (nada de más de 1400 s sale) y, si pasa, el audio falla con un mensaje claro.
+- El texto del híbrido no cambia: el texto completo se reparte sobre las frases ya unidas.
+
+**Alternativas.** Subir el timeout (no regresa nunca); bajar `AUDIO_MAX_MINUTES` a 23 (deja fuera llamadas que hoy se aceptan); `known_speaker_references` (medido: revuelve las letras); pedazos sin traslape (no hay con qué emparejar las letras).
+
+**Consecuencias.** Un audio de más de 23 min cuesta 30 s más de diarize por cada pedazo extra. En el traslape las letras pueden fallar si una voz habla menos de 2 s ahí: recibe una letra nueva, no se confunde con otra. El tope de 60 min se queda, ya no por el diarize sino por costo y espera de la cola. gpt-4o-transcribe-diarize se apaga el 26/02/2027: lo de arriba sirve hasta entonces.

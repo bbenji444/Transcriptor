@@ -84,6 +84,8 @@ La F2 los compara con audios sintéticos y el resultado queda en ADR-0002.
 
 **OpenAI (F7, ADR-0007).** `OPENAI_TRANSCRIBE_MODE`: `hybrid` (de fábrica: el texto de gpt-transcribe con los hablantes y tiempos de gpt-4o-transcribe-diarize), `diarize` o `text` (sin hablantes). El archivo se recodifica a MP3 si OpenAI no acepta su tipo o pesa más de 24 MiB; con OpenAI, `AUDIO_MAX_MINUTES` no pasa de 60. Las claves del diccionario van como pistas. El análisis usa `gpt-6-luna` con `store: false`; las citas se comprueban contra el texto y lo que no está se descarta; el resumen se topa a 1200 letras. OpenAI apaga el diarize el 26/02/2027: `OPENAI_DIARIZE_FALLBACK=text` sigue sin hablantes.
 
+**Diarize de OpenAI con audios largos (14/12/2026, ADR-0007).** El diarize va siempre en stream (sin stream, una petición de más de unos 2 min nunca regresa) y se corta si pasan 120 s sin ningún evento o si pasa de 0.6 veces lo que dura su audio más 120 s, sin reintento (lo reintenta el trabajador); `TRANSCRIPTION_TIMEOUT_SECONDS` ya solo manda sobre el texto. El diarize acepta hasta 1400 s por petición: hasta 1380 s va en una sola y, más largo, en `ceil(duración / 1200)` pedazos parejos cortados en silencios, cada uno con 30 s de traslape hacia atrás; las letras de los pedazos se unen por los segundos que comparten en el traslape (`domain/speaker_stitching.py`) y cada frase se queda en un solo pedazo. Un 400 por duración es un error claro, no cae a «sin hablantes».
+
 ## 8. API REST (`/api/v1`)
 
 | Ruta | Qué hace | Fase |
@@ -173,3 +175,4 @@ Cada fase cierra con el tag `v0.<N>.0`.
   - se agrega «Volver a transcribir» y la etapa `diarizing`;
   - el costo estimado sube de ~9 a ~97 USD/mes con 60 h (§15);
   - «ADR-0007» a secas pasa a ser el de esta fase; el de los avisos en vivo se cita como «ADR-0007 del localizador».
+- 14/12/2026 (F7, con llamadas reales): el diarize va en stream y, con audios de más de 1380 s, en pedazos con traslape cuyas letras se unen por tiempo (§7, ADR-0007 «Cambios del 14/12/2026»).

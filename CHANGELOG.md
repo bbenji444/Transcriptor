@@ -24,6 +24,7 @@ Todavía no se despliega ni se ha mandado un audio real a OpenAI: las dos cosas 
 - El resumen de respaldo (sin IA, cuando el motor no respondió) ya no dice «hecho por IA».
 - Desbordes a 375 y 900 px, y tiempos alineados en la transcripción.
 - El foco ya no se pierde al cerrar «Agregar clave» ni «Volver a transcribir».
+- **Audios largos con OpenAI:** separar hablantes ya no se queda colgado. El diarize va en stream y, si OpenAI deja de contestar 2 min, falla sin reintentar en silencio (lo reintenta la cola). Los audios de más de 23 min, que el modelo rechazaba, van en pedazos de hasta 20 min que se enciman 30 s, y las letras de los hablantes se unen por la parte común: la misma voz conserva su letra en toda la llamada.
 
 ### Seguridad
 

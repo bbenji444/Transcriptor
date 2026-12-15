@@ -68,9 +68,13 @@ _MAX_TRANSCRIPTION_TIMEOUT_SECONDS = 3600.0
 # El motor de prueba contesta de inmediato; con unos segundos se ve avanzar
 # la cola en la pantalla. Tope para no dejar un audio de prueba atorado.
 _MAX_FIXTURE_DELAY_SECONDS = 60.0
-# OpenAI (F7, ADR-0007). 60 min de MP3 a 48 kbps pesan 21.6 MB: caben en una
-# sola petición de diarize (tope de 25 MB), así no cambian las letras de los
-# hablantes a la mitad.
+# OpenAI (F7, ADR-0007). El diarize acepta hasta 1400 s por petición (400
+# invalid_value medido el 14/12/2026): hasta 1380 s va en una sola y, más
+# largo, en pedazos de hasta 20 min cuyas letras se unen por tiempo
+# (adapters/transcription/openai.py). El tope de 60 min se queda como tope
+# de costo y espera de la cola, ya no por el diarize; 60 min de MP3 a 48 kbps
+# pesan 21.6 MB, abajo del tope de subida de OpenAI (25 MB).
+# gpt-4o-transcribe-diarize se apaga el 26/02/2027 (ADR-0007).
 _OPENAI_MAX_MINUTES = 60
 # Las claves del diccionario como pistas; el de inicio trae 44.
 # VERIFICAR: el tope real de keywords[] (probado con 13).
@@ -265,7 +269,7 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _openai_limits(self) -> Self:
-        """Con OpenAI, el audio cabe en una sola petición de diarize: hasta 60 minutos."""
+        """Con OpenAI, el audio dura hasta 60 minutos (el diarize lo parte si pasa de 1380 s)."""
         if self.transcriber == "openai" and self.audio_max_minutes > _OPENAI_MAX_MINUTES:
             msg = (
                 f"TRANSCRIBER=openai acepta audios de hasta {_OPENAI_MAX_MINUTES} minutos: "

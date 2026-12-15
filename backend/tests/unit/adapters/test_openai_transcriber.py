@@ -2,14 +2,17 @@
 
 Nunca llama a la nube: las respuestas son las grabadas de los audios
 sintéticos (``tests/fixtures/openai``) o inventadas con su misma forma. El
-audio es el tono sintético de ``test_recode`` (11 s, silencios a los 3 y 8 s).
+diarize siempre contesta en stream (SSE): las respuestas grabadas sin stream
+se mandan como sus eventos ``transcript.text.segment``. El audio es el tono
+sintético de ``test_recode`` (11 s, silencios a los 3 y 8 s); para partir el
+diarize se achican las constantes, como si el tono fuera largo.
 """
 
 import asyncio
 import json
 import logging
 import threading
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -17,7 +20,8 @@ from typing import Any
 import httpx2
 import pytest
 
-from app.adapters.openai.client import OpenAIClient, OpenAIOptions
+from app.adapters.media.recode import decode
+from app.adapters.openai.client import FormFile, OpenAIClient, OpenAIOptions
 from app.adapters.transcription import openai as engine
 from app.adapters.transcription.openai import (
     TEXT_PROMPT,
@@ -63,6 +67,7 @@ class Sent:
     filename: str
     timeout: float
     content_type: str = ""
+    content: bytes = b""
 
     def values(self, name: str) -> list[str]:
         return [value for key, value in self.fields if key == name]
@@ -72,16 +77,20 @@ def parse(request: httpx2.Request) -> Sent:
     boundary = request.headers["content-type"].split("boundary=")[1]
     fields: list[tuple[str, str]] = []
     filename = content_type = ""
+    content = b""
     for part in request.content.split(b"--" + boundary.encode())[1:-1]:
-        head, _, value = part.strip(b"\r\n").partition(b"\r\n\r\n")
+        head, _, value = part.removeprefix(b"\r\n").partition(b"\r\n\r\n")
+        value = value.removesuffix(b"\r\n")
         headers = head.decode("latin-1")
         name = headers.split('name="')[1].split('"')[0]
         if 'filename="' in headers:
             filename = headers.split('filename="')[1].split('"')[0]
             content_type = headers.lower().split("content-type:")[1].split()[0]
+            content = value
         else:
             fields.append((name, value.decode("utf-8")))
-    return Sent(fields, filename, float(request.extensions["timeout"]["read"]), content_type)
+    timeout = float(request.extensions["timeout"]["read"])
+    return Sent(fields, filename, timeout, content_type, content)
 
 
 Reply = httpx2.Response | Callable[[Sent], Awaitable[httpx2.Response]]
@@ -132,12 +141,33 @@ def ok(body: dict[str, Any]) -> httpx2.Response:
     return httpx2.Response(200, json=body)
 
 
-def diarized(*phrases: tuple[str, float, float, str], duration: float = 11.0) -> httpx2.Response:
-    segments = [
+def sse(*events: dict[str, Any], done: bool = True) -> httpx2.Response:
+    """Un stream del diarize: los eventos, el ``transcript.text.done`` y ``[DONE]``."""
+    sent = [*events]
+    if done:
+        sent.append({"type": "transcript.text.done", "text": "", "usage": {"type": "tokens"}})
+    lines = "".join(f"data: {json.dumps(event, ensure_ascii=False)}\n\n" for event in sent)
+    return httpx2.Response(
+        200,
+        content=(lines + "data: [DONE]\n\n").encode(),
+        headers={"content-type": "text/event-stream"},
+    )
+
+
+def streamed(body: dict[str, Any]) -> httpx2.Response:
+    """Una respuesta grabada sin stream (``diarized_json``) como la manda el stream."""
+    return sse(*body["segments"])
+
+
+def segments(*phrases: tuple[str, float, float, str]) -> list[dict[str, Any]]:
+    return [
         {"type": "transcript.text.segment", "speaker": s, "start": a, "end": b, "text": f" {t}"}
         for s, a, b, t in phrases
     ]
-    return ok({"text": " ".join(p[3] for p in phrases), "duration": duration, "segments": segments})
+
+
+def diarized(*phrases: tuple[str, float, float, str]) -> httpx2.Response:
+    return sse(*segments(*phrases))
 
 
 # --- híbrido ---------------------------------------------------------------------
@@ -152,7 +182,7 @@ async def test_hibrido_usa_las_dos_respuestas_grabadas_y_avisa_diarizing() -> No
         # El diarize solo contesta cuando ya se avisó la etapa: el aviso llega
         # mientras el diarize sigue corriendo.
         await asyncio.wait_for(announced.wait(), timeout=5)
-        return ok(recorded("diarize-02-cuota.json"))
+        return streamed(recorded("diarize-02-cuota.json"))
 
     async def on_diarizing() -> None:
         stages.append("diarizing")
@@ -167,7 +197,8 @@ async def test_hibrido_usa_las_dos_respuestas_grabadas_y_avisa_diarizing() -> No
     assert stages == ["diarizing"]
     assert transcript.engine == f"openai/{TEXT}+{DIARIZE}"
     assert (transcript.language, transcript.speakers) == ("es", ("A", "B"))
-    assert transcript.duration_seconds == pytest.approx(38.7397, abs=0.001)
+    # El stream no dice cuánto dura el audio: vale lo que midió el motor al leerlo.
+    assert transcript.duration_seconds == pytest.approx(11.0, abs=0.05)
     assert word_error_rate(script("02-cuota"), transcript.text) == 0.0
     # Frases juntas en turnos: la llamada de 21 frases queda en 7 renglones.
     assert len(transcript.segments) == 7
@@ -180,6 +211,7 @@ async def test_hibrido_usa_las_dos_respuestas_grabadas_y_avisa_diarizing() -> No
     [diarize_request] = server.of(DIARIZE)
     assert diarize_request.values("chunking_strategy") == ["auto"]
     assert diarize_request.values("response_format") == ["diarized_json"]
+    assert diarize_request.values("stream") == ["true"]
     assert diarize_request.values("language") == ["es"]
     assert diarize_request.values("prompt") == []
     assert diarize_request.values("keywords[]") == []
@@ -254,7 +286,7 @@ async def test_falla_de_reintento_cancela_la_otra() -> None:
 
 async def test_diarize_solo_junta_turnos() -> None:
     body = recorded("diarize-01-bodega-telefono.json")
-    server = FakeOpenAI(diarize=[ok(body)])
+    server = FakeOpenAI(diarize=[streamed(body)])
 
     transcript = await transcriber(server, mode=TranscribeMode.DIARIZE).transcribe(AUDIO, HINTS)
 
@@ -264,8 +296,222 @@ async def test_diarize_solo_junta_turnos() -> None:
     assert transcript.segments == merge_turns(phrases)
     assert len(transcript.segments) < len(phrases)
     assert transcript.engine == f"openai/{DIARIZE}"
-    assert transcript.duration_seconds == pytest.approx(36.854, abs=0.001)
+    assert transcript.duration_seconds == pytest.approx(11.0, abs=0.05)
     assert server.of(TEXT) == []
+
+
+# --- diarize en stream y en pedazos ----------------------------------------------------
+
+
+async def test_diarize_va_en_stream_e_ignora_los_delta() -> None:
+    # El stream grabado del guion sintético: un «delta» y 12 frases.
+    sse_body = (FIXTURES / "openai" / "diarize-stream-corto-adaptado.sse").read_bytes()
+    server = FakeOpenAI(diarize=[httpx2.Response(200, content=sse_body)])
+
+    transcript = await transcriber(
+        server, mode=TranscribeMode.DIARIZE, timeout_seconds=900
+    ).transcribe(AUDIO)
+
+    [sent] = server.of(DIARIZE)
+    assert sent.values("stream") == ["true"]
+    assert sent.values("chunking_strategy") == ["auto"]
+    assert sent.values("response_format") == ["diarized_json"]
+    # Cada lectura espera 120 s sin eventos; TRANSCRIPTION_TIMEOUT_SECONDS ya no manda aquí.
+    assert sent.timeout == 120.0
+    # El «delta» repite «Bueno,»: si no se ignorara saldría dos veces.
+    assert transcript.text.count("Bueno,") == 1
+    assert transcript.speakers == ("A", "B")
+    # 12 frases en 5 turnos: A, B, A, B, A.
+    assert len(transcript.segments) == 5
+    assert transcript.segments[0].start == 0.0
+
+
+async def test_diarize_hasta_1380_s_va_en_una_sola_peticion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert (engine.DIARIZE_MAX_SECONDS, engine._DIARIZE_SINGLE_MAX_SECONDS) == (1400.0, 1380.0)
+    # Pedazos de 6 s, pero el tono (11 s) no pasa del tope de una sola petición.
+    monkeypatch.setattr(engine, "DIARIZE_PIECE_SECONDS", 6.0)
+    monkeypatch.setattr(engine, "_DIARIZE_SINGLE_MAX_SECONDS", 11.5)
+    server = FakeOpenAI(diarize=[diarized(("B", 0.5, 2.5, "ya llegó"), ("A", 3.6, 5.0, "órale"))])
+
+    transcript = await transcriber(server, mode=TranscribeMode.DIARIZE).transcribe(AUDIO)
+
+    assert [sent.filename for sent in server.of(DIARIZE)] == ["audio-7.wav"]
+    # Las letras del diarize se vuelven a nombrar en orden de aparición.
+    assert [(s.speaker, s.text) for s in transcript.segments] == [
+        ("A", "ya llegó"),
+        ("B", "órale"),
+    ]
+
+
+@pytest.fixture
+def long_tone(monkeypatch: pytest.MonkeyPatch) -> tuple[float, float]:
+    """El tono de 11 s como si fuera largo: dos pedazos con 6 s de traslape.
+
+    Returns:
+        El corte (en el silencio de los 8 s) y dónde empieza el pedazo 2.
+    """
+    monkeypatch.setattr(engine, "_DIARIZE_SINGLE_MAX_SECONDS", 10.0)
+    monkeypatch.setattr(engine, "DIARIZE_PIECE_SECONDS", 6.0)
+    monkeypatch.setattr(engine, "DIARIZE_OVERLAP_SECONDS", 6.0)
+    # silence_cuts busca el silencio en todo el pedazo: el margen se achica igual.
+    monkeypatch.setattr(engine, "_DIARIZE_CUT_SLACK_SECONDS", 3.0)
+    pcm = decode(WAV).pcm
+    [(_, cut), (start, end)] = engine._diarize_cuts(pcm, 11.0)
+    assert 8.0 <= cut <= 8.5
+    assert (start, end) == (cut, pytest.approx(11.0, abs=0.05))
+    return cut, cut - 6.0
+
+
+def by_piece(
+    cut: float, second_start: float, new_voice: str
+) -> Callable[[Sent], Awaitable[httpx2.Response]]:
+    """El diarize falso de cada pedazo; el segundo pone las letras al revés."""
+    # Tiempos del audio completo: voz 1, voz 2, voz 1 y, después del corte,
+    # una frase de la voz 2 (o de una voz nueva).
+    first = [("A", 0.2, 2.9, "Ya llegó el pollo."), ("B", 3.2, 5.4, "¿Cuánto?")]
+    first.append(("A", 5.6, 7.9, "Diez kilos."))
+    assert cut < 8.6
+    second = [("A", 3.2, 5.4, "¿Cuánto?"), ("B", 5.6, 7.9, "Diez kilos.")]
+    second.append((new_voice, 8.6, 10.5, "Mañana temprano."))
+
+    async def answer(sent: Sent) -> httpx2.Response:
+        if sent.filename == "audio-7-d1.mp3":
+            return diarized(*first)
+        assert sent.filename == "audio-7-d2.mp3"
+        return diarized(*[(s, a - second_start, b - second_start, t) for s, a, b, t in second])
+
+    return answer
+
+
+@pytest.mark.parametrize(
+    ("new_voice", "last"),
+    [("A", "B"), ("C", "C")],
+    ids=["letras-invertidas", "hablante-nuevo-en-el-pedazo-2"],
+)
+@pytest.mark.parametrize("mode", [TranscribeMode.DIARIZE, TranscribeMode.HYBRID])
+async def test_audio_largo_parte_el_diarize_con_traslape(
+    long_tone: tuple[float, float], mode: TranscribeMode, new_voice: str, last: str
+) -> None:
+    cut, second_start = long_tone
+    text = "Ya llegó el pollo. ¿Cuánto? Diez kilos. Mañana temprano."
+    server = FakeOpenAI(text=[ok({"text": text})], diarize=[by_piece(cut, second_start, new_voice)])
+
+    transcript = await transcriber(server, mode=mode).transcribe(AUDIO)
+
+    pieces = sorted(server.of(DIARIZE), key=lambda sent: sent.filename)
+    assert [(s.filename, s.content_type) for s in pieces] == [
+        ("audio-7-d1.mp3", "audio/mpeg"),
+        ("audio-7-d2.mp3", "audio/mpeg"),
+    ]
+    assert all(s.values("stream") == ["true"] for s in pieces)
+    # El pedazo 2 empieza 6 s antes del corte: se enciman de 2.4 a 8.4 s.
+    first, second = (decode(s.content).duration_seconds for s in pieces)
+    assert first == pytest.approx(cut, abs=0.15)
+    assert second == pytest.approx(11.0 - second_start, abs=0.15)
+    # Ninguna frase de la zona común sale dos veces y la voz 1 es siempre «A».
+    assert [(s.speaker, s.text) for s in transcript.segments] == [
+        ("A", "Ya llegó el pollo."),
+        ("B", "¿Cuánto?"),
+        ("A", "Diez kilos."),
+        (last, "Mañana temprano."),
+    ]
+    assert transcript.segments[-1].start == pytest.approx(8.6)
+
+
+async def test_tope_de_cada_peticion_del_diarize_escala_con_su_duracion(
+    long_tone: tuple[float, float], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cut, _ = long_tone
+    monkeypatch.setattr(engine, "DIARIZE_OVERLAP_SECONDS", 2.0)
+    deadlines: dict[str, float] = {}
+    original = OpenAIClient.stream_form
+
+    def spy(
+        self: OpenAIClient, path: str, fields: Any, file: FormFile, **options: float
+    ) -> AsyncGenerator[dict[str, Any]]:
+        deadlines[file.filename] = options["deadline"]
+        return original(self, path, fields, file, **options)
+
+    monkeypatch.setattr(OpenAIClient, "stream_form", spy)
+    server = FakeOpenAI(diarize=[diarized(("A", 0.5, 2.5, "ya llegó"))])
+
+    await transcriber(server, mode=TranscribeMode.DIARIZE, timeout_seconds=900).transcribe(AUDIO)
+
+    # duración × 0.6 + 120 s por petición; TRANSCRIPTION_TIMEOUT_SECONDS (900) no cuenta.
+    assert deadlines == {
+        "audio-7-d1.mp3": pytest.approx(cut * 0.6 + 120),
+        "audio-7-d2.mp3": pytest.approx((11.0 - (cut - 2.0)) * 0.6 + 120, abs=0.01),
+    }
+    monkeypatch.undo()
+    deadlines.clear()
+    monkeypatch.setattr(OpenAIClient, "stream_form", spy)
+
+    await transcriber(server, mode=TranscribeMode.DIARIZE).transcribe(AUDIO)
+
+    assert deadlines == {"audio-7.wav": pytest.approx(11.0 * 0.6 + 120, abs=0.05)}
+
+
+@pytest.mark.parametrize("mode", [TranscribeMode.HYBRID, TranscribeMode.DIARIZE])
+async def test_400_por_duracion_no_cae_a_texto_sin_avisar(
+    mode: TranscribeMode, caplog: pytest.LogCaptureFixture
+) -> None:
+    # No debería pasar (nada de más de 1400 s sale), pero si pasa no se
+    # disfraza de «sin hablantes»: es un error claro.
+    too_long = httpx2.Response(400, json=recorded("error-400-duracion-1510s.json"))
+    server = FakeOpenAI(text=[ok({"text": "Ya llegó."})], diarize=[too_long])
+
+    with pytest.raises(TranscriptionFailedError, match="1400 s"):
+        await transcriber(server, mode=mode).transcribe(AUDIO)
+
+    assert len(server.of(DIARIZE)) == 1
+    assert "OpenAI rechazó la duración de un pedazo del diarize" in caplog.text
+    assert "El diarize no está disponible" not in caplog.text
+
+
+async def test_nada_de_mas_de_1400_s_sale_al_diarize(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(engine, "DIARIZE_MAX_SECONDS", 10.0)
+    server = FakeOpenAI(diarize=[diarized(("A", 0.5, 2.5, "ya llegó"))])
+
+    with pytest.raises(TranscriptionFailedError, match="1400 s"):
+        await transcriber(server, mode=TranscribeMode.DIARIZE).transcribe(AUDIO)
+
+    assert server.sent == []
+
+
+async def test_diarize_que_no_contesta_no_se_reintenta(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Tope total de 0.2 s: el diarize falso nunca contesta.
+    monkeypatch.setattr(engine, "_STREAM_LATENCY_FACTOR", 0.0)
+    monkeypatch.setattr(engine, "_STREAM_MARGIN_SECONDS", 0.2)
+
+    async def silent(sent: Sent) -> httpx2.Response:
+        del sent
+        await asyncio.sleep(3600)
+        return ok({})  # pragma: no cover - el tope corta antes
+
+    server = FakeOpenAI(text=[ok({"text": "Ya llegó."})], diarize=[silent])
+
+    with pytest.raises(TranscriberUnavailableError, match="dejó de contestar"):
+        await transcriber(server).transcribe(AUDIO)
+
+    # Una sola petición: el trabajador lo reintenta con su propia espera.
+    assert len(server.of(DIARIZE)) == 1
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        sse(*segments(("A", 0.5, 2.5, "ya llegó")), done=False),
+        sse({"type": "transcript.text.segment", "speaker": "A"}),
+    ],
+    ids=["sin-done", "frase-sin-tiempos"],
+)
+async def test_stream_del_diarize_raro(reply: httpx2.Response) -> None:
+    server = FakeOpenAI(diarize=[reply])
+
+    with pytest.raises(TranscriberUnavailableError, match="no se entiende"):
+        await transcriber(server, mode=TranscribeMode.DIARIZE).transcribe(AUDIO)
 
 
 async def test_texto_solo_un_segmento_por_ventana() -> None:
@@ -283,9 +529,10 @@ async def test_texto_solo_un_segmento_por_ventana() -> None:
     assert server.of(DIARIZE) == []
 
 
-async def test_audio_largo_parte_el_texto_y_no_el_diarize(
+async def test_audio_largo_parte_el_texto_y_el_diarize_va_entero_hasta_su_tope(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # Ventanas de texto de 6 s; el diarize va entero mientras no pase de 1380 s.
     monkeypatch.setattr(engine, "TEXT_WINDOW_SECONDS", 6.0)
     pieces: dict[str, dict[str, Any]] = {
         "audio-7-p1.mp3": {
@@ -470,22 +717,20 @@ async def test_audio_que_no_cabe_se_manda_como_mp3_a_los_dos(
 
 
 async def test_silencio_es_transcripcion_vacia() -> None:
-    server = FakeOpenAI(
-        text=[ok({"text": ""})], diarize=[ok({"text": "", "duration": 11.0, "segments": []})]
-    )
+    server = FakeOpenAI(text=[ok({"text": ""})], diarize=[sse()])
 
     transcript = await transcriber(server).transcribe(AUDIO)
     text_only = await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
 
     assert transcript.segments == ()
     assert text_only.segments == ()
-    assert transcript.duration_seconds == 11.0
+    assert transcript.duration_seconds == pytest.approx(11.0, abs=0.05)
 
 
 async def test_diarize_vacio_con_texto_cubre_el_audio() -> None:
     server = FakeOpenAI(
         text=[ok({"text": "Ya llegó.", "languages": [{"code": "es"}]})],
-        diarize=[ok({"text": "", "duration": 11.0, "segments": []})],
+        diarize=[sse()],
     )
 
     transcript = await transcriber(server).transcribe(AUDIO)
@@ -528,7 +773,7 @@ async def test_audio_mas_largo_que_el_tope_no_sale_aunque_el_metadato_diga_menos
 async def test_diarize_que_responde_raro() -> None:
     server = FakeOpenAI(
         text=[ok({"text": "hola", "logprobs": [{"token": "hola"}]})],
-        diarize=[ok({"segments": [{"speaker": "A"}]})],
+        diarize=[sse({"type": "transcript.text.segment", "speaker": "A"})],
     )
 
     with pytest.raises(TranscriberUnavailableError, match="no se entiende"):
@@ -590,7 +835,7 @@ async def test_nunca_registra_texto_ni_nombre(caplog: pytest.LogCaptureFixture) 
             httpx2.Response(400, json=rejected),
             ok(recorded("transcribe-02-cuota-logprobs.json")),
         ],
-        diarize=[ok(recorded("diarize-02-cuota.json"))],
+        diarize=[streamed(recorded("diarize-02-cuota.json"))],
     )
 
     await transcriber(server).transcribe(AudioInput(WAV, "audio-7.wav", "audio/wav"), HINTS)

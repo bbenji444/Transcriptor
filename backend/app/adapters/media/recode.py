@@ -39,7 +39,7 @@ _BYTES_PER_SAMPLE = 2  # s16
 _FRAME_SECONDS = 0.05
 # El corte se busca en los últimos 30 s de cada ventana: así la ventana casi
 # nunca queda corta y casi siempre hay una pausa entre frases ahí.
-_SILENCE_SEARCH_SECONDS = 30.0
+SILENCE_SEARCH_SECONDS = 30.0
 # Muestras por cuadro al codificar: múltiplo de los 1152 de un cuadro de MP3.
 _ENCODE_CHUNK_SAMPLES = 1152 * 8
 # Los tipos que OpenAI recibe tal cual (su documentación: flac, mp3, mp4, mpeg,
@@ -230,7 +230,7 @@ def _quietest(pcm: bytes, start: float, end: float) -> float:
 def silence_cuts(pcm: bytes, max_seconds: float) -> list[tuple[float, float]]:
     """Ventanas de hasta ``max_seconds`` que cortan en el silencio más hondo.
 
-    Cada corte se busca en los últimos ``_SILENCE_SEARCH_SECONDS`` de su
+    Cada corte se busca en los últimos ``SILENCE_SEARCH_SECONDS`` de su
     ventana, para no partir una palabra a la mitad.
 
     Args:
@@ -249,7 +249,7 @@ def silence_cuts(pcm: bytes, max_seconds: float) -> list[tuple[float, float]]:
         limit = start + max_seconds
         # El corte cae a la mitad de un cuadro que empieza en ``start`` o
         # después: la ventana siempre avanza.
-        cut = _quietest(pcm, max(start, limit - _SILENCE_SEARCH_SECONDS), limit)
+        cut = _quietest(pcm, max(start, limit - SILENCE_SEARCH_SECONDS), limit)
         windows.append((start, cut))
         start = cut
     windows.append((start, duration))

@@ -18,8 +18,14 @@ Además:
 - **Recodifica** a MP3 mono de 16 kHz (``adapters/media/recode.py``) lo que
   OpenAI no recibe tal cual o pesa más de 24 MiB.
 - **Parte el texto** de un audio largo en ventanas de hasta 10 min cortadas en
-  silencios; el diarize **nunca** se parte (las letras de los hablantes
-  cambiarían a la mitad).
+  silencios.
+- **El diarize va siempre en stream** (SSE): sin stream, una petición que
+  tarda más de unos 2 min nunca regresa (medido el 14/12/2026). Hasta
+  1380 s va en una sola petición, así sus letras no cambian. Más largo (el
+  modelo rechaza más de 1400 s), se parte en pedazos parejos de hasta
+  20 min cortados en silencios, cada uno con 30 s de traslape hacia atrás;
+  van en paralelo y sus letras se unen por el tiempo que comparten en el
+  traslape (``domain/speaker_stitching.py``).
 - **Pistas**: si OpenAI rechaza ``keywords[]``, reintenta una vez sin ellas.
 - **Dudas**: pide ``include[]=logprobs`` y marca las palabras con menos de
   50 % de seguridad.
@@ -32,13 +38,16 @@ respuesta (solo conteos, modelos y códigos).
 
 import asyncio
 import logging
+import math
 from collections.abc import Coroutine, Sequence
-from dataclasses import dataclass
+from contextlib import aclosing
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Literal
 
 from app.adapters.media.recode import (
+    SILENCE_SEARCH_SECONDS,
     AudioTooLongError,
     DecodedAudio,
     EncodedAudio,
@@ -52,6 +61,7 @@ from app.adapters.openai.client import FormFile, OpenAIClient, OpenAIError, Open
 from app.application.ports.transcriber import AudioInput, StageCallback
 from app.domain.alignment import join_words, merge_hybrid, merge_turns, text_words
 from app.domain.errors import DomainError
+from app.domain.speaker_stitching import DiarizedPiece, stitch_pieces
 from app.domain.transcription import (
     Segment,
     TranscriberUnavailableError,
@@ -67,11 +77,40 @@ TRANSCRIPTIONS_PATH = "/v1/audio/transcriptions"
 # 26 MiB): el tope lo pone el backend, con margen.
 MAX_UPLOAD_BYTES = 24 * 1024 * 1024  # VERIFICAR: OpenAI documenta 25 MB y no lo hace cumplir
 TEXT_WINDOW_SECONDS = 600.0  # VERIFICAR: hasta dónde gpt-transcribe no corta (G.1.4)
-# El diarize tardó de 0.55 a 0.9 veces la duración del audio (medido): cada
-# petición espera 1.5 veces la duración más un minuto, con tope de una hora.
+# Cada petición del texto espera 1.5 veces la duración del audio más un
+# minuto, con tope de una hora (salió del diarize sin stream; al texto le
+# sobra: tardó ~2 s por 37 s, medido el 14/12/2026).
 _LATENCY_FACTOR = 1.5
 _LATENCY_MARGIN_SECONDS = 60.0
 _MAX_REQUEST_SECONDS = 3600.0
+# Tope total de cada petición del diarize con stream: 0.6 veces lo que dura
+# su audio más 2 min. Medido el 14/12/2026: el guion de 21 min tardó 495 s
+# (0.39 veces), con el primer evento a los 19 s.
+_STREAM_LATENCY_FACTOR = 0.6
+_STREAM_MARGIN_SECONDS = 120.0
+# Lo más que acepta el diarize por petición: «audio duration 1510.0 seconds
+# is longer than 1400 seconds which is the maximum for this model» (400
+# invalid_value medido el 14/12/2026).
+DIARIZE_MAX_SECONDS = 1400.0
+# Hasta aquí va una sola petición (así no cambian las letras); los 20 s de
+# margen cubren el relleno del MP3 y la diferencia con la duración medida.
+_DIARIZE_SINGLE_MAX_SECONDS = 1380.0
+# Más largo, el audio se parte en ceil(duración / 1200) pedazos parejos y cada
+# uno se extiende 30 s hacia atrás: lo más que manda es 1200 + 30 (margen del
+# corte) + 30 = 1260 s, abajo del tope. Medido el 14/12/2026: con 20 s de
+# zona común las letras ya se emparejaron bien.
+DIARIZE_PIECE_SECONDS = 1200.0
+DIARIZE_OVERLAP_SECONDS = 30.0
+# silence_cuts busca el silencio en los últimos SILENCE_SEARCH_SECONDS de
+# cada ventana: con ese margen sobre el largo parejo salen justo n pedazos.
+_DIARIZE_CUT_SLACK_SECONDS = SILENCE_SEARCH_SECONDS
+# Los eventos del stream del diarize (respuestas grabadas del 14/12/2026): las
+# frases llegan en «transcript.text.segment» y el final en «transcript.text.done»;
+# los «transcript.text.delta» (pedazos de texto sin hablante) se ignoran.
+_SEGMENT_EVENT = "transcript.text.segment"
+_DONE_EVENT = "transcript.text.done"
+# El código del 400 con que el diarize rechaza un audio demasiado largo.
+_INVALID_VALUE = "invalid_value"
 _MAX_KEYWORD_CHARS = 80  # MAX_TERM_CHARS del diccionario
 TEXT_PROMPT = "Llamada telefónica o nota de voz en español de México, con jerga y apodos."
 # Qué acepta cada modelo de texto (medido 14/12/2026): gpt-transcribe usa
@@ -112,6 +151,10 @@ _MESSAGES: dict[OpenAIFailure, tuple[type[DomainError], str]] = {
         TranscriberUnavailableError,
         "OpenAI respondió algo que no se entiende.",
     ),
+    OpenAIFailure.TIMEOUT: (
+        TranscriberUnavailableError,
+        "OpenAI dejó de contestar a media transcripción. Se reintenta solo.",
+    ),
     OpenAIFailure.TOO_LARGE: (
         TranscriptionFailedError,
         "El audio pesa demasiado para OpenAI aun comprimido.",
@@ -122,6 +165,12 @@ _MESSAGES: dict[OpenAIFailure, tuple[type[DomainError], str]] = {
     ),
 }
 _UNREADABLE = "No se pudo leer el audio (¿está dañado?)."
+# No debería pasar (nada de más de DIARIZE_MAX_SECONDS sale), pero si pasa no
+# se disfraza de «sin hablantes».
+_DIARIZE_TOO_LONG = (
+    "OpenAI rechazó un pedazo del audio por largo al separar hablantes "
+    "(acepta hasta 1400 s). Avísale al administrador."
+)
 _TOO_LONG = "El audio dura más de lo permitido (AUDIO_MAX_MINUTES), aunque su archivo decía menos."
 
 
@@ -142,7 +191,8 @@ class OpenAITranscribeOptions:
         text_model: El modelo del texto (``OPENAI_TRANSCRIBE_MODEL``).
         diarize_model: El que separa hablantes (``OPENAI_DIARIZE_MODEL``).
         language: Idioma del audio (ISO 639-1, «es»).
-        timeout_seconds: Lo mínimo que se espera cada petición.
+        timeout_seconds: Lo mínimo que se espera cada petición del texto
+            (el diarize va en stream, con su propio tope).
         max_keywords: Cuántas pistas se mandan como mucho (0 = ninguna).
         diarize_fallback: Qué hacer si el diarize ya no sirve: seguir sin
             hablantes (``text``) o fallar (``fail``).
@@ -195,6 +245,8 @@ class _TextResult:
 @dataclass(frozen=True, slots=True)
 class _Diarized:
     phrases: tuple[Segment, ...]
+    # El stream no dice cuánto dura el audio (medido el 14/12/2026): queda
+    # None y se usa lo que se midió al leerlo.
     duration: float | None
 
 
@@ -323,7 +375,7 @@ class OpenAITranscriber:
                 text = await self._text(file, decoded, hints, timeout)
                 return self._text_only(text, decoded, self.name)
             if self._options.mode is TranscribeMode.DIARIZE:
-                diarized = await self._diarize(file, timeout)
+                diarized = await self._diarize(file, decoded)
                 return self._diarize_only(diarized, decoded, self.name)
             return await self._hybrid(file, decoded, hints, timeout, on_diarizing)
         except OpenAIError as error:
@@ -338,7 +390,7 @@ class OpenAITranscriber:
         on_diarizing: StageCallback | None,
     ) -> Transcript:
         text_task = asyncio.create_task(self._text(file, decoded, hints, timeout))
-        diar_task = asyncio.create_task(self._diarize(file, timeout))
+        diar_task = asyncio.create_task(self._diarize(file, decoded))
         tasks: set[asyncio.Task[Any]] = {text_task, diar_task}
         try:
             pending = set(tasks)
@@ -480,35 +532,119 @@ class OpenAITranscriber:
         text = data.get("text")
         return (text.strip() if isinstance(text, str) else ""), _tokens(data), _language(data)
 
-    async def _diarize(self, file: FormFile, timeout: float) -> _Diarized:
+    async def _diarize(self, file: FormFile, decoded: DecodedAudio) -> _Diarized:
+        if decoded.duration_seconds <= _DIARIZE_SINGLE_MAX_SECONDS:
+            raw = await self._diarize_stream(file, decoded.duration_seconds)
+        else:
+            raw = await self._diarize_pieces(file, decoded)
+        spoken = [segment for segment in raw if segment.text]
+        labels = relabel_speakers([segment.speaker for segment in spoken])
+        phrases = tuple(
+            replace(segment, speaker=label) for label, segment in zip(labels, spoken, strict=True)
+        )
+        return _Diarized(phrases, None)
+
+    async def _diarize_pieces(self, file: FormFile, decoded: DecodedAudio) -> list[Segment]:
+        """El diarize de un audio largo: pedazos en paralelo con traslape, unidos por tiempo."""
+        cuts = await asyncio.to_thread(_diarize_cuts, decoded.pcm, decoded.duration_seconds)
+        # Cada pedazo arranca DIARIZE_OVERLAP_SECONDS antes de su corte.
+        spans = [(max(0.0, start - DIARIZE_OVERLAP_SECONDS), start, end) for start, end in cuts]
+        stem = Path(file.filename).stem
+        files: list[FormFile] = []
+        for number, (begin, _, end) in enumerate(spans, start=1):
+            piece = await asyncio.to_thread(_encode_window, decoded.pcm, begin, end)
+            files.append(
+                FormFile(f"{stem}-d{number}.{piece.extension}", piece.content, piece.mime_type)
+            )
+        logger.info("Diarize en pedazos", extra={"pieces": len(spans)})
+        # Sin known_speaker_references: con ellas las letras salieron
+        # revueltas (medido el 14/12/2026).
+        replies = await _all(
+            [
+                self._diarize_stream(piece, end - begin)
+                for piece, (begin, _, end) in zip(files, spans, strict=True)
+            ]
+        )
+        return list(
+            stitch_pieces(
+                [
+                    DiarizedPiece(begin, start - begin, tuple(reply))
+                    for (begin, start, _), reply in zip(spans, replies, strict=True)
+                ]
+            )
+        )
+
+    async def _diarize_stream(self, file: FormFile, seconds: float) -> list[Segment]:
+        """Una petición del diarize en stream: sus frases, con las letras y tiempos que puso."""
+        if seconds > DIARIZE_MAX_SECONDS:
+            logger.warning(
+                "Un pedazo del diarize pasa del tope", extra={"seconds": round(seconds, 1)}
+            )
+            raise TranscriptionFailedError(_DIARIZE_TOO_LONG)
         fields = [
             ("model", self._options.diarize_model),
             ("response_format", "diarized_json"),
             # Arriba de 30 s es obligatorio (medido). Sin prompt: este modelo lo rechaza.
             ("chunking_strategy", "auto"),
             ("language", self._options.language),
+            ("stream", "true"),
         ]
-        data = await self._api.post_form(TRANSCRIPTIONS_PATH, fields, file, timeout=timeout)
+        deadline = seconds * _STREAM_LATENCY_FACTOR + _STREAM_MARGIN_SECONDS
+        phrases: list[Segment] = []
+        done = False
         try:
-            raw = [
-                (str(s["speaker"]), float(s["start"]), float(s["end"]), str(s["text"]).strip())
-                for s in data.get("segments") or []
-            ]
-            duration = float(data["duration"]) if data.get("duration") else None
-        except (KeyError, TypeError, ValueError):
-            raise OpenAIError(OpenAIFailure.BAD_RESPONSE) from None
-        spoken = [item for item in raw if item[3]]
-        labels = relabel_speakers([speaker for speaker, _, _, _ in spoken])
-        phrases = tuple(
-            Segment(label, start, end, text)
-            for label, (_, start, end, text) in zip(labels, spoken, strict=True)
-        )
-        return _Diarized(phrases, duration)
+            events = self._api.stream_form(TRANSCRIPTIONS_PATH, fields, file, deadline=deadline)
+            async with aclosing(events) as stream:
+                async for event in stream:
+                    kind = event.get("type")
+                    if kind == _SEGMENT_EVENT:
+                        phrases.append(_phrase(event))
+                    elif kind == _DONE_EVENT:
+                        done = True
+        except OpenAIError as error:
+            if error.failure is OpenAIFailure.BAD_REQUEST and error.code == _INVALID_VALUE:
+                logger.warning(
+                    "OpenAI rechazó la duración de un pedazo del diarize",
+                    extra={"seconds": round(seconds, 1), "code": error.code},
+                )
+                raise TranscriptionFailedError(_DIARIZE_TOO_LONG) from None
+            raise
+        if not done:
+            # El flujo se cerró antes de terminar: faltaría el final de la llamada.
+            raise OpenAIError(OpenAIFailure.BAD_RESPONSE)
+        return phrases
 
 
 def _encode_window(pcm: bytes, start: float, end: float) -> EncodedAudio:
     """El MP3 de una ventana (corta y codifica en el mismo hilo)."""
     return encode_mp3(slice_pcm(pcm, start, end))
+
+
+def _diarize_cuts(pcm: bytes, duration: float) -> list[tuple[float, float]]:
+    """Los cortes del diarize: ceil(duración / DIARIZE_PIECE_SECONDS) pedazos parejos, en silencios.
+
+    Args:
+        pcm: Muestras como las da ``decode``.
+        duration: Lo que dura.
+
+    Returns:
+        Pares (inicio, fin) en segundos, seguidos y sin huecos.
+    """
+    count = math.ceil(duration / DIARIZE_PIECE_SECONDS)
+    return silence_cuts(pcm, duration / count + _DIARIZE_CUT_SLACK_SECONDS)
+
+
+def _phrase(event: dict[str, Any]) -> Segment:
+    """La frase de un evento ``transcript.text.segment`` (sin espacios de más)."""
+    try:
+        return Segment(
+            str(event["speaker"]),
+            float(event["start"]),
+            float(event["end"]),
+            str(event["text"]).strip(),
+        )
+    except (KeyError, TypeError, ValueError):
+        raise OpenAIError(OpenAIFailure.BAD_RESPONSE) from None
 
 
 async def _announce(on_diarizing: StageCallback | None) -> None:
