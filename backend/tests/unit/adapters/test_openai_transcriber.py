@@ -31,6 +31,7 @@ from app.adapters.transcription.openai import (
 )
 from app.application.ports.transcriber import AudioInput
 from app.domain.alignment import merge_turns
+from app.domain.speakers import doubtful_speakers
 from app.domain.transcription import (
     Segment,
     TranscriberUnavailableError,
@@ -542,6 +543,66 @@ async def test_un_pedazo_de_una_voz_dudosa_entre_dos_de_otra_toma_su_letra(
         ("A", "nueve diez once doce"),
         ("B", "trece catorce quince dieciséis"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("words", "expected", "doubtful"),
+    [
+        (
+            ("a las", "diez."),
+            [("A", "¿Bueno?"), ("B", "Diez kilos de pollo. Mañana a las diez.")],
+            frozenset[str](),
+        ),
+        (
+            ("a las diez", "en punto."),
+            [
+                ("A", "¿Bueno?"),
+                ("B", "Diez kilos de pollo. Mañana"),
+                ("C", "a las diez"),
+                ("B", "en punto."),
+            ],
+            frozenset({"C"}),
+        ),
+    ],
+    ids=["dos-palabras-se-suavizan", "tres-palabras-quedan-dudosas"],
+)
+@pytest.mark.parametrize("mode", [TranscribeMode.DIARIZE, TranscribeMode.HYBRID])
+async def test_voces_dudosas_se_juzgan_con_los_pedazos_del_diarize_ya_unidos(
+    long_tone: tuple[float, float],
+    mode: TranscribeMode,
+    words: tuple[str, str],
+    expected: list[tuple[str, str]],
+    doubtful: frozenset[str],
+) -> None:
+    # La voz 2 solo habla antes del pedazo 2: en él solo hay dos letras (la
+    # voz 1 y el pedacito de en medio) y, visto solo, nada es dudoso. Una
+    # vez unidos los pedazos son tres letras y el pedacito sí es dudoso.
+    cut, second_start = long_tone
+    assert 1.8 < second_start < 2.6 and cut < 8.6
+    middle, after = words
+    first = [("A", 0.2, 1.8, "¿Bueno?"), ("B", 2.6, 7.6, "Diez kilos de pollo.")]
+    # El pedazo 2 pone sus letras desde «A»: la voz 1 es «A» ahí.
+    second = [
+        ("A", 2.6, 7.6, "Diez kilos de pollo."),
+        ("A", 8.6, 9.0, "Mañana"),
+        ("B", 9.05, 9.6, middle),
+        ("A", 9.7, 10.6, after),
+    ]
+
+    async def answer(sent: Sent) -> httpx2.Response:
+        if sent.filename == "audio-7-d1.mp3":
+            return diarized(*first)
+        assert sent.filename == "audio-7-d2.mp3"
+        return diarized(*[(s, a - second_start, b - second_start, t) for s, a, b, t in second])
+
+    text = " ".join(phrase[3] for phrase in [first[0], *second])
+    server = FakeOpenAI(text=[ok({"text": text})], diarize=[answer])
+
+    transcript = await transcriber(server, mode=mode).transcribe(AUDIO)
+
+    assert len(server.of(DIARIZE)) == 2
+    assert [(s.speaker, s.text) for s in transcript.segments] == expected
+    assert doubtful_speakers(transcript.segments) == doubtful
 
 
 async def test_texto_solo_un_segmento_por_ventana() -> None:
