@@ -38,6 +38,14 @@
 - ``POST   /audios/{id}/segments/{position}/restore``: regresar ese renglón a
   lo que escribió la máquina (mismas respuestas). Las dos responden el
   renglón como quedó, con ``position`` y ``analysisPending``.
+- ``POST   /audios/{id}/speakers/merge``: «Unir letras» (ADR-0008), con
+  ``{"from": "C", "into": "A"}``: todos los renglones de ``from`` pasan a
+  ``into`` como corrección a mano (mismos permisos y estados; 422
+  ``invalid_speaker`` o ``same_speaker``; 409 ``speakers_changed`` si alguien
+  movió renglones a la vez);
+- ``POST   /audios/{id}/speakers/split``: «Separar», con ``{"letter": "C"}``:
+  deshace la unión. Las dos responden ``lines``, ``positions`` y el
+  ``detail`` del audio como quedó.
 
 Desde la F7 (parte 2), en el detalle cada renglón dice si se corrigió a mano
 (``edited``, ``editedBy``, ``editedAt``, ``originalText``,
@@ -64,7 +72,12 @@ from app.api.auth import CurrentUser, client_ip
 from app.api.errors import error_responses
 from app.application.ports.audios import AudioFilter
 from app.application.use_cases.audios import MAX_PAGE, ManageAudios
-from app.application.use_cases.corrections import CorrectedSegment, CorrectTranscript, SegmentEdit
+from app.application.use_cases.corrections import (
+    CorrectedSegment,
+    CorrectTranscript,
+    SegmentEdit,
+    SpeakersChanged,
+)
 from app.domain.access import AuthUser
 from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
 from app.domain.audios import (
@@ -541,6 +554,41 @@ class AudioDetailOut(_CamelModel):
         )
 
 
+class SpeakerMergeIn(_CamelModel):
+    """«Unir letras»: todos los renglones de ``from`` pasan a ``into``."""
+
+    from_: str = Field(alias="from", max_length=_MAX_SPEAKER_CHARS)
+    into: str = Field(max_length=_MAX_SPEAKER_CHARS)
+
+
+class SpeakerSplitIn(_CamelModel):
+    """«Separar»: los renglones que eran de ``letter`` regresan a ella."""
+
+    letter: str = Field(max_length=_MAX_SPEAKER_CHARS)
+
+
+class SpeakersChangedOut(_CamelModel):
+    """El audio después de unir o separar letras.
+
+    ``lines``: cuántos renglones cambiaron de letra (0: nada que hacer);
+    ``positions``: cuáles; ``detail``: el audio como quedó, igual que
+    ``GET /audios/{id}`` (la pantalla lo pone tal cual, sin volver a pedirlo).
+    """
+
+    lines: int
+    positions: list[int]
+    detail: AudioDetailOut
+
+    @classmethod
+    def of(cls, result: SpeakersChanged, user: AuthUser) -> "SpeakersChangedOut":
+        """Del caso de uso a la respuesta."""
+        return cls(
+            lines=result.lines,
+            positions=list(result.positions),
+            detail=AudioDetailOut.of(result.detail, user),
+        )
+
+
 class AudioPageOut(_CamelModel):
     """Una página de la lista."""
 
@@ -887,3 +935,54 @@ async def restore_segment(
     """Regresa el texto y el hablante de la máquina (si no estaba corregido, no cambia nada)."""
     result = await correct.restore(user, audio_id, position, client_ip(request))
     return CorrectedSegmentOut.of_result(result)
+
+
+@router.post(
+    "/{audio_id}/speakers/merge",
+    response_model=SpeakersChangedOut,
+    summary="Unir dos letras de hablante",
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT
+    ),
+)
+async def merge_speakers(
+    audio_id: AudioId,
+    body: SpeakerMergeIn,
+    request: Request,
+    user: CurrentUser,
+    correct: Correct,
+) -> SpeakersChangedOut:
+    """Todos los renglones de ``from`` pasan a ``into`` como corrección a mano.
+
+    Cada renglón conserva lo de la máquina y se puede restaurar; las letras no
+    se vuelven a nombrar. 422 ``invalid_speaker`` si una letra no tiene
+    renglones o ``same_speaker`` si son la misma; 409 ``audio_busy`` o
+    ``speakers_changed`` (alguien más movió renglones de esas letras a la vez).
+    """
+    result = await correct.merge(user, audio_id, body.from_, body.into, client_ip(request))
+    return SpeakersChangedOut.of(result, user)
+
+
+@router.post(
+    "/{audio_id}/speakers/split",
+    response_model=SpeakersChangedOut,
+    summary="Separar una letra unida",
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT
+    ),
+)
+async def split_speaker(
+    audio_id: AudioId,
+    body: SpeakerSplitIn,
+    request: Request,
+    user: CurrentUser,
+    correct: Correct,
+) -> SpeakersChangedOut:
+    """Deshace «Unir letras»: regresa a ``letter`` los renglones que eran suyos.
+
+    Solo cambia el hablante (una corrección del texto se queda). Si no hay
+    nada que regresar, responde ``lines: 0`` sin cambiar nada. 422
+    ``invalid_speaker`` si esa letra no es de este audio.
+    """
+    result = await correct.split(user, audio_id, body.letter, client_ip(request))
+    return SpeakersChangedOut.of(result, user)

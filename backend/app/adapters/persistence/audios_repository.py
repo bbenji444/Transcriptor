@@ -33,7 +33,10 @@ superusuario. En una sola transacción revisa que el audio siga listo (y lo
 pide para volver a analizar), cambia el renglón solo si su texto sigue
 siendo el que la persona tenía en pantalla, recuenta los hablantes y anota
 en la bitácora; si algo no cuadra no escribe nada. El texto de la máquina se
-copia a ``original_*`` la primera vez y ahí se queda.
+copia a ``original_*`` la primera vez y ahí se queda. «Unir letras» y
+«Separar» (ADR-0008) cambian la letra de varios renglones con las mismas
+reglas, en una transacción y solo si los renglones siguen siendo los que se
+revisaron.
 
 No hace: no decide quién puede qué ni toca los archivos (casos de uso y
 ``AudioVault``).
@@ -46,7 +49,7 @@ from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import RowMapping, bindparam, text
+from sqlalchemy import RowMapping, TextClause, bindparam, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.adapters.persistence.access_scope import as_system
@@ -57,7 +60,14 @@ from app.adapters.persistence.insight_json import (
     insight_to_json,
 )
 from app.application.audit import AuditEntry
-from app.application.ports.audios import AudioFile, AudioFilter, ExpiredFile, SegmentChange
+from app.application.ports.audios import (
+    AudioFile,
+    AudioFilter,
+    ExpiredFile,
+    SegmentChange,
+    SpeakerMerge,
+    SpeakerSplit,
+)
 from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
 from app.domain.audios import (
     ACTIVE_STATUSES,
@@ -237,6 +247,66 @@ _RESTORE_SEGMENT = text(
     WHERE audio_id = :id AND position = :position AND edited_at IS NOT NULL
     RETURNING {_SEGMENT_COLUMNS}
     """  # noqa: S608 — _SEGMENT_COLUMNS es texto fijo de este módulo
+)
+
+# --- «Unir letras» y «Separar» (F7, parte 2; ADR-0008) ---------------------------------
+
+# Cambiar la letra de un renglón como corrección a mano (``reassign`` del
+# dominio): la primera vez se copia lo de la máquina y después no se toca; el
+# texto y las dudas se quedan. Si el renglón queda igual que lo de la máquina
+# (texto y letra originales), deja de contar como corregido: así unir y luego
+# separar lo deja como estaba. A la derecha del SET todo es el valor de antes.
+_BACK_TO_MACHINE = (
+    "(edited_at IS NOT NULL AND text = coalesce(original_text, text) "
+    "AND CAST(:target AS text) = coalesce(original_speaker, speaker))"
+)
+_REASSIGN = f"""
+    original_text = CASE WHEN {_BACK_TO_MACHINE} THEN NULL
+        WHEN edited_at IS NULL THEN text ELSE original_text END,
+    original_speaker = CASE WHEN {_BACK_TO_MACHINE} THEN NULL
+        WHEN edited_at IS NULL THEN speaker ELSE original_speaker END,
+    edited_by = CASE WHEN {_BACK_TO_MACHINE} THEN NULL ELSE CAST(:editor AS bigint) END,
+    edited_at = CASE WHEN {_BACK_TO_MACHINE} THEN NULL ELSE now() END,
+    speaker = :target
+"""
+
+# Unir: los renglones de la letra que se une, solo si siguen siendo de ella y
+# la otra letra sigue teniendo renglones (si alguien la unió con una tercera
+# en medio, no se revive).
+_MERGE_SPEAKERS = text(
+    f"""
+    UPDATE transcript_segments
+    SET {_REASSIGN}
+    WHERE audio_id = :id AND position = ANY(CAST(:positions AS integer[]))
+      AND speaker = :source
+      AND EXISTS (SELECT 1 FROM transcript_segments t
+                  WHERE t.audio_id = :id AND t.speaker = :target)
+    RETURNING position
+    """  # noqa: S608 — _REASSIGN es texto fijo de este módulo
+)
+
+# Lo que quedó de la letra unida: si otra persona le pasó un renglón en medio,
+# la unión no está completa y se deshace.
+_LEFT_BEHIND = text(
+    "SELECT EXISTS (SELECT 1 FROM transcript_segments WHERE audio_id = :id AND speaker = :letter)"
+)
+
+# Separar: los que la máquina le puso a la letra y hoy están en otra.
+_SPLIT_SPEAKER = text(
+    f"""
+    UPDATE transcript_segments
+    SET {_REASSIGN}
+    WHERE audio_id = :id AND position = ANY(CAST(:positions AS integer[]))
+      AND edited_at IS NOT NULL AND original_speaker = :target AND speaker <> :target
+    RETURNING position
+    """  # noqa: S608 — _REASSIGN es texto fijo de este módulo
+)
+
+# Lo que quedó fuera de la letra separada: si otra persona movió otro renglón
+# suyo en medio, la separación no está completa y se deshace.
+_STILL_AWAY = text(
+    "SELECT EXISTS (SELECT 1 FROM transcript_segments WHERE audio_id = :id "
+    "AND edited_at IS NOT NULL AND original_speaker = :letter AND speaker <> :letter)"
 )
 
 # Un hablante nuevo («C») o uno que ya no dice nada cambian la cuenta.
@@ -781,6 +851,64 @@ class PostgresAudioStore:
         except _NotWrittenError:
             return None
         return _segment(row, {})
+
+    async def merge_speakers(self, audio_id: int, merge: SpeakerMerge, audit: AuditEntry) -> bool:
+        """Pasa todos los renglones de una letra a otra, todo o nada (F7, «Unir letras»)."""
+        params = {
+            "id": audio_id,
+            "positions": list(merge.positions),
+            "source": merge.source,
+            "target": merge.target,
+            "editor": merge.editor_id,
+        }
+        leftover = (_LEFT_BEHIND, merge.source)
+        return await self._move_speakers(_MERGE_SPEAKERS, params, merge.positions, audit, leftover)
+
+    async def split_speaker(self, audio_id: int, split: SpeakerSplit, audit: AuditEntry) -> bool:
+        """Regresa a su letra los renglones que la máquina le puso, todo o nada (F7, «Separar»)."""
+        params = {
+            "id": audio_id,
+            "positions": list(split.positions),
+            "target": split.letter,
+            "editor": split.editor_id,
+        }
+        leftover = (_STILL_AWAY, split.letter)
+        return await self._move_speakers(_SPLIT_SPEAKER, params, split.positions, audit, leftover)
+
+    async def _move_speakers(
+        self,
+        statement: TextClause,
+        params: dict[str, Any],
+        positions: Sequence[int],
+        audit: AuditEntry,
+        leftover: tuple[TextClause, str],
+    ) -> bool:
+        """Cambia la letra de varios renglones en una transacción, o nada.
+
+        Como la corrección de un renglón: primero bloquea el audio y lo pide
+        para volver a analizar (si ya no está listo, no escribe); luego cambia
+        exactamente ``positions`` (si alguno ya no cuadra, se deshace todo),
+        recuenta los hablantes y anota en la bitácora. El bloqueo del audio
+        también ordena esto contra una corrección de un renglón a la vez.
+        ``leftover`` es la consulta que dice si quedó algo sin mover (un
+        renglón que otra persona puso en medio en la letra que se une, o que
+        sacó de la letra que se separa) y su letra: entonces se deshace todo.
+        """
+        try:
+            async with self._engine.begin() as conn:
+                if await conn.scalar(_EDIT_AUDIO, {"id": params["id"]}) is None:
+                    raise _NotWrittenError
+                moved = (await conn.execute(statement, params)).scalars().all()
+                if sorted(moved) != sorted(positions):
+                    raise _NotWrittenError
+                check, letter = leftover
+                if await conn.scalar(check, {"id": params["id"], "letter": letter}):
+                    raise _NotWrittenError
+                await conn.execute(_COUNT_SPEAKERS, {"id": params["id"]})
+                await _audit(conn, audit, params["id"])
+        except _NotWrittenError:
+            return False
+        return True
 
 
 class PostgresAudioJobs:

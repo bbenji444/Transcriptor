@@ -10,7 +10,14 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 from app.application.audit import AuditEntry
-from app.application.ports.audios import AudioFile, AudioFilter, ExpiredFile, SegmentChange
+from app.application.ports.audios import (
+    AudioFile,
+    AudioFilter,
+    ExpiredFile,
+    SegmentChange,
+    SpeakerMerge,
+    SpeakerSplit,
+)
 from app.domain.analysis import AudioAnalysis
 from app.domain.audios import (
     ACTIVE_STATUSES,
@@ -25,6 +32,7 @@ from app.domain.audios import (
     UnsupportedAudioError,
 )
 from app.domain.cases import Case, CaseDraft, CaseStatus, Person
+from app.domain.corrections import lines_of, reassign, split_lines
 from app.domain.transcription import ManualEdit, Segment, Transcript
 
 WHEN = datetime(2026, 12, 9, 18, 0, tzinfo=UTC)
@@ -219,8 +227,8 @@ class FakeAudios:
         self.audits.append((audio_id, audit))
         return self.audios[audio_id]
 
-    def _writable_segment(self, audio_id: int, position: int) -> Segment | None:
-        """El renglón si la base dejaría cambiarlo (dueña o superusuario, audio listo)."""
+    def _writable(self, audio_id: int) -> tuple[Segment, ...] | None:
+        """Los renglones si la base dejaría cambiarlos (dueña o superusuario, audio listo)."""
         if self.before_write is not None:
             self.before_write()
         audio = self.audios.get(audio_id)
@@ -231,18 +239,55 @@ class FakeAudios:
             or audio.redo_pending
         ):
             return None
-        segments = self.segments.get(audio_id, ())
+        return self.segments.get(audio_id, ())
+
+    def _writable_segment(self, audio_id: int, position: int) -> Segment | None:
+        """El renglón si la base dejaría cambiarlo."""
+        segments = self._writable(audio_id)
+        if segments is None:
+            return None
         return segments[position] if 0 <= position < len(segments) else None
 
-    def _put_segment(self, audio_id: int, position: int, segment: Segment) -> None:
-        segments = list(self.segments[audio_id])
-        segments[position] = segment
+    def _put_segments(self, audio_id: int, changed: dict[int, Segment]) -> None:
+        segments = [
+            changed.get(index, segment) for index, segment in enumerate(self.segments[audio_id])
+        ]
         self.segments[audio_id] = tuple(segments)
         self.audios[audio_id] = replace(
             self.audios[audio_id],
             analysis_requested=True,
             speakers=len({s.speaker for s in segments}),
         )
+
+    def _put_segment(self, audio_id: int, position: int, segment: Segment) -> None:
+        self._put_segments(audio_id, {position: segment})
+
+    def _reassign_all(
+        self, audio_id: int, positions: Sequence[int], speaker: str, editor_id: int
+    ) -> None:
+        segments = self.segments[audio_id]
+        name = f"Persona {editor_id}"
+        self._put_segments(
+            audio_id, {p: reassign(segments[p], speaker, editor_id, name, WHEN) for p in positions}
+        )
+
+    async def merge_speakers(self, audio_id: int, merge: SpeakerMerge, audit: AuditEntry) -> bool:
+        segments = self._writable(audio_id)
+        if segments is None or not any(s.speaker == merge.target for s in segments):
+            return False
+        if lines_of(segments, merge.source) != merge.positions:
+            return False
+        self._reassign_all(audio_id, merge.positions, merge.target, merge.editor_id)
+        self.audits.append((audio_id, audit))
+        return True
+
+    async def split_speaker(self, audio_id: int, split: SpeakerSplit, audit: AuditEntry) -> bool:
+        segments = self._writable(audio_id)
+        if segments is None or split_lines(segments, split.letter) != split.positions:
+            return False
+        self._reassign_all(audio_id, split.positions, split.letter, split.editor_id)
+        self.audits.append((audio_id, audit))
+        return True
 
     async def edit_segment(
         self, audio_id: int, position: int, change: SegmentChange, audit: AuditEntry

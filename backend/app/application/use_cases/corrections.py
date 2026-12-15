@@ -23,6 +23,16 @@
 la máquina con las mismas reglas de quién y cuándo; si no estaba corregido,
 no hace nada.
 
+``CorrectTranscript.merge`` («Unir letras», ADR-0008) pasa todos los renglones
+de una letra a otra con las mismas reglas de quién y cuándo: revisa las dos
+letras (422 ``invalid_speaker`` si alguna no tiene renglones, ``same_speaker``
+si son la misma), toma los renglones de la primera y el repositorio los
+cambia en una transacción como corrección a mano de cada uno, solo si siguen
+siendo exactamente esos (si no, 409 ``speakers_changed`` sin escribir nada).
+``CorrectTranscript.split`` («Separar») regresa a su letra los renglones que
+la máquina le puso y hoy están en otra; si no hay ninguno, no hace nada.
+Las letras no se vuelven a nombrar.
+
 El análisis se rehace en el trabajador con el texto vigente: los hallazgos
 se recalculan y sus letras vuelven a cuadrar.
 
@@ -36,7 +46,7 @@ import logging
 from dataclasses import dataclass
 
 from app.application.audit import Actor, AuditEntry
-from app.application.ports.audios import AudioStore, SegmentChange
+from app.application.ports.audios import AudioStore, SegmentChange, SpeakerMerge, SpeakerSplit
 from app.application.ports.changes import ChangePublisherPort
 from app.domain.access import AuthUser
 from app.domain.audios import Audio, AudioDetail, AudioForbiddenError, AudioNotFoundError
@@ -46,11 +56,16 @@ from app.domain.corrections import (
     EmptySegmentEditError,
     SegmentChangedError,
     SegmentNotFoundError,
+    SpeakersChangedError,
+    check_merge,
     check_speaker,
+    check_split,
     clean_segment_text,
     is_busy,
+    lines_of,
     max_segment_chars,
     may_correct,
+    split_lines,
 )
 from app.domain.errors import DomainError
 from app.domain.transcription import Segment
@@ -59,6 +74,8 @@ logger = logging.getLogger(__name__)
 
 ACTION_SEGMENT_EDITED = "audio.segment_edited"
 ACTION_SEGMENT_RESTORED = "audio.segment_restored"
+ACTION_SPEAKERS_MERGED = "audio.speakers_merged"
+ACTION_SPEAKERS_SPLIT = "audio.speakers_split"
 FIELD_TEXT = "text"
 FIELD_SPEAKER = "speaker"
 _NOT_FOUND = "Ese audio no existe o no lo puedes ver."
@@ -67,6 +84,9 @@ _NOT_YOURS = "Solo quien subió el audio o un superusuario corrige la transcripc
 _BUSY = "El audio se está procesando o espera volver a transcribirse; se corrige cuando esté listo."
 _CHANGED = "Alguien más cambió este renglón mientras lo editabas."
 _EMPTY = "Manda el texto o el hablante del renglón."
+_SPEAKERS_CHANGED = (
+    "Alguien más cambió los hablantes de este audio mientras tanto; revisa y vuelve a intentarlo."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +119,21 @@ class CorrectedSegment:
     position: int
     segment: Segment
     analysis_pending: bool
+
+
+@dataclass(frozen=True, slots=True)
+class SpeakersChanged:
+    """El audio después de unir o separar letras.
+
+    Attributes:
+        lines: Cuántos renglones cambiaron de letra (0: ninguno, no se escribió).
+        positions: Cuáles (desde 0).
+        detail: El audio como quedó, con su transcripción y su análisis.
+    """
+
+    lines: int
+    positions: tuple[int, ...]
+    detail: AudioDetail
 
 
 class CorrectTranscript:
@@ -223,6 +258,109 @@ class CorrectTranscript:
         logger.info("Renglón restaurado", extra={"audio_id": audio_id, "position": position})
         await self._publish(audio)
         return CorrectedSegment(position, saved, analysis_pending=True)
+
+    async def merge(
+        self, user: AuthUser, audio_id: int, raw_from: str, raw_into: str, ip: str | None
+    ) -> SpeakersChanged:
+        """«Unir letras»: todos los renglones de ``raw_from`` pasan a ``raw_into``.
+
+        Args:
+            user: Quién une.
+            audio_id: El audio.
+            raw_from: La letra que se une («C»).
+            raw_into: La letra que se queda («A»).
+            ip: IP de la petición (bitácora).
+
+        Returns:
+            Cuántos renglones cambiaron, cuáles y el audio como quedó.
+
+        Raises:
+            AudioNotFoundError: Si el audio no existe o no lo ve.
+            AudioForbiddenError: Si no es suyo y no es superusuario.
+            AudioBusyError: Si el audio no está listo o espera volver a transcribirse.
+            InvalidSpeakerError: Si alguna letra no tiene renglones.
+            SameSpeakerError: Si son la misma letra.
+            SpeakersChangedError: Si alguien más movió renglones de esas letras a la vez.
+        """
+        detail = await self._editable(user, audio_id)
+        source, target = check_merge(raw_from, raw_into, detail.segments)
+        positions = lines_of(detail.segments, source)
+        audio = detail.audio
+        audit = AuditEntry(
+            Actor(user.username, ip),
+            ACTION_SPEAKERS_MERGED,
+            {"name": audio.name, "from": source, "into": target, "lines": len(positions)},
+        )
+        merge = SpeakerMerge(positions, source, target, user.user_id)
+        if not await self._store.merge_speakers(audio_id, merge, audit):
+            raise await self._why_not_moved(user, audio_id)
+        logger.info(
+            "Letras unidas a mano",
+            extra={"audio_id": audio_id, "from": source, "into": target, "lines": len(positions)},
+        )
+        return await self._moved(audio, positions)
+
+    async def split(
+        self, user: AuthUser, audio_id: int, raw_letter: str, ip: str | None
+    ) -> SpeakersChanged:
+        """«Separar»: regresa a su letra los renglones que la máquina le puso.
+
+        Deshace «Unir letras» (y también lo que se movió de esa letra con el
+        lápiz): solo cambia el hablante; una corrección del texto se queda.
+
+        Args:
+            user: Quién separa.
+            audio_id: El audio.
+            raw_letter: La letra que regresa («C»).
+            ip: IP de la petición (bitácora).
+
+        Returns:
+            Cuántos renglones regresaron, cuáles y el audio como quedó (sin
+            escribir nada si no había ninguno).
+
+        Raises:
+            AudioNotFoundError: Si el audio no existe o no lo ve.
+            AudioForbiddenError: Si no es suyo y no es superusuario.
+            AudioBusyError: Si el audio no está listo o espera volver a transcribirse.
+            InvalidSpeakerError: Si la máquina no usó esa letra en este audio.
+            SpeakersChangedError: Si alguien más movió esos renglones a la vez.
+        """
+        detail = await self._editable(user, audio_id)
+        letter = check_split(raw_letter, detail.segments)
+        positions = split_lines(detail.segments, letter)
+        if not positions:
+            return SpeakersChanged(0, (), detail)
+        audio = detail.audio
+        audit = AuditEntry(
+            Actor(user.username, ip),
+            ACTION_SPEAKERS_SPLIT,
+            {"name": audio.name, "letter": letter, "lines": len(positions)},
+        )
+        split = SpeakerSplit(positions, letter, user.user_id)
+        if not await self._store.split_speaker(audio_id, split, audit):
+            raise await self._why_not_moved(user, audio_id)
+        logger.info(
+            "Letra separada a mano",
+            extra={"audio_id": audio_id, "letter": letter, "lines": len(positions)},
+        )
+        return await self._moved(audio, positions)
+
+    async def _moved(self, audio: Audio, positions: tuple[int, ...]) -> SpeakersChanged:
+        """Avisa en vivo y lee el audio como quedó."""
+        await self._publish(audio)
+        fresh = await self._store.get(audio.id)
+        if fresh is None:
+            # Lo borraron justo después de unir: ya no hay nada que mostrar.
+            raise AudioNotFoundError(_NOT_FOUND)
+        return SpeakersChanged(len(positions), positions, fresh)
+
+    async def _why_not_moved(self, user: AuthUser, audio_id: int) -> DomainError:
+        """Por qué la base no unió ni separó: el audio cambió o alguien movió renglones."""
+        try:
+            await self._editable(user, audio_id)
+        except DomainError as error:
+            return error
+        return SpeakersChangedError(_SPEAKERS_CHANGED)
 
     async def _editable(self, user: AuthUser, audio_id: int) -> AudioDetail:
         """El audio si la persona lo ve, puede corregirlo y está listo."""

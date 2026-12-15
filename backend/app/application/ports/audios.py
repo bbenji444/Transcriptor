@@ -2,7 +2,8 @@
 
 - ``AudioStore``: la base (audios y su transcripción), con la bitácora en la
   misma transacción. La seguridad por filas decide qué ve cada quien. Desde
-  la F7 también corrige y restaura renglones (``SegmentChange``).
+  la F7 también corrige y restaura renglones (``SegmentChange``) y une y
+  separa letras de hablante (``SpeakerMerge``, ``SpeakerSplit``).
 - ``AudioJobs``: lo que usa el trabajador para tomar audios de la cola y
   dejar el resultado (la transcripción y, desde la F4, su análisis); corre
   como el sistema (ve todos).
@@ -88,6 +89,41 @@ class SegmentChange:
     speaker: str | None
     base_text: str
     base_speaker: str
+    editor_id: int
+
+
+@dataclass(frozen=True, slots=True)
+class SpeakerMerge:
+    """«Unir letras», ya revisado (F7, parte 2; ADR-0008).
+
+    Attributes:
+        positions: Los renglones que tenía ``source`` al revisarlo: son
+            todos los suyos. Si en la base ya no son exactamente esos (otra
+            persona movió uno en medio), no se escribe nada.
+        source: La letra que se une (se queda sin renglones).
+        target: La letra que se queda; tiene que seguir teniendo renglones.
+        editor_id: Quién une.
+    """
+
+    positions: tuple[int, ...]
+    source: str
+    target: str
+    editor_id: int
+
+
+@dataclass(frozen=True, slots=True)
+class SpeakerSplit:
+    """«Separar» una letra unida, ya revisado (F7, parte 2; ADR-0008).
+
+    Attributes:
+        positions: Los renglones que la máquina le puso a ``letter`` y hoy
+            están en otra letra; si en la base ya no son esos, no se escribe.
+        letter: La letra que regresa.
+        editor_id: Quién separa.
+    """
+
+    positions: tuple[int, ...]
+    letter: str
     editor_id: int
 
 
@@ -200,6 +236,46 @@ class AudioStore(Protocol):
             El renglón restaurado, o ``None`` si no se escribió nada (el audio
             ya no está listo, no se puede cambiar o el renglón no estaba
             corregido).
+        """
+        ...
+
+    async def merge_speakers(self, audio_id: int, merge: SpeakerMerge, audit: AuditEntry) -> bool:
+        """Pasa todos los renglones de una letra a otra, todo o nada (F7, parte 2).
+
+        Cada renglón queda como una corrección a mano de su hablante
+        (``reassign`` del dominio): el original de la máquina se guarda la
+        primera vez, el texto y sus dudas no cambian, y uno que queda igual
+        que lo de la máquina deja de contar como corregido. Pide volver a
+        analizar, recuenta los hablantes y anota en la bitácora en la misma
+        transacción.
+
+        Args:
+            audio_id: El audio.
+            merge: Los renglones, las dos letras y quién.
+            audit: El registro de la bitácora (sin el texto).
+
+        Returns:
+            ``False`` si no se escribió nada: el audio ya no está listo, la
+            persona no puede cambiarlo, ``target`` ya no tiene renglones o los
+            de ``source`` ya no son ``merge.positions``.
+        """
+        ...
+
+    async def split_speaker(self, audio_id: int, split: SpeakerSplit, audit: AuditEntry) -> bool:
+        """Regresa a su letra los renglones que la máquina le puso, todo o nada (F7, parte 2).
+
+        Solo cambia el hablante: una corrección del texto se queda (y el
+        renglón sigue corregido); uno que queda igual que lo de la máquina
+        deja de contar como corregido. Pide volver a analizar, recuenta los
+        hablantes y anota en la bitácora en la misma transacción.
+
+        Args:
+            audio_id: El audio.
+            split: Los renglones, la letra y quién.
+            audit: El registro de la bitácora.
+
+        Returns:
+            ``False`` si no se escribió nada (como ``merge_speakers``).
         """
         ...
 
