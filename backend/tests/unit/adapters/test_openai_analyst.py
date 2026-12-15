@@ -33,6 +33,7 @@ from app.application.ports.summarizer import SummaryInput
 from app.domain.analysis import Finding, InterestLabel, SummarizerUnavailableError
 from app.domain.insight import CrimeCategory, ground_insight
 from app.domain.transcription import Segment
+from tests.unit.domain.test_speakers import SHORT_CALL
 
 pytestmark = pytest.mark.anyio
 
@@ -353,6 +354,25 @@ def test_user_text_numera_desde_1_y_corta_largos() -> None:
     assert user_text(SummaryInput((), (), {})).startswith(
         "Llamada de 0:00 con 0 renglones. Hablantes que separó la máquina: ninguno."
     )
+
+
+def test_user_text_avisa_de_las_voces_que_hablan_muy_poco() -> None:
+    # La llamada sintética de 4 letras de test_speakers: B y D son dudosas.
+    text = user_text(SummaryInput(SHORT_CALL, (), {}))
+
+    assert (
+        "Hablantes que separó la máquina: A, B, C, D. B y D hablan muy poco: pueden ser "
+        "un corte de la máquina o la misma voz que otra letra.\n\n"
+    ) in text
+    one = (*SHORT_CALL[:2], *SHORT_CALL[3:])
+    assert (
+        "Hablantes que separó la máquina: A, C, D. D habla muy poco: puede ser un corte "
+        "de la máquina o la misma voz que otra letra.\n\n"
+    ) in user_text(SummaryInput(one, (), {}))
+    three = (*SHORT_CALL, Segment("E", 58.0, 58.4, "ya"))
+    assert "B, D y E hablan muy poco" in user_text(SummaryInput(three, (), {}))
+    # Con 2 letras no hay aviso.
+    assert "muy poco" not in user_text(SOURCE)
 
 
 def test_regla_10_pide_las_horas_dichas_y_no_el_minuto_del_renglon() -> None:

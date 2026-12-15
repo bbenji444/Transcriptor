@@ -15,6 +15,7 @@ revisa la respuesta.
 from typing import Any
 
 from app.application.ports.summarizer import SummaryInput
+from app.domain.speakers import doubtful_speakers
 from app.domain.transcription import audio_clock, line_clock
 
 SCHEMA_NAME = "analisis_llamada"
@@ -208,6 +209,22 @@ SCHEMA: dict[str, Any] = _strict(
 )
 
 
+def _doubtful_note(letters: list[str]) -> str:
+    """«B y D hablan muy poco: …», o vacío si no hay voces dudosas."""
+    if not letters:
+        return ""
+    if len(letters) == 1:
+        return (
+            f" {letters[0]} habla muy poco: puede ser un corte de la máquina "
+            "o la misma voz que otra letra."
+        )
+    names = ", ".join(letters[:-1]) + f" y {letters[-1]}"
+    return (
+        f" {names} hablan muy poco: pueden ser un corte de la máquina "
+        "o la misma voz que otra letra."
+    )
+
+
 def user_text(source: SummaryInput) -> str:
     """La transcripción numerada desde 1 y las palabras del diccionario que salieron.
 
@@ -218,11 +235,14 @@ def user_text(source: SummaryInput) -> str:
         El texto que va como mensaje de la persona. Si la transcripción pasa
         de ``MAX_ANALYSIS_CHARS``, se corta en un renglón completo y se avisa.
         Los renglones van entre ``<transcripcion>`` y ``</transcripcion>``,
-        sin «<» ni «>» en lo dicho.
+        sin «<» ni «>» en lo dicho. Si hay voces dudosas
+        (``domain/speakers.doubtful_speakers``), se avisa junto a la lista de
+        hablantes.
     """
     segments = source.segments
     duration = max((s.end for s in segments), default=0.0)
     speakers = ", ".join(sorted({s.speaker for s in segments})) or "ninguno"
+    doubtful = _doubtful_note(sorted(doubtful_speakers(segments)))
     lines: list[str] = []
     used = 0
     truncated = ""
@@ -250,7 +270,7 @@ def user_text(source: SummaryInput) -> str:
     transcript = "\n".join(lines)
     return (
         f"Llamada de {audio_clock(duration, pad_minutes=False)} con {len(segments)} renglones. "
-        f"Hablantes que separó la máquina: {speakers}.\n\n"
+        f"Hablantes que separó la máquina: {speakers}.{doubtful}\n\n"
         f"Transcripción:\n{_OPEN}\n{transcript}\n{_CLOSE}{truncated}\n\n"
         "Palabras del diccionario que ya salieron (tema: «palabra» = significado):\n"
         f"{detected}\n\n"
