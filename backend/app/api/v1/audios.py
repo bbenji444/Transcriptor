@@ -36,12 +36,15 @@
   que dice ahora en ``details``. 403 a quien lo ve sin poder cambiarlo, 409
   ``audio_busy`` si no está listo, 422 si el texto o el hablante no sirven;
 - ``POST   /audios/{id}/segments/{position}/restore``: regresar ese renglón a
-  lo que escribió la máquina (mismas respuestas).
+  lo que escribió la máquina (mismas respuestas). Las dos responden el
+  renglón como quedó, con ``position`` y ``analysisPending``.
 
 Desde la F7 (parte 2), en el detalle cada renglón dice si se corrigió a mano
 (``edited``, ``editedBy``, ``editedAt``, ``originalText``,
-``originalSpeaker``) y el audio trae ``editedSegments`` (se pierden al volver
-a transcribir) y ``canEdit`` (dueña o superusuario, y el audio listo).
+``originalSpeaker``) y cuándo cambió por última vez (``changedAt``: si es
+posterior al análisis, lo de ese renglón no se marca), y el audio trae
+``editedSegments`` (se pierden al volver a transcribir) y ``canEdit`` (dueña
+o superusuario, y el audio listo).
 
 Los nombres van en camelCase, como espera ``frontend/src/services/audios.ts``.
 

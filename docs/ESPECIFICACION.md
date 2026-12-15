@@ -103,7 +103,7 @@ La F2 los compara con audios sintéticos y el resultado queda en ADR-0002.
 | `/audios/{id}/report`, `/cases/{id}/report` | Reporte PDF o HTML de un audio o de una carpeta (ADR-0006) | F5 |
 | `PATCH /audios/{id}/segments/{position}`, `POST /audios/{id}/segments/{position}/restore` | Corregir a mano el texto o el hablante de un renglón (con `baseText` y `baseSpeaker`: 409 `segment_changed` si alguien más lo cambió) y regresarlo a lo de la máquina (ADR-0008) | F7 |
 
-**Quién corrige (F7, ADR-0008):** la dueña del audio o un superusuario, con el audio listo y sin «Volver a transcribir» pendiente. Quien lo ve por una carpeta compartida solo lo lee (403); la base lo cuida con la política `transcript_segments_edit`. El detalle del audio trae, por renglón, `edited`, `editedBy`, `editedAt`, `originalText` y `originalSpeaker`, y en el audio `editedSegments` y `canEdit`. «Volver a transcribir» reemplaza los renglones y pierde las correcciones.
+**Quién corrige (F7, ADR-0008):** la dueña del audio o un superusuario, con el audio listo y sin «Volver a transcribir» pendiente. Quien lo ve por una carpeta compartida solo lo lee (403); la base lo cuida con la política `transcript_segments_edit`. El detalle del audio trae, por renglón, `edited`, `editedBy`, `editedAt`, `originalText`, `originalSpeaker` y `changedAt` (la última vez que una persona cambió su texto o su hablante, también al restaurar; si es posterior al análisis, lo de ese renglón no se marca), y en el audio `editedSegments` y `canEdit`. El `PATCH` y el `restore` responden el renglón como quedó (los mismos campos) más `position` (su número, desde 0) y `analysisPending` (si el análisis quedó pedido para rehacerse). «Volver a transcribir» reemplaza los renglones y pierde las correcciones.
 
 ## 9. Frontend
 
@@ -112,6 +112,8 @@ El diseño es el de la maqueta aprobada (`docs/maqueta/maqueta.html`): encabezad
 Color por tema (paleta de estados de Oráculo, mate): narcotráfico violeta, extorsión y secuestro ámbar, homicidio y armas rojo, lavado y fraude verde, temas propios cian.
 
 **F7:** en el audio abierto, la banda «Tema de la conversación» (título, categoría, valoración de la IA, lugares y horas que llevan al minuto); cada hablante con su papel y apodo (el dudoso, marcado); a un lado, los temas para la fiscalía con su cita y las posibles claves con «Agregar al diccionario»; las palabras dudosas subrayadas; «Volver a transcribir» con su costo. En «En proceso», los cinco pasos con nombre (Subir, Transcribir, Hablantes, Analizar, Listo). Lo que hace la IA lleva la marca «IA» y «revísalo contra el audio».
+
+**F7, parte 2 (ADR-0008):** en el texto del audio, la dueña o un superusuario corrige un renglón con el lápiz (el texto, el hablante o los dos; Ctrl+Enter guarda y Esc cancela); el lápiz se apaga con su razón si el audio no está listo o espera volver a transcribirse. El renglón corregido lleva «Corregido a mano» (quién y cuándo), «Ver original» y «Restaurar original», que pregunta antes. Si alguien más cambió el renglón mientras tanto, un aviso dice lo que dice ahora, con «Usar el mío de todos modos» y «Descartar el mío». Al guardar, el análisis dice «Actualizando el análisis…» hasta que se rehace; mientras tanto, y si el rehecho falla, los hallazgos y las citas de la IA de los renglones que cambiaron no se muestran y una nota dice por qué, igual que en el reporte. «Volver a transcribir» avisa cuántas correcciones se perderán. En el celular, el lápiz y los demás controles de la corrección miden 44 px.
 
 ## 10. Integración con Oráculo
 
@@ -141,7 +143,7 @@ Ver `docs/piezas-del-localizador.md` y ADR-0001.
 | **F4 Análisis** | Diccionario, detección normalizada, puerto `Summarizer` y resumen, nivel de interés, volver a analizar | Las claves nuevas se resaltan también en audios viejos |
 | **F5 Reportes** | PDF y HTML con el diseño de la pantalla | El reporte se ve igual que la pantalla |
 | **F6 VM e integración** | Scripts de despliegue, servicio systemd, `docs/gateway-oraculo.md` | Lista lista para desplegar (el despliegue espera a Benji) |
-| **F7 IA de OpenAI** (`v0.7.0`) | Motor `openai` con hablantes, etapa «Separando hablantes», análisis con IA y su aterrizaje, palabras dudosas, «Volver a transcribir», corregir a mano un renglón (ADR-0008), reportes con la IA, mejoras de diseño | Con audios sintéticos, los criterios de la evaluación (WER, atribución y categoría); el primer audio real espera a Benji |
+| **F7 IA de OpenAI** (`v0.7.0`) | Motor `openai` con hablantes, etapa «Separando hablantes», análisis con IA y su aterrizaje, palabras dudosas, «Volver a transcribir», corregir a mano un renglón (ADR-0008), reportes con la IA, mejoras de diseño | Con audios sintéticos, los criterios de la evaluación (WER, atribución y categoría); el primer audio real espera a Benji. Corregir a mano: las pruebas de la API, del repositorio (con RLS y el disparador) y de la pantalla muestran que se guarda quién y cuándo, que el original se ve y se restaura, que un choque se avisa sin pisar y que, hasta que el análisis se rehace, ni la pantalla ni los reportes marcan lo de los renglones que cambiaron |
 
 Cada fase cierra con el tag `v0.<N>.0`.
 
@@ -178,3 +180,4 @@ Cada fase cierra con el tag `v0.<N>.0`.
   - el costo estimado sube de ~9 a ~97 USD/mes con 60 h (§15);
   - «ADR-0007» a secas pasa a ser el de esta fase; el de los avisos en vivo se cita como «ADR-0007 del localizador».
 - 14/12/2026 (F7, parte 2): corrección manual de la transcripción (ADR-0008): columnas y disparador de `transcript_segments`, y las rutas para corregir y restaurar un renglón.
+- 14/12/2026 (F7, parte 2, revisión): `changedAt` y la respuesta del `PATCH` y del `restore` en §8, la pantalla de la corrección en §9 y su criterio de cierre en §13.
