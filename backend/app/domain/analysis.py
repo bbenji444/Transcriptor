@@ -8,10 +8,12 @@ Busca las palabras del diccionario en cada segmento:
 - con el artículo de entrada flexible, porque la gente no siempre lo dice
   igual: si después del artículo quedan dos palabras o más, el artículo es
   opcional («el cuerno de chivo» marca «cuerno de chivo»); si queda una
-  sola, el artículo puede cambiar por otro determinante pero no
-  desaparecer: «el pollo» marca «del pollo», «al pollo» o «ese pollo», y
-  «los verdes» marca «esos verdes» pero no «ojos verdes», donde la palabra
-  sola es un adjetivo de lo que va antes (``_DETERMINERS``);
+  sola, el artículo puede cambiar por otro determinante o una palabra de
+  cantidad («del pollo», «ese pollo», «puros verdes»), y la palabra sola
+  cuenta en el número de la clave («pagar cuota», «Sí, patrón»), salvo un
+  color o el verbo de «lo …»: «los verdes» no marca «ojos verdes», donde la
+  palabra sola es un adjetivo de lo que va antes (``_DETERMINERS``,
+  ``_ADJECTIVES``);
 - sin encimar: si dos claves caen en las mismas palabras gana la más larga
   («diez kilos» antes que «kilos»).
 
@@ -44,15 +46,17 @@ if TYPE_CHECKING:
     from app.domain.insight import AiInsight
 
 # Artículos que pueden ir al inicio de una clave («el pollo», «los verdes»).
+# «lo» con una sola palabra después es casi siempre un pronombre y un verbo
+# («lo levantamos»).
 _LEADING_ARTICLES = frozenset({"el", "la", "los", "las", "lo", "un", "una", "unos", "unas"})
+_PRONOUN_ARTICLE = "lo"
 # Lo que puede ocupar el lugar del artículo cuando a la clave solo le queda
 # una palabra: el artículo pegado a la preposición («del», «al»), otro
-# artículo («las verdes»), los demostrativos, los posesivos y «otro». Sin
-# nada de eso antes, la palabra sola suele ser un adjetivo de lo que va
-# antes y no la clave: «los verdes» (militares) marcaba «ojos verdes» y daba
-# Narcotráfico con nivel 39 en 2 de 17 llamadas reales (medido el
-# 14/12/2026); «la blanca», igual con «camioneta blanca». Son palabras
-# normalizadas (sin acentos), como las de ``tokenize``.
+# artículo («las verdes»), los demostrativos, los posesivos, «otro» y las
+# palabras de cantidad («puros verdes», «muchos verdes», «dos verdes»; sin
+# «cuántos», «más» ni «todo», que van con un color de verdad: «más verde»,
+# «todo verde»). Son palabras normalizadas (sin acentos), como las de
+# ``tokenize``. Las cifras («2 verdes») también cuentan.
 _DETERMINERS = _LEADING_ARTICLES | frozenset(
     {
         "del",
@@ -83,8 +87,71 @@ _DETERMINERS = _LEADING_ARTICLES | frozenset(
         "otra",
         "otros",
         "otras",
+        "puro",
+        "pura",
+        "puros",
+        "puras",
+        "mucho",
+        "mucha",
+        "muchos",
+        "muchas",
+        "poco",
+        "poca",
+        "pocos",
+        "pocas",
+        "varios",
+        "varias",
+        "algunos",
+        "algunas",
+        "tantos",
+        "tantas",
+        "bastantes",
+        "demasiados",
+        "demasiadas",
+        "dos",
+        "tres",
+        "cuatro",
+        "cinco",
+        "seis",
+        "siete",
+        "ocho",
+        "nueve",
+        "diez",
     }
 )
+# Palabras que solas, después de otra, suelen ser un adjetivo de lo que va
+# antes y no la clave: «los verdes» (militares) marcaba «ojos verdes» y daba
+# Narcotráfico con nivel 39 en 2 de 17 llamadas reales (medido el
+# 14/12/2026); «la blanca», igual con «camioneta blanca». Son los colores
+# en singular (``_is_color`` reconoce el plural). Una clave de artículo y
+# una de estas palabras, o de «lo» y un verbo, solo cuenta sin su artículo
+# después de un determinante (``_DETERMINERS``); las demás («el rescate»,
+# «la cuota», «el patrón») cuentan también solas, como «pagar cuota» o
+# «Sí, patrón» (revisión del 15/12/2026: pedir determinante a todas dejaba
+# de marcar 9 de las 12 claves de inicio con artículo).
+_ADJECTIVES = frozenset(
+    {
+        "verde",
+        "blanco",
+        "blanca",
+        "negro",
+        "negra",
+        "rojo",
+        "roja",
+        "azul",
+        "gris",
+        "amarillo",
+        "amarilla",
+        "morado",
+        "morada",
+        "guero",
+        "guera",
+        "prieto",
+        "prieta",
+    }
+)
+# Cómo termina el plural de un color: «verdes», «blancas», «azules».
+_PLURAL_ENDINGS = ("", "s", "es")
 # Desde cuántas palabras después del artículo este se puede quitar sin más:
 # dos ya no se confunden con un adjetivo suelto («cuerno de chivo»).
 _MIN_WORDS_WITHOUT_ARTICLE = 2
@@ -198,37 +265,66 @@ class _Pattern:
     """Las palabras (ya sin plural) que marcan una clave.
 
     ``after``: las palabras con que tiene que ir justo antes en el renglón
-    (``None``: con cualquiera o al inicio).
+    (``None``: con cualquiera o al inicio). ``alone``: si no va después de
+    una de ellas, cuenta igual dicha exactamente así (sin cambiar de número),
+    en cualquier lugar.
     """
 
     keyword: Keyword
     words: tuple[str, ...]
     after: frozenset[str] | None = None
+    alone: tuple[str, ...] | None = None
 
     def fits(self, stems: Sequence[str], words: Sequence[str], index: int) -> bool:
         """Si el patrón empieza en la palabra ``index`` del renglón."""
-        if tuple(stems[index : index + len(self.words)]) != self.words:
+        end = index + len(self.words)
+        if tuple(stems[index:end]) != self.words:
             return False
-        return self.after is None or (index > 0 and words[index - 1] in self.after)
+        if self.after is None or (index > 0 and _determines(words[index - 1], self.after)):
+            return True
+        return self.alone is not None and tuple(words[index:end]) == self.alone
+
+
+def _determines(word: str, determiners: frozenset[str]) -> bool:
+    """Si la palabra puede ocupar el lugar del artículo (un determinante o una cifra)."""
+    return word in determiners or word.isdigit()
+
+
+def _is_color(word: str) -> bool:
+    """Si la palabra normalizada es un color, en singular o en plural («verdes», «azules»).
+
+    No usa ``stem``: «verdes» queda en «verd» y «verde» se queda igual.
+    """
+    return any(word.removesuffix(ending) in _ADJECTIVES for ending in _PLURAL_ENDINGS)
 
 
 def _patterns(keywords: Iterable[Keyword]) -> list[_Pattern]:
     """Los patrones de cada clave: la clave tal cual y, si empieza con artículo, sin él.
 
-    Sin el artículo, lo que queda vale solo si tiene dos palabras o más, o
-    si va justo después de un determinante (``_DETERMINERS``): «el pollo»
-    marca «del pollo», pero «los verdes» no marca «ojos verdes».
+    Sin el artículo, lo que queda vale siempre si tiene dos palabras o más.
+    Si es una sola, vale después de un determinante o una palabra de cantidad
+    (``_DETERMINERS``: «del pollo», «esos verdes», «puros verdes») y, si no
+    es un color (``_ADJECTIVES``) ni el verbo de «lo …», también sola, en
+    cualquier lugar, dicha en el número de la clave: «pagar cuota», «Sí,
+    patrón». Así «los verdes» no marca «ojos verdes», «lo levantamos» no
+    marca «ya levantamos la cosecha» y «el pollo» no marca «¿cuántos
+    pollos…?» de un cruce, donde el artículo que falta decía el número.
     """
     patterns: list[_Pattern] = []
     for keyword in keywords:
-        words = tuple(stem(w) for w in keyword.normalized.split())
+        said = tuple(keyword.normalized.split())
+        words = tuple(stem(w) for w in said)
         if not words:
             continue
         patterns.append(_Pattern(keyword, words))
         if len(words) > 1 and words[0] in _LEADING_ARTICLES:
             rest = words[1:]
-            after = None if len(rest) >= _MIN_WORDS_WITHOUT_ARTICLE else _DETERMINERS
-            patterns.append(_Pattern(keyword, rest, after))
+            if len(rest) >= _MIN_WORDS_WITHOUT_ARTICLE:
+                patterns.append(_Pattern(keyword, rest))
+            elif words[0] == _PRONOUN_ARTICLE or _is_color(said[1]):
+                patterns.append(_Pattern(keyword, rest, _DETERMINERS))
+            else:
+                patterns.append(_Pattern(keyword, rest, _DETERMINERS, said[1:]))
     # La más larga primero: «diez kilos» gana a «kilos».
     patterns.sort(key=lambda p: -len(p.words))
     return patterns
