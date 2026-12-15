@@ -310,7 +310,11 @@ def check_merge(raw_from: str, raw_into: str, segments: Sequence[Segment]) -> tu
 
     Raises:
         InvalidSpeakerError: Si alguna no tiene renglones hoy
-            (``details["field"]`` dice cuál y ``details["allowed"]`` las que hay).
+            (``details["field"]`` dice cuál y ``details["allowed"]`` las que hay),
+            o si la que se une la agregó el lápiz y no la máquina: su
+            «Deshacer» sería «Separar» esa letra, que solo regresa los
+            renglones que la máquina le puso (``details["allowed"]``: las
+            que sí se pueden unir).
         SameSpeakerError: Si son la misma.
     """
     source, target = _letter(raw_from), _letter(raw_into)
@@ -319,10 +323,20 @@ def check_merge(raw_from: str, raw_into: str, segments: Sequence[Segment]) -> tu
         if letter not in present:
             msg = "Elige dos letras que tengan renglones en este audio."
             raise InvalidSpeakerError(msg, {"field": field, "allowed": list(present)})
+    machine = _machine_letters(segments)
+    if source not in machine:
+        msg = "Esa letra se agregó a mano: pasa sus renglones con el lápiz."
+        allowed = [letter for letter in present if letter in machine]
+        raise InvalidSpeakerError(msg, {"field": "from", "allowed": allowed})
     if source == target:
         msg = "Elige otra letra para unir: es la misma."
         raise SameSpeakerError(msg, {"field": "into"})
     return source, target
+
+
+def _machine_letters(segments: Sequence[Segment]) -> tuple[str, ...]:
+    """Las letras que puso la máquina, en orden de aparición."""
+    return tuple(dict.fromkeys(machine_speaker(segment) for segment in segments))
 
 
 def lines_of(segments: Sequence[Segment], speaker: str) -> tuple[int, ...]:
@@ -353,7 +367,7 @@ def check_split(raw: str, segments: Sequence[Segment]) -> str:
             lista las que sí).
     """
     letter = _letter(raw)
-    machine = tuple(dict.fromkeys(machine_speaker(segment) for segment in segments))
+    machine = _machine_letters(segments)
     if letter not in machine:
         msg = "Esa letra no es de este audio."
         raise InvalidSpeakerError(msg, {"field": "letter", "allowed": list(machine)})

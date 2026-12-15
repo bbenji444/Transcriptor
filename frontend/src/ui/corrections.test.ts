@@ -24,6 +24,7 @@ import {
   linesOf,
   lockReason,
   machineSpeaker,
+  machineSpeakers,
   MAX_SEGMENT_CHARS,
   maxSegmentChars,
   mergedSpeakers,
@@ -387,6 +388,11 @@ describe('unir letras', () => {
   it('la letra de la máquina es la original si se corrigió', () => {
     expect(machineSpeaker(segment('B'))).toBe('B');
     expect(machineSpeaker(segment('A', { edited: true, originalSpeaker: 'C' }))).toBe('C');
+  });
+
+  it('las letras de la máquina no incluyen la que agregó el lápiz', () => {
+    const added = [...JOINED, segment('E', { edited: true, originalSpeaker: 'B' })];
+    expect([...machineSpeakers(added)]).toEqual(['A', 'B', 'C', 'D']);
   });
 
   it('las letras que hablan hoy van en orden de aparición, con cuántos renglones', () => {

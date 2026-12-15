@@ -88,6 +88,18 @@ export function machineSpeaker(segment: Pick<Segment, 'speaker' | 'originalSpeak
   return segment.originalSpeaker ?? segment.speaker;
 }
 
+/**
+ * Las letras que puso la máquina (`_machine_letters` del servidor). Solo
+ * esas se pueden unir con otra: «Deshacer» es «Separar» la letra, que
+ * regresa los renglones que la máquina le puso; una letra que agregó el
+ * lápiz («Otra persona») no tiene ninguno (revisión del 15/12/2026).
+ */
+export function machineSpeakers(
+  segments: readonly Pick<Segment, 'speaker' | 'originalSpeaker'>[],
+): Set<string> {
+  return new Set(segments.map(machineSpeaker));
+}
+
 /** Una letra que quedó unida a mano con otra (`MergedSpeaker` del servidor). */
 export interface MergedSpeaker {
   /** La letra de la máquina que ya no habla («C»). */

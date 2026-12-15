@@ -278,7 +278,8 @@ class CorrectTranscript:
             AudioNotFoundError: Si el audio no existe o no lo ve.
             AudioForbiddenError: Si no es suyo y no es superusuario.
             AudioBusyError: Si el audio no está listo o espera volver a transcribirse.
-            InvalidSpeakerError: Si alguna letra no tiene renglones.
+            InvalidSpeakerError: Si alguna letra no tiene renglones, o si la que
+                se une la agregó el lápiz (no la máquina).
             SameSpeakerError: Si son la misma letra.
             SpeakersChangedError: Si alguien más movió renglones de esas letras a la vez.
         """

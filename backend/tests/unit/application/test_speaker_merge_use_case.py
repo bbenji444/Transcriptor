@@ -225,6 +225,28 @@ async def test_la_misma_letra_o_una_que_no_existe_no_se_une() -> None:
     assert world.store.audios[audio_id].analysis_requested is False
 
 
+async def test_una_letra_que_agrego_el_lapiz_no_se_une_y_otra_si_se_une_con_ella() -> None:
+    # Antes, «E se unió con A» y su «Deshacer» fallaba con 422: «Separar E»
+    # no encuentra renglones que la máquina le haya puesto a E.
+    world = World()
+    audio_id = await world.audio()
+    await world.as_(ANA).edit(ANA, audio_id, 1, SegmentEdit(None, "E", SEGMENTS[1].text, "B"), IP)
+    added = world.store.segments[audio_id]
+    world.store.audits.clear()
+
+    with pytest.raises(InvalidSpeakerError) as error:
+        await world.as_(ANA).merge(ANA, audio_id, "E", "A", IP)
+
+    assert error.value.details["field"] == "from"
+    assert world.store.segments[audio_id] == added
+    assert world.store.audits == []
+    # Al revés sí, y «Deshacer» (separar A) la regresa.
+    joined = await world.as_(ANA).merge(ANA, audio_id, "A", "E", IP)
+    undone = await world.as_(ANA).split(ANA, audio_id, "A", IP)
+    assert joined.lines == undone.lines == 1
+    assert [s.speaker for s in undone.detail.segments] == ["A", "E", "C", "D", "C"]
+
+
 async def test_una_letra_ya_unida_no_se_une_otra_vez() -> None:
     world = World()
     audio_id = await world.audio()

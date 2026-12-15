@@ -61,6 +61,20 @@ def test_unir_revisa_las_letras() -> None:
     assert missing_into.value.details["field"] == "into"
 
 
+def test_una_letra_que_agrego_el_lapiz_no_se_une() -> None:
+    # B pasó con el lápiz a «E» (la primera libre): «Deshacer» la separaría
+    # con «Separar E», y E no es una letra de la máquina (revisión del
+    # 15/12/2026). Sí se puede unir otra letra con E.
+    added = (FOUR[0], replace(FOUR[1], speaker="E", edit=_edit(FOUR[1].text, "B")), *FOUR[2:])
+
+    with pytest.raises(InvalidSpeakerError) as error:
+        check_merge("e", "A", added)
+
+    assert error.value.details == {"field": "from", "allowed": ["A", "C", "D"]}
+    assert error.value.message == "Esa letra se agregó a mano: pasa sus renglones con el lápiz."
+    assert check_merge("A", "E", added) == ("A", "E")
+
+
 def test_los_renglones_de_una_letra() -> None:
     assert lines_of(FOUR, "C") == (2, 4)
     assert lines_of(FOUR, "Z") == ()

@@ -13,7 +13,8 @@
  * Con `controls` (quien puede corregir; los pone `SpeakerMerge`), cada letra
  * lleva «Unir con…» y, si su «misma voz» todavía habla, el directo «Unir
  * con A»; la nota lleva «Separar C». Apagados, dicen por qué y siguen
- * recibiendo el foco (como el lápiz).
+ * recibiendo el foco (como el lápiz). Una letra que agregó el lápiz no se
+ * une: su «Deshacer» no tendría qué separar (`machineSpeakers`).
  *
  * La usan `AudioPlayback` y `SpeakerMerge`. No hace: no calcula nada que no
  * esté en `ui/audios.ts` (`speakerShares`), `ui/insight.ts`
@@ -25,6 +26,7 @@ import { type CSSProperties, useId, useMemo } from 'react';
 import type { Segment, SpeakerProfile } from '../../services/audios';
 import { speakerColor, speakerShares } from '../../ui/audios';
 import {
+  machineSpeakers,
   mergeButtonId,
   mergedSpeakers,
   sameVoiceTarget,
@@ -111,6 +113,7 @@ interface SpeakerLegendProps {
 export function SpeakerLegend({ segments, profiles, controls }: SpeakerLegendProps) {
   const shares = useMemo(() => speakerShares(segments), [segments]);
   const merged = useMemo(() => mergedSpeakers(segments), [segments]);
+  const machine = useMemo(() => machineSpeakers(segments), [segments]);
   const present = shares.map(({ speaker }) => speaker);
   const hasDoubts = segments.some((segment) => segment.doubts.length > 0);
   const mergeable = controls !== undefined && present.length > 1;
@@ -124,6 +127,8 @@ export function SpeakerLegend({ segments, profiles, controls }: SpeakerLegendPro
         const color = speakerColor(speaker);
         const doubtful = profile?.aliasConfidence === 'low';
         const target = sameVoiceTarget(speaker, profile?.sameAs ?? null, present);
+        const mergeLock =
+          controls?.lockedReason ?? (machine.has(speaker) ? null : MERGE_TEXTS.addedByHand);
         return (
           <li
             key={speaker}
@@ -161,7 +166,7 @@ export function SpeakerLegend({ segments, profiles, controls }: SpeakerLegendPro
                 label={MERGE_TEXTS.mergeWith(target)}
                 name={MERGE_TEXTS.mergeWithLabel(speaker, target)}
                 hint={MERGE_TEXTS.hint}
-                lockedReason={controls.lockedReason}
+                lockedReason={mergeLock}
                 onClick={() => {
                   controls.onMerge(
                     speaker,
@@ -178,7 +183,7 @@ export function SpeakerLegend({ segments, profiles, controls }: SpeakerLegendPro
                 label={MERGE_TEXTS.choose}
                 name={MERGE_TEXTS.chooseLabel(speaker)}
                 hint={MERGE_TEXTS.hint}
-                lockedReason={controls.lockedReason}
+                lockedReason={mergeLock}
                 onClick={() => {
                   controls.onMerge(speaker, null, mergeButtonId(controls.idPrefix, speaker));
                 }}

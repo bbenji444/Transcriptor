@@ -417,6 +417,8 @@ export const MERGE_TEXTS = {
   choose: 'Unir con…',
   chooseLabel: (from: string) => `Unir ${from} con otra letra`,
   hint: 'Pasa todos sus renglones a otra letra; se puede deshacer.',
+  // Una letra que agregó el lápiz («Otra persona»): no hay qué separar al deshacer.
+  addedByHand: 'Esta letra se agregó a mano: pasa sus renglones con el lápiz.',
   // Mientras se une o se separa otra letra.
   busy: 'Espera a que termine el cambio de hablantes.',
   title: 'Unir letras',

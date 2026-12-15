@@ -257,6 +257,37 @@ describe('los botones de la leyenda', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('una letra que agregó el lápiz no se une: su «Deshacer» no tendría qué separar', async () => {
+    // B pasó con el lápiz a «E» (la primera libre); E no la puso la máquina.
+    const [first, second, ...rest] = SEGMENTS as [Segment, Segment, ...Segment[]];
+    const added: Segment = {
+      ...second,
+      speaker: 'E',
+      edited: true,
+      editedBy: 'Benjamin',
+      editedAt: EDITED_AT,
+      originalText: second.text,
+      originalSpeaker: 'B',
+    };
+    const server = fakeServer([first, added, ...rest]);
+    await renderHarness(options());
+    const button = chooseButton('E');
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.getAttribute('title')).toBe(
+      'Esta letra se agregó a mano: pasa sus renglones con el lápiz.',
+    );
+    fireEvent.click(button);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // Las demás sí se unen, también con E.
+    fireEvent.click(chooseButton('C'));
+    expect(
+      within(dialog())
+        .getAllByRole('radio')
+        .map((choice) => choice.textContent),
+    ).toEqual(['Hablante A', 'Hablante E', 'Hablante D']);
+    expect(server.writes()).toEqual([]);
+  });
+
   it('mientras se corrige un renglón, dicen por qué no', async () => {
     fakeServer();
     await renderHarness(options());
