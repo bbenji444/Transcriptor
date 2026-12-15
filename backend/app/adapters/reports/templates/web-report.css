@@ -942,7 +942,7 @@ button.tr-find:focus-visible,
 }
 
 /* Temas para la fiscalía y posibles claves. */
-.tr-ai-temas,
+.tr-fiscalia-temas,
 .tr-sugerencias {
   display: grid;
   gap: 2px;

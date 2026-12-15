@@ -2,8 +2,12 @@
 /**
  * Guarda de la regla de Benji (11-12/12/2026, «de verdad muy muy
  * importante»): nada de lo que ve un analista dice cómo ni con qué se hizo
- * algo. Ni «IA», ni el proveedor, ni el modelo, ni «motor», ni costos en
- * dinero. Los reportes son de fiscalía y se entregan a terceros.
+ * algo. Ni «IA», ni el proveedor, ni el modelo, ni «motor», ni tokens, ni
+ * costos en dinero. Los reportes son de fiscalía y se entregan a terceros.
+ *
+ * Las palabras salen de `backend/app/domain/technical_words.json`, la misma
+ * lista que revisan los reportes PDF y HTML y los errores del backend; una
+ * palabra nueva va ahí, con su ejemplo.
  *
  * Revisa:
  *
@@ -21,6 +25,8 @@
  * solo la ven ellos y ahí sí va lo técnico. Si esta prueba falla, la frase
  * nueva tiene que decirse sin el método.
  */
+import { readFileSync } from 'node:fs';
+
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -38,9 +44,20 @@ import {
 } from '../services/audios';
 import * as texts from './texts';
 
-/** Lo que no puede decir la pantalla (el mismo patrón que la guarda de los reportes). */
-const FORBIDDEN =
-  /\bIA\b|inteligencia artificial|OpenAI|gpt-|whisper|assemblyai|\bmotor\b|\bmodelo\b|USD|d[oó]lar/i;
+/** La lista de palabras del método, la misma de los reportes y los errores del backend. */
+interface TechnicalWords {
+  patterns: string[];
+  caught: string[];
+  allowed: string[];
+}
+
+// Vitest corre en la carpeta frontend/ (`npm run test`).
+const WORDS = JSON.parse(
+  readFileSync('../backend/app/domain/technical_words.json', 'utf8'),
+) as TechnicalWords;
+
+/** Lo que no puede decir la pantalla. */
+const FORBIDDEN = new RegExp(WORDS.patterns.join('|'), 'i');
 
 /** Los atributos que se leen o se ven al pasar el ratón. */
 const READ_ATTRIBUTES = ['title', 'aria-label', 'placeholder', 'alt', 'aria-description'];
@@ -120,26 +137,22 @@ function offenders(shown: readonly string[]): string[] {
 describe('la guarda misma', () => {
   it('atrapa lo que no se puede decir y deja pasar lo neutro', () => {
     for (const bad of [
-      'Análisis por IA: OpenAI (gpt-6-luna)',
-      'Resumen hecho por IA',
-      'IA: Alto',
-      'El motor no encontró habla',
-      'Whisper local (large-v3)',
-      'Cuesta 0.02 USD',
-      'dos dólares',
-      'según el modelo',
+      ...WORDS.caught,
+      // Lo que la lista de antes dejaba pasar (revisión del 14/12/2026).
+      'Los motores en la nube separan hablantes',
+      'ElevenLabs separa hablantes',
+      'según los modelos',
+      'large-v3-turbo',
+      '1,200 tokens',
+      'gratis',
+      'de pago',
+      'Claude',
+      'Ollama',
+      'I.A.',
     ]) {
       expect(FORBIDDEN.test(bad), bad).toBe(true);
     }
-    for (const good of [
-      'Revísalo contra el audio.',
-      'Valoración: Alto',
-      'Separando hablantes',
-      'Palabra dudosa (42 %): revísala en el audio',
-      'posiblemente la misma voz que A',
-      'Guía de la compañía',
-      'Cuesta 2 créditos, como un audio nuevo.',
-    ]) {
+    for (const good of WORDS.allowed) {
       expect(FORBIDDEN.test(good), good).toBe(false);
     }
   });

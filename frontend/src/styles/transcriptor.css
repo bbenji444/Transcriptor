@@ -1295,10 +1295,10 @@ button.tr-dict-topic:focus-visible {
   gap: 2px;
   margin-top: 12px;
 }
-.tr-summary-motor {
+.tr-summary-fecha {
   font-variant-numeric: tabular-nums;
 }
-.tr-summary-motor:empty {
+.tr-summary-fecha:empty {
   display: none;
 }
 
@@ -2030,9 +2030,9 @@ button.tr-dict-topic:focus-visible,
   letter-spacing: 0.3px;
 }
 
-/* Temas de la IA y posibles claves: la cita en cursiva y la confianza en tres
-   rayitas del color de su categoría. */
-.tr-ai-temas,
+/* Temas para la fiscalía y posibles claves: la cita en cursiva y la
+   confianza en tres rayitas del color de su categoría. */
+.tr-fiscalia-temas,
 .tr-sugerencias {
   display: grid;
   gap: 2px;
@@ -2040,7 +2040,7 @@ button.tr-dict-topic:focus-visible,
   padding: 0;
   list-style: none;
 }
-.tr-ai-tema .tr-find-text {
+.tr-fiscalia-tema .tr-find-text {
   min-width: 0;
 }
 .tr-cita {
@@ -2128,7 +2128,7 @@ button.tr-dict-topic:focus-visible,
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .tr-ai-tema,
+  .tr-fiscalia-tema,
   .tr-sugerencia {
     animation: hud-rise 0.36s var(--hud-ease) both;
     animation-delay: calc(min(var(--i, 0), 12) * 40ms + 120ms);

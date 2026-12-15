@@ -61,7 +61,7 @@ function TopicRow({
     <li>
       <button
         type="button"
-        className="hud-row tr-find tr-ai-tema"
+        className="hud-row tr-find tr-fiscalia-tema"
         style={{ ...categoryStyle(topic.category), '--i': index } as CSSProperties}
         aria-label={INSIGHT_TEXTS.topicGo(topic.term, time)}
         aria-describedby={[
@@ -106,7 +106,7 @@ export function AiTopicsBlock({ topics, speakersBySegment, onJump }: AiTopicsBlo
       {topics.length === 0 ? (
         <p className="tr-summary-note">{INSIGHT_TEXTS.topicsEmpty}</p>
       ) : (
-        <ul className="tr-finds tr-ai-temas" aria-label={INSIGHT_TEXTS.topicsLabel}>
+        <ul className="tr-finds tr-fiscalia-temas" aria-label={INSIGHT_TEXTS.topicsLabel}>
           {topics.map((topic, index) => (
             <TopicRow
               // Los temas no cambian de orden: su posición es su llave.

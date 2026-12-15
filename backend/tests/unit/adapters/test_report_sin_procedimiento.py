@@ -1,17 +1,20 @@
 """Los reportes no dicen cómo ni con qué se hizo algo (regla de Benji, 11-12/12/2026).
 
 Ni el PDF (su texto) ni el HTML (su código entero, con la hoja y el script
-que lleva adentro) nombran la IA, un proveedor, un modelo, el «motor» ni
-un costo en dinero. Se arma un reporte inventado con todo lo que puede
-salir: lo que dijo la IA (tema, valoración, papeles, temas para la
-fiscalía, una posible clave, un lugar), una palabra dudosa, un renglón
-corregido a mano, un renglón que cambió después del análisis, el resumen
-de respaldo (el extractivo cuando la IA no respondió) y uno hecho por la
-IA; también el de una carpeta con un audio que falló. La misma expresión
-revisa la pantalla en ``frontend/src/ui/texts.guard.test.tsx``.
+que lleva adentro, también los nombres de sus clases) nombran la IA, un
+proveedor, un modelo, el «motor», los tokens ni un costo en dinero. Se arma
+un reporte inventado con todo lo que puede salir: lo que dijo la IA (tema,
+valoración, papeles, temas para la fiscalía, una posible clave, un lugar),
+una palabra dudosa, un renglón corregido a mano, un renglón que cambió
+después del análisis, el resumen de respaldo (el extractivo cuando la IA no
+respondió) y uno hecho por la IA; también el de una carpeta con un audio
+que falló. Las palabras salen de ``app/domain/technical_words.json``, la
+misma lista que revisan la pantalla (``frontend/src/ui/texts.guard.test.tsx``)
+y ``shown_error``.
 """
 
 import io
+import json
 import re
 from dataclasses import replace
 from datetime import timedelta
@@ -24,15 +27,15 @@ from app.application.ports.reports import ReportData
 from app.application.use_cases.analysis import FALLBACK_SUFFIX
 from app.domain.audios import AudioDetail, AudioStatus
 from app.domain.reports import ReportKind
+from app.domain.technical_words import TECHNICAL_WORDS_FILE
 from app.domain.transcription import ManualEdit
 from tests.unit.report_data import WHEN, audio_report, case, detail, with_insight
 
-# Lo que no puede leerse: la misma expresión de la prueba de la pantalla.
-FORBIDDEN = re.compile(
-    r"\bIA\b|inteligencia artificial|OpenAI|gpt-|whisper|assemblyai|\bmotor\b|\bmodelo\b"
-    r"|USD|d[oó]lar",
-    re.IGNORECASE,
-)
+# Lo que no puede leerse: la lista que revisan también la pantalla y los
+# errores (``technical_words.json``). Se lee aquí del archivo, no de la
+# expresión del dominio, para que la guarda no dependa del código que revisa.
+_WORDS = json.loads(TECHNICAL_WORDS_FILE.read_text(encoding="utf-8"))
+FORBIDDEN = re.compile("|".join(_WORDS["patterns"]), re.IGNORECASE)
 # Lo que el HTML lleva en base64 (letras, logo y la huella del script): no
 # son palabras, y una combinación de letras podría parecer una.
 _BASE64_DATA = re.compile(r"data:[a-z0-9.+/-]+;base64,[A-Za-z0-9+/=]+")
@@ -90,15 +93,14 @@ def _readable(html: str) -> str:
 
 def test_la_expresion_atrapa_lo_que_no_se_dice() -> None:
     for said in (
+        *_WORDS["caught"],
         "Análisis hecho por IA",
         "Motor del resumen: Extractivo",
-        "OpenAI (gpt-6-luna)",
-        "Whisper local (large-v3)",
-        "Cuesta 0.02 USD",
-        "dos dólares",
+        # El nombre de una clase en el código del HTML entregado.
+        '<ul class="tr-ai-temas tr-finds">',
     ):
         assert FORBIDDEN.search(said), said
-    for fine in ("Guía de la compañía", "media hora", "Valoración: Alto", "Revísalo."):
+    for fine in _WORDS["allowed"]:
         assert FORBIDDEN.search(fine) is None, fine
 
 

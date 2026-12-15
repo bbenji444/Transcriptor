@@ -3,10 +3,9 @@
 ``app.domain.transcription``.
 """
 
-import re
-
 import pytest
 
+from app.domain.technical_words import TECHNICAL_WORDS
 from app.domain.transcription import (
     AUDIO_LONGER_THAN_SAID,
     AUDIO_TOO_HEAVY,
@@ -104,15 +103,6 @@ def test_reloj_del_renglon_y_de_la_duracion() -> None:
     assert audio_clock(3725, pad_minutes=False) == "1:02:05"
 
 
-# Lo que no puede leer el analista (la misma expresión de las pruebas de la
-# pantalla y de los reportes; regla de Benji, 11-12/12/2026).
-_FORBIDDEN = re.compile(
-    r"\bIA\b|inteligencia artificial|OpenAI|gpt-|whisper|assemblyai|\bmotor\b|\bmodelo\b"
-    r"|USD|d[oó]lar",
-    re.IGNORECASE,
-)
-
-
 def test_los_errores_de_la_transcripcion_no_dicen_con_que() -> None:
     unavailable = TranscriberUnavailableError(detail="OpenAI rechazó la llave (OPENAI_API_KEY).")
     failed = TranscriptionFailedError(UNTRANSCRIBABLE_AUDIO, detail="OpenAI no pudo con él.")
@@ -134,7 +124,8 @@ def test_los_errores_de_la_transcripcion_no_dicen_con_que() -> None:
         SPEAKERS_FAILED,
         UNTRANSCRIBED,
     ):
-        assert _FORBIDDEN.search(shown) is None, shown
+        # La misma lista que revisan la pantalla y los reportes.
+        assert TECHNICAL_WORDS.search(shown) is None, shown
         assert shown_error(shown) == shown
 
 
@@ -150,6 +141,15 @@ def test_los_errores_de_la_transcripcion_no_dicen_con_que() -> None:
         "El audio dura más de lo permitido (AUDIO_MAX_MINUTES), aunque su archivo decía menos.",
         "El motor no pudo con este audio.",
         "El archivo del audio no se pudo descifrar (¿cambió AUDIO_KEY?).",
+        # Lo que la lista de antes dejaba pasar (revisión del 14/12/2026).
+        "Los motores de hoy no pudieron con este audio.",
+        "ElevenLabs (scribe_v1) no respondió.",
+        "Whisper large-v3-turbo se quedó sin memoria.",
+        "Ollama no respondió.",
+        "Claude rechazó la petición.",
+        "Se acabaron los tokens de la cuenta.",
+        "El plan gratis no alcanza para este audio.",
+        "La I.A. no respondió.",
     ],
 )
 def test_un_motivo_guardado_antes_de_la_regla_se_muestra_neutro(stored: str) -> None:

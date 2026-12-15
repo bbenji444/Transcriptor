@@ -313,7 +313,7 @@ export function AnalysisPanel({
         <p className="tr-summary">{analysis.summary || ANALYSIS_TEXTS.summaryEmpty}</p>
         {note && <p className="tr-summary-note">{note}</p>}
         {analysis.analyzedAt && (
-          <p className="tr-summary-note tr-summary-motor">
+          <p className="tr-summary-note tr-summary-fecha">
             {ANALYSIS_TEXTS.analyzedAt(formatMexicoCity(analysis.analyzedAt))}
           </p>
         )}

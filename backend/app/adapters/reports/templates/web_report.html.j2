@@ -226,9 +226,9 @@
         <div class="tr-side-block">
           <div class="hud-kicker">Temas para la fiscalía</div>
           {% if view.ai_topics %}
-          <ul class="tr-ai-temas tr-finds" aria-label="Temas para la fiscalía (toca uno para ir a ese momento)">
+          <ul class="tr-fiscalia-temas tr-finds" aria-label="Temas para la fiscalía (toca uno para ir a ese momento)">
           {% for row in view.ai_topics %}
-            <li><button type="button" class="tr-find tr-ai-tema t-{{ row.color }}" data-goto="{{ view.anchor }}-l{{ row.line }}" aria-label="Ir a «{{ row.term }}» en {{ row.time }}">
+            <li><button type="button" class="tr-find tr-fiscalia-tema t-{{ row.color }}" data-goto="{{ view.anchor }}-l{{ row.line }}" aria-label="Ir a «{{ row.term }}» en {{ row.time }}">
               <span class="color-3d"></span>
               <span class="tr-find-text"><b>{{ row.term }}</b><small>{% if row.meaning %}{{ row.meaning }} · {% endif %}{{ row.category }} · {{ row.speaker }}</small><q class="tr-cita">{{ row.quote }}</q></span>
               <span class="tr-conf" data-level="{{ row.level }}" title="Confianza {{ row.confidence | lower }}"><i></i><i></i><i></i></span>

@@ -307,7 +307,7 @@ def test_html_lleva_banda_de_tema_y_leyenda(renderer: ReportRenderer) -> None:
     assert f'style="--hab: {SPEAKER_COLORS[0]}"' in page
     assert 'class="tr-voz-alias tr-voz-alias--duda"' in page
     assert '<span class="tr-duda" title="Palabra dudosa">Sí</span>' in page
-    assert 'class="tr-find tr-ai-tema t-amber" data-goto="audio-1-l0"' in page
+    assert 'class="tr-find tr-fiscalia-tema t-amber" data-goto="audio-1-l0"' in page
     assert '<span class="tr-conf" data-level="high"' in page
     assert '<q class="tr-cita">Mañana pagas la cuota.</q>' in page
     assert '<li class="tr-sugerencia">' in page

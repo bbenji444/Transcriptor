@@ -36,6 +36,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from app.domain.errors import DomainError, ServiceUnavailableError
+from app.domain.technical_words import TECHNICAL_WORDS
 
 # Los hablantes se nombran con letras, como en la maqueta («Hablante A»).
 SPEAKER_LABELS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
@@ -55,15 +56,11 @@ AUDIO_LONGER_THAN_SAID = "El audio dura más de lo permitido, aunque su archivo 
 SPEAKERS_FAILED = "No se pudo separar a los hablantes de este audio. Avisa a un superusuario."
 # Lo que se muestra en lugar de un motivo guardado antes de la regla.
 UNTRANSCRIBED = "No se pudo transcribir este audio."
-# Un motivo que dice con qué se transcribió: el nombre de un servicio o de
-# un modelo, «IA», «motor» o dinero (la misma lista que revisan las pruebas
-# de la pantalla y de los reportes), o una variable de configuración en
-# mayúsculas con guion bajo («OPENAI_API_KEY», «AUDIO_MAX_MINUTES»).
-_TECHNICAL_WORDS = re.compile(
-    r"\bIA\b|inteligencia artificial|OpenAI|gpt-|whisper|assemblyai|elevenlabs"
-    r"|\bmotor\b|\bmodelo\b|\bUSD\b|d[oó]lar",
-    re.IGNORECASE,
-)
+# Un motivo que dice con qué se transcribió: una palabra de
+# ``TECHNICAL_WORDS`` (la misma lista que revisan las pruebas de la pantalla
+# y de los reportes: un servicio, un modelo, «IA», «motor», tokens o dinero)
+# o una variable de configuración en mayúsculas con guion bajo
+# («OPENAI_API_KEY», «AUDIO_MAX_MINUTES»).
 _SETTING_NAME = re.compile(r"\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b")
 
 
@@ -82,7 +79,7 @@ def shown_error(message: str) -> str:
     Returns:
         El mismo motivo, o ``UNTRANSCRIBED`` si dice con qué se hizo.
     """
-    if _TECHNICAL_WORDS.search(message) or _SETTING_NAME.search(message):
+    if TECHNICAL_WORDS.search(message) or _SETTING_NAME.search(message):
         return UNTRANSCRIBED
     return message
 
