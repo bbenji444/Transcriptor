@@ -188,3 +188,4 @@ Cada fase cierra con el tag `v0.<N>.0`.
 - 14/12/2026 (F7, parte 2): corrección manual de la transcripción (ADR-0008): columnas y disparador de `transcript_segments`, y las rutas para corregir y restaurar un renglón.
 - 14/12/2026 (F7, parte 2, revisión): `changedAt` y la respuesta del `PATCH` y del `restore` en §8, la pantalla de la corrección en §9 y su criterio de cierre en §13.
 - 14/12/2026 (F7, unión de la parte 2 con los arreglos): las voces dudosas y `same_as` con las letras corregidas (§7) y «misma voz» junto a la corrección en la pantalla y los reportes (§9).
+- 14/12/2026 (F7, regla de Benji del 11-12/12/2026): sin procedimiento en pantalla ni reportes (§9; ADR-0007, «Sin procedimiento en pantalla ni reportes»): ni la pantalla, ni los reportes PDF y HTML, ni los mensajes de error dicen cómo ni con qué se hizo algo; los errores de la transcripción llevan aparte lo técnico, solo para el log.

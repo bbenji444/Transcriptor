@@ -136,6 +136,7 @@ Fase: F<N>
 - **Homologación:** antes de crear un botón, panel, selector, chip, ícono o texto, busca el equivalente en `src/components/ui/` (copiado del localizador). Si no existe, se copia del localizador; solo si tampoco existe allá se crea uno nuevo, con el mismo estilo.
 - **Diseño (Benji):** HUD mate, cian `#00d2ff`, Orbitron y Roboto, esquinas de 2 a 4 px, **sin píldoras**, **títulos sin brillo de neón** («no tan neón», como «Casos»).
 - **Textos:** las frases nuevas van en `src/ui/texts.ts` para revisarlas juntas.
+- **Sin procedimiento (regla de Benji, 11-12/12/2026):** ninguna pantalla, reporte PDF o HTML ni mensaje de error que vea un analista dice cómo ni con qué se hizo algo: ni «IA», ni el proveedor (OpenAI, Whisper, AssemblyAI…), ni el modelo, ni «motor», ni tokens, ni costos en dinero. Los créditos sí, y los avisos neutros («Revísalo contra el audio», «Palabra dudosa», «posiblemente la misma voz que A»). Lo técnico va a los logs y a la bitácora de superusuarios. Lo revisan `ui/texts.guard.test.tsx` (pantalla) y `tests/unit/adapters/test_report_sin_procedimiento.py` (reportes); un error de la transcripción lleva el mensaje neutro y su `detail` técnico solo para el log.
 - Rutas relativas siempre, para que la misma compilación sirva en la raíz y detrás del gateway.
 
 ### 6.3 Base de datos (PostgreSQL)
@@ -173,6 +174,7 @@ Antes de avisar se corren las pruebas completas de backend (con integración) y 
 - **Los repositorios son públicos:** nunca se commitean audios, transcripciones, números, tokens, `.env` ni IP internas.
 - Los audios se guardan **cifrados** en disco y se borran a los 90 días; el texto y el análisis se quedan (ADR-0004).
 - Cada subida, lectura, reporte y cambio del diccionario queda en la bitácora: quién, qué y cuándo.
+- **Sin procedimiento en pantalla ni reportes:** qué servicio, qué modelo y cuánto costó en dinero no se le muestra al analista (§6.2); solo a los logs y a la bitácora, que ven los superusuarios.
 - Detrás del gateway, igual que el localizador: solo se confía en las IP de Oráculo, `GATEWAY_ONLY=si` en la VM, y `make up` se niega a arrancar en `AUTH_MODE=dev` fuera de la propia máquina.
 
 ---
