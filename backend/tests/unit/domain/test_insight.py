@@ -27,6 +27,7 @@ from app.domain.insight import (
     ground_insight,
     locate_evidence,
 )
+from app.domain.technical_words import TECHNICAL_WORDS
 from app.domain.transcription import Segment
 
 SEGMENTS = (
@@ -284,15 +285,59 @@ def test_ante_temas_de_delito_la_categoria_no_queda_en_ninguna() -> None:
     assert insight.discarded == 0
 
 
+def test_al_subir_la_valoracion_el_motivo_ya_no_dice_que_no_hay_senales() -> None:
+    # El motivo se ve junto a la valoración (pantalla, PDF y HTML): el que
+    # escribió la IA justificaba «none» y contradecía «Valoración: Baja».
+    calm = "Es una plática entre conocidos sin ninguna señal de delito."
+    raised = ground_insight(
+        _proposal(
+            category="none",
+            ai_level="none",
+            ai_level_reason=calm,
+            topics=(_topic("la merca", 4, "la merca viene limpia", confidence="low"),),
+        ),
+        SEGMENTS,
+        (),
+    )
+    # Si la IA ya había valorado la llamada, su motivo se queda.
+    kept = ground_insight(
+        _proposal(
+            category="none",
+            ai_level="low",
+            ai_level_reason="Mencionan la merca de pasada.",
+            topics=(_topic("la merca", 4, "la merca viene limpia", confidence="low"),),
+        ),
+        SEGMENTS,
+        (),
+    )
+
+    assert (raised.ai_level, raised.ai_level_reason) == (
+        InterestLabel.LOW,
+        "Hay una señal débil: «la merca».",
+    )
+    assert (kept.category, kept.ai_level) == (CrimeCategory.DRUG_TRAFFICKING, InterestLabel.LOW)
+    assert kept.ai_level_reason == "Mencionan la merca de pasada."
+    assert TECHNICAL_WORDS.search(raised.ai_level_reason) is None
+
+
 def test_con_categoria_de_delito_la_valoracion_es_al_menos_baja() -> None:
     insight = ground_insight(
-        _proposal(category="extortion_kidnapping", ai_level="none"), SEGMENTS, ()
+        _proposal(
+            category="extortion_kidnapping",
+            ai_level="none",
+            ai_level_reason="No hay nada que valorar.",
+        ),
+        SEGMENTS,
+        (),
     )
 
     assert (insight.category, insight.ai_level) == (
         CrimeCategory.EXTORTION_KIDNAPPING,
         InterestLabel.LOW,
     )
+    # Sin un tema que lo diga, un motivo neutro que concuerde con «Baja».
+    assert insight.ai_level_reason == "Hay una señal débil de un posible delito."
+    assert TECHNICAL_WORDS.search(insight.ai_level_reason) is None
 
 
 def test_sin_senales_se_queda_en_ninguna() -> None:

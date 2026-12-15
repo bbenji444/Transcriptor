@@ -59,6 +59,11 @@ MAX_SUBJECT_DESCRIPTION_CHARS = 400
 MAX_ROLE_DESCRIPTION_CHARS = 120
 MAX_ALIAS_CHARS = 60
 MAX_REASON_CHARS = 300
+# El motivo cuando ``_signals_floor`` sube la valoración de «none» a «low»:
+# el de la IA justificaba «none» y se lee junto a «Valoración: Baja»
+# (revisión del 15/12/2026). Neutros: sin nombrar cómo se hizo.
+RAISED_REASON = "Hay una señal débil: «{term}»."
+RAISED_REASON_WITHOUT_TERM = "Hay una señal débil de un posible delito."
 # El resumen pide de 3 a 5 oraciones (unas 400 a 800 letras): 1 200 deja
 # margen y frena uno desbocado o inducido por lo que se dijo en el audio. El
 # motor de Claude lo topaba con MAX_SUMMARY_TOKENS = 600.
@@ -469,32 +474,44 @@ def alias_said_directly(alias: str, label: str, segments: Sequence[Segment]) -> 
 
 
 def _signals_floor(
-    category: CrimeCategory, level: InterestLabel, topics: Sequence[AiTopic]
-) -> tuple[CrimeCategory, InterestLabel]:
+    category: CrimeCategory, level: InterestLabel, topics: Sequence[AiTopic], reason: str
+) -> tuple[CrimeCategory, InterestLabel, str]:
     """La categoría y la valoración, juntas: ante señales, al menos baja, nunca ninguna.
 
     Medido el 14/12/2026: en 1 de 17 llamadas reales y en 1 de 15 guiones
     la IA valoró «low» y dejó la categoría en «none».
 
+    Si la valoración sube de «none» a «low», el motivo de la IA (que
+    justificaba «none» y se muestra junto a la valoración) cambia por uno
+    neutro que concuerde: la señal del primer tema de delito o, sin tema,
+    una señal de posible delito (revisión del 15/12/2026).
+
     Args:
         category: La categoría que dio la IA (ya revisada).
         level: La valoración que dio la IA (ya revisada).
         topics: Los temas que aterrizaron, de lo más grave a lo menos.
+        reason: El motivo de la valoración que dio la IA.
 
     Returns:
         La categoría (la del primer tema de delito, u «otro posible delito»
-        si la IA valoró la llamada sin darle categoría) y la valoración (al
-        menos «low» con una categoría de delito). Sin señales, las mismas.
+        si la IA valoró la llamada sin darle categoría), la valoración (al
+        menos «low» con una categoría de delito) y su motivo. Sin señales,
+        los mismos.
     """
+    flagged = next((t for t in topics if t.category is not CrimeCategory.NONE), None)
     if category is CrimeCategory.NONE:
-        flagged = next((t.category for t in topics if t.category is not CrimeCategory.NONE), None)
         if flagged is not None:
-            category = flagged
+            category = flagged.category
         elif level is not InterestLabel.NONE:
             category = CrimeCategory.OTHER_CRIME
     if category is not CrimeCategory.NONE and level is InterestLabel.NONE:
         level = InterestLabel.LOW
-    return category, level
+        reason = (
+            RAISED_REASON.format(term=flagged.term)
+            if flagged is not None
+            else RAISED_REASON_WITHOUT_TERM
+        )
+    return category, level, reason
 
 
 class _Grounder:
@@ -683,7 +700,9 @@ def ground_insight(
     suggestions = grounder.suggestions(proposal.code_suggestions, known_terms)
     places = grounder.mentions(proposal.places, "places")
     times = grounder.mentions(proposal.times, "times")
-    category, ai_level = _signals_floor(category, ai_level, topics)
+    category, ai_level, reason = _signals_floor(
+        category, ai_level, topics, proposal.ai_level_reason
+    )
     return AiInsight(
         version=INSIGHT_VERSION,
         subject=ConversationSubject(
@@ -692,7 +711,7 @@ def ground_insight(
         ),
         category=category,
         ai_level=ai_level,
-        ai_level_reason=clip(proposal.ai_level_reason, MAX_REASON_CHARS),
+        ai_level_reason=clip(reason, MAX_REASON_CHARS),
         speakers=speakers,
         topics=tuple(topics[:MAX_AI_TOPICS]),
         code_suggestions=suggestions,
