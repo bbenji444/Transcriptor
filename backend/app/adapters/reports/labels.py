@@ -46,6 +46,15 @@ INTEREST_NAMES = {
     InterestLabel.NONE: "Sin hallazgos",
 }
 
+# La valoración del análisis, como ``INSIGHT_TEXTS.aiLevels`` de la pantalla:
+# «Valoración» es femenino («Valoración: Alta»), el nivel no («Interés alto»).
+AI_LEVEL_NAMES = {
+    InterestLabel.HIGH: "Alta",
+    InterestLabel.MEDIUM: "Media",
+    InterestLabel.LOW: "Baja",
+    InterestLabel.NONE: "Ninguna",
+}
+
 # Los idiomas que pueden salir del motor; el resto va con su código.
 _LANGUAGES = {"es": "Español", "en": "Inglés", "pt": "Portugués", "fr": "Francés"}
 
@@ -56,7 +65,9 @@ CATEGORY_NAMES = {
     CrimeCategory.HOMICIDE_WEAPONS: "Homicidio y armas",
     CrimeCategory.LAUNDERING_FRAUD: "Lavado y fraude",
     CrimeCategory.FUEL_THEFT: "Robo de combustible",
-    CrimeCategory.HUMAN_TRAFFICKING: "Trata de personas",
+    # El valor guardado sigue siendo HUMAN_TRAFFICKING; cubre también el
+    # tráfico de migrantes (revisión de 18 llamadas reales, 14/12/2026).
+    CrimeCategory.HUMAN_TRAFFICKING: "Trata o tráfico de personas",
     CrimeCategory.CORRUPTION: "Corrupción",
     CrimeCategory.OTHER_CRIME: "Otro posible delito",
     CrimeCategory.NONE: "Sin relación con delitos",
@@ -240,9 +251,26 @@ def percent_text(share: float) -> str:
     """Una parte (de 0 a 1) como «58 %», redondeada como la pantalla.
 
     ``Math.round`` sube los medios («0.5» da 1); ``round`` de Python los
-    lleva al par, así que se suma medio y se corta.
+    lleva al par, así que se suma medio y se corta. Quien habla, aunque
+    sea muy poco, no habla «0 %»: es «<1 %» (como ``INSIGHT_TEXTS.sharePercent``).
     """
-    return f"{math.floor(min(max(share, 0.0), 1.0) * _PERCENT + 0.5)} %"
+    percent = _rounded_percent(share)
+    return "<1 %" if share > 0 and percent < 1 else f"{percent} %"
+
+
+def share_title(who: str, share: float) -> str:
+    """«A · Quien llama habla el 58 % del tiempo», o «… menos del 1 % …».
+
+    Como ``INSIGHT_TEXTS.shareTitle`` de la pantalla.
+    """
+    percent = _rounded_percent(share)
+    if share > 0 and percent < 1:
+        return f"{who} habla menos del 1 % del tiempo"
+    return f"{who} habla el {percent} % del tiempo"
+
+
+def _rounded_percent(share: float) -> int:
+    return math.floor(min(max(share, 0.0), 1.0) * _PERCENT + 0.5)
 
 
 def speakers_text(count: int) -> str:

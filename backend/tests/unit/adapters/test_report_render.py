@@ -39,6 +39,7 @@ from app.adapters.reports.labels import (
     mexico_datetime,
     percent_text,
     same_voice_text,
+    share_title,
     size_text,
     speaker_color,
     speaker_title,
@@ -276,7 +277,7 @@ def test_pdf_lleva_tema_hablantes_temas_ia_y_claves(renderer: ReportRenderer) ->
 
     assert '<div class="keep tema t-amber">' in markup
     assert "Cobro de cuota por una entrega" in markup
-    assert "<b>Valoración: Alto</b>. Habla de cobrar una cuota." in markup
+    assert "<b>Valoración: Alta</b>. Habla de cobrar una cuota." in markup
     assert '<p class="summary-note">Revísalo contra el audio.</p>' in markup
     assert "descart" not in _body(markup)
     assert "<b>Lugares:</b> la casa de seguridad (00:04)" in markup
@@ -343,7 +344,7 @@ def test_la_vista_con_la_ia() -> None:
 
     assert view.has_insight
     assert (view.category_name, view.category_color) == ("Extorsión y secuestro", "amber")
-    assert (view.ai_level_text, view.ai_level_color) == ("Valoración: Alto", "red")
+    assert (view.ai_level_text, view.ai_level_color) == ("Valoración: Alta", "red")
     assert [(s.title, s.role, s.alias, s.alias_doubtful) for s in view.speakers] == [
         ("A · Quien llama", "Quien llama", "Chuy", True),
         ("Hablante B", "", "", False),
@@ -412,8 +413,14 @@ def test_las_palabras_de_la_ia() -> None:
     assert speaker_color("G") == SPEAKER_COLORS[ord("G") % len(SPEAKER_COLORS)]
     assert speaker_color("AB") == SPEAKER_COLORS[(ord("A") + ord("B")) % len(SPEAKER_COLORS)]
     assert category_name(CrimeCategory.NONE) == "Sin relación con delitos"
+    # El valor guardado no cambia; el nombre cubre también a los migrantes.
+    assert category_name(CrimeCategory.HUMAN_TRAFFICKING) == "Trata o tráfico de personas"
     # Math.round sube los medios: 0.125 da 13 %, no 12 %.
     assert (percent_text(0.125), percent_text(1.7), percent_text(-1)) == ("13 %", "100 %", "0 %")
+    # Quien habla, aunque sea muy poco, no habla «0 %» (como sharePercent).
+    assert (percent_text(0.004), percent_text(0.005), percent_text(0)) == ("<1 %", "1 %", "0 %")
+    assert share_title("Hablante B", 0.004) == "Hablante B habla menos del 1 % del tiempo"
+    assert share_title("A · Quien llama", 0.58) == "A · Quien llama habla el 58 % del tiempo"
     # Como INSIGHT_TEXTS.sameAs de la pantalla.
     assert same_voice_text("A") == "posiblemente la misma voz que A"
 

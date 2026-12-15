@@ -7,7 +7,7 @@
  *   letra de texto y no en Orbitron;
  * - los lugares y las fechas u horas que se mencionan: tocar uno lleva el
  *   audio y el texto a ese momento (`onJump`);
- * - a un lado, la categoría con su color, la valoración «Valoración: Alto»
+ * - a un lado, la categoría con su color, la valoración «Valoración: Alta»
  *   (aparte del nivel del diccionario, con su motivo al pasar el ratón) y
  *   los hablantes de los que se sabe su papel o su apodo, o que posiblemente
  *   son la misma voz que otra letra;
@@ -26,7 +26,7 @@ import type { AiInsight, Mention } from '../../services/audios';
 import { INTEREST_TONE } from '../../ui/analysis';
 import { formatSeconds, speakerColor } from '../../ui/audios';
 import { categoryStyle, speakerTitle } from '../../ui/insight';
-import { ANALYSIS_TEXTS, INSIGHT_TEXTS } from '../../ui/texts';
+import { INSIGHT_TEXTS } from '../../ui/texts';
 import { HudChip } from '../ui/HudChip';
 
 /**
@@ -79,7 +79,7 @@ interface SubjectCardProps {
 export function SubjectCard({ insight, onJump }: SubjectCardProps) {
   const id = useId();
   const { title, description } = insight.subject;
-  const level = ANALYSIS_TEXTS.levels[insight.aiLevel];
+  const level = INSIGHT_TEXTS.aiLevels[insight.aiLevel];
   const levelTitle = [insight.aiLevelReason, INSIGHT_TEXTS.aiLevelHint]
     .filter((part) => part !== '')
     .join(' · ');

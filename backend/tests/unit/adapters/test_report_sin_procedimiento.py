@@ -158,7 +158,7 @@ def test_el_reporte_inventado_trae_todo_lo_que_puede_salir(renderer: ReportRende
 
     for expected in (
         "Tema de la conversación",
-        "Valoración: Alto",
+        "Valoración: Alta",
         "Temas para la fiscalía",
         "Posibles claves",
         "Palabra dudosa",

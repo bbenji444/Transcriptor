@@ -155,7 +155,7 @@
         {% if view.speakers %}
         <ul class="tr-voces" aria-label="Hablantes">
           {% for speaker in view.speakers %}
-          <li class="tr-voz" style="--hab: {{ speaker.color }}" title="{{ speaker.title }} habla el {{ speaker.share }} del tiempo">
+          <li class="tr-voz" style="--hab: {{ speaker.color }}" title="{{ speaker.share_title }}">
             <span class="color-3d" style="--tema: {{ speaker.color }}"></span>
             <span>{{ speaker.title }}</span>
             {% if speaker.alias %}<span class="tr-voz-alias{% if speaker.alias_doubtful %} tr-voz-alias--duda{% endif %}"{% if speaker.alias_doubtful %} title="Apodo dudoso: puede ser un error de la transcripción."{% endif %}>«{{ speaker.alias }}»</span>{% endif %}

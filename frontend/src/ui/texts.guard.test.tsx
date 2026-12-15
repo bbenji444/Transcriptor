@@ -446,7 +446,7 @@ describe('las pantallas', () => {
     renderAudio();
     // Que sí dibujó lo que importa.
     expect(screen.getByRole('region', { name: 'Entrega del jueves' })).toBeTruthy();
-    expect(screen.getByText('Valoración: Alto')).toBeTruthy();
+    expect(screen.getByText('Valoración: Alta')).toBeTruthy();
     expect(screen.getAllByText('posiblemente la misma voz que A').length).toBeGreaterThan(0);
     expect(
       screen.getByText('Revísalo contra el audio.', { selector: '.tr-summary-note' }),

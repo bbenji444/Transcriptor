@@ -585,11 +585,16 @@ export const INSIGHT_TEXTS = {
     homicide_weapons: 'Homicidio y armas',
     laundering_fraud: 'Lavado y fraude',
     fuel_theft: 'Robo de combustible',
-    human_trafficking: 'Trata de personas',
+    // El valor guardado sigue siendo `human_trafficking`; cubre también el
+    // tráfico de migrantes (revisión de 18 llamadas reales, 14/12/2026).
+    human_trafficking: 'Trata o tráfico de personas',
     corruption: 'Corrupción',
     other_crime: 'Otro posible delito',
     none: 'Sin relación con delitos',
   },
+  // «Valoración» es femenino: «Valoración: Alta», no «Alto» (el nivel del
+  // diccionario sí es masculino: «Interés alto»).
+  aiLevels: { high: 'Alta', medium: 'Media', low: 'Baja', none: 'Ninguna' },
   aiLevelChip: (word: string) => `Valoración: ${word}`,
   aiLevelHint: 'Es aparte del nivel del diccionario.',
   placesLabel: 'Lugares',
@@ -605,7 +610,13 @@ export const INSIGHT_TEXTS = {
   // Esta letra y otra posiblemente son la misma persona (su voz salió partida).
   sameAs: (letter: string) => `posiblemente la misma voz que ${letter}`,
   voicesLabel: 'Hablantes',
-  shareTitle: (who: string, percent: number) => `${who} habla el ${String(percent)} % del tiempo`,
+  // Quien habla muy poco no habla «0 %»: menos del 1 % se dice así.
+  sharePercent: (percent: number, spoke: boolean) =>
+    spoke && percent < 1 ? '<1 %' : `${String(percent)} %`,
+  shareTitle: (who: string, percent: number, spoke: boolean) =>
+    spoke && percent < 1
+      ? `${who} habla menos del 1 % del tiempo`
+      : `${who} habla el ${String(percent)} % del tiempo`,
   topicsTitle: 'Temas para la fiscalía',
   topicsLabel: 'Temas para la fiscalía (toca uno para ir a ese momento)',
   topicsEmpty: 'No se encontró nada de interés para la fiscalía.',
