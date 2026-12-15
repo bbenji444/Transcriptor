@@ -4,9 +4,9 @@ El reporte de un audio o de una carpeta, en PDF o en un solo archivo HTML ([ADR-
 
 | Archivo | Qué hace |
 | --- | --- |
-| `render.py` | `ReportRenderer`: llena las plantillas y devuelve el PDF (WeasyPrint, solo lee `file:` y `data:`) o el HTML de un solo archivo (letras en `data:`, script en línea con su huella en la política de contenido). |
+| `render.py` | `ReportRenderer`: llena las plantillas y devuelve el PDF (WeasyPrint, solo lee `file:` y `data:`) o el HTML de un solo archivo (letras en `data:`, hoja y script en línea sin sus comentarios, el script con su huella en la política de contenido). |
 | `view.py` | Lo que necesitan las plantillas de cada audio: renglones con sus pedazos resaltados, hallazgos con minuto y hablante, temas ordenados, el color del nivel y el medidor (`gauge_svg`); la paleta de los temas en pantalla y en papel (`PALETTE`) y los temas de la carpeta (`case_topics`). |
-| `labels.py` | Textos y fechas en español, con las palabras de la pantalla (`frontend/src/ui/texts.ts`): estado, nivel de interés («Alto · 82»), minuto («01:05»), hablante («Hablante A»), idioma, motor, tamaño y fecha en la Ciudad de México. |
+| `labels.py` | Textos y fechas en español, con las palabras de la pantalla (`frontend/src/ui/texts.ts`): estado, nivel de interés («Alto · 82»), minuto («01:05»), hablante («Hablante A»), idioma, la nota del resumen, tamaño y fecha en la Ciudad de México. Ninguno dice cómo ni con qué se hizo algo (regla de Benji, 11-12/12/2026): sin «IA», proveedor, modelo ni motor; lo revisa `tests/unit/adapters/test_report_sin_procedimiento.py`. |
 | `templates/audio_report.html.j2`, `audio-report.css` | El PDF: portada de la carpeta (cifras, temas y tabla de audios), una hoja por audio con su nivel, temas, resumen, hallazgos y transcripción, y «Cómo leer este reporte». Parte de `case-report.css`; Orbitron en títulos y cifras, Roboto en el texto corrido. |
 | `templates/web_report.html.j2`, `web-report.css`, `web-report.js` | El HTML con el estilo HUD de la pantalla: búsqueda en el texto, botones por tema y hallazgos que saltan al renglón. Todo lo de la persona entra escapado; el script solo marca y esconde lo que ya está en la página. |
 | `logos/oraculo-icon.svg` | El sello de Oráculo del encabezado (del localizador, sin cambios). |

@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import type { Audio, Finding, Segment } from '../services/audios';
+import { type Audio, type Doubt, type Finding, NOT_EDITED, type Segment } from '../services/audios';
 import {
   beadStyle,
   findingsBySegment,
@@ -84,6 +84,65 @@ describe('highlightParts', () => {
   });
 });
 
+describe('highlightParts con palabras dudosas (F7)', () => {
+  /** Los pedazos como texto: hallazgos entre corchetes y dudas entre llaves. */
+  function marked(text: string, findings: Finding[], doubts: Doubt[]): string {
+    return highlightParts(text, findings, doubts)
+      .map((part) => {
+        const inner = part.doubt ? `{${part.text}}` : part.text;
+        return part.finding ? `[${inner}]` : inner;
+      })
+      .join('');
+  }
+
+  const doubt = (start: number, end: number, probability = 0.42): Doubt => ({
+    start,
+    end,
+    probability,
+  });
+
+  it('sin hallazgos, subraya solo la palabra dudosa', () => {
+    const text = 'Bueno, ¿qué onda, Chuy?';
+    const parts = highlightParts(text, [], [doubt(18, 22)]);
+    expect(parts.map((part) => part.text)).toEqual(['Bueno, ¿qué onda, ', 'Chuy', '?']);
+    expect(parts[1]).toEqual({ text: 'Chuy', finding: null, doubt: doubt(18, 22) });
+    expect(parts[0]).not.toHaveProperty('doubt');
+  });
+
+  it('una duda dentro de un hallazgo conserva el hallazgo', () => {
+    const text = 'Llegó el pollo ayer';
+    expect(marked(text, [finding(6, 14)], [doubt(9, 14)])).toBe('Llegó [el ][{pollo}] ayer');
+    const parts = highlightParts(text, [finding(6, 14)], [doubt(9, 14)]);
+    expect(parts[2]).toMatchObject({ text: 'pollo', finding: { term: 'el pollo' } });
+  });
+
+  it('una duda encimada con el borde de un hallazgo queda partida, dentro y fuera', () => {
+    const text = 'Llegó el pollo ayer';
+    expect(marked(text, [finding(6, 14)], [doubt(12, 19)])).toBe('Llegó [el pol][{lo}]{ ayer}');
+    const parts = highlightParts(text, [finding(6, 14)], [doubt(12, 19)]);
+    expect(parts.map((part) => part.text).join('')).toBe(text);
+    expect(parts.filter((part) => part.doubt).length).toBe(2);
+  });
+
+  it('las dudas raras se recortan o se ignoran, y entre ellas no se enciman', () => {
+    const text = 'uno dos tres';
+    expect(marked(text, [], [doubt(8, 40), doubt(5, 5), doubt(0, 3), doubt(1, 6)])).toBe(
+      '{uno} dos {tres}',
+    );
+  });
+
+  it('cuenta por letras, no por unidades de UTF-16 (emojis)', () => {
+    expect(marked('👍 ya llegó', [], [doubt(2, 4)])).toBe('👍 {ya} llegó');
+  });
+
+  it('sin dudas, los pedazos son los mismos de antes', () => {
+    const text = 'Llegó el pollo';
+    expect(highlightParts(text, [finding(6, 14)], [])).toEqual(
+      highlightParts(text, [finding(6, 14)]),
+    );
+  });
+});
+
 describe('hallazgos', () => {
   it('se agrupan por renglón', () => {
     const map = findingsBySegment([
@@ -97,7 +156,9 @@ describe('hallazgos', () => {
   });
 
   it('lo que se dijo sale del texto; si no cuadra, la palabra del diccionario', () => {
-    const segments: Segment[] = [{ speaker: 'A', start: 0, end: 2, text: 'Ya llegó del pollo.' }];
+    const segments: Segment[] = [
+      { speaker: 'A', start: 0, end: 2, text: 'Ya llegó del pollo.', doubts: [], ...NOT_EDITED },
+    ];
     expect(spokenText(segments, finding(9, 18))).toBe('del pollo');
     expect(spokenText(segments, finding(40, 50))).toBe('el pollo');
     expect(spokenText(segments, finding(0, 2, { segment: 5 }))).toBe('el pollo');
@@ -144,10 +205,20 @@ describe('nivel de interés', () => {
   });
 });
 
-it('la nota del resumen depende de quién lo hizo', () => {
-  expect(summaryNote('extractivo')).toBe('Resumen extractivo: las frases con más hallazgos.');
-  expect(summaryNote('claude-haiku')).toBe('Resumen hecho por IA. Revísalo contra el audio.');
-  expect(summaryNote('')).toBeNull();
+describe('summaryNote', () => {
+  // Error de la F4 (A14-1 de la F7): el respaldo se anotaba como si no lo fuera.
+  it('el resumen de respaldo se anota como el breve', () => {
+    expect(summaryNote('extractivo (sin IA: el motor no respondió)')).toBe(
+      'Resumen breve: las frases con más hallazgos.',
+    );
+  });
+
+  it('la nota no dice cómo ni con qué se hizo (regla de Benji)', () => {
+    expect(summaryNote('extractivo')).toBe('Resumen breve: las frases con más hallazgos.');
+    expect(summaryNote('claude-haiku')).toBe('Revísalo contra el audio.');
+    expect(summaryNote('openai/gpt-6-luna')).toBe('Revísalo contra el audio.');
+    expect(summaryNote('')).toBeNull();
+  });
 });
 
 describe('isReanalyzing', () => {

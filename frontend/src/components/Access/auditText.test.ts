@@ -174,6 +174,102 @@ describe('frases de la bitácora', () => {
     );
   });
 
+  it('volver a transcribir (F7): con cobro, o sin cobro si fue un superusuario', () => {
+    expect(
+      describeAudit(
+        event('audio.retranscribe_requested', { name: 'nota.ogg', charged: true }),
+        PEOPLE,
+      ),
+    ).toMatchObject({
+      text: 'Benjamín pidió volver a transcribir «nota.ogg»',
+      group: 'audios',
+    });
+    expect(
+      describeAudit(
+        event('audio.retranscribe_requested', { name: 'nota.ogg', charged: false }),
+        PEOPLE,
+      ).text,
+    ).toBe('Benjamín pidió volver a transcribir «nota.ogg» (sin cobro)');
+    expect(describeAudit(event('audio.retranscribe_requested'), PEOPLE).text).toBe(
+      'Benjamín pidió volver a transcribir un audio',
+    );
+  });
+
+  it('la corrección a mano (F7, parte 2) dice el renglón, qué cambió y el audio', () => {
+    expect(
+      describeAudit(
+        event('audio.segment_edited', { name: 'nota.ogg', position: 11, fields: ['text'] }),
+        PEOPLE,
+      ),
+    ).toMatchObject({
+      text: 'Benjamín corrigió el renglón 12 (texto) del audio «nota.ogg»',
+      group: 'audios',
+    });
+    expect(
+      describeAudit(
+        event('audio.segment_edited', {
+          name: 'nota.ogg',
+          position: 11,
+          fields: ['text', 'speaker'],
+        }),
+        PEOPLE,
+      ).text,
+    ).toBe('Benjamín corrigió el renglón 12 (texto y hablante) del audio «nota.ogg»');
+    expect(
+      describeAudit(
+        event('audio.segment_edited', { name: 'nota.ogg', position: 0, fields: ['speaker'] }),
+        PEOPLE,
+      ).text,
+    ).toBe('Benjamín corrigió el renglón 1 (hablante) del audio «nota.ogg»');
+    expect(describeAudit(event('audio.segment_edited'), PEOPLE).text).toBe(
+      'Benjamín corrigió un renglón del audio sin nombre',
+    );
+  });
+
+  it('restaurar el original (F7, parte 2) dice el renglón y el audio', () => {
+    expect(
+      describeAudit(event('audio.segment_restored', { name: 'nota.ogg', position: 11 }), PEOPLE),
+    ).toMatchObject({
+      text: 'Benjamín restauró el original del renglón 12 del audio «nota.ogg»',
+      group: 'audios',
+    });
+    expect(
+      describeAudit(event('audio.segment_restored', { name: 'nota.ogg', position: -1 }), PEOPLE)
+        .text,
+    ).toBe('Benjamín restauró el original de un renglón del audio «nota.ogg»');
+  });
+
+  it('unir y separar letras (F7, parte 2) dicen las letras y cuántos renglones, sin texto', () => {
+    expect(
+      describeAudit(
+        event('audio.speakers_merged', { name: 'nota.ogg', from: 'C', into: 'A', lines: 2 }),
+        PEOPLE,
+      ),
+    ).toMatchObject({
+      text: 'Benjamín unió la letra C con A en el audio «nota.ogg»',
+      extra: '2 renglones',
+      group: 'audios',
+    });
+    expect(
+      describeAudit(
+        event('audio.speakers_split', { name: 'nota.ogg', letter: 'C', lines: 1 }),
+        PEOPLE,
+      ),
+    ).toMatchObject({
+      text: 'Benjamín separó otra vez la letra C en el audio «nota.ogg»',
+      extra: '1 renglón',
+      group: 'audios',
+    });
+    // Un registro incompleto o raro no inventa letras.
+    expect(describeAudit(event('audio.speakers_merged', { from: 'x y' }), PEOPLE)).toMatchObject({
+      text: 'Benjamín unió dos letras de hablante en el audio sin nombre',
+      extra: null,
+    });
+    expect(describeAudit(event('audio.speakers_split'), PEOPLE).text).toBe(
+      'Benjamín separó otra vez una letra de hablante en el audio sin nombre',
+    );
+  });
+
   it('los créditos dicen a quién, cuántos y de cuánto a cuánto', () => {
     expect(
       describeAudit(event('credit.topped_up', { amount: 50, before: 10, after: 60 }), PEOPLE),

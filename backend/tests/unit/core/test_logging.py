@@ -67,3 +67,21 @@ def test_configure_logging_deja_un_solo_handler_json(capsys: pytest.CaptureFixtu
     finally:
         root.handlers[:] = previous_handlers
         root.setLevel(previous_level)
+
+
+def test_cadena_de_excepciones_conserva_causas_y_mensajes_ajenos_a_la_base() -> None:
+    try:
+        try:
+            raise KeyError("primera")
+        except KeyError as first:
+            raise ValueError("segunda") from first
+    except ValueError:
+        record = logging.LogRecord(
+            "app", logging.ERROR, __file__, 1, "error", None, exc_info=sys.exc_info()
+        )
+
+    exception = json.loads(JsonFormatter().format(record))["exception"]
+
+    assert "KeyError: 'primera'" in exception
+    assert "direct cause" in exception
+    assert exception.rstrip().endswith("ValueError: segunda")

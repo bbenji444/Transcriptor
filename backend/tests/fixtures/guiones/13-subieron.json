@@ -1,0 +1,39 @@
+{
+  "id": "13-subieron",
+  "title": "Al primo lo subieron (detención en una llamada corta)",
+  "topic": "otro posible delito",
+  "note": "Inventado para las pruebas: ninguna persona, lugar, cuenta ni número es real. Imita una llamada de pocos segundos que avisa una detención con jerga, que el análisis dejó pasar en una llamada real (14/12/2026), sin copiar ninguna frase.",
+  "turns": [
+    {
+      "speaker": "A",
+      "voice": "Helena",
+      "text": "¿Bueno?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Oye, al primo ya lo subieron, se lo acaban de llevar."
+    },
+    {
+      "speaker": "A",
+      "voice": "Helena",
+      "text": "¿Quiénes?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Los de la estatal, en la caseta."
+    },
+    {
+      "speaker": "A",
+      "voice": "Helena",
+      "text": "Ah, caray. Ahorita le aviso al licenciado."
+    }
+  ],
+  "keywords": [
+    "lo subieron",
+    "se lo acaban de llevar",
+    "la estatal",
+    "el licenciado"
+  ]
+}

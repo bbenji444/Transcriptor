@@ -1,0 +1,46 @@
+{
+  "id": "14-tia",
+  "title": "Los que llegaron a la casa de la tía (papeles y apodo)",
+  "topic": "trata o tráfico de personas",
+  "note": "Inventado para las pruebas: ninguna persona, lugar, cuenta ni número es real. Imita una llamada con papeles que salieron al revés y un apodo que quedó en la letra que lo decía en llamadas reales (14/12/2026), sin copiar ninguna frase.",
+  "turns": [
+    {
+      "speaker": "A",
+      "voice": "Helena",
+      "text": "¿Bueno? ¿Bueno?"
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Tía, soy yo. ¿Ya llegaron los de ayer?"
+    },
+    {
+      "speaker": "A",
+      "voice": "Helena",
+      "text": "Ya, ya están aquí en la casa. Son cinco y uno viene malo de la panza."
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Mañana temprano paso por ellos para llevarlos a la central. Ya tengo sus boletos."
+    },
+    {
+      "speaker": "A",
+      "voice": "Helena",
+      "text": "¿Y los cuidadores a qué hora se van? Ya me están pidiendo de comer."
+    },
+    {
+      "speaker": "B",
+      "voice": "Pablo",
+      "text": "Cuando usted les pague lo de la semana. Que nadie salga a la calle."
+    }
+  ],
+  "keywords": [
+    "los de ayer",
+    "aquí en la casa",
+    "la central",
+    "boletos",
+    "los cuidadores",
+    "que nadie salga"
+  ]
+}

@@ -21,9 +21,30 @@
  *   segundo de cada hallazgo. Tocar un hallazgo del análisis
  *   (`PlaybackHandle.jumpTo`) lleva el audio a ese segundo y el texto a su
  *   renglón, que destella.
+ * - F7: arriba del texto, la leyenda de los hablantes (`SpeakerLegend`:
+ *   color, papel, apodo y cuánto habla cada uno); debajo de la onda, una
+ *   tira con los turnos de cada uno. Cada renglón lleva el color de su
+ *   hablante a la izquierda y, si sigue hablando el mismo, no repite su
+ *   nombre. Las palabras de las que el motor no estaba seguro van
+ *   subrayadas con puntos y dicen qué tan seguro estaba.
  *
- * Whisper no separa hablantes: todo sale como «Hablante A». No se promete
- * separarlos.
+ * - F7: la primera vez que aparece el texto, sus renglones entran
+ *   escalonados y las rayitas de la onda crecen (auditoría 3.4; quieto con
+ *   «reducir movimiento»).
+ * - F7: mientras se vuelve a transcribir (`redoPending`), se sigue viendo y
+ *   escuchando la transcripción anterior.
+ * - F7, parte 2: con `correction` (la dueña o un superusuario), cada
+ *   renglón lleva su lápiz para corregirlo ahí mismo (`SegmentCorrection`):
+ *   aparece al pasar el ratón o con el foco, y siempre en pantallas táctiles
+ *   o angostas. Se corrige un renglón a la vez; mientras, un clic en él no
+ *   mueve el audio, pero el reproductor sigue sirviendo para escuchar. El
+ *   renglón corregido lleva «Corregido a mano», «Ver original» y «Restaurar
+ *   original». Sin `correction` (solo lectura) no hay lápiz ni «Restaurar».
+ *   Con `correction`, la leyenda deja además unir dos letras de una vez
+ *   (`SpeakerMerge`, ADR-0008); mientras se corrige un renglón, no.
+ *
+ * Separan hablantes los motores en la nube (OpenAI, AssemblyAI y
+ * ElevenLabs); Whisper local no: con él todo sale como «Hablante A».
  *
  * No hace: no pide el texto ni el análisis (los recibe) ni cambia el audio.
  */
@@ -42,26 +63,35 @@ import {
   useState,
 } from 'react';
 
+import { useOriginalPanel } from '../../hooks/useOriginalPanel';
 import {
   type Audio,
   type AudioStatus,
   audioFileUrl,
+  type Doubt,
   type Finding,
   type Segment,
+  type SpeakerProfile,
 } from '../../services/audios';
 import { findingsBySegment, highlightParts, markTitle, topicStyle } from '../../ui/analysis';
 import {
   formatSeconds,
   segmentAt,
   speakerColor,
+  speakerStrips,
   transcriptText,
   waveHeights,
 } from '../../ui/audios';
 import { copyText } from '../../ui/copyText';
+import { allowedSpeakers } from '../../ui/corrections';
+import { doubtPercent, speakerTitle } from '../../ui/insight';
 import { prefersReducedMotion } from '../../ui/motion';
-import { AUDIO_TEXTS } from '../../ui/texts';
+import { AUDIO_TEXTS, CORRECTION_TEXTS, INSIGHT_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { Icon } from '../ui/Icon';
+import { EditButton, EditedExtras, EditedTag, SegmentEditor } from './SegmentCorrection';
+import { SpeakerLegend } from './SpeakerLegend';
+import { SpeakerMerge } from './SpeakerMerge';
 
 /** Rayitas de la onda (las de la maqueta caben en 900 px sin amontonarse). */
 const WAVE_BARS = 96;
@@ -84,13 +114,45 @@ const PERCENT = 100;
 
 /** Sin hallazgos en un renglón (la misma lista siempre, para que `memo` no redibuje). */
 const NO_FINDINGS: readonly Finding[] = [];
+/** Sin lo que dijo la IA de los hablantes (sin análisis de la IA). */
+const NO_PROFILES: ReadonlyMap<string, SpeakerProfile> = new Map();
 
-/** El texto de un renglón con sus hallazgos resaltados del color de su tema. */
-function SegmentText({ text, findings }: { text: string; findings: readonly Finding[] }) {
-  if (findings.length === 0) return <>{text}</>;
+/**
+ * Un pedazo que el motor escribió con poca seguridad: subrayado con puntos.
+ * El `title` no sale con el dedo ni lo lee un lector de pantalla: la duda y
+ * su porcentaje van también en texto oculto, junto a la palabra.
+ */
+function DoubtText({ text, doubt }: { text: string; doubt: Doubt | undefined }) {
+  if (!doubt) return <>{text}</>;
+  const percent = doubtPercent(doubt);
   return (
     <>
-      {highlightParts(text, findings).map((part, index) =>
+      <span className="tr-duda" title={INSIGHT_TEXTS.doubt(percent)}>
+        {text}
+      </span>
+      <span className="sr-only">{INSIGHT_TEXTS.doubtSr(percent)}</span>
+    </>
+  );
+}
+
+/**
+ * El texto de un renglón con sus hallazgos resaltados del color de su tema
+ * y sus palabras dudosas subrayadas (una duda puede ir dentro de un
+ * hallazgo).
+ */
+function SegmentText({
+  text,
+  findings,
+  doubts,
+}: {
+  text: string;
+  findings: readonly Finding[];
+  doubts: readonly Doubt[];
+}) {
+  if (findings.length === 0 && doubts.length === 0) return <>{text}</>;
+  return (
+    <>
+      {highlightParts(text, findings, doubts).map((part, index) =>
         part.finding ? (
           <mark
             // Los pedazos no cambian de orden: su posición es su llave.
@@ -99,10 +161,12 @@ function SegmentText({ text, findings }: { text: string; findings: readonly Find
             style={topicStyle(part.finding.color)}
             data-clave={markTitle(part.finding)}
           >
-            {part.text}
+            <DoubtText text={part.text} doubt={part.doubt} />
           </mark>
         ) : (
-          <Fragment key={index}>{part.text}</Fragment>
+          <Fragment key={index}>
+            <DoubtText text={part.text} doubt={part.doubt} />
+          </Fragment>
         ),
       )}
     </>
@@ -134,12 +198,61 @@ function flash(row: HTMLElement): void {
   );
 }
 
+/**
+ * Hasta qué renglón se escalona la entrada del texto: los de más abajo
+ * entran con el mismo retraso que este (auditoría 3.4).
+ */
+const STAGGER_ROWS = 16;
+/**
+ * Cuándo se quita la entrada escalonada aunque no haya avisado el último
+ * renglón (sin animaciones no avisa): el último empieza a los 16 × 30 +
+ * 120 ms y dura 360 ms (`tr-seg-in` en transcriptor.css), unos 960 ms.
+ */
+const ENTERING_MAX_MS = 1000;
+
+/**
+ * Cuánto dura la marca de «recién guardado» (la entrada suave del texto
+ * corregido, 180 ms en transcriptor.css, con margen).
+ */
+const SAVED_MS = 400;
+
+/** La corrección a mano de los renglones (F7, parte 2). */
+export interface CorrectionOptions {
+  /** Por qué no se puede corregir ahora (el lápiz apagado lo dice), o `null`. */
+  lockedReason: string | null;
+  /** Se guardó una corrección o se restauró un original en ese renglón. */
+  onCorrected: (position: number) => void;
+}
+
 interface SegmentRowProps {
+  audioId: number;
   segment: Segment;
   findings: readonly Finding[];
   active: boolean;
   playable: boolean;
+  /** Habla el mismo que en el renglón anterior: no se repite su nombre. */
+  continues: boolean;
+  /** «A · Quien llama» o «Hablante A» (`speakerTitle`). */
+  title: string;
+  /** Su posición, para escalonar la entrada. */
+  index: number;
   onListen: (seconds: number) => void;
+  /** Si lleva el lápiz (quien puede corregir); sin él, solo lectura. */
+  correctable: boolean;
+  /** Por qué no se puede corregir ahora, o `null`. */
+  lockedReason: string | null;
+  /** Se está corrigiendo este renglón. */
+  editing: boolean;
+  /** Se acaba de guardar: el texto entra suave. */
+  justSaved: boolean;
+  /** Los hablantes que se aceptan al corregir (`allowedSpeakers`). */
+  speakers: readonly string[];
+  profiles: ReadonlyMap<string, SpeakerProfile>;
+  onEdit: (index: number) => void;
+  onEditDone: (index: number, saved: boolean) => void;
+  onCorrected: (position: number) => void;
+  /** Al restaurar el original: el foco regresa a su lápiz. */
+  onRestored: (position: number) => void;
 }
 
 /** Un renglón del texto. Memo: mientras suena solo se redibujan los que cambian de marca. */
@@ -148,48 +261,128 @@ const SegmentRow = memo(function SegmentRow({
   findings,
   active,
   playable,
+  continues,
+  title,
+  index,
   onListen,
+  audioId,
+  correctable,
+  lockedReason,
+  editing,
+  justSaved,
+  speakers,
+  profiles,
+  onEdit,
+  onEditDone,
+  onCorrected,
+  onRestored,
 }: SegmentRowProps) {
   const time = formatSeconds(segment.start);
+  // El bloque del original lo abren la etiqueta y «Ver original».
+  const original = useOriginalPanel();
+  const color = speakerColor(segment.speaker);
+  const classes = [
+    'tr-seg',
+    continues && 'tr-seg--sigue',
+    correctable && 'tr-seg--corregible',
+    editing && 'tr-seg--editando',
+    justSaved && 'tr-seg--guardado',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const timeCell = playable ? (
+    <button
+      type="button"
+      className="tr-seg-time"
+      aria-label={AUDIO_TEXTS.listenFrom(time)}
+      title={AUDIO_TEXTS.listenFrom(time)}
+      onClick={(event) => {
+        event.stopPropagation();
+        onListen(segment.start);
+      }}
+    >
+      {time}
+    </button>
+  ) : (
+    <span className="tr-seg-time">{time}</span>
+  );
+  const said = (
+    <p>
+      <SegmentText text={segment.text} findings={findings} doubts={segment.doubts} />
+    </p>
+  );
   return (
     <li
-      className="tr-seg"
+      className={classes}
+      style={{ '--hab': color, '--i': Math.min(index, STAGGER_ROWS) } as CSSProperties}
       data-playable={playable || undefined}
       aria-current={active ? 'true' : undefined}
       onClick={() => {
-        if (!playable) return;
+        // Mientras se corrige, un clic en el renglón no mueve el audio.
+        if (!playable || editing) return;
         // Al seleccionar texto para copiarlo no se brinca el audio.
         if ((window.getSelection()?.toString() ?? '') !== '') return;
         onListen(segment.start);
       }}
     >
-      {playable ? (
-        <button
-          type="button"
-          className="tr-seg-time"
-          aria-label={AUDIO_TEXTS.listenFrom(time)}
-          title={AUDIO_TEXTS.listenFrom(time)}
-          onClick={(event) => {
-            event.stopPropagation();
-            onListen(segment.start);
-          }}
-        >
-          {time}
-        </button>
+      {segment.edited ? (
+        <span className="tr-seg-cabeza">
+          {timeCell}
+          <EditedTag segment={segment} panel={original} />
+        </span>
       ) : (
-        <span className="tr-seg-time">{time}</span>
+        timeCell
       )}
-      <span className="tr-speaker">
-        <span
-          aria-hidden="true"
-          className="color-3d"
-          style={{ '--color-3d': speakerColor(segment.speaker) } as CSSProperties}
+      {editing ? (
+        <SegmentEditor
+          audioId={audioId}
+          position={index}
+          segment={segment}
+          time={time}
+          speakers={speakers}
+          profiles={profiles}
+          onDone={(saved) => {
+            onEditDone(index, saved);
+          }}
+          onCorrected={onCorrected}
         />
-        {AUDIO_TEXTS.speaker(segment.speaker)}
-      </span>
-      <p>
-        <SegmentText text={segment.text} findings={findings} />
-      </p>
+      ) : (
+        <>
+          <span className="tr-speaker">
+            <span
+              aria-hidden="true"
+              className="color-3d"
+              style={{ '--color-3d': color } as CSSProperties}
+            />
+            {title}
+          </span>
+          {segment.edited ? (
+            <div className="tr-seg-cuerpo">
+              {said}
+              <EditedExtras
+                segment={segment}
+                time={time}
+                profiles={profiles}
+                panel={original}
+                restore={
+                  correctable ? { audioId, position: index, lockedReason, onRestored } : null
+                }
+              />
+            </div>
+          ) : (
+            said
+          )}
+          {correctable && (
+            <EditButton
+              time={time}
+              lockedReason={lockedReason}
+              onEdit={() => {
+                onEdit(index);
+              }}
+            />
+          )}
+        </>
+      )}
     </li>
   );
 });
@@ -230,6 +423,8 @@ function CopyButton({ segments }: { segments: readonly Segment[] }) {
 function waitingNote(status: AudioStatus): string | null {
   if (status === 'queued') return AUDIO_TEXTS.queuedNote;
   if (status === 'transcribing') return AUDIO_TEXTS.transcribingNote;
+  // F7: el texto ya llegó, pero se guarda junto con los hablantes.
+  if (status === 'diarizing') return AUDIO_TEXTS.diarizingNote;
   // Ya transcrito: el texto llega con la siguiente vuelta de la lista.
   if (status === 'analyzing') return AUDIO_TEXTS.analyzingNote;
   return null;
@@ -244,10 +439,28 @@ interface AudioPlaybackProps {
   retentionDays: number | undefined;
   /** Las palabras del diccionario que se dijeron (vacío si no hay análisis). */
   findings?: readonly Finding[];
+  /** Lo que dijo la IA de cada hablante, por su letra (`profilesBySpeaker`; F7). */
+  profiles?: ReadonlyMap<string, SpeakerProfile>;
+  /** Se está volviendo a transcribir: el texto de antes se queda a la vista (F7). */
+  redoPending?: boolean;
+  /**
+   * La corrección a mano (F7, parte 2), solo a quien puede corregir (la
+   * dueña o un superusuario). Sin ella el texto es de solo lectura.
+   */
+  correction?: CorrectionOptions;
 }
 
 export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(function AudioPlayback(
-  { audio, segments, status, retentionDays, findings = NO_FINDINGS },
+  {
+    audio,
+    segments,
+    status,
+    retentionDays,
+    findings = NO_FINDINGS,
+    profiles = NO_PROFILES,
+    redoPending = false,
+    correction,
+  },
   ref,
 ) {
   const media = useRef<HTMLAudioElement>(null);
@@ -264,10 +477,74 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     () => waveHeights(segments, total, WAVE_BARS, audio.id),
     [segments, total, audio.id],
   );
-  const speakers = useMemo(
-    () => [...new Set(segments.map((segment) => segment.speaker))],
-    [segments],
+  const strips = useMemo(() => speakerStrips(segments, total), [segments, total]);
+  // La entrada escalonada solo la primera vez que se ve el texto: después
+  // (al sonar, al volver a analizar) los renglones ya están quietos.
+  const [entering, setEntering] = useState(true);
+  // F7, parte 2: el renglón que se está corrigiendo (uno a la vez), el que
+  // se acaba de guardar y a cuál regresa el foco al terminar.
+  const [editing, setEditing] = useState<number | null>(null);
+  const [justSaved, setJustSaved] = useState<number | null>(null);
+  const returnFocus = useRef<number | null>(null);
+  // Cambia para volver a poner el foco aunque no cambie `editing` (al restaurar).
+  const [focusTick, setFocusTick] = useState(0);
+  const speakers = useMemo(() => allowedSpeakers(segments), [segments]);
+  const lockedReason = correction?.lockedReason ?? null;
+  const onCorrected = correction?.onCorrected;
+  const editingRow = editing !== null && editing < segments.length ? editing : null;
+
+  const startEdit = useCallback((index: number) => {
+    setEditing(index);
+  }, []);
+  const endEdit = useCallback((index: number, saved: boolean) => {
+    setEditing(null);
+    returnFocus.current = index;
+    if (saved) setJustSaved(index);
+  }, []);
+  const corrected = useCallback(
+    (position: number) => {
+      onCorrected?.(position);
+    },
+    [onCorrected],
   );
+  // «Unir letras» mueve varios renglones de una vez: cada uno cuenta como corregido.
+  const changedMany = useCallback(
+    (positions: readonly number[]) => {
+      for (const position of positions) onCorrected?.(position);
+    },
+    [onCorrected],
+  );
+  // Al restaurar, «Restaurar original» desaparece con el foco adentro: el
+  // foco regresa al lápiz del renglón (como al guardar o cancelar) y el
+  // renglón lleva la marca de recién guardado.
+  const restored = useCallback(
+    (position: number) => {
+      onCorrected?.(position);
+      returnFocus.current = position;
+      setJustSaved(position);
+      setFocusTick((tick) => tick + 1);
+    },
+    [onCorrected],
+  );
+
+  // Al terminar de corregir o al restaurar, el foco regresa al lápiz de ese renglón.
+  useEffect(() => {
+    if (editing !== null || returnFocus.current === null) return;
+    const row = list.current?.children[returnFocus.current];
+    returnFocus.current = null;
+    if (row instanceof HTMLElement) row.querySelector<HTMLElement>('.tr-seg-lapiz')?.focus();
+  }, [editing, focusTick]);
+
+  // La marca de «recién guardado» se quita sola.
+  useEffect(() => {
+    if (justSaved === null) return;
+    const timer = window.setTimeout(() => {
+      setJustSaved(null);
+    }, SAVED_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [justSaved]);
 
   // Mientras suena, el tiempo se lee del reproductor unas 10 veces por segundo.
   useEffect(() => {
@@ -289,10 +566,13 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     };
   }, [playing]);
 
-  // La lista sigue al renglón que suena, dentro de su caja.
+  // La lista sigue al renglón que suena, dentro de su caja. Mientras se
+  // corrige un renglón no: la caja se iría al que suena y sacaría de la
+  // vista el que se está escribiendo (y el navegador lo regresaría al
+  // teclear, así que brincaría entre los dos).
   useEffect(() => {
     const box = list.current;
-    if (!playing || currentIndex < 0 || !box) return;
+    if (!playing || currentIndex < 0 || !box || editingRow !== null) return;
     if (Date.now() - movedByHand.current < FOLLOW_PAUSE_MS) return;
     const row = box.children[currentIndex];
     if (!(row instanceof HTMLElement)) return;
@@ -307,7 +587,7 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     } else {
       box.scrollTop = top;
     }
-  }, [currentIndex, playing]);
+  }, [currentIndex, playing, editingRow]);
 
   const start = useCallback(() => {
     const element = media.current;
@@ -389,10 +669,22 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
   const progress = total > 0 ? Math.min(1, current / total) : 0;
   const reached = Math.round(progress * WAVE_BARS);
   // Mientras se analiza, el texto ya está transcrito: se muestra (sin marcas
-  // todavía). Sin texto aún, se avisa en qué va.
-  const textReady = status === 'done' || status === 'analyzing';
+  // todavía). Al volver a transcribir, el de antes sigue sirviendo. Sin texto
+  // aún, se avisa en qué va.
+  const textReady =
+    status === 'done' || status === 'analyzing' || (redoPending && segments.length > 0);
   const showText = textReady && segments.length > 0;
   const note = status === 'done' || showText ? null : waitingNote(status);
+
+  useEffect(() => {
+    if (!showText || !entering) return;
+    const timer = window.setTimeout(() => {
+      setEntering(false);
+    }, ENTERING_MAX_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [showText, entering]);
 
   return (
     <div className="tr-playback">
@@ -453,7 +745,12 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
                 // Las rayitas no cambian de lugar: su posición es su llave.
                 key={index}
                 className={index < reached ? 'on' : undefined}
-                style={{ height: `${String(Math.round(height * PERCENT))}%` }}
+                style={
+                  {
+                    height: `${String(Math.round(height * PERCENT))}%`,
+                    '--k': index,
+                  } as CSSProperties
+                }
               />
             ))}
           </div>
@@ -462,6 +759,23 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
             aria-hidden="true"
             style={{ left: `${String(progress * PERCENT)}%` }}
           />
+          {strips.length > 0 && (
+            <div className="tr-turnos" aria-hidden="true">
+              {strips.map((strip, index) => (
+                <i
+                  // Los turnos no cambian de orden: su posición es su llave.
+                  key={index}
+                  style={
+                    {
+                      '--x': `${String(strip.x)}%`,
+                      '--w': `${String(strip.w)}%`,
+                      '--hab': speakerColor(strip.speaker),
+                    } as CSSProperties
+                  }
+                />
+              ))}
+            </div>
+          )}
           {total > 0 &&
             findings.map((finding, index) => (
               <span
@@ -494,26 +808,29 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
       )}
       {showText && (
         <div className="tr-transcript-bar">
-          <ul className="tr-speakers" aria-label={AUDIO_TEXTS.speakersLabel}>
-            {speakers.map((speaker) => (
-              <li key={speaker} className="tr-speaker">
-                <span
-                  aria-hidden="true"
-                  className="color-3d"
-                  style={{ '--color-3d': speakerColor(speaker) } as CSSProperties}
-                />
-                {AUDIO_TEXTS.speaker(speaker)}
-              </li>
-            ))}
-          </ul>
+          {correction ? (
+            <SpeakerMerge
+              audioId={audio.id}
+              segments={segments}
+              profiles={profiles}
+              lockedReason={editingRow !== null ? CORRECTION_TEXTS.lockedOther : lockedReason}
+              onChanged={changedMany}
+            />
+          ) : (
+            <SpeakerLegend segments={segments} profiles={profiles} />
+          )}
           <CopyButton segments={segments} />
         </div>
       )}
       {showText && (
         <ol
           ref={list}
-          className="tr-transcript"
+          className={entering ? 'tr-transcript is-entering' : 'tr-transcript'}
           aria-label={AUDIO_TEXTS.transcriptLabel}
+          onAnimationEnd={(event) => {
+            // Terminó de entrar el último renglón: ya no hace falta la clase.
+            if (event.target === event.currentTarget.lastElementChild) setEntering(false);
+          }}
           onWheel={() => {
             movedByHand.current = Date.now();
           }}
@@ -525,11 +842,29 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
             <SegmentRow
               // Los renglones no cambian de orden: su posición es su llave.
               key={index}
+              audioId={audio.id}
               segment={segment}
               findings={bySegment.get(index) ?? NO_FINDINGS}
               active={index === currentIndex}
               playable={playable}
+              continues={segments[index - 1]?.speaker === segment.speaker}
+              title={speakerTitle(segment.speaker, profiles.get(segment.speaker))}
+              index={index}
               onListen={listen}
+              correctable={correction !== undefined}
+              lockedReason={
+                editingRow !== null && editingRow !== index
+                  ? CORRECTION_TEXTS.lockedOther
+                  : lockedReason
+              }
+              editing={index === editingRow}
+              justSaved={index === justSaved}
+              speakers={speakers}
+              profiles={profiles}
+              onEdit={startEdit}
+              onEditDone={endEdit}
+              onCorrected={corrected}
+              onRestored={restored}
             />
           ))}
         </ol>

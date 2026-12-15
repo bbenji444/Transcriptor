@@ -20,7 +20,7 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 
-from app.application.ports.transcriber import AudioInput
+from app.application.ports.transcriber import AudioInput, StageCallback
 from app.domain.transcription import Segment, Transcript, TranscriptionFailedError
 
 ENGINE = "fixture"
@@ -56,12 +56,19 @@ class FixtureTranscriber:
         """Siempre ``fixture``."""
         return ENGINE
 
-    async def transcribe(self, audio: AudioInput, hints: Sequence[str] = ()) -> Transcript:
+    async def transcribe(
+        self,
+        audio: AudioInput,
+        hints: Sequence[str] = (),
+        *,
+        on_diarizing: StageCallback | None = None,
+    ) -> Transcript:
         """El texto guardado de ese audio, o la simulación.
 
         Args:
             audio: El archivo.
             hints: Se ignoran.
+            on_diarizing: Se ignora: este motor no separa hablantes en un paso aparte.
 
         Returns:
             La transcripción.
@@ -69,7 +76,7 @@ class FixtureTranscriber:
         Raises:
             TranscriptionFailedError: Si el audio está vacío o su JSON está mal.
         """
-        del hints
+        del hints, on_diarizing
         if not audio.content:
             msg = "El audio está vacío."
             raise TranscriptionFailedError(msg)

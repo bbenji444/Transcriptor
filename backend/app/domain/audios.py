@@ -2,8 +2,15 @@
 
 Un audio pasa por estas etapas (``audios.status``)::
 
-    en cola → transcribiendo → analizando → listo
+    en cola → transcribiendo → separando hablantes → analizando → listo
                      ↘ falló (se puede volver a intentar)
+
+«Separando hablantes» (F7) solo aparece con un motor que separa a los
+hablantes en un paso aparte, cuando ya tiene el texto (OpenAI híbrido); los
+demás pasan directo de transcribiendo a analizando.
+
+Volver a transcribir (F7): listo → en cola; si falla, regresa a listo con el
+texto de antes.
 
 Aquí viven las reglas que no dependen de la base, del disco ni de HTTP:
 
@@ -33,6 +40,7 @@ class AudioStatus(StrEnum):
 
     QUEUED = "queued"
     TRANSCRIBING = "transcribing"
+    DIARIZING = "diarizing"
     ANALYZING = "analyzing"
     DONE = "done"
     FAILED = "failed"
@@ -40,7 +48,14 @@ class AudioStatus(StrEnum):
 
 # Los que todavía no terminan: cuentan para apartar créditos (ADR-0005) y se
 # muestran en «En proceso».
-ACTIVE_STATUSES = frozenset({AudioStatus.QUEUED, AudioStatus.TRANSCRIBING, AudioStatus.ANALYZING})
+ACTIVE_STATUSES = frozenset(
+    {
+        AudioStatus.QUEUED,
+        AudioStatus.TRANSCRIBING,
+        AudioStatus.DIARIZING,
+        AudioStatus.ANALYZING,
+    }
+)
 
 # Formatos que se aceptan: lo que graba un celular, WhatsApp, una grabadora o
 # un sistema de intervención. La extensión manda; el tipo que dice el
@@ -72,6 +87,10 @@ MAX_ATTEMPTS = 3
 # 60 s): da tiempo a que un servicio se recupere sin dejar la cola parada.
 RETRY_BASE_SECONDS = 30
 _BYTES_PER_MB = 1024 * 1024
+# Lo que lee el analista si el archivo cifrado ya no se abre (cambió la
+# llave o se alteró): no nombra la configuración ni el cifrado (regla de
+# Benji, 11-12/12/2026); eso va en ``AudioFileGoneError.detail``.
+AUDIO_FILE_UNREADABLE = "No se pudo abrir el archivo del audio; avisa a un superusuario."
 _SECONDS_PER_MINUTE = 60
 
 
@@ -112,15 +131,36 @@ class AudioForbiddenError(ForbiddenError):
 
 
 class AudioFileGoneError(ConflictError):
-    """El archivo ya se borró (pasaron los días de guarda) o nunca se guardó."""
+    """El archivo ya se borró (pasaron los días de guarda), nunca se guardó o no se abre.
+
+    Attributes:
+        detail: Lo técnico (por qué no se abrió), solo para el log; la API
+            devuelve el mensaje y ``details``, nunca esto.
+    """
 
     code = "audio_file_gone"
+
+    def __init__(self, message: str, *, detail: str = "") -> None:
+        """Arma el error.
+
+        Args:
+            message: Lo que lee el analista, sin decir cómo se guarda.
+            detail: Lo técnico, para el log.
+        """
+        super().__init__(message)
+        self.detail = detail
 
 
 class AudioNotAnalyzableError(ConflictError):
     """Solo se vuelve a analizar un audio ya transcrito (F4)."""
 
     code = "audio_not_analyzable"
+
+
+class AudioNotRetranscribableError(ConflictError):
+    """Solo se vuelve a transcribir un audio ya transcrito y con su archivo."""
+
+    code = "audio_not_retranscribable"
 
 
 @dataclass(frozen=True, slots=True)
@@ -280,6 +320,11 @@ class Audio:
         topics: Los temas que salieron, del más alto al más bajo.
         finding_count: Cuántas palabras del diccionario salieron.
         analysis_requested: Si alguien pidió «Volver a analizar» y aún no se hace.
+        subject: El título del tema de la conversación según la IA (vacío sin IA, F7).
+        category: El código de la categoría de la IA (``None`` sin IA, F7).
+        ai_level: El código de la valoración de la IA (``None`` sin IA, F7).
+        redo_pending: Si alguien pidió volver a transcribirlo y todavía no
+            termina (F7).
     """
 
     id: int
@@ -306,6 +351,10 @@ class Audio:
     topics: tuple[TopicResult, ...] = ()
     finding_count: int = 0
     analysis_requested: bool = False
+    subject: str = ""
+    category: str | None = None
+    ai_level: str | None = None
+    redo_pending: bool = False
 
     @property
     def playable(self) -> bool:
@@ -320,6 +369,11 @@ class AudioDetail:
     audio: Audio
     segments: tuple[Segment, ...]
     analysis: AudioAnalysis | None = None
+
+    @property
+    def edited_segments(self) -> int:
+        """Cuántos renglones se corrigieron a mano (F7; se pierden al volver a transcribir)."""
+        return sum(1 for segment in self.segments if segment.edit is not None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -361,6 +415,10 @@ class AudioJob:
         storage_key: Nombre del archivo cifrado.
         cost: Lo que se cobra si sale bien.
         attempts: Intentos, contando este.
+        redo: Si esta pasada es «volver a transcribir» (F7): si falla, el
+            audio regresa a listo con su texto de antes.
+        chargeable: Si se cobra al terminar (F7: no, cuando un superusuario
+            pidió volver a transcribir un audio ajeno).
     """
 
     id: int
@@ -370,6 +428,8 @@ class AudioJob:
     storage_key: str
     cost: int
     attempts: int
+    redo: bool = False
+    chargeable: bool = True
 
 
 @dataclass(frozen=True, slots=True)

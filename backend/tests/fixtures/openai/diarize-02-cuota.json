@@ -1,0 +1,185 @@
+{
+ "text": "Buenas tardes. Hablo con la dueña de la tienda de abarrotes. Sí. ¿Quién habla? Eso no importa. Le hablamos de parte de la empresa. Usted no ha pagado la cuota de este mes. Ya les dije que las ventas están muy bajas: no tengo de donde sacar. Mire, señora, son cinco mil pesos por semana por el derecho de piso. Si no paga, le quemamos el local.\nPor favor, no me hagan nada, tengo hijos. Por eso mismo. El viernes pasa un muchacho en moto a recoger el dinero. Y nada de policías, que sabemos dónde vive.",
+ "task": "transcribe",
+ "duration": 38.73970833333333,
+ "segments": [
+  {
+   "type": "transcript.text.segment",
+   "text": " Buenas tardes.",
+   "speaker": "A",
+   "start": 0.494,
+   "end": 1.3440000000000003,
+   "id": "seg_0"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Hablo con la dueña de la tienda de abarrotes.",
+   "speaker": "A",
+   "start": 2.1940000000000004,
+   "end": 4.244,
+   "id": "seg_1"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Sí.",
+   "speaker": "B",
+   "start": 4.894,
+   "end": 5.194,
+   "id": "seg_2"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " ¿Quién habla?",
+   "speaker": "B",
+   "start": 5.494,
+   "end": 6.144,
+   "id": "seg_3"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Eso no importa.",
+   "speaker": "A",
+   "start": 6.994,
+   "end": 7.794,
+   "id": "seg_4"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Le hablamos de parte de la empresa.",
+   "speaker": "A",
+   "start": 8.694,
+   "end": 10.294,
+   "id": "seg_5"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Usted no ha pagado la cuota de este mes.",
+   "speaker": "A",
+   "start": 11.244,
+   "end": 13.344,
+   "id": "seg_6"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Ya les dije que las ventas están muy bajas:",
+   "speaker": "B",
+   "start": 13.693999999999999,
+   "end": 15.893999999999998,
+   "id": "seg_7"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " no tengo de donde sacar.",
+   "speaker": "B",
+   "start": 16.343999999999998,
+   "end": 17.394,
+   "id": "seg_8"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Mire,",
+   "speaker": "A",
+   "start": 18.144,
+   "end": 18.444,
+   "id": "seg_9"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " señora,",
+   "speaker": "A",
+   "start": 18.944,
+   "end": 19.294,
+   "id": "seg_10"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " son cinco mil pesos por semana por el derecho de piso.",
+   "speaker": "A",
+   "start": 19.794,
+   "end": 22.644000000000002,
+   "id": "seg_11"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Si no paga,",
+   "speaker": "A",
+   "start": 23.494000000000003,
+   "end": 24.144000000000002,
+   "id": "seg_12"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " le quemamos el local.",
+   "speaker": "A",
+   "start": 24.644000000000002,
+   "end": 25.544,
+   "id": "seg_13"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Por favor,",
+   "speaker": "B",
+   "start": 26.382,
+   "end": 26.832,
+   "id": "seg_14"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " no me hagan nada,",
+   "speaker": "B",
+   "start": 27.282,
+   "end": 28.032,
+   "id": "seg_15"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " tengo hijos.",
+   "speaker": "B",
+   "start": 28.632,
+   "end": 29.132,
+   "id": "seg_16"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Por eso mismo.",
+   "speaker": "A",
+   "start": 30.082,
+   "end": 30.782000000000004,
+   "id": "seg_17"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " El viernes pasa un muchacho en moto a recoger el dinero.",
+   "speaker": "A",
+   "start": 31.732000000000003,
+   "end": 34.532000000000004,
+   "id": "seg_18"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " Y nada de policías,",
+   "speaker": "A",
+   "start": 35.432,
+   "end": 36.482000000000006,
+   "id": "seg_19"
+  },
+  {
+   "type": "transcript.text.segment",
+   "text": " que sabemos dónde vive.",
+   "speaker": "A",
+   "start": 36.882000000000005,
+   "end": 38.032000000000004,
+   "id": "seg_20"
+  }
+ ],
+ "usage": {
+  "type": "tokens",
+  "total_tokens": 1671,
+  "input_tokens": 484,
+  "input_token_details": {
+   "text_tokens": 23,
+   "audio_tokens": 461
+  },
+  "output_tokens": 1187
+ }
+}

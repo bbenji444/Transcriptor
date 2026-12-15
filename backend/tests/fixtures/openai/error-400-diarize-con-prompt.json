@@ -1,0 +1,8 @@
+{
+ "error": {
+  "message": "Prompt is not supported for diarization models",
+  "type": "invalid_request_error",
+  "param": "prompt",
+  "code": "invalid_value"
+ }
+}

@@ -28,7 +28,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from app.core.config import Settings
-from app.domain.audios import AudioFileGoneError
+from app.domain.audios import AUDIO_FILE_UNREADABLE, AudioFileGoneError
 
 # AES-256: 32 bytes de llave; GCM usa un nonce de 12 bytes (NIST SP 800-38D).
 _KEY_BYTES = 32
@@ -44,6 +44,8 @@ _SUFFIX = ".audio"
 # Sin AUDIO_KEY (solo en la PC; en producción la configuración la exige)
 # los audios se cifran con esta, que no sirve en el servidor.
 _DEV_AUDIO_KEY = b"solo-desarrollo-audios-no-usar-en-servidor"
+# Por qué no se abrió un archivo que sí está: solo para el log.
+_UNREADABLE_DETAIL = "No se pudo descifrar: cambió AUDIO_KEY o se alteró el archivo."
 
 
 def build_vault(settings: Settings) -> "EncryptedAudioVault":
@@ -144,6 +146,7 @@ class EncryptedAudioVault:
         try:
             return self._aead.decrypt(raw[len(_MAGIC) : header], raw[header:], storage_key.encode())
         except InvalidTag:
-            # Llave distinta (AUDIO_KEY cambió) o archivo alterado.
-            msg = "El archivo del audio no se pudo descifrar (¿cambió AUDIO_KEY?)."
-            raise AudioFileGoneError(msg) from None
+            # Llave distinta (AUDIO_KEY cambió) o archivo alterado. El analista
+            # lo lee (409 al escucharlo, o el motivo de la falla): no nombra la
+            # configuración; eso va en ``detail``, solo para el log.
+            raise AudioFileGoneError(AUDIO_FILE_UNREADABLE, detail=_UNREADABLE_DETAIL) from None

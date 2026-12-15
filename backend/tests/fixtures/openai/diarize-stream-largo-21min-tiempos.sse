@@ -1,0 +1,949 @@
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 0.0, "end": 0.40000000000000013, "id": "seg_0"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 0.9000000000000001, "end": 1.3, "id": "seg_1"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1.8, "end": 2.0, "id": "seg_2"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 2.9000000000000004, "end": 3.8000000000000007, "id": "seg_3"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 5.3500000000000005, "end": 5.7, "id": "seg_4"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 6.05, "end": 10.05, "id": "seg_5"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 11.450000000000001, "end": 11.8, "id": "seg_6"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 12.65, "end": 14.900000000000002, "id": "seg_7"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 16.3, "end": 17.1, "id": "seg_8"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 17.8, "end": 20.45, "id": "seg_9"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 20.9, "end": 22.5, "id": "seg_10"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 23.9, "end": 24.15, "id": "seg_11"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 24.988, "end": 28.738, "id": "seg_12"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 30.388, "end": 33.138000000000005, "id": "seg_13"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 33.538000000000004, "end": 34.888000000000005, "id": "seg_14"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 36.438, "end": 36.888000000000005, "id": "seg_15"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 37.338, "end": 37.688, "id": "seg_16"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 38.488, "end": 40.088, "id": "seg_17"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 43.288, "end": 47.038, "id": "seg_18"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 48.388000000000005, "end": 48.738, "id": "seg_19"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 49.204, "end": 49.854, "id": "seg_20"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 51.354, "end": 54.754, "id": "seg_21"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 55.654, "end": 57.754000000000005, "id": "seg_22"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 58.904, "end": 61.104, "id": "seg_23"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 61.554, "end": 62.604, "id": "seg_24"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 64.004, "end": 64.304, "id": "seg_25"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 64.804, "end": 65.20400000000001, "id": "seg_26"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 65.70400000000001, "end": 70.054, "id": "seg_27"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 70.504, "end": 71.45400000000001, "id": "seg_28"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 73.004, "end": 73.70400000000001, "id": "seg_29"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 74.154, "end": 74.904, "id": "seg_30"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 75.45400000000001, "end": 76.004, "id": "seg_31"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 77.45, "end": 78.2, "id": "seg_32"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 79.14999999999999, "end": 81.95, "id": "seg_33"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 82.85, "end": 83.95, "id": "seg_34"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 84.39999999999999, "end": 85.5, "id": "seg_35"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 88.3, "end": 89.39999999999999, "id": "seg_36"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 91.05, "end": 91.3, "id": "seg_37"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 91.64999999999999, "end": 93.69999999999999, "id": "seg_38"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 94.5, "end": 95.89999999999999, "id": "seg_39"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 97.55, "end": 98.69999999999999, "id": "seg_40"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 100.05, "end": 100.69999999999999, "id": "seg_41"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 101.628, "end": 103.978, "id": "seg_42"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 104.828, "end": 106.52799999999999, "id": "seg_43"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 108.02799999999999, "end": 111.078, "id": "seg_44"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 112.828, "end": 114.828, "id": "seg_45"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 117.578, "end": 117.928, "id": "seg_46"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 118.378, "end": 119.72800000000001, "id": "seg_47"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 121.428, "end": 123.828, "id": "seg_48"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 124.378, "end": 124.97800000000001, "id": "seg_49"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 126.78, "end": 127.13, "id": "seg_50"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 127.98, "end": 132.88, "id": "seg_51"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 134.28, "end": 137.03, "id": "seg_52"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 138.33, "end": 139.43, "id": "seg_53"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 140.33, "end": 142.33, "id": "seg_54"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 143.23, "end": 144.88, "id": "seg_55"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 146.68, "end": 146.93, "id": "seg_56"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 147.78, "end": 149.43, "id": "seg_57"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 149.88, "end": 150.88, "id": "seg_58"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 153.806, "end": 154.506, "id": "seg_59"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 154.906, "end": 157.556, "id": "seg_60"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 158.85600000000002, "end": 159.60600000000002, "id": "seg_61"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 160.406, "end": 163.556, "id": "seg_62"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 164.906, "end": 166.256, "id": "seg_63"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 166.45600000000002, "end": 166.656, "id": "seg_64"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 167.056, "end": 168.406, "id": "seg_65"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 168.85600000000002, "end": 170.406, "id": "seg_66"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 172.25600000000003, "end": 173.50600000000003, "id": "seg_67"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 173.556, "end": 174.45600000000002, "id": "seg_68"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 176.00600000000003, "end": 177.056, "id": "seg_69"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 177.916, "end": 181.066, "id": "seg_70"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 182.716, "end": 184.51600000000002, "id": "seg_71"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 185.366, "end": 187.066, "id": "seg_72"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 190.216, "end": 190.51600000000002, "id": "seg_73"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 190.966, "end": 191.366, "id": "seg_74"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 191.76600000000002, "end": 193.116, "id": "seg_75"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 194.716, "end": 195.816, "id": "seg_76"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 196.716, "end": 198.166, "id": "seg_77"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 200.01600000000002, "end": 200.26600000000002, "id": "seg_78"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 200.916, "end": 201.716, "id": "seg_79"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 202.26600000000002, "end": 204.26600000000002, "id": "seg_80"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 205.82, "end": 206.07, "id": "seg_81"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 206.87, "end": 208.42000000000002, "id": "seg_82"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 209.97, "end": 212.17000000000002, "id": "seg_83"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 213.07, "end": 214.02, "id": "seg_84"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 215.77, "end": 216.27, "id": "seg_85"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 217.17000000000002, "end": 218.37, "id": "seg_86"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 219.42000000000002, "end": 219.82, "id": "seg_87"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 222.87, "end": 224.47, "id": "seg_88"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 225.37, "end": 226.67000000000002, "id": "seg_89"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 228.42000000000002, "end": 231.67000000000002, "id": "seg_90"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 233.308, "end": 235.65800000000002, "id": "seg_91"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 236.708, "end": 237.558, "id": "seg_92"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 239.15800000000002, "end": 243.108, "id": "seg_93"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 244.458, "end": 246.608, "id": "seg_94"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 248.008, "end": 250.558, "id": "seg_95"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 251.108, "end": 252.258, "id": "seg_96"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 253.65800000000002, "end": 255.508, "id": "seg_97"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 256.008, "end": 257.108, "id": "seg_98"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 259.9, "end": 260.8, "id": "seg_99"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 261.59999999999997, "end": 263.7, "id": "seg_100"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 265.09999999999997, "end": 265.45, "id": "seg_101"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 265.95, "end": 266.4, "id": "seg_102"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 267.7, "end": 268.55, "id": "seg_103"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 269.45, "end": 271.05, "id": "seg_104"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 272.05, "end": 274.05, "id": "seg_105"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 275.45, "end": 279.09999999999997, "id": "seg_106"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 280.7, "end": 281.0, "id": "seg_107"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 281.5, "end": 281.9, "id": "seg_108"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 282.45, "end": 285.15, "id": "seg_109"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 286.17199999999997, "end": 286.822, "id": "seg_110"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 287.322, "end": 288.272, "id": "seg_111"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 289.772, "end": 290.472, "id": "seg_112"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 290.92199999999997, "end": 292.772, "id": "seg_113"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 294.322, "end": 295.072, "id": "seg_114"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 295.972, "end": 298.822, "id": "seg_115"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 299.722, "end": 300.772, "id": "seg_116"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 301.272, "end": 302.322, "id": "seg_117"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 305.17199999999997, "end": 306.322, "id": "seg_118"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 307.722, "end": 308.022, "id": "seg_119"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 308.42199999999997, "end": 310.37199999999996, "id": "seg_120"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 311.19599999999997, "end": 312.746, "id": "seg_121"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 314.44599999999997, "end": 315.596, "id": "seg_122"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 317.246, "end": 321.096, "id": "seg_123"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 321.94599999999997, "end": 323.596, "id": "seg_124"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 325.14599999999996, "end": 328.19599999999997, "id": "seg_125"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 329.596, "end": 331.596, "id": "seg_126"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 334.746, "end": 335.046, "id": "seg_127"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 335.546, "end": 336.94599999999997, "id": "seg_128"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 338.282, "end": 340.682, "id": "seg_129"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 341.232, "end": 341.832, "id": "seg_130"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 343.432, "end": 345.732, "id": "seg_131"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 346.582, "end": 347.932, "id": "seg_132"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 348.382, "end": 349.482, "id": "seg_133"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 351.232, "end": 351.782, "id": "seg_134"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 352.532, "end": 353.932, "id": "seg_135"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 355.532, "end": 356.632, "id": "seg_136"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 357.582, "end": 359.582, "id": "seg_137"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 360.432, "end": 362.082, "id": "seg_138"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 363.726, "end": 363.976, "id": "seg_139"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 364.826, "end": 366.526, "id": "seg_140"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 366.976, "end": 367.976, "id": "seg_141"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 370.976, "end": 371.676, "id": "seg_142"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 372.126, "end": 374.726, "id": "seg_143"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 376.426, "end": 377.176, "id": "seg_144"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 377.976, "end": 381.126, "id": "seg_145"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 382.826, "end": 384.526, "id": "seg_146"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 385.076, "end": 386.326, "id": "seg_147"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 386.776, "end": 388.326, "id": "seg_148"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 389.948, "end": 392.14799999999997, "id": "seg_149"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 393.448, "end": 394.548, "id": "seg_150"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 395.298, "end": 398.39799999999997, "id": "seg_151"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 399.798, "end": 401.598, "id": "seg_152"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 402.448, "end": 404.14799999999997, "id": "seg_153"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 407.048, "end": 407.39799999999997, "id": "seg_154"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 407.798, "end": 409.948, "id": "seg_155"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 411.39799999999997, "end": 412.448, "id": "seg_156"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 413.348, "end": 414.848, "id": "seg_157"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 416.66400000000004, "end": 418.464, "id": "seg_158"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 418.964, "end": 420.964, "id": "seg_159"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 422.764, "end": 423.014, "id": "seg_160"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 423.814, "end": 425.314, "id": "seg_161"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 426.714, "end": 427.014, "id": "seg_162"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 427.464, "end": 428.964, "id": "seg_163"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 429.814, "end": 430.814, "id": "seg_164"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 432.41400000000004, "end": 432.91400000000004, "id": "seg_165"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 433.764, "end": 434.964, "id": "seg_166"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 435.61400000000003, "end": 436.41400000000004, "id": "seg_167"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 439.36400000000003, "end": 440.86400000000003, "id": "seg_168"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 442.02599999999995, "end": 443.32599999999996, "id": "seg_169"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 445.07599999999996, "end": 448.376, "id": "seg_170"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 449.82599999999996, "end": 452.07599999999996, "id": "seg_171"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 453.02599999999995, "end": 454.07599999999996, "id": "seg_172"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 455.476, "end": 459.376, "id": "seg_173"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 460.876, "end": 463.02599999999995, "id": "seg_174"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 464.626, "end": 467.176, "id": "seg_175"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 467.676, "end": 468.82599999999996, "id": "seg_176"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 470.222, "end": 470.522, "id": "seg_177"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 471.42199999999997, "end": 473.722, "id": "seg_178"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 476.722, "end": 477.072, "id": "seg_179"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 477.572, "end": 477.972, "id": "seg_180"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 478.472, "end": 478.67199999999997, "id": "seg_181"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 479.522, "end": 480.42199999999997, "id": "seg_182"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 482.12199999999996, "end": 482.42199999999997, "id": "seg_183"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 482.87199999999996, "end": 483.072, "id": "seg_184"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 483.92199999999997, "end": 486.772, "id": "seg_185"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 488.322, "end": 488.67199999999997, "id": "seg_186"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 489.572, "end": 491.822, "id": "seg_187"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 493.17199999999997, "end": 493.92199999999997, "id": "seg_188"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 494.876, "end": 497.526, "id": "seg_189"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 497.976, "end": 499.57599999999996, "id": "seg_190"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 501.376, "end": 501.626, "id": "seg_191"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 502.476, "end": 506.226, "id": "seg_192"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 507.776, "end": 512.126, "id": "seg_193"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 513.476, "end": 513.976, "id": "seg_194"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 514.326, "end": 514.776, "id": "seg_195"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 515.576, "end": 517.176, "id": "seg_196"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 519.876, "end": 520.976, "id": "seg_197"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 522.3960000000001, "end": 522.696, "id": "seg_198"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 523.046, "end": 525.096, "id": "seg_199"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 525.8960000000001, "end": 527.296, "id": "seg_200"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 528.996, "end": 530.1460000000001, "id": "seg_201"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 531.796, "end": 535.696, "id": "seg_202"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 536.596, "end": 538.296, "id": "seg_203"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 539.6460000000001, "end": 542.696, "id": "seg_204"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 543.996, "end": 545.996, "id": "seg_205"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 549.052, "end": 549.352, "id": "seg_206"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 549.802, "end": 551.202, "id": "seg_207"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 553.002, "end": 555.352, "id": "seg_208"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 555.852, "end": 556.552, "id": "seg_209"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 558.202, "end": 558.552, "id": "seg_210"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 559.352, "end": 560.502, "id": "seg_211"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 561.352, "end": 564.252, "id": "seg_212"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 566.002, "end": 566.502, "id": "seg_213"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 567.352, "end": 568.702, "id": "seg_214"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 570.4019999999999, "end": 571.552, "id": "seg_215"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 572.452, "end": 574.452, "id": "seg_216"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 575.406, "end": 577.006, "id": "seg_217"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 578.256, "end": 578.5559999999999, "id": "seg_218"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 579.356, "end": 581.0559999999999, "id": "seg_219"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 581.4559999999999, "end": 582.506, "id": "seg_220"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 585.5559999999999, "end": 586.256, "id": "seg_221"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 586.656, "end": 589.3059999999999, "id": "seg_222"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 590.9559999999999, "end": 591.756, "id": "seg_223"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 592.506, "end": 595.7059999999999, "id": "seg_224"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 597.34, "end": 599.09, "id": "seg_225"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 599.64, "end": 600.84, "id": "seg_226"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 601.34, "end": 602.84, "id": "seg_227"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 604.39, "end": 606.59, "id": "seg_228"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 608.1899999999999, "end": 609.24, "id": "seg_229"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 610.04, "end": 613.14, "id": "seg_230"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 614.4399999999999, "end": 616.24, "id": "seg_231"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 617.09, "end": 618.84, "id": "seg_232"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 621.82, "end": 622.17, "id": "seg_233"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 622.62, "end": 623.02, "id": "seg_234"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 623.47, "end": 624.72, "id": "seg_235"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 626.32, "end": 627.37, "id": "seg_236"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 628.27, "end": 629.72, "id": "seg_237"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 631.52, "end": 633.27, "id": "seg_238"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 633.77, "end": 635.82, "id": "seg_239"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 637.57, "end": 637.82, "id": "seg_240"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 638.62, "end": 640.17, "id": "seg_241"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 641.57, "end": 643.82, "id": "seg_242"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 644.72, "end": 645.67, "id": "seg_243"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 647.274, "end": 647.774, "id": "seg_244"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 648.624, "end": 649.774, "id": "seg_245"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 650.774, "end": 651.224, "id": "seg_246"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 654.024, "end": 655.624, "id": "seg_247"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 656.474, "end": 657.774, "id": "seg_248"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 659.524, "end": 662.8240000000001, "id": "seg_249"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 664.524, "end": 666.874, "id": "seg_250"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 667.724, "end": 668.774, "id": "seg_251"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 670.124, "end": 674.024, "id": "seg_252"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 675.928, "end": 678.1279999999999, "id": "seg_253"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 679.728, "end": 682.328, "id": "seg_254"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 682.828, "end": 683.928, "id": "seg_255"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 685.278, "end": 685.578, "id": "seg_256"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 686.478, "end": 687.1279999999999, "id": "seg_257"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 687.578, "end": 688.778, "id": "seg_258"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 691.828, "end": 692.228, "id": "seg_259"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 692.678, "end": 693.078, "id": "seg_260"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 693.578, "end": 693.828, "id": "seg_261"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 694.678, "end": 695.578, "id": "seg_262"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 697.078, "end": 697.3779999999999, "id": "seg_263"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 697.828, "end": 701.728, "id": "seg_264"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 703.676, "end": 704.076, "id": "seg_265"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 704.876, "end": 707.126, "id": "seg_266"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 708.676, "end": 709.476, "id": "seg_267"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 710.276, "end": 712.876, "id": "seg_268"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 713.326, "end": 714.926, "id": "seg_269"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 716.176, "end": 716.426, "id": "seg_270"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 717.276, "end": 721.026, "id": "seg_271"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 722.426, "end": 722.776, "id": "seg_272"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 723.726, "end": 725.226, "id": "seg_273"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 725.676, "end": 726.826, "id": "seg_274"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 728.1560000000001, "end": 728.606, "id": "seg_275"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 729.006, "end": 731.856, "id": "seg_276"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 735.006, "end": 738.756, "id": "seg_277"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 740.506, "end": 740.856, "id": "seg_278"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 741.206, "end": 741.856, "id": "seg_279"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 743.556, "end": 746.9060000000001, "id": "seg_280"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 747.806, "end": 749.856, "id": "seg_281"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 751.256, "end": 753.456, "id": "seg_282"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 753.856, "end": 754.9060000000001, "id": "seg_283"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 756.4440000000001, "end": 756.794, "id": "seg_284"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 757.294, "end": 757.644, "id": "seg_285"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 758.144, "end": 762.494, "id": "seg_286"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 762.994, "end": 763.994, "id": "seg_287"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 765.744, "end": 766.394, "id": "seg_288"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 766.844, "end": 768.6940000000001, "id": "seg_289"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 770.594, "end": 771.344, "id": "seg_290"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 772.244, "end": 777.044, "id": "seg_291"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 777.4440000000001, "end": 778.594, "id": "seg_292"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 781.4440000000001, "end": 781.744, "id": "seg_293"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 782.1940000000001, "end": 783.494, "id": "seg_294"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 785.0160000000001, "end": 787.416, "id": "seg_295"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 787.966, "end": 788.6160000000001, "id": "seg_296"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 790.0160000000001, "end": 790.3660000000001, "id": "seg_297"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 791.216, "end": 794.6160000000001, "id": "seg_298"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 795.0160000000001, "end": 796.1160000000001, "id": "seg_299"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 797.716, "end": 798.2660000000001, "id": "seg_300"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 799.066, "end": 800.466, "id": "seg_301"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 802.1160000000001, "end": 808.666, "id": "seg_302"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 810.03, "end": 810.3299999999999, "id": "seg_303"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 810.88, "end": 812.8299999999999, "id": "seg_304"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 813.13, "end": 814.28, "id": "seg_305"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 817.18, "end": 817.88, "id": "seg_306"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 818.3299999999999, "end": 820.93, "id": "seg_307"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 822.53, "end": 827.23, "id": "seg_308"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 828.68, "end": 830.03, "id": "seg_309"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 830.88, "end": 831.03, "id": "seg_310"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 831.43, "end": 834.18, "id": "seg_311"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 836.078, "end": 838.328, "id": "seg_312"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 839.778, "end": 840.828, "id": "seg_313"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 841.6279999999999, "end": 844.728, "id": "seg_314"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 846.028, "end": 847.828, "id": "seg_315"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 848.728, "end": 850.428, "id": "seg_316"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 853.478, "end": 853.778, "id": "seg_317"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 854.278, "end": 854.6279999999999, "id": "seg_318"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 855.1279999999999, "end": 856.328, "id": "seg_319"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 858.078, "end": 859.1279999999999, "id": "seg_320"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 860.0920000000001, "end": 861.5920000000001, "id": "seg_321"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 862.9920000000001, "end": 864.7420000000001, "id": "seg_322"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 865.192, "end": 867.2420000000001, "id": "seg_323"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 868.7420000000001, "end": 868.942, "id": "seg_324"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 869.792, "end": 871.292, "id": "seg_325"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 873.0920000000001, "end": 873.392, "id": "seg_326"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 873.7420000000001, "end": 875.3420000000001, "id": "seg_327"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 876.2420000000001, "end": 877.192, "id": "seg_328"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 878.792, "end": 879.292, "id": "seg_329"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 880.142, "end": 881.392, "id": "seg_330"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 882.0920000000001, "end": 882.7420000000001, "id": "seg_331"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 885.916, "end": 887.516, "id": "seg_332"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 888.416, "end": 889.666, "id": "seg_333"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 891.266, "end": 894.516, "id": "seg_334"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 895.816, "end": 900.066, "id": "seg_335"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 901.416, "end": 905.316, "id": "seg_336"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 906.866, "end": 909.016, "id": "seg_337"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 910.62, "end": 913.2199999999999, "id": "seg_338"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 913.7199999999999, "end": 914.8199999999999, "id": "seg_339"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 916.17, "end": 916.52, "id": "seg_340"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 917.37, "end": 918.0699999999999, "id": "seg_341"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 918.52, "end": 919.67, "id": "seg_342"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 922.52, "end": 922.87, "id": "seg_343"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 923.37, "end": 923.77, "id": "seg_344"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 924.27, "end": 924.52, "id": "seg_345"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 925.3199999999999, "end": 926.27, "id": "seg_346"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 927.52, "end": 927.8199999999999, "id": "seg_347"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 928.2199999999999, "end": 928.42, "id": "seg_348"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 929.3199999999999, "end": 932.12, "id": "seg_349"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 933.87, "end": 934.17, "id": "seg_350"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 935.1640000000001, "end": 937.464, "id": "seg_351"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 938.764, "end": 939.6640000000001, "id": "seg_352"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 940.364, "end": 943.0640000000001, "id": "seg_353"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 943.464, "end": 945.0640000000001, "id": "seg_354"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 946.8140000000001, "end": 947.0640000000001, "id": "seg_355"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 947.864, "end": 951.5640000000001, "id": "seg_356"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 953.3140000000001, "end": 956.0640000000001, "id": "seg_357"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 956.5640000000001, "end": 957.6640000000001, "id": "seg_358"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 959.014, "end": 959.464, "id": "seg_359"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 959.8140000000001, "end": 960.264, "id": "seg_360"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 961.148, "end": 962.7479999999999, "id": "seg_361"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 965.548, "end": 966.398, "id": "seg_362"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 967.298, "end": 969.348, "id": "seg_363"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 971.048, "end": 971.348, "id": "seg_364"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 971.698, "end": 972.348, "id": "seg_365"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 973.698, "end": 974.598, "id": "seg_366"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 975.4979999999999, "end": 977.048, "id": "seg_367"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 977.9979999999999, "end": 980.048, "id": "seg_368"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 981.348, "end": 983.548, "id": "seg_369"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 983.898, "end": 985.048, "id": "seg_370"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 986.99, "end": 987.29, "id": "seg_371"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 987.79, "end": 988.14, "id": "seg_372"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 988.64, "end": 992.99, "id": "seg_373"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 993.49, "end": 994.49, "id": "seg_374"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 996.04, "end": 996.74, "id": "seg_375"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 997.19, "end": 999.04, "id": "seg_376"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1000.64, "end": 1001.39, "id": "seg_377"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1002.34, "end": 1007.14, "id": "seg_378"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1007.59, "end": 1008.64, "id": "seg_379"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1011.79, "end": 1012.94, "id": "seg_380"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1014.652, "end": 1017.352, "id": "seg_381"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1018.152, "end": 1019.502, "id": "seg_382"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1021.002, "end": 1022.152, "id": "seg_383"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1023.452, "end": 1027.302, "id": "seg_384"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1028.152, "end": 1029.852, "id": "seg_385"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1031.302, "end": 1032.752, "id": "seg_386"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1033.252, "end": 1034.302, "id": "seg_387"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1035.802, "end": 1037.852, "id": "seg_388"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 1040.924, "end": 1042.124, "id": "seg_389"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 1042.174, "end": 1044.724, "id": "seg_390"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1046.3239999999998, "end": 1047.124, "id": "seg_391"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1047.874, "end": 1051.0739999999998, "id": "seg_392"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 1052.724, "end": 1054.474, "id": "seg_393"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 1054.974, "end": 1056.174, "id": "seg_394"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 1056.674, "end": 1058.224, "id": "seg_395"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1060.124, "end": 1062.374, "id": "seg_396"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 1063.624, "end": 1064.624, "id": "seg_397"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 1065.5320000000002, "end": 1068.632, "id": "seg_398"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1070.132, "end": 1074.4820000000002, "id": "seg_399"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1077.432, "end": 1077.7320000000002, "id": "seg_400"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1078.132, "end": 1078.582, "id": "seg_401"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1079.0320000000002, "end": 1080.2820000000002, "id": "seg_402"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1082.082, "end": 1083.182, "id": "seg_403"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1084.082, "end": 1085.5320000000002, "id": "seg_404"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1086.9820000000002, "end": 1088.7320000000002, "id": "seg_405"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1089.2320000000002, "end": 1091.2320000000002, "id": "seg_406"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1092.6680000000001, "end": 1092.9180000000001, "id": "seg_407"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1093.768, "end": 1095.268, "id": "seg_408"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1096.818, "end": 1097.068, "id": "seg_409"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1097.4180000000001, "end": 1099.018, "id": "seg_410"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1099.9180000000001, "end": 1100.9180000000001, "id": "seg_411"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1102.518, "end": 1102.8680000000002, "id": "seg_412"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1103.818, "end": 1105.018, "id": "seg_413"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1106.018, "end": 1106.4180000000001, "id": "seg_414"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1109.318, "end": 1111.1180000000002, "id": "seg_415"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1111.818, "end": 1113.1180000000002, "id": "seg_416"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1114.518, "end": 1117.818, "id": "seg_417"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 1119.548, "end": 1121.898, "id": "seg_418"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 1122.9479999999999, "end": 1123.798, "id": "seg_419"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1125.298, "end": 1129.1979999999999, "id": "seg_420"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1130.998, "end": 1133.148, "id": "seg_421"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 1134.748, "end": 1137.298, "id": "seg_422"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 1137.6979999999999, "end": 1138.998, "id": "seg_423"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1140.248, "end": 1142.098, "id": "seg_424"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1142.498, "end": 1143.648, "id": "seg_425"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1147.0040000000001, "end": 1147.404, "id": "seg_426"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1147.904, "end": 1148.304, "id": "seg_427"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1148.804, "end": 1149.0040000000001, "id": "seg_428"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1149.804, "end": 1150.804, "id": "seg_429"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1152.4540000000002, "end": 1152.7040000000002, "id": "seg_430"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1153.054, "end": 1153.354, "id": "seg_431"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1154.2540000000001, "end": 1157.104, "id": "seg_432"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1159.054, "end": 1159.404, "id": "seg_433"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1160.2540000000001, "end": 1162.5040000000001, "id": "seg_434"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1164.2540000000001, "end": 1165.054, "id": "seg_435"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1165.804, "end": 1168.404, "id": "seg_436"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1168.854, "end": 1170.5040000000001, "id": "seg_437"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1172.22, "end": 1172.47, "id": "seg_438"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1173.32, "end": 1177.07, "id": "seg_439"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1178.42, "end": 1178.72, "id": "seg_440"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1179.37, "end": 1181.12, "id": "seg_441"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1181.62, "end": 1182.77, "id": "seg_442"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1184.37, "end": 1184.82, "id": "seg_443"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1185.27, "end": 1185.62, "id": "seg_444"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1186.42, "end": 1188.07, "id": "seg_445"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1190.92, "end": 1194.67, "id": "seg_446"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1196.17, "end": 1196.47, "id": "seg_447"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 1196.884, "end": 1197.534, "id": "seg_448"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1198.834, "end": 1199.684, "id": "seg_449"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1200.584, "end": 1202.384, "id": "seg_450"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1203.134, "end": 1205.234, "id": "seg_451"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 1206.634, "end": 1210.334, "id": "seg_452"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1212.184, "end": 1212.484, "id": "seg_453"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1212.984, "end": 1213.334, "id": "seg_454"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1213.834, "end": 1218.184, "id": "seg_455"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1218.584, "end": 1219.634, "id": "seg_456"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 1221.084, "end": 1221.784, "id": "seg_457"}
+
+data: {"type": "transcript.text.segment", "speaker": "C", "start": 1222.184, "end": 1224.034, "id": "seg_458"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1225.834, "end": 1226.634, "id": "seg_459"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1227.5339999999999, "end": 1230.334, "id": "seg_460"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1231.234, "end": 1232.2839999999999, "id": "seg_461"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1232.7839999999999, "end": 1233.834, "id": "seg_462"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1236.7839999999999, "end": 1237.934, "id": "seg_463"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1239.434, "end": 1239.684, "id": "seg_464"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1240.134, "end": 1242.2839999999999, "id": "seg_465"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1242.934, "end": 1244.334, "id": "seg_466"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1246.184, "end": 1247.2839999999999, "id": "seg_467"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1249.134, "end": 1249.734, "id": "seg_468"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1250.652, "end": 1253.052, "id": "seg_469"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1253.852, "end": 1255.552, "id": "seg_470"}
+
+data: {"type": "transcript.text.segment", "speaker": "B", "start": 1257.052, "end": 1260.102, "id": "seg_471"}
+
+data: {"type": "transcript.text.segment", "speaker": "A", "start": 1261.802, "end": 1263.802, "id": "seg_472"}
+
+data: {"type": "transcript.text.done", "usage": {"type": "tokens", "total_tokens": 55616, "input_tokens": 19252, "input_token_details": {"text_tokens": 1555, "audio_tokens": 17697}, "output_tokens": 36364}}
+
+data: [DONE]

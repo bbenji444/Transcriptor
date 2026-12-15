@@ -5,8 +5,15 @@ Busca las palabras del diccionario en cada segmento:
 - sin distinguir mayúsculas ni acentos (``normalize_words``: «Cocaína» y
   «cocaina» son lo mismo; la «ñ» se respeta);
 - con plurales simples: «kilo» encuentra «kilos» y «cuota», «cuotas»;
-- con el artículo de entrada opcional: la clave «el pollo» también marca
-  «del pollo» o «pollo» a secas, porque la gente no siempre lo dice igual;
+- con el artículo de entrada flexible, porque la gente no siempre lo dice
+  igual: si después del artículo quedan dos palabras o más, el artículo es
+  opcional («el cuerno de chivo» marca «cuerno de chivo»); si queda una
+  sola, el artículo puede cambiar por otro determinante o una palabra de
+  cantidad («del pollo», «ese pollo», «puros verdes»), y la palabra sola
+  cuenta en el número de la clave («pagar cuota», «Sí, patrón»), salvo un
+  color o el verbo de «lo …»: «los verdes» no marca «ojos verdes», donde la
+  palabra sola es un adjetivo de lo que va antes (``_DETERMINERS``,
+  ``_ADJECTIVES``);
 - sin encimar: si dos claves caen en las mismas palabras gana la más larga
   («diez kilos» antes que «kilos»).
 
@@ -18,7 +25,8 @@ total (``interest``). Las cuentas están en las constantes de abajo; son una
 decisión de la F4, no una medición: se ajustan cuando Benji las vea con
 audios de verdad.
 
-No hace: no lee la base ni llama a la IA (el resumen es otro puerto).
+No hace: no lee la base ni llama a la IA (el resumen es otro puerto; lo que
+dice la IA se revisa en ``domain/insight.py``).
 """
 
 import math
@@ -27,14 +35,126 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from app.domain.dictionary import Keyword
 from app.domain.errors import ServiceUnavailableError
 from app.domain.transcription import Segment
 
-# Artículos que pueden faltar al inicio de una clave: «el pollo» marca
-# también «del pollo» y «pollo».
-_OPTIONAL_LEADING = frozenset({"el", "la", "los", "las", "lo", "un", "una", "unos", "unas"})
+if TYPE_CHECKING:
+    # Solo para la anotación: insight.py importa InterestLabel de aquí.
+    from app.domain.insight import AiInsight
+
+# Artículos que pueden ir al inicio de una clave («el pollo», «los verdes»).
+# «lo» con una sola palabra después es casi siempre un pronombre y un verbo
+# («lo levantamos»).
+_LEADING_ARTICLES = frozenset({"el", "la", "los", "las", "lo", "un", "una", "unos", "unas"})
+_PRONOUN_ARTICLE = "lo"
+# Lo que puede ocupar el lugar del artículo cuando a la clave solo le queda
+# una palabra: el artículo pegado a la preposición («del», «al»), otro
+# artículo («las verdes»), los demostrativos, los posesivos, «otro» y las
+# palabras de cantidad («puros verdes», «muchos verdes», «dos verdes»; sin
+# «cuántos», «más» ni «todo», que van con un color de verdad: «más verde»,
+# «todo verde»). Son palabras normalizadas (sin acentos), como las de
+# ``tokenize``. Las cifras («2 verdes») también cuentan.
+_DETERMINERS = _LEADING_ARTICLES | frozenset(
+    {
+        "del",
+        "al",
+        "este",
+        "esta",
+        "estos",
+        "estas",
+        "ese",
+        "esa",
+        "esos",
+        "esas",
+        "aquel",
+        "aquella",
+        "aquellos",
+        "aquellas",
+        "mi",
+        "mis",
+        "tu",
+        "tus",
+        "su",
+        "sus",
+        "nuestro",
+        "nuestra",
+        "nuestros",
+        "nuestras",
+        "otro",
+        "otra",
+        "otros",
+        "otras",
+        "puro",
+        "pura",
+        "puros",
+        "puras",
+        "mucho",
+        "mucha",
+        "muchos",
+        "muchas",
+        "poco",
+        "poca",
+        "pocos",
+        "pocas",
+        "varios",
+        "varias",
+        "algunos",
+        "algunas",
+        "tantos",
+        "tantas",
+        "bastantes",
+        "demasiados",
+        "demasiadas",
+        "dos",
+        "tres",
+        "cuatro",
+        "cinco",
+        "seis",
+        "siete",
+        "ocho",
+        "nueve",
+        "diez",
+    }
+)
+# Palabras que solas, después de otra, suelen ser un adjetivo de lo que va
+# antes y no la clave: «los verdes» (militares) marcaba «ojos verdes» y daba
+# Narcotráfico con nivel 39 en 2 de 17 llamadas reales (medido el
+# 14/12/2026); «la blanca», igual con «camioneta blanca». Son los colores
+# en singular (``_is_color`` reconoce el plural). Una clave de artículo y
+# una de estas palabras, o de «lo» y un verbo, solo cuenta sin su artículo
+# después de un determinante (``_DETERMINERS``); las demás («el rescate»,
+# «la cuota», «el patrón») cuentan también solas, como «pagar cuota» o
+# «Sí, patrón» (revisión del 15/12/2026: pedir determinante a todas dejaba
+# de marcar 9 de las 12 claves de inicio con artículo).
+_ADJECTIVES = frozenset(
+    {
+        "verde",
+        "blanco",
+        "blanca",
+        "negro",
+        "negra",
+        "rojo",
+        "roja",
+        "azul",
+        "gris",
+        "amarillo",
+        "amarilla",
+        "morado",
+        "morada",
+        "guero",
+        "guera",
+        "prieto",
+        "prieta",
+    }
+)
+# Cómo termina el plural de un color: «verdes», «blancas», «azules».
+_PLURAL_ENDINGS = ("", "s", "es")
+# Desde cuántas palabras después del artículo este se puede quitar sin más:
+# dos ya no se confunden con un adjetivo suelto («cuerno de chivo»).
+_MIN_WORDS_WITHOUT_ARTICLE = 2
 # Plural simple del español: «-es» tras consonante («cargadores») o «-s»
 # tras vocal («kilos»). Las palabras de menos de 5 letras se dejan igual
 # para no confundir «es», «más» o «tres» con otra cosa.
@@ -142,19 +262,69 @@ def stem(word: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class _Pattern:
+    """Las palabras (ya sin plural) que marcan una clave.
+
+    ``after``: las palabras con que tiene que ir justo antes en el renglón
+    (``None``: con cualquiera o al inicio). ``alone``: si no va después de
+    una de ellas, cuenta igual dicha exactamente así (sin cambiar de número),
+    en cualquier lugar.
+    """
+
     keyword: Keyword
     words: tuple[str, ...]
+    after: frozenset[str] | None = None
+    alone: tuple[str, ...] | None = None
+
+    def fits(self, stems: Sequence[str], words: Sequence[str], index: int) -> bool:
+        """Si el patrón empieza en la palabra ``index`` del renglón."""
+        end = index + len(self.words)
+        if tuple(stems[index:end]) != self.words:
+            return False
+        if self.after is None or (index > 0 and _determines(words[index - 1], self.after)):
+            return True
+        return self.alone is not None and tuple(words[index:end]) == self.alone
+
+
+def _determines(word: str, determiners: frozenset[str]) -> bool:
+    """Si la palabra puede ocupar el lugar del artículo (un determinante o una cifra)."""
+    return word in determiners or word.isdigit()
+
+
+def _is_color(word: str) -> bool:
+    """Si la palabra normalizada es un color, en singular o en plural («verdes», «azules»).
+
+    No usa ``stem``: «verdes» queda en «verd» y «verde» se queda igual.
+    """
+    return any(word.removesuffix(ending) in _ADJECTIVES for ending in _PLURAL_ENDINGS)
 
 
 def _patterns(keywords: Iterable[Keyword]) -> list[_Pattern]:
+    """Los patrones de cada clave: la clave tal cual y, si empieza con artículo, sin él.
+
+    Sin el artículo, lo que queda vale siempre si tiene dos palabras o más.
+    Si es una sola, vale después de un determinante o una palabra de cantidad
+    (``_DETERMINERS``: «del pollo», «esos verdes», «puros verdes») y, si no
+    es un color (``_ADJECTIVES``) ni el verbo de «lo …», también sola, en
+    cualquier lugar, dicha en el número de la clave: «pagar cuota», «Sí,
+    patrón». Así «los verdes» no marca «ojos verdes», «lo levantamos» no
+    marca «ya levantamos la cosecha» y «el pollo» no marca «¿cuántos
+    pollos…?» de un cruce, donde el artículo que falta decía el número.
+    """
     patterns: list[_Pattern] = []
     for keyword in keywords:
-        words = tuple(stem(w) for w in keyword.normalized.split())
+        said = tuple(keyword.normalized.split())
+        words = tuple(stem(w) for w in said)
         if not words:
             continue
         patterns.append(_Pattern(keyword, words))
-        if len(words) > 1 and words[0] in _OPTIONAL_LEADING:
-            patterns.append(_Pattern(keyword, words[1:]))
+        if len(words) > 1 and words[0] in _LEADING_ARTICLES:
+            rest = words[1:]
+            if len(rest) >= _MIN_WORDS_WITHOUT_ARTICLE:
+                patterns.append(_Pattern(keyword, rest))
+            elif words[0] == _PRONOUN_ARTICLE or _is_color(said[1]):
+                patterns.append(_Pattern(keyword, rest, _DETERMINERS))
+            else:
+                patterns.append(_Pattern(keyword, rest, _DETERMINERS, said[1:]))
     # La más larga primero: «diez kilos» gana a «kilos».
     patterns.sort(key=lambda p: -len(p.words))
     return patterns
@@ -199,13 +369,11 @@ def find_keywords(segments: Sequence[Segment], keywords: Iterable[Keyword]) -> l
     findings: list[Finding] = []
     for position, segment in enumerate(segments):
         tokens = tokenize(segment.text)
-        stems = [stem(t.word) for t in tokens]
+        words = [t.word for t in tokens]
+        stems = [stem(word) for word in words]
         index = 0
         while index < len(tokens):
-            match = next(
-                (p for p in patterns if tuple(stems[index : index + len(p.words)]) == p.words),
-                None,
-            )
+            match = next((p for p in patterns if p.fits(stems, words, index)), None)
             if match is None:
                 index += 1
                 continue
@@ -357,6 +525,8 @@ class AudioAnalysis:
         topics: Los temas que salieron, del más alto al más bajo.
         findings: Los hallazgos en orden.
         analyzed_at: Cuándo (``None`` antes de guardarlo).
+        insight: Lo que dijo la IA, ya revisado contra el texto (F7); ``None``
+            sin ``SUMMARIZER=openai`` o si la IA falló.
     """
 
     level: int
@@ -366,3 +536,4 @@ class AudioAnalysis:
     topics: tuple[TopicResult, ...]
     findings: tuple[FindingView, ...]
     analyzed_at: datetime | None = None
+    insight: "AiInsight | None" = None

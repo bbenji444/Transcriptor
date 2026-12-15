@@ -1,4 +1,4 @@
-"""Avisos de cambio sobre el Redis de pruebas (``REDIS_TEST_URL``, ADR-0007).
+"""Avisos de cambio sobre el Redis de pruebas (``REDIS_TEST_URL``, ADR-0007 del localizador).
 
 Cada prueba usa su propio stream y lo borra al terminar.
 """

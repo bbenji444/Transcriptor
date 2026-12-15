@@ -1,4 +1,4 @@
-"""Avisos de cambio en memoria para las pruebas (ADR-0007).
+"""Avisos de cambio en memoria para las pruebas (ADR-0007 del localizador).
 
 - ``FakeChanges``: el publicador; guarda lo que se publicó.
 - ``FakeFeed``: un flujo con ids ``"<n>-0"`` que se puede escribir desde la

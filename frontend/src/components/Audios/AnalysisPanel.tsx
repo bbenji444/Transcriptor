@@ -9,17 +9,30 @@
  * - los **hallazgos**: cada palabra del diccionario que se dijo, con lo que
  *   significa y su tiempo; al tocar uno, el audio y el texto van ahí
  *   (`onJump`);
- * - el **resumen**, con su nota (hecho por IA: revisarlo contra el audio;
- *   sin IA: las frases con más hallazgos) y el motor que lo hizo.
+ * - el **resumen**, con su nota («Revísalo contra el audio.» o, el breve,
+ *   «las frases con más hallazgos») y cuándo se analizó; sin decir cómo ni
+ *   con qué se hizo (regla de Benji, 11-12/12/2026).
  *
  * Mientras se vuelve a analizar se dice «Analizando…» encima de lo de antes;
  * si el audio está listo y todavía no tiene análisis, se dice y se ofrece
  * «Volver a analizar» (`onReanalyze`, solo a quien puede: `canReanalyze`).
  *
+ * F7: lo del diccionario se marca como tal («Diccionario», bajo el nivel) y,
+ * si el análisis lo hizo la IA, después de los hallazgos van sus temas para
+ * la fiscalía (`AiTopicsBlock`) y sus posibles claves
+ * (`CodeSuggestionsBlock`, con «Agregar al diccionario» a quien puede volver
+ * a analizar); tocar uno lleva el audio a ese momento (`onJumpTo`). Lo de la
+ * IA nunca cambia el nivel: es aparte. Mientras el audio se analiza (por
+ * primera vez o de nuevo) se dice «Analizando…». F7, parte 2: si se rehace
+ * por una corrección a mano, «Actualizando el análisis…» (`updating`); y si
+ * hay renglones que cambiaron después del análisis (`staleLines`), la nota
+ * del reporte: sus hallazgos y las citas de la IA no se muestran (`AudioView`
+ * ya los quitó del análisis que llega aquí).
+ *
  * Lo usa `AudioView`. No hace: no pide nada al servidor ni mueve el
- * reproductor (avisa con `onJump`).
+ * reproductor (avisa con `onJump` y `onJumpTo`).
  */
-import type { CSSProperties } from 'react';
+import { type CSSProperties, useCallback, useMemo } from 'react';
 
 import type { AudioAnalysis, AudioStatus, Finding, Segment } from '../../services/audios';
 import {
@@ -30,11 +43,15 @@ import {
   summaryNote,
   topicStyle,
 } from '../../ui/analysis';
-import { formatSeconds } from '../../ui/audios';
+import { formatSeconds, isActive } from '../../ui/audios';
 import { formatMexicoCity } from '../../ui/dates';
+import { profilesBySpeaker, speakerTitle } from '../../ui/insight';
 import { ANALYSIS_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
+import { CountUp } from '../ui/CountUp';
 import { Icon } from '../ui/Icon';
+import { AiTopicsBlock } from './AiTopicsBlock';
+import { CodeSuggestionsBlock } from './CodeSuggestionsBlock';
 
 /** Radio del círculo del medidor dentro de su caja de 36 × 36 (la maqueta). */
 const GAUGE_RADIUS = 15.9;
@@ -43,7 +60,10 @@ const GAUGE_STROKE = 3;
 /** El medidor mide de 0 a 100 (`--gauge-offset` en transcriptor.css). */
 const GAUGE_LENGTH = 100;
 
-/** El medidor circular del nivel con su número al centro. */
+/**
+ * El medidor circular del nivel con su número al centro. El número sube
+ * hasta su valor (`CountUp`, 900 ms) al mismo paso que el anillo.
+ */
 function Gauge({ analysis }: { analysis: AudioAnalysis }) {
   const word = ANALYSIS_TEXTS.levels[analysis.label];
   return (
@@ -72,7 +92,9 @@ function Gauge({ analysis }: { analysis: AudioAnalysis }) {
           pathLength={GAUGE_LENGTH}
         />
       </svg>
-      <b aria-hidden="true">{analysis.level}</b>
+      <b aria-hidden="true">
+        <CountUp value={analysis.level} />
+      </b>
     </div>
   );
 }
@@ -119,12 +141,26 @@ interface AnalysisPanelProps {
   status: AudioStatus;
   /** Se está volviendo a analizar (pedido o en curso). */
   reanalyzing: boolean;
+  /**
+   * Se rehace porque alguien corrigió a mano un renglón (F7, parte 2): se
+   * dice «Actualizando el análisis…».
+   */
+  updating?: boolean;
+  /**
+   * Cuántos renglones cambiaron después del análisis (F7, parte 2): lo suyo
+   * ya no viene en `analysis` y se dice por qué, como en el reporte.
+   */
+  staleLines?: number;
   /** Si quien ve puede pedir «Volver a analizar» (la dueña o un superusuario). */
   canReanalyze: boolean;
   /** Mientras se manda la petición. */
   requesting: boolean;
   onReanalyze: () => void;
   onJump: (finding: Finding) => void;
+  /** Lleva el audio y el texto a ese renglón y segundo (lo de la IA; F7). */
+  onJumpTo: (segment: number, seconds: number) => void;
+  /** Si se ofrece «Agregar al diccionario» en las posibles claves (F7). */
+  canAddSuggestions: boolean;
 }
 
 export function AnalysisPanel({
@@ -132,23 +168,34 @@ export function AnalysisPanel({
   segments,
   status,
   reanalyzing,
+  updating = false,
+  staleLines = 0,
   canReanalyze,
   requesting,
   onReanalyze,
   onJump,
+  onJumpTo,
+  canAddSuggestions,
 }: AnalysisPanelProps) {
-  const analyzingNote = reanalyzing && (
+  const insight = analysis?.insight ?? null;
+  const profiles = useMemo(() => profilesBySpeaker(insight), [insight]);
+  const speakersBySegment = useCallback(
+    (segment: number) => {
+      const speaker = segments[segment]?.speaker;
+      return speaker === undefined ? '' : speakerTitle(speaker, profiles.get(speaker));
+    },
+    [segments, profiles],
+  );
+  const analyzingNote = (reanalyzing || status === 'analyzing') && (
     <p className="tr-analizando" role="status">
       <span aria-hidden="true" className="hud-radar tr-q-radar" />
-      <span>{ANALYSIS_TEXTS.analyzingNote}</span>
+      <span>{updating ? ANALYSIS_TEXTS.updatingNote : ANALYSIS_TEXTS.analyzingNote}</span>
     </p>
   );
 
   if (!analysis) {
     let note: string = ANALYSIS_TEXTS.notAnalyzed;
-    if (status === 'queued' || status === 'transcribing' || status === 'analyzing') {
-      note = ANALYSIS_TEXTS.waiting;
-    }
+    if (isActive(status)) note = ANALYSIS_TEXTS.waiting;
     if (status === 'failed') note = ANALYSIS_TEXTS.failed;
     const offer = status === 'done' && !reanalyzing && canReanalyze;
     return (
@@ -178,6 +225,8 @@ export function AnalysisPanel({
           <Gauge analysis={analysis} />
           <div>
             <p className="hud-kpi-label">{ANALYSIS_TEXTS.levelLabel}</p>
+            {/* F7: el nivel sale del diccionario; la valoración de la IA va aparte. */}
+            <p className="tr-level-fuente">{ANALYSIS_TEXTS.dictionaryTag}</p>
             <p
               className="hud-kpi-value tr-level-word"
               data-label={analysis.label}
@@ -190,6 +239,11 @@ export function AnalysisPanel({
             </p>
           </div>
         </div>
+        {staleLines > 0 && (
+          <p className="tr-summary-note tr-analisis-viejo">
+            {ANALYSIS_TEXTS.staleNote(staleLines)}
+          </p>
+        )}
       </div>
       {analysis.topics.length > 0 && (
         <div className="tr-side-block">
@@ -238,15 +292,31 @@ export function AnalysisPanel({
           </ul>
         </div>
       )}
+      {insight && (
+        <AiTopicsBlock
+          topics={insight.topics}
+          speakersBySegment={speakersBySegment}
+          onJump={onJumpTo}
+        />
+      )}
+      {insight && insight.codeSuggestions.length > 0 && (
+        <CodeSuggestionsBlock
+          suggestions={insight.codeSuggestions}
+          canAdd={canAddSuggestions}
+          busy={requesting || reanalyzing}
+          onJump={onJumpTo}
+          onReanalyze={onReanalyze}
+        />
+      )}
       <div className="tr-side-block">
         <p className="hud-kicker tr-side-kicker">{ANALYSIS_TEXTS.summaryTitle}</p>
         <p className="tr-summary">{analysis.summary || ANALYSIS_TEXTS.summaryEmpty}</p>
         {note && <p className="tr-summary-note">{note}</p>}
-        <p className="tr-summary-note tr-summary-motor">
-          {analysis.summaryEngine && ANALYSIS_TEXTS.engine(analysis.summaryEngine)}
-          {analysis.summaryEngine && analysis.analyzedAt && ' · '}
-          {analysis.analyzedAt && ANALYSIS_TEXTS.analyzedAt(formatMexicoCity(analysis.analyzedAt))}
-        </p>
+        {analysis.analyzedAt && (
+          <p className="tr-summary-note tr-summary-fecha">
+            {ANALYSIS_TEXTS.analyzedAt(formatMexicoCity(analysis.analyzedAt))}
+          </p>
+        )}
       </div>
     </>
   );

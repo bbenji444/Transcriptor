@@ -38,7 +38,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/alembic/script.py.mako` | `d1e3a8f77af5` | `d1e3a8f77af5` | idéntico | |
 | `backend/app/__init__.py` | `83c65a4cece2` | `83c65a4cece2` | idéntico | |
 | `backend/app/adapters/__init__.py` | `39ba3c8efd93` | `39ba3c8efd93` | idéntico | |
-| `backend/app/adapters/cache/__init__.py` | `6eb5fda20f31` | `6eb5fda20f31` | idéntico | |
+| `backend/app/adapters/cache/__init__.py` | `6eb5fda20f31` | `6eb5fda20f31` | adaptado | F7: el docstring dice «ADR-0007 del localizador» (el ADR-0007 del transcriptor es otro) |
 | `backend/app/adapters/cache/redis_changes.py` | `aa9db59199d1` | `aa9db59199d1` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas; flujo `transcriptor:cambios` |
 | `backend/app/adapters/cache/redis_sessions.py` | `0cd56642bb6c` | `0cd56642bb6c` | adaptado | Prefijo `transcriptor:` en las llaves de sesión |
 | `backend/app/adapters/health/__init__.py` | `d8f6324246da` | `d8f6324246da` | idéntico | |
@@ -47,11 +47,11 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/app/adapters/health/redis_probe.py` | `3c1a6c56d77b` | `3c1a6c56d77b` | idéntico | |
 | `backend/app/adapters/persistence/__init__.py` | `4eb92521f9db` | `4eb92521f9db` | idéntico | |
 | `backend/app/adapters/persistence/access_repository.py` | `24a665b779c8` | `24a665b779c8` | idéntico | |
-| `backend/app/adapters/persistence/access_scope.py` | `4081aaa1279c` | `4081aaa1279c` | adaptado | Docstring: las tablas con seguridad por filas del transcriptor |
+| `backend/app/adapters/persistence/access_scope.py` | `4081aaa1279c` | `4081aaa1279c` | adaptado | Docstring: las tablas con seguridad por filas del transcriptor; F7: `create_worker_engine` para el trabajador y los dos engines con `hide_parameters` (sus errores no traen el texto) |
 | `backend/app/adapters/persistence/audit_trail_repository.py` | `1f3002d3b739` | `1f3002d3b739` | idéntico | |
 | `backend/app/adapters/persistence/cases_repository.py` | `464ae91e362f` | `464ae91e362f` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma (dueña, compartir con personas, RLS); no queda nada del trayecto |
 | `backend/app/adapters/persistence/credits_repository.py` | `a6a13c3dd58c` | `a6a13c3dd58c` | adaptado | Un solo precio (minuto de audio): sin agregar ni quitar compañías |
-| `backend/app/adapters/reports/README.md` | `99a48e258e33` | `99a48e258e33` | adaptado | F5: describe los archivos del reporte de audios y carpetas; sin mapas, teselas ni MapLibre |
+| `backend/app/adapters/reports/README.md` | `99a48e258e33` | `99a48e258e33` | adaptado | F5: describe los archivos del reporte de audios y carpetas; sin mapas, teselas ni MapLibre; F7: los textos sin decir cómo ni con qué se hizo algo (regla de Benji, 11-12/12/2026) |
 | `backend/app/adapters/reports/cover.py` | `a28bba14b5f4` | `a28bba14b5f4` | idéntico | |
 | `backend/app/adapters/reports/fonts/LICENSE-Barlow.txt` | `4877e0c1b66f` | `4877e0c1b66f` | idéntico | |
 | `backend/app/adapters/reports/fonts/NotoSans-Bold.ttf` | `1df075a380fc` | `1df075a380fc` | idéntico | |
@@ -68,9 +68,9 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/app/adapters/reports/fonts/orbitron-700.woff2` | `ee6acc5ad534` | `ee6acc5ad534` | idéntico | |
 | `backend/app/adapters/reports/fonts/roboto-400.woff2` | `425c0713a817` | `425c0713a817` | idéntico | |
 | `backend/app/adapters/reports/fonts/roboto-500.woff2` | `5bcc3aa180e7` | `5bcc3aa180e7` | idéntico | |
-| `backend/app/adapters/reports/labels.py` | `e72c93bd308d` | `e72c93bd308d` | reescrito | F5: los textos del reporte de audios (estado, interés, minuto, hablante, idioma, motor), con la misma forma; no queda nada de las consultas |
+| `backend/app/adapters/reports/labels.py` | `e72c93bd308d` | `e72c93bd308d` | reescrito | F5: los textos del reporte de audios (estado, interés, minuto, hablante, idioma), con la misma forma; no queda nada de las consultas; F7, regla de Benji del 11-12/12/2026: sin el nombre del motor, con la nota neutra del resumen |
 | `backend/app/adapters/reports/logos/oraculo-icon.svg` | `2a412dba3c1f` | `2a412dba3c1f` | idéntico | |
-| `backend/app/adapters/reports/render.py` | `59c53836f261` | `59c53836f261` | reescrito | F5: `ReportRenderer` del reporte de un audio o de una carpeta, con la misma forma (WeasyPrint que solo lee `file:` y `data:`, HTML en un solo archivo con letras en `data:`); sin mapas |
+| `backend/app/adapters/reports/render.py` | `59c53836f261` | `59c53836f261` | reescrito | F5: `ReportRenderer` del reporte de un audio o de una carpeta, con la misma forma (WeasyPrint que solo lee `file:` y `data:`, HTML en un solo archivo con letras en `data:`); sin mapas; F7: la hoja y el script del HTML van sin sus comentarios (regla de Benji, 11-12/12/2026) |
 | `backend/app/adapters/reports/templates/case-report.css` | `45df9a017566` | `45df9a017566` | idéntico | |
 | `backend/app/adapters/reports/templates/report.css` | `bff833b9e7c0` | `bff833b9e7c0` | idéntico | |
 | `backend/app/adapters/security/__init__.py` | `a6b7e6ec8741` | `a6b7e6ec8741` | idéntico | |
@@ -96,20 +96,20 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/app/application/ports/access.py` | `fa308731972e` | `fa308731972e` | idéntico | |
 | `backend/app/application/ports/audit_trail.py` | `79082f75adee` | `79082f75adee` | idéntico | |
 | `backend/app/application/ports/cases.py` | `32e873c8e74a` | `32e873c8e74a` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma (dueña, compartir con personas, RLS); no queda nada del trayecto |
-| `backend/app/application/ports/changes.py` | `9a33d1b9195d` | `9a33d1b9195d` | adaptado | Docstring: quién publica los avisos en el transcriptor |
+| `backend/app/application/ports/changes.py` | `9a33d1b9195d` | `9a33d1b9195d` | adaptado | Docstring: quién publica los avisos en el transcriptor; F7: dice «ADR-0007 del localizador» |
 | `backend/app/application/ports/credits.py` | `1f476efa7fc2` | `1f476efa7fc2` | adaptado | Precio del minuto de audio (ADR-0005) |
 | `backend/app/application/ports/health.py` | `c152affa2c7f` | `c152affa2c7f` | idéntico | |
 | `backend/app/application/use_cases/__init__.py` | `0d86e5217f89` | `0d86e5217f89` | idéntico | |
 | `backend/app/application/use_cases/access.py` | `2997dbcbdbd3` | `2997dbcbdbd3` | adaptado | Docstring: cookie `transcriptor_sesion` |
 | `backend/app/application/use_cases/audit_trail.py` | `6541b40b7988` | `6541b40b7988` | idéntico | |
 | `backend/app/application/use_cases/cases.py` | `b24df80b67b3` | `b24df80b67b3` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma (dueña, compartir con personas, RLS); no queda nada del trayecto |
-| `backend/app/application/use_cases/changes.py` | `45aebb7bf443` | `45aebb7bf443` | idéntico | |
+| `backend/app/application/use_cases/changes.py` | `45aebb7bf443` | `45aebb7bf443` | adaptado | F7: el docstring dice «ADR-0007 del localizador» (el ADR-0007 del transcriptor es otro) |
 | `backend/app/application/use_cases/check_health.py` | `d0c222d43f08` | `d0c222d43f08` | idéntico | |
 | `backend/app/application/use_cases/credits.py` | `79931af2af1b` | `79931af2af1b` | adaptado | Cobro por minuto empezado de audio (`quote`, `check`, `charge`; ADR-0005) |
 | `backend/app/application/use_cases/login.py` | `28277de9e561` | `28277de9e561` | idéntico | |
 | `backend/app/core/__init__.py` | `704af0cffb31` | `704af0cffb31` | idéntico | |
-| `backend/app/core/config.py` | `72a084cbb9e9` | `72a084cbb9e9` | adaptado | Sin fuentes, consultas, automáticas, correo, IMEI ni calles |
-| `backend/app/core/logging.py` | `a62e35843a0a` | `a62e35843a0a` | idéntico | |
+| `backend/app/core/config.py` | `72a084cbb9e9` | `72a084cbb9e9` | adaptado | Sin fuentes, consultas, automáticas, correo, IMEI ni calles; F7: dice «ADR-0007 del localizador» |
+| `backend/app/core/logging.py` | `a62e35843a0a` | `a62e35843a0a` | adaptado | F7: los errores de SQLAlchemy y psycopg salen sin su mensaje (el DETAIL trae los datos del renglón): solo tipo, SQLSTATE y restricción |
 | `backend/app/domain/__init__.py` | `16ffd9086831` | `16ffd9086831` | idéntico | |
 | `backend/app/domain/access.py` | `3299e5f9d9ee` | `3299e5f9d9ee` | idéntico | |
 | `backend/app/domain/audit_trail.py` | `dd2e7506c661` | `dd2e7506c661` | adaptado | Grupos de la bitácora: acceso, audios, reportes, carpetas y diccionario |
@@ -119,7 +119,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/app/domain/credits.py` | `331cce91c8d0` | `331cce91c8d0` | adaptado | Precio del minuto de audio en vez del de cada compañía (ADR-0005) |
 | `backend/app/domain/errors.py` | `fb0cbc2daa66` | `fb0cbc2daa66` | idéntico | |
 | `backend/app/domain/health.py` | `55862a04fa6d` | `55862a04fa6d` | idéntico | |
-| `backend/app/main.py` | `4cb82cde3086` | `4cb82cde3086` | adaptado | Arranque del transcriptor: sin fuentes, consultas, automáticas ni casos (F3) |
+| `backend/app/main.py` | `4cb82cde3086` | `4cb82cde3086` | adaptado | Arranque del transcriptor: sin fuentes, consultas, automáticas ni casos (F3); F7: dice «ADR-0007 del localizador» |
 | `backend/pyproject.toml` | `acfafecefc0f` | `acfafecefc0f` | adaptado | Nombre y descripción del transcriptor; mypy sobre `app` y `tests` |
 | `backend/tests/__init__.py` | `01115a388431` | `01115a388431` | idéntico | |
 | `backend/tests/conftest.py` | `f54ef4b17ffe` | `f54ef4b17ffe` | adaptado | Base y Redis de prueba del transcriptor |
@@ -129,8 +129,8 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/tests/integration/test_cases_repository.py` | `7af365297b35` | `7af365297b35` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se prueban en `tests/integration/test_audios_repository.py` (F3) |
 | `backend/tests/integration/test_credits_repository.py` | `a7613250f5b4` | `a7613250f5b4` | adaptado | Precio del minuto de audio |
 | `backend/tests/integration/test_health_integration.py` | `feb55f208a4d` | `feb55f208a4d` | idéntico | |
-| `backend/tests/integration/test_migrations.py` | `1a4144539faa` | `1a4144539faa` | adaptado | Migración 0001 propia |
-| `backend/tests/integration/test_redis_changes.py` | `3cdee8027464` | `3cdee8027464` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
+| `backend/tests/integration/test_migrations.py` | `1a4144539faa` | `1a4144539faa` | adaptado | Migración 0001 propia; F7: pruebas de la 0004 |
+| `backend/tests/integration/test_redis_changes.py` | `3cdee8027464` | `3cdee8027464` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas; F7: dice «ADR-0007 del localizador» |
 | `backend/tests/unit/__init__.py` | `e80175665877` | `e80175665877` | idéntico | |
 | `backend/tests/unit/adapters/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
 | `backend/tests/unit/api/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
@@ -138,7 +138,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/tests/unit/api/test_cases_endpoint.py` | `f32fc7ce725e` | `f32fc7ce725e` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma (dueña, compartir con personas, RLS); no queda nada del trayecto |
 | `backend/tests/unit/api/test_credits_endpoint.py` | `65a5bbe5eeec` | `65a5bbe5eeec` | adaptado | Precio del minuto de audio |
 | `backend/tests/unit/api/test_dev_user.py` | `73ed8612755b` | `73ed8612755b` | adaptado | Secciones del transcriptor |
-| `backend/tests/unit/api/test_events_endpoint.py` | `9ac3729c005d` | `9ac3729c005d` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
+| `backend/tests/unit/api/test_events_endpoint.py` | `9ac3729c005d` | `9ac3729c005d` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas; F7: dice «ADR-0007 del localizador» |
 | `backend/tests/unit/api/test_health_endpoint.py` | `51b828a80111` | `51b828a80111` | idéntico | |
 | `backend/tests/unit/application/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
 | `backend/tests/unit/application/test_access_use_case.py` | `8f9379deb5ce` | `8f9379deb5ce` | idéntico | |
@@ -151,7 +151,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/tests/unit/application/test_credits_use_case.py` | `58ec6432a4c5` | `58ec6432a4c5` | adaptado | Cobro por minuto de audio |
 | `backend/tests/unit/application/test_login_use_case.py` | `ccf0336d02cd` | `ccf0336d02cd` | idéntico | |
 | `backend/tests/unit/core/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
-| `backend/tests/unit/core/test_logging.py` | `40de34087c09` | `40de34087c09` | idéntico | |
+| `backend/tests/unit/core/test_logging.py` | `40de34087c09` | `40de34087c09` | adaptado | F7: prueba de que un error de la base (y su causa) sale sin los datos del renglón |
 | `backend/tests/unit/domain/__init__.py` | `e3b0c44298fc` | `e3b0c44298fc` | idéntico | |
 | `backend/tests/unit/domain/test_access.py` | `f0ce04e036e2` | `f0ce04e036e2` | idéntico | |
 | `backend/tests/unit/domain/test_audit_trail.py` | `a32f147e26c1` | `a32f147e26c1` | idéntico | |
@@ -161,7 +161,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `backend/tests/unit/domain/test_credits.py` | `ac2b18ce7f53` | `ac2b18ce7f53` | adaptado | Precio del minuto de audio |
 | `backend/tests/unit/fake_access.py` | `bf3141cea540` | `bf3141cea540` | idéntico | |
 | `backend/tests/unit/fake_cases.py` | `fe3ecda15025` | `fe3ecda15025` | quitado | Carpetas de números con trayecto del localizador; las carpetas de audios se escriben en F3 |
-| `backend/tests/unit/fake_changes.py` | `6ad742efe77f` | `6ad742efe77f` | idéntico | |
+| `backend/tests/unit/fake_changes.py` | `6ad742efe77f` | `6ad742efe77f` | adaptado | F7: el docstring dice «ADR-0007 del localizador» (el ADR-0007 del transcriptor es otro) |
 | `backend/tests/unit/fake_credits.py` | `df340c037849` | `df340c037849` | adaptado | Precio inicial: minuto de audio |
 | `backend/uv.lock` | `a3127cbb9cca` | `a3127cbb9cca` | adaptado | Regenerado con las dependencias del transcriptor |
 | `frontend/.prettierignore` | `a5b26b92bccd` | `a5b26b92bccd` | idéntico | |
@@ -201,8 +201,8 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/components/Access/TemporaryPasswordNotice.tsx` | `11e474a541fe` | `11e474a541fe` | adaptado | «el transcriptor le pedirá…» |
 | `frontend/src/components/Access/UserForm.tsx` | `be714cb9a016` | `be714cb9a016` | idéntico | |
 | `frontend/src/components/Access/UserKeys.tsx` | `151d462f080c` | `151d462f080c` | adaptado | «consulten el transcriptor» |
-| `frontend/src/components/Access/auditText.test.ts` | `ecaa637a5784` | `ecaa637a5784` | adaptado | Pruebas de los grupos del transcriptor y de las frases de créditos; F3: de audios y de carpetas («el caso» pasa a «la carpeta»); F4: del diccionario (`dictionary.*`) y de «Volver a analizar»; F5: de los reportes (`report.audio_generated`, `report.case_generated`) |
-| `frontend/src/components/Access/auditText.ts` | `c64b9e44a97e` | `c64b9e44a97e` | adaptado | Grupos del transcriptor (audios, diccionario) y frases de créditos; F3: frases de audios (subir, escuchar, renombrar, mover, reintentar, borrar, borrado por antigüedad) y de carpetas; F4: el diccionario va con el prefijo `dictionary` (en lugar de `topic` y `keyword`) y sus frases (temas y palabras: crear, editar, borrar, pasar al equipo), y «Volver a analizar» (`audio.reanalysis_requested`); F5: los reportes de un audio y de una carpeta (`report.audio_generated`, `report.case_generated`), con el formato y cuántos audios |
+| `frontend/src/components/Access/auditText.test.ts` | `ecaa637a5784` | `ecaa637a5784` | adaptado | Pruebas de los grupos del transcriptor y de las frases de créditos; F3: de audios y de carpetas («el caso» pasa a «la carpeta»); F4: del diccionario (`dictionary.*`) y de «Volver a analizar»; F5: de los reportes (`report.audio_generated`, `report.case_generated`); F7: de «Volver a transcribir», con y sin cobro, y de corregir y restaurar un renglón |
+| `frontend/src/components/Access/auditText.ts` | `c64b9e44a97e` | `c64b9e44a97e` | adaptado | Grupos del transcriptor (audios, diccionario) y frases de créditos; F3: frases de audios (subir, escuchar, renombrar, mover, reintentar, borrar, borrado por antigüedad) y de carpetas; F4: el diccionario va con el prefijo `dictionary` (en lugar de `topic` y `keyword`) y sus frases (temas y palabras: crear, editar, borrar, pasar al equipo), y «Volver a analizar» (`audio.reanalysis_requested`); F5: los reportes de un audio y de una carpeta (`report.audio_generated`, `report.case_generated`), con el formato y cuántos audios; F7: «Volver a transcribir» (`audio.retranscribe_requested`), con «(sin cobro)» si no se cobró, corregir y restaurar un renglón (`audio.segment_edited`, `audio.segment_restored`), con el número de renglón y qué se cambió, sin el texto, y unir y separar letras (`audio.speakers_merged`, `audio.speakers_split`), con las letras y cuántos renglones, sin el texto |
 | `frontend/src/components/Access/ownKey.ts` | `48da4e6517d9` | `48da4e6517d9` | idéntico | |
 | `frontend/src/components/Auth/ChangePasswordDialog.tsx` | `f1af8b7aed2f` | `f1af8b7aed2f` | adaptado | «el transcriptor abierto» |
 | `frontend/src/components/Auth/CodeField.tsx` | `4950434b03c3` | `4950434b03c3` | idéntico | |
@@ -273,7 +273,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/services/cases.ts` | `2d70651dac9d` | `2d70651dac9d` | reescrito | F3: carpetas de audios, escrito de nuevo con la misma forma; no queda nada del trayecto |
 | `frontend/src/services/credits.test.ts` | `6295bb95b6a2` | `6295bb95b6a2` | idéntico | |
 | `frontend/src/services/credits.ts` | `65e6bf383593` | `65e6bf383593` | adaptado | Precio del minuto de audio en vez del de cada compañía |
-| `frontend/src/services/events.ts` | `afda1a6ae982` | `afda1a6ae982` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas |
+| `frontend/src/services/events.ts` | `afda1a6ae982` | `afda1a6ae982` | adaptado | Avisos en vivo de audios, carpetas y diccionario (`Change` con etapa) en vez de consultas y automáticas; F7: la etapa «Separando hablantes» (`diarizing`) |
 | `frontend/src/services/http.test.ts` | `5380ca4b6463` | `5380ca4b6463` | idéntico | |
 | `frontend/src/services/http.ts` | `d8830cf21fc3` | `d8830cf21fc3` | adaptado | Evento `transcriptor:sesion-terminada`; F3: `sendFile`, la subida de un archivo con su avance (XMLHttpRequest) |
 | `frontend/src/services/reports.test.ts` | `401d48a4f98f` | `401d48a4f98f` | reescrito | F5: las pruebas de los dos GET (ruta, formato, nombre del archivo, 409 y 404), con la misma forma |
@@ -317,7 +317,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/ui/notify.ts` | `ba8aba3956c0` | `ba8aba3956c0` | quitado | Avisos de consultas en curso |
 | `frontend/src/ui/select.test.ts` | `8244b48e96fb` | `8244b48e96fb` | idéntico | |
 | `frontend/src/ui/select.ts` | `ee8ce2cf5468` | `ee8ce2cf5468` | idéntico | |
-| `frontend/src/ui/texts.ts` | `db56dd6f14d7` | `db56dd6f14d7` | adaptado | Solo el selector de hora, las secciones y los créditos por minuto; cada fase agrega sus frases (F3: Transcribir, Audios y Casos; F4: el análisis, el diccionario y el interés en «Audios», y se quitan los avisos «llega en la F4»; F5: «Generar reporte») |
+| `frontend/src/ui/texts.ts` | `db56dd6f14d7` | `db56dd6f14d7` | adaptado | Solo el selector de hora, las secciones y los créditos por minuto; cada fase agrega sus frases (F3: Transcribir, Audios y Casos; F4: el análisis, el diccionario y el interés en «Audios», y se quitan los avisos «llega en la F4»; F5: «Generar reporte»; F7: la nota del resumen de respaldo, la etapa «Separando hablantes», el nombre del motor, lo que dijo la IA (`INSIGHT_TEXTS`), «Volver a transcribir», el rótulo de la carpeta abierta y la corrección a mano de un renglón); F7, regla de Benji del 11-12/12/2026: ninguna frase dice cómo ni con qué se hizo algo (sin «IA», proveedor, modelo, «motor» ni costos en dinero), lo revisa `ui/texts.guard.test.tsx` |
 | `frontend/src/ui/timePicker.test.ts` | `acc79a680abe` | `acc79a680abe` | idéntico | |
 | `frontend/src/ui/timePicker.ts` | `0ccaf49a1fcd` | `0ccaf49a1fcd` | idéntico | |
 | `frontend/src/ui/waiting.ts` | `7bedc3f14631` | `7bedc3f14631` | quitado | Espera de consultas en curso |
@@ -325,7 +325,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/tsconfig.json` | `e8d6f7b50828` | `e8d6f7b50828` | idéntico | |
 | `frontend/tsconfig.node.json` | `6c362831a268` | `6c362831a268` | idéntico | |
 | `frontend/vite.config.ts` | `f83b3d7a02c8` | `f83b3d7a02c8` | adaptado | Puerto 5175 y API 8002; sin /tiles |
-| `nginx/README.md` | `1f7a33a69a76` | `1f7a33a69a76` | adaptado | Puerto 8082 y sitio `transcriptor.conf` |
+| `nginx/README.md` | `1f7a33a69a76` | `1f7a33a69a76` | adaptado | Puerto 8082 y sitio `transcriptor.conf`; F7: dice «ADR-0007 del localizador» |
 | `nginx/encabezados-seguridad.conf.template` | `dc2f32caa5e4` | `dc2f32caa5e4` | adaptado | F3: `media-src 'self' blob:` para medir la duración del audio antes de subirlo; sin la nota del worker de MapLibre |
 | `nginx/localizador.conf.template` | `17f7e7605204` | `17f7e7605204` | quitado | Renombrado a `nginx/transcriptor.conf.template`, sin /tiles/ ni el worker de MapLibre |
 | `nginx/nginx.conf.template` | `4d7c6e30f37d` | `4d7c6e30f37d` | adaptado | Incluye `transcriptor.conf`; F3: su log va sin lo que sigue al «?» (la búsqueda de «Audios» puede traer parte de un nombre) |
@@ -347,3 +347,11 @@ El localizador no tiene scripts de servidor en su repositorio (su VM se armó a 
 - `scripts/servidor/actualizar.sh`: rama `main`, a mano y con el OK de Benji; respalda la base antes de migrar y no corre si hay audios transcribiéndose.
 - `docs/gateway-oraculo.md`: reescrito con la misma forma (no se copió tal cual porque trae IP internas del monitor); slug `transcriptor`, puerto 8082, subida de audios, SSE y reportes.
 - No se trajeron `monitor-noticias-actualizar.service.template` ni `.timer`: en el transcriptor no hay actualización automática.
+
+## Del monitor de noticias (F7, 14/12/2026)
+
+Fragmentos (no archivos enteros: dependen de piezas del monitor que el transcriptor no tiene, como `Provider`, su jerarquía de errores y sus prompts) de `monitor-noticias@9e78a4f`; commits de copia: `4eabb55` `feat(transcription): cliente de OpenAI y recodificador de audio` (el cliente) y `a271371` `feat(analysis): análisis de la llamada con OpenAI y su aterrizaje` (la API de respuestas y el analista). `make verificar-copia` no los revisa. Las huellas son `sha256` de `git show 9e78a4f:<archivo>`, en sus primeras 12 cifras.
+
+- `backend/app/adapters/providers/http.py` (último cambio `f64e847`, huella `833d851895f1`) → `backend/app/adapters/openai/client.py`: se tomaron `build_wait` (exponencial de 1 a 8 s con espera mínima tras un 429), el semáforo y la traducción por código. Se cambió: `Retry-After` (y `retry-after-ms`); falta de saldo por `error.code` en lugar de `no_credit_statuses`; multipart con campos repetidos; los mensajes y logs sin el cuerpo del error (el 401 de OpenAI repite la llave enmascarada); el cliente `httpx2` compartido en lugar de uno propio.
+- `backend/app/adapters/llm/openai.py` (último cambio `a9fb195`, huella `f25f93d4f001`) → `backend/app/adapters/openai/responses.py` y `backend/app/adapters/analysis/openai.py`: se tomaron `request_body` (ahora con `instructions`, `store: false` y `effort` configurable), `output_text`, `usage_of` (más las fichas de razonamiento) y el ciclo de `_complete` (2 intentos con el error de validación). Se agregó: `refusal_of`, `incomplete_reason` y el reintento con más fichas si la respuesta se cortó.
+- `backend/app/adapters/llm/common.py` (último cambio `6824d6f`, huella `a065095e32fa`) → `backend/app/adapters/openai/responses.py`: `RETRY_NOTE` y `RETRY_ERROR_CHARS`, idénticos.

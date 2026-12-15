@@ -8,6 +8,9 @@
  * buscado es parte de un nombre de audio, y eso no se deja en la barra ni en
  * el historial del navegador.
  *
+ * F7: `clear` los quita todos de una vez («Quitar filtros» cuando no queda
+ * ningún audio con ellos).
+ *
  * No hace: no pide la lista (`hooks/useAudios.ts`).
  */
 import { create } from 'zustand';
@@ -33,14 +36,24 @@ export interface AudioFiltersState {
   setMine: (mine: boolean) => void;
   setQ: (q: string) => void;
   setInterest: (interest: InterestChoice) => void;
+  /** Vuelve a como se abre la pantalla: todos los audios, sin buscar nada. */
+  clear: () => void;
 }
 
-export const useAudioFiltersStore = create<AudioFiltersState>()((set) => ({
+/** Los filtros con que se abre la pantalla. */
+const NO_FILTERS = {
   status: 'all',
   caseId: null,
   mine: false,
   q: '',
   interest: 'all',
+} as const satisfies Partial<AudioFiltersState>;
+
+export const useAudioFiltersStore = create<AudioFiltersState>()((set) => ({
+  ...NO_FILTERS,
+  clear: () => {
+    set(NO_FILTERS);
+  },
   setStatus: (status) => {
     set({ status });
   },

@@ -17,21 +17,57 @@ no puede leer; se pide aparte, como el sistema, y solo el nombre.
 
 Cada cambio deja su registro en ``audit_log`` en la misma transacción.
 
+El análisis de la IA (``analyses.insight``) y las palabras dudosas
+(``transcript_segments.doubts``) van como JSONB (F7, migración 0004); su forma
+vive en ``insight_json.py``.
+
+«Volver a transcribir» (F7) regresa un audio listo a la cola con
+``redo_requested_at`` y ``redo_charge`` (si se cobra). Su texto de antes se
+queda hasta que el nuevo esté listo; si falla, el audio regresa a listo con
+ese texto. Al terminar se borra el análisis viejo, que apuntaba a los
+renglones de antes.
+
+La corrección a mano (F7, parte 2; migración 0005) corre con el contexto de
+quien corrige: la política ``transcript_segments_edit`` deja a la dueña y al
+superusuario. En una sola transacción revisa que el audio siga listo (y lo
+pide para volver a analizar), cambia el renglón solo si su texto sigue
+siendo el que la persona tenía en pantalla, recuenta los hablantes y anota
+en la bitácora; si algo no cuadra no escribe nada. El texto de la máquina se
+copia a ``original_*`` la primera vez y ahí se queda. «Unir letras» y
+«Separar» (ADR-0008) cambian la letra de varios renglones con las mismas
+reglas, en una transacción y solo si los renglones siguen siendo los que se
+revisaron.
+
 No hace: no decide quién puede qué ni toca los archivos (casos de uso y
 ``AudioVault``).
 """
 
 import json
+import logging
 from collections.abc import Iterable, Sequence
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import RowMapping, bindparam, text
+from sqlalchemy import RowMapping, TextClause, bindparam, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from app.adapters.persistence.access_scope import as_system
+from app.adapters.persistence.insight_json import (
+    doubts_from_json,
+    doubts_to_json,
+    insight_from_json,
+    insight_to_json,
+)
 from app.application.audit import AuditEntry
-from app.application.ports.audios import AudioFile, AudioFilter, ExpiredFile
+from app.application.ports.audios import (
+    AudioFile,
+    AudioFilter,
+    ExpiredFile,
+    SegmentChange,
+    SpeakerMerge,
+    SpeakerSplit,
+)
 from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
 from app.domain.audios import (
     ACTIVE_STATUSES,
@@ -42,7 +78,14 @@ from app.domain.audios import (
     AudioStatus,
     NewAudio,
 )
-from app.domain.transcription import Segment, Transcript
+from app.domain.transcription import ManualEdit, Segment, Transcript
+
+logger = logging.getLogger(__name__)
+
+
+class _NotWrittenError(Exception):
+    """Algo no cuadró a media corrección: la transacción se deshace."""
+
 
 ENTITY_AUDIO = "audios"
 # Lo que se busca por nombre: los comodines de LIKE se toman literales.
@@ -54,14 +97,19 @@ _AUDIT = text(
     "CAST(:ip AS inet))"
 )
 
-# El análisis (F4) se une a cada audio: la lista muestra su nivel y sus temas.
+# El análisis (F4) se une a cada audio: la lista muestra su nivel y sus temas,
+# y el título y la categoría de la IA (F7, sin índice: no se filtra por ellos).
 # La política de analyses deja leerlo si se ve su audio.
 _COLUMNS = """
     a.id, a.user_id, a.case_id, a.name, a.mime_type, a.size_bytes, a.duration_seconds,
     a.status, a.cost, a.engine, a.language, a.speakers, a.error, a.attempts,
     a.created_at, a.finished_at, a.purge_at, a.file_deleted_at, a.analysis_requested_at,
     an.level AS interest_level, an.label AS interest_label, an.topics AS interest_topics,
-    coalesce(an.finding_count, 0) AS finding_count
+    coalesce(an.finding_count, 0) AS finding_count,
+    coalesce(an.insight #>> '{subject,title}', '') AS subject,
+    an.insight ->> 'category' AS category,
+    an.insight ->> 'ai_level' AS ai_level,
+    a.redo_requested_at
 """
 _FROM = "audios a LEFT JOIN analyses an ON an.audio_id = a.id"
 
@@ -77,7 +125,15 @@ _INSERT = text(
 
 _ONE = text(f"SELECT {_COLUMNS} FROM {_FROM} WHERE a.id = :id")  # noqa: S608 — texto fijo
 
-_RESERVED = text("SELECT cost FROM audios WHERE user_id = :user_id AND status = ANY(:statuses)")
+# Volver a transcribir sin cobro (un superusuario en un audio ajeno) no aparta
+# créditos de la dueña.
+_RESERVED = text(
+    """
+    SELECT cost FROM audios
+    WHERE user_id = :user_id AND status = ANY(:statuses)
+      AND (redo_requested_at IS NULL OR redo_charge)
+    """
+)
 
 _OWNS_CASE = text(
     "SELECT EXISTS (SELECT 1 FROM cases WHERE id = :case_id AND user_id = :user_id "
@@ -102,7 +158,7 @@ _LIST = text(
 
 _ANALYSIS = text(
     """
-    SELECT level, label, summary, summary_engine, topics, analyzed_at
+    SELECT level, label, summary, summary_engine, topics, analyzed_at, insight
     FROM analyses WHERE audio_id = :id
     """
 )
@@ -134,12 +190,132 @@ _REQUEST_ANALYSIS_ALL = text(
     """
 )
 
+# Lo que se lee de cada renglón (con su corrección, F7).
+_SEGMENT_COLUMNS = """
+    speaker, start_seconds, end_seconds, text, doubts,
+    original_text, original_speaker, edited_by, edited_at, changed_at
+"""
+
 _SEGMENTS = text(
-    """
-    SELECT speaker, start_seconds, end_seconds, text
+    f"""
+    SELECT {_SEGMENT_COLUMNS}
     FROM transcript_segments
     WHERE audio_id = :id
     ORDER BY position
+    """  # noqa: S608 — _SEGMENT_COLUMNS es texto fijo de este módulo
+)
+
+# --- corrección a mano (F7, parte 2) ---------------------------------------------------
+
+# Solo un audio listo y sin «volver a transcribir» pendiente; lo pide para
+# volver a analizar (sin cobro, como la F4). Bloquea el audio: el trabajador
+# revisa esta marca antes de guardar un análisis (save_analysis).
+_EDIT_AUDIO = text(
+    """
+    UPDATE audios SET analysis_requested_at = now()
+    WHERE id = :id AND status = 'done' AND redo_requested_at IS NULL
+    RETURNING id
+    """
+)
+
+# A la derecha del SET las columnas tienen el valor de antes: la primera
+# corrección (edited_at vacío) copia lo de la máquina; las demás no lo tocan.
+# Lo que no se corrige llega en NULL y se queda como está en la base (no
+# como se leyó antes): así no se revierte un cambio que entró en medio. El
+# choque optimista revisa el texto y el hablante que había en pantalla.
+_EDIT_SEGMENT = text(
+    f"""
+    UPDATE transcript_segments
+    SET original_text = CASE WHEN edited_at IS NULL THEN text ELSE original_text END,
+        original_speaker = CASE WHEN edited_at IS NULL THEN speaker ELSE original_speaker END,
+        text = coalesce(CAST(:text AS text), text),
+        speaker = coalesce(CAST(:speaker AS text), speaker),
+        edited_by = :editor, edited_at = now(),
+        doubts = CASE WHEN CAST(:text AS text) IS NULL THEN doubts ELSE '[]'::jsonb END
+    WHERE audio_id = :id AND position = :position
+      AND text = :base_text AND speaker = :base_speaker
+    RETURNING {_SEGMENT_COLUMNS}
+    """  # noqa: S608 — _SEGMENT_COLUMNS es texto fijo de este módulo
+)
+
+# Las dudas eran del texto de la máquina: se quedan solo si el texto no cambió.
+_RESTORE_SEGMENT = text(
+    f"""
+    UPDATE transcript_segments
+    SET text = coalesce(original_text, text), speaker = coalesce(original_speaker, speaker),
+        doubts = CASE WHEN coalesce(original_text, text) = text THEN doubts ELSE '[]'::jsonb END,
+        original_text = NULL, original_speaker = NULL, edited_by = NULL, edited_at = NULL
+    WHERE audio_id = :id AND position = :position AND edited_at IS NOT NULL
+    RETURNING {_SEGMENT_COLUMNS}
+    """  # noqa: S608 — _SEGMENT_COLUMNS es texto fijo de este módulo
+)
+
+# --- «Unir letras» y «Separar» (F7, parte 2; ADR-0008) ---------------------------------
+
+# Cambiar la letra de un renglón como corrección a mano (``reassign`` del
+# dominio): la primera vez se copia lo de la máquina y después no se toca; el
+# texto y las dudas se quedan. Si el renglón queda igual que lo de la máquina
+# (texto y letra originales), deja de contar como corregido: así unir y luego
+# separar lo deja como estaba. A la derecha del SET todo es el valor de antes.
+_BACK_TO_MACHINE = (
+    "(edited_at IS NOT NULL AND text = coalesce(original_text, text) "
+    "AND CAST(:target AS text) = coalesce(original_speaker, speaker))"
+)
+_REASSIGN = f"""
+    original_text = CASE WHEN {_BACK_TO_MACHINE} THEN NULL
+        WHEN edited_at IS NULL THEN text ELSE original_text END,
+    original_speaker = CASE WHEN {_BACK_TO_MACHINE} THEN NULL
+        WHEN edited_at IS NULL THEN speaker ELSE original_speaker END,
+    edited_by = CASE WHEN {_BACK_TO_MACHINE} THEN NULL ELSE CAST(:editor AS bigint) END,
+    edited_at = CASE WHEN {_BACK_TO_MACHINE} THEN NULL ELSE now() END,
+    speaker = :target
+"""
+
+# Unir: los renglones de la letra que se une, solo si siguen siendo de ella y
+# la otra letra sigue teniendo renglones (si alguien la unió con una tercera
+# en medio, no se revive).
+_MERGE_SPEAKERS = text(
+    f"""
+    UPDATE transcript_segments
+    SET {_REASSIGN}
+    WHERE audio_id = :id AND position = ANY(CAST(:positions AS integer[]))
+      AND speaker = :source
+      AND EXISTS (SELECT 1 FROM transcript_segments t
+                  WHERE t.audio_id = :id AND t.speaker = :target)
+    RETURNING position
+    """  # noqa: S608 — _REASSIGN es texto fijo de este módulo
+)
+
+# Lo que quedó de la letra unida: si otra persona le pasó un renglón en medio,
+# la unión no está completa y se deshace.
+_LEFT_BEHIND = text(
+    "SELECT EXISTS (SELECT 1 FROM transcript_segments WHERE audio_id = :id AND speaker = :letter)"
+)
+
+# Separar: los que la máquina le puso a la letra y hoy están en otra.
+_SPLIT_SPEAKER = text(
+    f"""
+    UPDATE transcript_segments
+    SET {_REASSIGN}
+    WHERE audio_id = :id AND position = ANY(CAST(:positions AS integer[]))
+      AND edited_at IS NOT NULL AND original_speaker = :target AND speaker <> :target
+    RETURNING position
+    """  # noqa: S608 — _REASSIGN es texto fijo de este módulo
+)
+
+# Lo que quedó fuera de la letra separada: si otra persona movió otro renglón
+# suyo en medio, la separación no está completa y se deshace.
+_STILL_AWAY = text(
+    "SELECT EXISTS (SELECT 1 FROM transcript_segments WHERE audio_id = :id "
+    "AND edited_at IS NOT NULL AND original_speaker = :letter AND speaker <> :letter)"
+)
+
+# Un hablante nuevo («C») o uno que ya no dice nada cambian la cuenta.
+_COUNT_SPEAKERS = text(
+    """
+    UPDATE audios
+    SET speakers = (SELECT count(DISTINCT speaker) FROM transcript_segments WHERE audio_id = :id)
+    WHERE id = :id
     """
 )
 
@@ -165,6 +341,19 @@ _RETRY = text(
 
 _DELETE = text("DELETE FROM audios WHERE id = :id AND user_id = :user_id RETURNING storage_key")
 
+# Solo desde listo y con su archivo. La seguridad por filas deja a su dueña y
+# al superusuario. Se borra un «volver a analizar» pendiente: el texto nuevo se
+# analiza al terminar.
+_REQUEST_REDO = text(
+    """
+    UPDATE audios
+    SET status = 'queued', redo_requested_at = now(), redo_charge = :charge, error = '',
+        attempts = 0, retry_at = NULL, started_at = NULL, analysis_requested_at = NULL
+    WHERE id = :id AND status = 'done' AND file_deleted_at IS NULL
+    RETURNING id
+    """
+)
+
 _NAMES = text("SELECT id, display_name FROM users WHERE id IN :ids").bindparams(
     bindparam("ids", expanding=True)
 )
@@ -187,30 +376,50 @@ _CLAIM = text(
     )
       AND u.id = a.user_id
     RETURNING a.id, a.user_id, u.role = 'superuser' AS is_superuser, a.mime_type,
-              a.storage_key, a.cost, a.attempts
+              a.storage_key, a.cost, a.attempts,
+              a.redo_requested_at IS NOT NULL AS redo,
+              (a.redo_requested_at IS NULL OR a.redo_charge) AS chargeable
     """
 )
+
+# El texto ya llegó y solo falta separar a los hablantes (F7).
+_ADVANCE = text("UPDATE audios SET status = 'diarizing' WHERE id = :id AND status = 'transcribing'")
 
 _FINISH = text(
     """
     UPDATE audios
     SET status = :status, engine = :engine, language = :language, speakers = :speakers,
-        error = '', finished_at = now()
+        error = '', finished_at = now(), redo_requested_at = NULL, redo_charge = true
     WHERE id = :id
     """
 )
 
 _CLEAR_SEGMENTS = text("DELETE FROM transcript_segments WHERE audio_id = :id")
 
+# Un análisis viejo apunta a renglones que ya no existen (volver a transcribir).
+_CLEAR_ANALYSIS = text("DELETE FROM analyses WHERE audio_id = :id")
+
 _ADD_SEGMENT = text(
     """
-    INSERT INTO transcript_segments (audio_id, position, speaker, start_seconds, end_seconds, text)
-    VALUES (:audio_id, :position, :speaker, :start, :end, :text)
+    INSERT INTO transcript_segments (audio_id, position, speaker, start_seconds, end_seconds,
+                                     text, doubts)
+    VALUES (:audio_id, :position, :speaker, :start, :end, :text, CAST(:doubts AS jsonb))
     """
 )
 
+# Volver a transcribir que falla regresa a listo con su texto de antes (y su
+# hora de terminado); a la derecha del SET, las columnas tienen el valor de antes.
 _FAIL = text(
-    "UPDATE audios SET status = 'failed', error = :error, finished_at = now() WHERE id = :id"
+    """
+    UPDATE audios
+    SET status = CASE WHEN redo_requested_at IS NOT NULL THEN 'done' ELSE 'failed' END,
+        error = :error,
+        finished_at = CASE WHEN redo_requested_at IS NOT NULL THEN finished_at ELSE now() END,
+        redo_requested_at = NULL,
+        redo_charge = true
+    WHERE id = :id
+    RETURNING status
+    """
 )
 
 _POSTPONE = text(
@@ -220,9 +429,11 @@ _POSTPONE = text(
     """
 )
 
-# Lo que se transcribía regresa a la cola; lo que ya estaba transcrito (y
-# cobrado) queda listo y pedido para volver a analizar: no se transcribe ni se
-# cobra dos veces. A la derecha del SET, «status» es el valor de antes.
+# Lo que se transcribía o separaba hablantes regresa a la cola (un «volver a
+# transcribir» sigue pendiente: su marca no se toca); lo que ya estaba
+# transcrito (y cobrado) queda listo y pedido para volver a analizar: no se
+# transcribe ni se cobra dos veces. A la derecha del SET, «status» es el valor
+# de antes.
 _RELEASE = text(
     """
     UPDATE audios
@@ -230,7 +441,7 @@ _RELEASE = text(
         analysis_requested_at = CASE WHEN status = 'analyzing' THEN now()
                                      ELSE analysis_requested_at END,
         started_at = CASE WHEN status = 'analyzing' THEN started_at END
-    WHERE status IN ('transcribing', 'analyzing') AND started_at < :before
+    WHERE status IN ('transcribing', 'diarizing', 'analyzing') AND started_at < :before
     RETURNING id
     """
 )
@@ -255,16 +466,28 @@ _CLAIM_ANALYSIS = text(
 
 _CLEAR_FINDINGS = text("DELETE FROM findings WHERE audio_id = :id")
 
+# Un análisis de un audio listo que se volvió a pedir mientras se hacía ya es
+# viejo (el texto pudo cambiar, F7). FOR UPDATE: una corrección que llegue
+# después de esta revisión espera a que se guarde y lo vuelve a pedir.
+_ANALYSIS_STALE = text(
+    """
+    SELECT status = 'done' AND analysis_requested_at IS NOT NULL
+    FROM audios WHERE id = :id
+    FOR UPDATE
+    """
+)
+
 _SAVE_ANALYSIS = text(
     """
     INSERT INTO analyses (audio_id, level, label, summary, summary_engine, topics,
-                          finding_count, analyzed_at)
+                          finding_count, analyzed_at, insight)
     VALUES (:id, :level, :label, :summary, :summary_engine, CAST(:topics AS jsonb),
-            :finding_count, now())
+            :finding_count, now(), CAST(:insight AS jsonb))
     ON CONFLICT (audio_id) DO UPDATE
     SET level = EXCLUDED.level, label = EXCLUDED.label, summary = EXCLUDED.summary,
         summary_engine = EXCLUDED.summary_engine, topics = EXCLUDED.topics,
-        finding_count = EXCLUDED.finding_count, analyzed_at = EXCLUDED.analyzed_at
+        finding_count = EXCLUDED.finding_count, analyzed_at = EXCLUDED.analyzed_at,
+        insight = EXCLUDED.insight
     """
 )
 
@@ -334,6 +557,10 @@ def _audio(row: RowMapping, names: dict[int, str]) -> Audio:
         topics=_topics(row["interest_topics"]),
         finding_count=row["finding_count"],
         analysis_requested=row["analysis_requested_at"] is not None,
+        subject=row["subject"],
+        category=row["category"],
+        ai_level=row["ai_level"],
+        redo_pending=row["redo_requested_at"] is not None,
     )
 
 
@@ -390,6 +617,9 @@ async def _analysis_of(conn: AsyncConnection, audio_id: int) -> AudioAnalysis | 
         )
         for f in (await conn.execute(_FINDINGS, {"id": audio_id})).mappings()
     )
+    insight = insight_from_json(row["insight"])
+    if insight is None and row["insight"] is not None:
+        logger.warning("Análisis de IA ilegible", extra={"audio_id": audio_id})
     return AudioAnalysis(
         level=row["level"],
         label=InterestLabel(row["label"]),
@@ -398,6 +628,7 @@ async def _analysis_of(conn: AsyncConnection, audio_id: int) -> AudioAnalysis | 
         topics=_topics(row["topics"]),
         findings=findings,
         analyzed_at=row["analyzed_at"],
+        insight=insight,
     )
 
 
@@ -483,15 +714,16 @@ class PostgresAudioStore:
         return [_audio(row, names) for row in rows]
 
     async def get(self, audio_id: int) -> AudioDetail | None:
-        """Un audio con su transcripción, si la persona lo ve."""
+        """Un audio con su transcripción (y quién corrigió cada renglón), si la persona lo ve."""
         async with self._engine.begin() as conn:
             row = (await conn.execute(_ONE, {"id": audio_id})).mappings().one_or_none()
             if row is None:
                 return None
             segments = await _segments_of(conn, audio_id)
             analysis = await _analysis_of(conn, audio_id)
-        names = await display_names(self._engine, [row["user_id"]])
-        return AudioDetail(_audio(row, names), segments, analysis)
+        editors = [s.edit.editor_id for s in segments if s.edit]
+        names = await display_names(self._engine, [row["user_id"], *editors])
+        return AudioDetail(_audio(row, names), _with_names(segments, names), analysis)
 
     async def file_of(self, audio_id: int) -> AudioFile | None:
         """El archivo de un audio, si la persona lo ve."""
@@ -560,6 +792,126 @@ class PostgresAudioStore:
             await _audit(conn, audit, "todos")
         return count
 
+    async def request_redo(self, audio_id: int, charge: bool, audit: AuditEntry) -> Audio | None:
+        """Regresa a la cola un audio listo para volver a transcribirlo (F7).
+
+        Corre con el contexto de quien pide: la política ``audios_update``
+        deja a la dueña y al superusuario. La bitácora va en la misma
+        transacción.
+        """
+        async with self._engine.begin() as conn:
+            changed = await conn.scalar(_REQUEST_REDO, {"id": audio_id, "charge": charge})
+            if changed is None:
+                return None
+            await _audit(conn, audit, audio_id)
+            row = (await conn.execute(_ONE, {"id": audio_id})).mappings().one()
+        return _audio(row, await display_names(self._engine, [row["user_id"]]))
+
+    async def edit_segment(
+        self, audio_id: int, position: int, change: SegmentChange, audit: AuditEntry
+    ) -> Segment | None:
+        """Corrige un renglón y pide volver a analizar, todo o nada (F7)."""
+        params = {
+            "id": audio_id,
+            "position": position,
+            "text": change.text,
+            "speaker": change.speaker,
+            "editor": change.editor_id,
+            "base_text": change.base_text,
+            "base_speaker": change.base_speaker,
+        }
+        try:
+            async with self._engine.begin() as conn:
+                if await conn.scalar(_EDIT_AUDIO, {"id": audio_id}) is None:
+                    raise _NotWrittenError
+                result = await conn.execute(_EDIT_SEGMENT, params)
+                row = result.mappings().one_or_none()
+                if row is None:
+                    raise _NotWrittenError
+                await conn.execute(_COUNT_SPEAKERS, {"id": audio_id})
+                await _audit(conn, audit, audio_id)
+        except _NotWrittenError:
+            return None
+        return _segment(row, await display_names(self._engine, [change.editor_id]))
+
+    async def restore_segment(
+        self, audio_id: int, position: int, audit: AuditEntry
+    ) -> Segment | None:
+        """Regresa un renglón corregido a lo de la máquina, todo o nada (F7)."""
+        try:
+            async with self._engine.begin() as conn:
+                if await conn.scalar(_EDIT_AUDIO, {"id": audio_id}) is None:
+                    raise _NotWrittenError
+                result = await conn.execute(
+                    _RESTORE_SEGMENT, {"id": audio_id, "position": position}
+                )
+                row = result.mappings().one_or_none()
+                if row is None:
+                    raise _NotWrittenError
+                await conn.execute(_COUNT_SPEAKERS, {"id": audio_id})
+                await _audit(conn, audit, audio_id)
+        except _NotWrittenError:
+            return None
+        return _segment(row, {})
+
+    async def merge_speakers(self, audio_id: int, merge: SpeakerMerge, audit: AuditEntry) -> bool:
+        """Pasa todos los renglones de una letra a otra, todo o nada (F7, «Unir letras»)."""
+        params = {
+            "id": audio_id,
+            "positions": list(merge.positions),
+            "source": merge.source,
+            "target": merge.target,
+            "editor": merge.editor_id,
+        }
+        leftover = (_LEFT_BEHIND, merge.source)
+        return await self._move_speakers(_MERGE_SPEAKERS, params, merge.positions, audit, leftover)
+
+    async def split_speaker(self, audio_id: int, split: SpeakerSplit, audit: AuditEntry) -> bool:
+        """Regresa a su letra los renglones que la máquina le puso, todo o nada (F7, «Separar»)."""
+        params = {
+            "id": audio_id,
+            "positions": list(split.positions),
+            "target": split.letter,
+            "editor": split.editor_id,
+        }
+        leftover = (_STILL_AWAY, split.letter)
+        return await self._move_speakers(_SPLIT_SPEAKER, params, split.positions, audit, leftover)
+
+    async def _move_speakers(
+        self,
+        statement: TextClause,
+        params: dict[str, Any],
+        positions: Sequence[int],
+        audit: AuditEntry,
+        leftover: tuple[TextClause, str],
+    ) -> bool:
+        """Cambia la letra de varios renglones en una transacción, o nada.
+
+        Como la corrección de un renglón: primero bloquea el audio y lo pide
+        para volver a analizar (si ya no está listo, no escribe); luego cambia
+        exactamente ``positions`` (si alguno ya no cuadra, se deshace todo),
+        recuenta los hablantes y anota en la bitácora. El bloqueo del audio
+        también ordena esto contra una corrección de un renglón a la vez.
+        ``leftover`` es la consulta que dice si quedó algo sin mover (un
+        renglón que otra persona puso en medio en la letra que se une, o que
+        sacó de la letra que se separa) y su letra: entonces se deshace todo.
+        """
+        try:
+            async with self._engine.begin() as conn:
+                if await conn.scalar(_EDIT_AUDIO, {"id": params["id"]}) is None:
+                    raise _NotWrittenError
+                moved = (await conn.execute(statement, params)).scalars().all()
+                if sorted(moved) != sorted(positions):
+                    raise _NotWrittenError
+                check, letter = leftover
+                if await conn.scalar(check, {"id": params["id"], "letter": letter}):
+                    raise _NotWrittenError
+                await conn.execute(_COUNT_SPEAKERS, {"id": params["id"]})
+                await _audit(conn, audit, params["id"])
+        except _NotWrittenError:
+            return False
+        return True
+
 
 class PostgresAudioJobs:
     """``AudioJobs``: la cola, como el sistema.
@@ -587,14 +939,32 @@ class PostgresAudioJobs:
             storage_key=row["storage_key"],
             cost=row["cost"],
             attempts=row["attempts"],
+            redo=bool(row["redo"]),
+            chargeable=bool(row["chargeable"]),
         )
+
+    async def advance(self, audio_id: int, status: AudioStatus) -> None:
+        """Anota «separando hablantes» (solo desde transcribiendo)."""
+        if status is not AudioStatus.DIARIZING:
+            # Hoy es la única etapa intermedia; otra necesitaría su propia consulta.
+            msg = f"Etapa intermedia desconocida: {status}"
+            raise ValueError(msg)
+        with as_system():
+            async with self._engine.begin() as conn:
+                await conn.execute(_ADVANCE, {"id": audio_id})
 
     async def finish(
         self, audio_id: int, transcript: Transcript, status: AudioStatus = AudioStatus.DONE
     ) -> None:
-        """Guarda la transcripción (reemplaza la de antes) y la etapa siguiente."""
+        """Guarda la transcripción (reemplaza la de antes) y la etapa siguiente.
+
+        Borra el análisis de antes y sus hallazgos, que apuntaban a los
+        renglones viejos, y la marca de «volver a transcribir».
+        """
         with as_system():
             async with self._engine.begin() as conn:
+                await conn.execute(_CLEAR_FINDINGS, {"id": audio_id})
+                await conn.execute(_CLEAR_ANALYSIS, {"id": audio_id})
                 await conn.execute(_CLEAR_SEGMENTS, {"id": audio_id})
                 if transcript.segments:
                     await conn.execute(_ADD_SEGMENT, _segment_rows(audio_id, transcript.segments))
@@ -609,16 +979,23 @@ class PostgresAudioJobs:
                     },
                 )
 
-    async def fail(self, audio_id: int, message: str) -> None:
-        """Marca el audio como fallido."""
+    async def fail(self, audio_id: int, message: str) -> AudioStatus:
+        """Marca el audio como fallido (o listo, si era volver a transcribir)."""
         with as_system():
             async with self._engine.begin() as conn:
-                await conn.execute(_FAIL, {"id": audio_id, "error": message})
+                status = await conn.scalar(_FAIL, {"id": audio_id, "error": message})
+        return AudioStatus(status) if status else AudioStatus.FAILED
 
-    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> None:
-        """Guarda el análisis (reemplaza el de antes) y deja el audio listo."""
+    async def save_analysis(self, audio_id: int, analysis: AudioAnalysis) -> bool:
+        """Guarda el análisis (reemplaza el de antes) y deja el audio listo.
+
+        Si mientras se hacía alguien lo volvió a pedir, no guarda nada: el
+        pendiente lo rehace con el texto de ahora.
+        """
         with as_system():
             async with self._engine.begin() as conn:
+                if await conn.scalar(_ANALYSIS_STALE, {"id": audio_id}):
+                    return False
                 await conn.execute(_CLEAR_FINDINGS, {"id": audio_id})
                 await conn.execute(
                     _SAVE_ANALYSIS,
@@ -630,11 +1007,13 @@ class PostgresAudioJobs:
                         "summary_engine": analysis.summary_engine,
                         "topics": _topics_json(analysis.topics),
                         "finding_count": len(analysis.findings),
+                        "insight": insight_to_json(analysis.insight),
                     },
                 )
                 if analysis.findings:
                     await conn.execute(_ADD_FINDING, _finding_rows(audio_id, analysis.findings))
                 await conn.execute(_ANALYZED, {"id": audio_id})
+        return True
 
     async def skip_analysis(self, audio_id: int) -> None:
         """Deja el audio listo sin análisis."""
@@ -687,11 +1066,44 @@ class PostgresAudioJobs:
                 await _audit(conn, audit, audio_id)
 
 
-async def _segments_of(conn: AsyncConnection, audio_id: int) -> tuple[Segment, ...]:
-    return tuple(
-        Segment(s["speaker"], s["start_seconds"], s["end_seconds"], s["text"])
-        for s in (await conn.execute(_SEGMENTS, {"id": audio_id})).mappings()
+def _segment(row: RowMapping, names: dict[int, str]) -> Segment:
+    edit = None
+    if row["edited_at"] is not None:
+        editor_id = int(row["edited_by"])
+        # El CHECK pide al menos un original; el que falte no cambió.
+        original_text = row["original_text"]
+        original_speaker = row["original_speaker"]
+        edit = ManualEdit(
+            editor_id=editor_id,
+            editor_name=names.get(editor_id, ""),
+            edited_at=row["edited_at"],
+            original_text=row["text"] if original_text is None else original_text,
+            original_speaker=row["speaker"] if original_speaker is None else original_speaker,
+        )
+    return Segment(
+        row["speaker"],
+        row["start_seconds"],
+        row["end_seconds"],
+        row["text"],
+        doubts_from_json(row["doubts"]),
+        edit,
+        row["changed_at"],
     )
+
+
+def _with_names(segments: tuple[Segment, ...], names: dict[int, str]) -> tuple[Segment, ...]:
+    """Los renglones con el nombre de quien los corrigió."""
+    return tuple(
+        replace(s, edit=replace(s.edit, editor_name=names.get(s.edit.editor_id, "")))
+        if s.edit
+        else s
+        for s in segments
+    )
+
+
+async def _segments_of(conn: AsyncConnection, audio_id: int) -> tuple[Segment, ...]:
+    rows = (await conn.execute(_SEGMENTS, {"id": audio_id})).mappings()
+    return tuple(_segment(row, {}) for row in rows)
 
 
 def _finding_rows(audio_id: int, findings: Sequence[FindingView]) -> list[dict[str, object]]:
@@ -722,6 +1134,7 @@ def _segment_rows(audio_id: int, segments: Sequence[Segment]) -> list[dict[str, 
             "start": segment.start,
             "end": max(segment.end, segment.start),
             "text": segment.text,
+            "doubts": doubts_to_json(segment.doubts),
         }
         for position, segment in enumerate(segments)
     ]

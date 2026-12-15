@@ -3,6 +3,8 @@
 Un audio con dos renglones, tres hallazgos de dos temas y su resumen; uno
 que falló (sin texto) y una carpeta con notas. Los textos llevan ñ,
 acentos y comillas para revisar que el PDF y el HTML los escriban bien.
+Desde la F7, ``with_insight()`` le agrega lo que diría la IA (tema, papeles,
+temas, una posible clave, un lugar) y una palabra dudosa del motor.
 """
 
 from dataclasses import replace
@@ -12,8 +14,20 @@ from app.application.ports.reports import ReportData
 from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
 from app.domain.audios import Audio, AudioDetail, AudioStatus
 from app.domain.cases import Case, CaseStatus
+from app.domain.insight import (
+    INSIGHT_VERSION,
+    AiInsight,
+    AiTopic,
+    Confidence,
+    ConversationSubject,
+    CrimeCategory,
+    Evidence,
+    Mention,
+    SpeakerProfile,
+    SpeakerRole,
+)
 from app.domain.reports import ReportKind
-from app.domain.transcription import Segment
+from app.domain.transcription import Doubt, Segment
 
 WHEN = datetime(2026, 12, 9, 20, 30, tzinfo=UTC)
 FIRST = "¿Ya llegó el pollo? Mañana pagas la cuota."
@@ -155,3 +169,50 @@ def without_analysis() -> AudioDetail:
     """Un audio listo al que todavía no le toca el análisis."""
     found = detail(analysis=False)
     return replace(found, audio=replace(found.audio, interest_level=None, interest_label=None))
+
+
+INSIGHT = AiInsight(
+    version=INSIGHT_VERSION,
+    subject=ConversationSubject(
+        "Cobro de cuota por una entrega", "Uno pregunta por «el pollo» y exige la cuota."
+    ),
+    category=CrimeCategory.EXTORTION_KIDNAPPING,
+    ai_level=InterestLabel.HIGH,
+    ai_level_reason="Habla de cobrar una cuota.",
+    speakers=(
+        SpeakerProfile("A", SpeakerRole.CALLER, "Cobra la cuota.", "Chuy", Confidence.LOW, None),
+    ),
+    topics=(
+        AiTopic(
+            CrimeCategory.EXTORTION_KIDNAPPING,
+            "la cuota",
+            "Pago por dejar trabajar",
+            Confidence.HIGH,
+            Evidence(0, 0.0, "Mañana pagas la cuota."),
+        ),
+    ),
+    code_suggestions=(
+        AiTopic(
+            CrimeCategory.DRUG_TRAFFICKING,
+            "el pollo",
+            "Droga",
+            Confidence.MEDIUM,
+            Evidence(0, 0.0, "¿Ya llegó el pollo?"),
+        ),
+    ),
+    places=(Mention("la casa de seguridad", 1, 4.0),),
+    times=(),
+    discarded=2,
+)
+
+
+def with_insight() -> AudioDetail:
+    """El audio de ``detail()`` con lo que dijo la IA y una palabra dudosa («Sí»)."""
+    found = detail()
+    assert found.analysis is not None
+    second = replace(SEGMENTS[1], doubts=(Doubt(0, 2, 0.31),))
+    return replace(
+        found,
+        segments=(SEGMENTS[0], second),
+        analysis=replace(found.analysis, insight=INSIGHT, summary_engine="openai/gpt-6-luna"),
+    )

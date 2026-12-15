@@ -1,4 +1,4 @@
-"""Repartir los avisos de cambio a cada pantalla conectada (ADR-0007).
+"""Repartir los avisos de cambio a cada pantalla conectada (ADR-0007 del localizador).
 
 Cada proceso de la API escucha **una sola vez** el flujo de avisos
 (``ChangeFeedPort.listen``) y lo reparte a las pantallas conectadas a

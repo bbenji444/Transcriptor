@@ -1,7 +1,8 @@
 /**
  * Una carpeta abierta (`#/casos/<id>`), con la forma de las carpetas del
- * localizador (casos.css): las migas para regresar, el nombre con su estado,
- * cuántos audios tiene y de quién es; las acciones (editar, compartir,
+ * localizador (casos.css): las migas para regresar arriba; debajo, en su
+ * propio renglón como en «Audios» (F7, D16), el rótulo y el nombre grande;
+ * luego su estado, cuántos audios tiene y de quién es; las acciones (editar, compartir,
  * borrar y «Subir audios aquí»); las notas en un renglón que se abre al
  * tocarlo; y la tabla de sus audios.
  *
@@ -87,11 +88,12 @@ export function CaseFolder({ id }: { id: number }) {
 
   return (
     <div className="tr-page seccion-tactil">
-      <div className="caso-arriba">
+      <div className="caso-arriba tr-carpeta-arriba">
         <Breadcrumb name={data.name} />
         <div className="caso-encabezado">
           <div className="caso-encabezado-texto">
-            <h2 className="hud-title caso-titulo">{data.name}</h2>
+            <p className="hud-kicker">{CASE_TEXTS.kicker}</p>
+            <h2 className="hud-title tr-carpeta-titulo">{data.name}</h2>
             <div className="caso-encabezado-meta">
               <span className="caso-estado" data-status={data.status}>
                 {CASE_TEXTS.status[data.status]}

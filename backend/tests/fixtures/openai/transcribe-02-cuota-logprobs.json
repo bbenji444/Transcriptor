@@ -1,0 +1,1286 @@
+{
+ "text": "Buenas tardes. Hablo con la dueña de la tienda de abarrotes. Sí, ¿quién habla? Eso no importa. Le hablamos de parte de la empresa. Usted no ha pagado la cuota de este mes. Ya les dije que las ventas están muy bajas, no tengo de dónde sacar. Mire, señora, son cinco mil pesos por semana por el derecho de piso. Si no paga, le quemamos el local. Por favor, no me hagan nada, tengo hijos. Por eso mismo. El viernes pasa un muchacho en moto a recoger el dinero. Y nada de policías, que sabemos dónde vive.",
+ "logprobs": [
+  {
+   "token": "Buenas",
+   "logprob": -0.000110626220703125,
+   "bytes": [
+    66,
+    117,
+    101,
+    110,
+    97,
+    115
+   ]
+  },
+  {
+   "token": " tardes",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    116,
+    97,
+    114,
+    100,
+    101,
+    115
+   ]
+  },
+  {
+   "token": ".",
+   "logprob": 0.0,
+   "bytes": [
+    46
+   ]
+  },
+  {
+   "token": " Hab",
+   "logprob": -0.001708984375,
+   "bytes": [
+    32,
+    72,
+    97,
+    98
+   ]
+  },
+  {
+   "token": "lo",
+   "logprob": -7.2479248046875e-05,
+   "bytes": [
+    108,
+    111
+   ]
+  },
+  {
+   "token": " con",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    99,
+    111,
+    110
+   ]
+  },
+  {
+   "token": " la",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    108,
+    97
+   ]
+  },
+  {
+   "token": " due",
+   "logprob": -4.57763671875e-05,
+   "bytes": [
+    32,
+    100,
+    117,
+    101
+   ]
+  },
+  {
+   "token": "ña",
+   "logprob": 0.0,
+   "bytes": [
+    195,
+    177,
+    97
+   ]
+  },
+  {
+   "token": " de",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    100,
+    101
+   ]
+  },
+  {
+   "token": " la",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    108,
+    97
+   ]
+  },
+  {
+   "token": " tienda",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    116,
+    105,
+    101,
+    110,
+    100,
+    97
+   ]
+  },
+  {
+   "token": " de",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    100,
+    101
+   ]
+  },
+  {
+   "token": " ab",
+   "logprob": -0.019550323486328125,
+   "bytes": [
+    32,
+    97,
+    98
+   ]
+  },
+  {
+   "token": "arro",
+   "logprob": -0.0220947265625,
+   "bytes": [
+    97,
+    114,
+    114,
+    111
+   ]
+  },
+  {
+   "token": "tes",
+   "logprob": 0.0,
+   "bytes": [
+    116,
+    101,
+    115
+   ]
+  },
+  {
+   "token": ".",
+   "logprob": 0.0,
+   "bytes": [
+    46
+   ]
+  },
+  {
+   "token": " Sí",
+   "logprob": -7.62939453125e-06,
+   "bytes": [
+    32,
+    83,
+    195,
+    173
+   ]
+  },
+  {
+   "token": ",",
+   "logprob": -0.46308135986328125,
+   "bytes": [
+    44
+   ]
+  },
+  {
+   "token": " ¿",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    194,
+    191
+   ]
+  },
+  {
+   "token": "qu",
+   "logprob": -2.288818359375e-05,
+   "bytes": [
+    113,
+    117
+   ]
+  },
+  {
+   "token": "ién",
+   "logprob": 0.0,
+   "bytes": [
+    105,
+    195,
+    169,
+    110
+   ]
+  },
+  {
+   "token": " habla",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    104,
+    97,
+    98,
+    108,
+    97
+   ]
+  },
+  {
+   "token": "?",
+   "logprob": 0.0,
+   "bytes": [
+    63
+   ]
+  },
+  {
+   "token": " Eso",
+   "logprob": -7.62939453125e-06,
+   "bytes": [
+    32,
+    69,
+    115,
+    111
+   ]
+  },
+  {
+   "token": " no",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    110,
+    111
+   ]
+  },
+  {
+   "token": " importa",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    105,
+    109,
+    112,
+    111,
+    114,
+    116,
+    97
+   ]
+  },
+  {
+   "token": ".",
+   "logprob": -1.9073486328125e-05,
+   "bytes": [
+    46
+   ]
+  },
+  {
+   "token": " Le",
+   "logprob": -3.814697265625e-06,
+   "bytes": [
+    32,
+    76,
+    101
+   ]
+  },
+  {
+   "token": " hablamos",
+   "logprob": -3.814697265625e-05,
+   "bytes": [
+    32,
+    104,
+    97,
+    98,
+    108,
+    97,
+    109,
+    111,
+    115
+   ]
+  },
+  {
+   "token": " de",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    100,
+    101
+   ]
+  },
+  {
+   "token": " parte",
+   "logprob": -7.62939453125e-06,
+   "bytes": [
+    32,
+    112,
+    97,
+    114,
+    116,
+    101
+   ]
+  },
+  {
+   "token": " de",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    100,
+    101
+   ]
+  },
+  {
+   "token": " la",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    108,
+    97
+   ]
+  },
+  {
+   "token": " empresa",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    101,
+    109,
+    112,
+    114,
+    101,
+    115,
+    97
+   ]
+  },
+  {
+   "token": ".",
+   "logprob": 0.0,
+   "bytes": [
+    46
+   ]
+  },
+  {
+   "token": " Usted",
+   "logprob": -0.00017547607421875,
+   "bytes": [
+    32,
+    85,
+    115,
+    116,
+    101,
+    100
+   ]
+  },
+  {
+   "token": " no",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    110,
+    111
+   ]
+  },
+  {
+   "token": " ha",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    104,
+    97
+   ]
+  },
+  {
+   "token": " pag",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    112,
+    97,
+    103
+   ]
+  },
+  {
+   "token": "ado",
+   "logprob": 0.0,
+   "bytes": [
+    97,
+    100,
+    111
+   ]
+  },
+  {
+   "token": " la",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    108,
+    97
+   ]
+  },
+  {
+   "token": " cuota",
+   "logprob": -4.57763671875e-05,
+   "bytes": [
+    32,
+    99,
+    117,
+    111,
+    116,
+    97
+   ]
+  },
+  {
+   "token": " de",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    100,
+    101
+   ]
+  },
+  {
+   "token": " este",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    101,
+    115,
+    116,
+    101
+   ]
+  },
+  {
+   "token": " mes",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    109,
+    101,
+    115
+   ]
+  },
+  {
+   "token": ".",
+   "logprob": 0.0,
+   "bytes": [
+    46
+   ]
+  },
+  {
+   "token": " Ya",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    89,
+    97
+   ]
+  },
+  {
+   "token": " les",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    108,
+    101,
+    115
+   ]
+  },
+  {
+   "token": " dije",
+   "logprob": -7.62939453125e-06,
+   "bytes": [
+    32,
+    100,
+    105,
+    106,
+    101
+   ]
+  },
+  {
+   "token": " que",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    113,
+    117,
+    101
+   ]
+  },
+  {
+   "token": " las",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    108,
+    97,
+    115
+   ]
+  },
+  {
+   "token": " ventas",
+   "logprob": -1.1444091796875e-05,
+   "bytes": [
+    32,
+    118,
+    101,
+    110,
+    116,
+    97,
+    115
+   ]
+  },
+  {
+   "token": " están",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    101,
+    115,
+    116,
+    195,
+    161,
+    110
+   ]
+  },
+  {
+   "token": " muy",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    109,
+    117,
+    121
+   ]
+  },
+  {
+   "token": " bajas",
+   "logprob": -4.1961669921875e-05,
+   "bytes": [
+    32,
+    98,
+    97,
+    106,
+    97,
+    115
+   ]
+  },
+  {
+   "token": ",",
+   "logprob": -0.034465789794921875,
+   "bytes": [
+    44
+   ]
+  },
+  {
+   "token": " no",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    110,
+    111
+   ]
+  },
+  {
+   "token": " tengo",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    116,
+    101,
+    110,
+    103,
+    111
+   ]
+  },
+  {
+   "token": " de",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    100,
+    101
+   ]
+  },
+  {
+   "token": " dónde",
+   "logprob": -0.000347137451171875,
+   "bytes": [
+    32,
+    100,
+    195,
+    179,
+    110,
+    100,
+    101
+   ]
+  },
+  {
+   "token": " sacar",
+   "logprob": -7.62939453125e-06,
+   "bytes": [
+    32,
+    115,
+    97,
+    99,
+    97,
+    114
+   ]
+  },
+  {
+   "token": ".",
+   "logprob": 0.0,
+   "bytes": [
+    46
+   ]
+  },
+  {
+   "token": " Mire",
+   "logprob": -1.1444091796875e-05,
+   "bytes": [
+    32,
+    77,
+    105,
+    114,
+    101
+   ]
+  },
+  {
+   "token": ",",
+   "logprob": 0.0,
+   "bytes": [
+    44
+   ]
+  },
+  {
+   "token": " señora",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    115,
+    101,
+    195,
+    177,
+    111,
+    114,
+    97
+   ]
+  },
+  {
+   "token": ",",
+   "logprob": 0.0,
+   "bytes": [
+    44
+   ]
+  },
+  {
+   "token": " son",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    115,
+    111,
+    110
+   ]
+  },
+  {
+   "token": " cinco",
+   "logprob": -0.000499725341796875,
+   "bytes": [
+    32,
+    99,
+    105,
+    110,
+    99,
+    111
+   ]
+  },
+  {
+   "token": " mil",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    109,
+    105,
+    108
+   ]
+  },
+  {
+   "token": " pesos",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    112,
+    101,
+    115,
+    111,
+    115
+   ]
+  },
+  {
+   "token": " por",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    112,
+    111,
+    114
+   ]
+  },
+  {
+   "token": " semana",
+   "logprob": -7.62939453125e-06,
+   "bytes": [
+    32,
+    115,
+    101,
+    109,
+    97,
+    110,
+    97
+   ]
+  },
+  {
+   "token": " por",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    112,
+    111,
+    114
+   ]
+  },
+  {
+   "token": " el",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    101,
+    108
+   ]
+  },
+  {
+   "token": " derecho",
+   "logprob": -1.52587890625e-05,
+   "bytes": [
+    32,
+    100,
+    101,
+    114,
+    101,
+    99,
+    104,
+    111
+   ]
+  },
+  {
+   "token": " de",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    100,
+    101
+   ]
+  },
+  {
+   "token": " piso",
+   "logprob": -3.814697265625e-06,
+   "bytes": [
+    32,
+    112,
+    105,
+    115,
+    111
+   ]
+  },
+  {
+   "token": ".",
+   "logprob": 0.0,
+   "bytes": [
+    46
+   ]
+  },
+  {
+   "token": " Si",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    83,
+    105
+   ]
+  },
+  {
+   "token": " no",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    110,
+    111
+   ]
+  },
+  {
+   "token": " paga",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    112,
+    97,
+    103,
+    97
+   ]
+  },
+  {
+   "token": ",",
+   "logprob": 0.0,
+   "bytes": [
+    44
+   ]
+  },
+  {
+   "token": " le",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    108,
+    101
+   ]
+  },
+  {
+   "token": " quem",
+   "logprob": -0.000179290771484375,
+   "bytes": [
+    32,
+    113,
+    117,
+    101,
+    109
+   ]
+  },
+  {
+   "token": "amos",
+   "logprob": 0.0,
+   "bytes": [
+    97,
+    109,
+    111,
+    115
+   ]
+  },
+  {
+   "token": " el",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    101,
+    108
+   ]
+  },
+  {
+   "token": " local",
+   "logprob": -3.814697265625e-06,
+   "bytes": [
+    32,
+    108,
+    111,
+    99,
+    97,
+    108
+   ]
+  },
+  {
+   "token": ".",
+   "logprob": 0.0,
+   "bytes": [
+    46
+   ]
+  },
+  {
+   "token": " Por",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    80,
+    111,
+    114
+   ]
+  },
+  {
+   "token": " favor",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    102,
+    97,
+    118,
+    111,
+    114
+   ]
+  },
+  {
+   "token": ",",
+   "logprob": 0.0,
+   "bytes": [
+    44
+   ]
+  },
+  {
+   "token": " no",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    110,
+    111
+   ]
+  },
+  {
+   "token": " me",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    109,
+    101
+   ]
+  },
+  {
+   "token": " hagan",
+   "logprob": -3.814697265625e-05,
+   "bytes": [
+    32,
+    104,
+    97,
+    103,
+    97,
+    110
+   ]
+  },
+  {
+   "token": " nada",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    110,
+    97,
+    100,
+    97
+   ]
+  },
+  {
+   "token": ",",
+   "logprob": -0.10174560546875,
+   "bytes": [
+    44
+   ]
+  },
+  {
+   "token": " tengo",
+   "logprob": -7.62939453125e-06,
+   "bytes": [
+    32,
+    116,
+    101,
+    110,
+    103,
+    111
+   ]
+  },
+  {
+   "token": " hijos",
+   "logprob": -7.62939453125e-06,
+   "bytes": [
+    32,
+    104,
+    105,
+    106,
+    111,
+    115
+   ]
+  },
+  {
+   "token": ".",
+   "logprob": 0.0,
+   "bytes": [
+    46
+   ]
+  },
+  {
+   "token": " Por",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    80,
+    111,
+    114
+   ]
+  },
+  {
+   "token": " eso",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    101,
+    115,
+    111
+   ]
+  },
+  {
+   "token": " mismo",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    109,
+    105,
+    115,
+    109,
+    111
+   ]
+  },
+  {
+   "token": ".",
+   "logprob": -0.0010528564453125,
+   "bytes": [
+    46
+   ]
+  },
+  {
+   "token": " El",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    69,
+    108
+   ]
+  },
+  {
+   "token": " viernes",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    118,
+    105,
+    101,
+    114,
+    110,
+    101,
+    115
+   ]
+  },
+  {
+   "token": " pasa",
+   "logprob": -2.288818359375e-05,
+   "bytes": [
+    32,
+    112,
+    97,
+    115,
+    97
+   ]
+  },
+  {
+   "token": " un",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    117,
+    110
+   ]
+  },
+  {
+   "token": " much",
+   "logprob": -3.814697265625e-06,
+   "bytes": [
+    32,
+    109,
+    117,
+    99,
+    104
+   ]
+  },
+  {
+   "token": "acho",
+   "logprob": 0.0,
+   "bytes": [
+    97,
+    99,
+    104,
+    111
+   ]
+  },
+  {
+   "token": " en",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    101,
+    110
+   ]
+  },
+  {
+   "token": " moto",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    109,
+    111,
+    116,
+    111
+   ]
+  },
+  {
+   "token": " a",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    97
+   ]
+  },
+  {
+   "token": " recoger",
+   "logprob": -3.814697265625e-06,
+   "bytes": [
+    32,
+    114,
+    101,
+    99,
+    111,
+    103,
+    101,
+    114
+   ]
+  },
+  {
+   "token": " el",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    101,
+    108
+   ]
+  },
+  {
+   "token": " dinero",
+   "logprob": -1.1444091796875e-05,
+   "bytes": [
+    32,
+    100,
+    105,
+    110,
+    101,
+    114,
+    111
+   ]
+  },
+  {
+   "token": ".",
+   "logprob": -0.000278472900390625,
+   "bytes": [
+    46
+   ]
+  },
+  {
+   "token": " Y",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    89
+   ]
+  },
+  {
+   "token": " nada",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    110,
+    97,
+    100,
+    97
+   ]
+  },
+  {
+   "token": " de",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    100,
+    101
+   ]
+  },
+  {
+   "token": " policías",
+   "logprob": -0.005580902099609375,
+   "bytes": [
+    32,
+    112,
+    111,
+    108,
+    105,
+    99,
+    195,
+    173,
+    97,
+    115
+   ]
+  },
+  {
+   "token": ",",
+   "logprob": 0.0,
+   "bytes": [
+    44
+   ]
+  },
+  {
+   "token": " que",
+   "logprob": 0.0,
+   "bytes": [
+    32,
+    113,
+    117,
+    101
+   ]
+  },
+  {
+   "token": " sabemos",
+   "logprob": -3.814697265625e-06,
+   "bytes": [
+    32,
+    115,
+    97,
+    98,
+    101,
+    109,
+    111,
+    115
+   ]
+  },
+  {
+   "token": " dónde",
+   "logprob": -1.1444091796875e-05,
+   "bytes": [
+    32,
+    100,
+    195,
+    179,
+    110,
+    100,
+    101
+   ]
+  },
+  {
+   "token": " vive",
+   "logprob": -3.814697265625e-06,
+   "bytes": [
+    32,
+    118,
+    105,
+    118,
+    101
+   ]
+  },
+  {
+   "token": ".",
+   "logprob": 0.0,
+   "bytes": [
+    46
+   ]
+  }
+ ],
+ "languages": [
+  {
+   "code": "es"
+  }
+ ],
+ "usage": {
+  "type": "duration",
+  "seconds": 39
+ }
+}
