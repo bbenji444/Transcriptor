@@ -64,7 +64,7 @@ El servidor dice en `/auth/me` qué secciones tiene cada rol; la pantalla solo d
 | `users`, `access_keys`, `audit_log`, `auth_settings` | Copiadas del localizador | F0 |
 | `user_credits`, `credit_requests`, `credit_prices` | Créditos por persona y precio del minuto de audio | F0 |
 | `audios` | Dueño, nombre, tipo, tamaño, duración, huella, estado, motor, error, carpeta, fecha de borrado del archivo | F3 |
-| `transcript_segments` | Hablante, inicio, fin y texto de cada segmento | F3 |
+| `transcript_segments` | Hablante, inicio, fin y texto de cada segmento; si se corrigió a mano, lo que escribió la máquina (`original_text`, `original_speaker`), quién y cuándo (`edited_by`, `edited_at`) y cuándo cambió por última vez (`changed_at`), cuidados por el disparador `transcript_segments_evidence` (ADR-0008) | F3, F7 |
 | `cases`, `case_shares` | Carpetas de audios y con quién se comparten | F3 |
 | `topics`, `keywords` | Diccionario: tema con color; palabra, frase o clave con su significado; compartida o personal | F4 |
 | `findings`, `analyses` | Hallazgos por segundo; nivel de interés por tema, resumen y motor | F4 |
@@ -94,6 +94,7 @@ La F2 los compara con audios sintéticos y el resultado queda en ADR-0002.
 | `/cases/*` | Carpetas de audios | F3 |
 | `/dictionary/*` | Temas, palabras y claves | F4 |
 | `/audios/{id}/report`, `/cases/{id}/report` | Reporte PDF o HTML de un audio o de una carpeta (ADR-0006) | F5 |
+| `PATCH /audios/{id}/segments/{position}`, `POST /audios/{id}/segments/{position}/restore` | Corregir a mano el texto o el hablante de un renglón (con `baseText` y `baseSpeaker`: 409 `segment_changed` si alguien más lo cambió) y regresarlo a lo de la máquina (ADR-0008) | F7 |
 
 ## 9. Frontend
 
@@ -141,6 +142,7 @@ Cada fase cierra con el tag `v0.<N>.0`.
 | 0004 | Audios cifrados, borrados a los 90 días |
 | 0005 | Créditos por minuto de audio |
 | 0006 | Reportes de audios y carpetas: se arman al pedirlos, PDF y HTML sin internet |
+| 0008 | Corrección manual de la transcripción: el original de la máquina se conserva, choque optimista y análisis rehecho |
 
 ## 15. Riesgos y preguntas abiertas
 
@@ -152,3 +154,4 @@ Cada fase cierra con el tag `v0.<N>.0`.
 
 - 09/12/2026: primera versión, a partir del plan aprobado.
 - 09/12/2026 (cierre de la F2): el puerto `Summarizer` pasa a la F4, donde hay diccionario y detección con qué medirlo (ADR-0002). La transcripción arranca con Whisper local; la nube se mide cuando haya llaves.
+- 14/12/2026 (F7, parte 2): corrección manual de la transcripción (ADR-0008): columnas y disparador de `transcript_segments`, y las rutas para corregir y restaurar un renglón.
