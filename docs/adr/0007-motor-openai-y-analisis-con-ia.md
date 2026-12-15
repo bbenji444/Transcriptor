@@ -16,6 +16,8 @@ Lo que se midió:
 | Híbrido: texto de gpt-transcribe + hablantes y tiempos del diarize | 2.3 % | 96.6 % | el mismo (van en paralelo) | ~1.62 USD |
 | gpt-transcribe solo | — | sin hablantes | ~2 s por 37 s | ~0.27 USD |
 
+Precios por minuto de audio: gpt-transcribe, 0.0045 USD; gpt-4o-transcribe-diarize, ~0.022 USD (calculado con el `usage` de sus respuestas); el híbrido suma los dos, ~0.027 USD.
+
 Solo gpt-transcribe acepta claves (`keywords[]`): un apodo salió bien únicamente cuando iba como clave. El análisis con `gpt-6-luna` y `reasoning.effort: "low"` costó ~0.0007 USD por llamada de 37 s, tardó ~8 s y encontró 8 temas (5 con `effort: none`).
 
 ## Decisión

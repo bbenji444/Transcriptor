@@ -166,4 +166,10 @@ Cada fase cierra con el tag `v0.<N>.0`.
 
 - 09/12/2026: primera versión, a partir del plan aprobado.
 - 09/12/2026 (cierre de la F2): el puerto `Summarizer` pasa a la F4, donde hay diccionario y detección con qué medirlo (ADR-0002). La transcripción arranca con Whisper local; la nube se mide cuando haya llaves.
-- 14/12/2026 (F7): OpenAI como motor con hablantes y el análisis con IA (ADR-0007): columnas nuevas, rutas, pantalla, riesgos y la fase en §13.
+- 14/12/2026 (F7): OpenAI como motor con hablantes y el análisis con IA (ADR-0007): columnas nuevas, rutas, pantalla, riesgos y la fase en §13. Lo que cambió respecto al plan:
+  - el motor con hablantes ya no espera a AssemblyAI (§7): Benji pidió OpenAI y se midió con 26 llamadas reales de audios sintéticos; AssemblyAI y ElevenLabs quedan como plan B, sin medir;
+  - de fábrica es el modo híbrido (texto de gpt-transcribe con los hablantes del diarize) y no el diarize solo que se pidió primero, porque en teléfono baja el WER de 7.9 % a 2.3 % por un 20 % más; el diarize solo queda como opción;
+  - el análisis ya no es solo resumen y temas: el puerto nuevo `CallAnalyst` da tema, categoría, papeles, temas con cita y claves sugeridas, aterrizados en el texto; el `Summarizer` y sus motores no cambian;
+  - se agrega «Volver a transcribir» y la etapa `diarizing`;
+  - el costo estimado sube de ~9 a ~97 USD/mes con 60 h (§15);
+  - «ADR-0007» a secas pasa a ser el de esta fase; el de los avisos en vivo se cita como «ADR-0007 del localizador».
