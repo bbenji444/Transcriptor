@@ -828,6 +828,29 @@ async def test_dudas_con_espacios_de_mas_y_una_letra_partida_en_dos_fichas(
     assert "Palabras sin seguridad" not in caplog.text
 
 
+async def test_ficha_de_espacio_y_primer_byte_de_una_letra_pasa_su_duda_a_la_palabra() -> None:
+    # Inventada: una ficha trae el espacio y el primer byte de la «Ó»
+    # (bytes [0x20, 0xC3]) y la siguiente, el segundo. El espacio sale solo
+    # de la primera, pero su seguridad es también la del principio de la
+    # palabra: antes se quedaba en el espacio y «Óscar» salía limpia.
+    tokens = [
+        {"token": "Ya", "logprob": -0.01, "bytes": list(b"Ya")},
+        {"token": " " + REPLACEMENT, "logprob": -3.0, "bytes": [0x20, 0xC3]},
+        {"token": REPLACEMENT, "logprob": -0.01, "bytes": [0x93]},
+        {"token": "scar", "logprob": -0.01, "bytes": list(b"scar")},
+        {"token": " llegó.", "logprob": -0.01, "bytes": list(" llegó.".encode())},
+    ]
+    server = FakeOpenAI(text=[ok({"text": "Ya Óscar llegó.", "logprobs": tokens})])
+
+    transcript = await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
+
+    [segment] = transcript.segments
+    assert segment.text == "Ya Óscar llegó."
+    assert [(segment.text[d.start : d.end], round(d.probability, 2)) for d in segment.doubts] == [
+        ("Óscar", 0.05)
+    ]
+
+
 async def test_respuesta_grabada_con_bytes_deja_todas_las_palabras_con_seguridad(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

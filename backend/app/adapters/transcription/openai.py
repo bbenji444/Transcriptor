@@ -293,7 +293,9 @@ def _tokens(data: dict[str, Any]) -> tuple[tuple[str, float], ...] | None:
     documenta ese campo porque una letra de varios bytes («ó», «¿») puede
     venir partida en dos fichas, y entonces la ficha sola no es texto. Los
     bytes que no completan una letra esperan a la ficha siguiente y la letra
-    toma la menor seguridad de las dos. Sin ``bytes`` se usa ``token``.
+    toma la menor seguridad de las dos, también cuando la primera ficha
+    trae algo más antes («espacio + primer byte»: el espacio sale solo y su
+    seguridad pasa igual a la letra). Sin ``bytes`` se usa ``token``.
     """
     items = data.get("logprobs")
     if not isinstance(items, list):
@@ -312,9 +314,11 @@ def _tokens(data: dict[str, Any]) -> tuple[tuple[str, float], ...] | None:
             lowest = logprob if pending is None else min(pending, logprob)
             if piece:
                 tokens.append((piece, lowest))
-                pending = None
-            else:
-                pending = lowest
+            # Si el decodificador se quedó con bytes de una letra a medias, la
+            # seguridad de esta ficha también es la de esa letra: pasa a la
+            # siguiente aunque esta ya haya dado texto (un espacio solo no
+            # le da su seguridad a ninguna palabra).
+            pending = lowest if decoder.getstate()[0] else None
     except (AttributeError, KeyError, TypeError, ValueError):
         return None
     return tuple(tokens)
