@@ -13,7 +13,9 @@
 - la voz que la IA cree que es la misma que otra letra lo dice en los dos,
   como en la pantalla («posiblemente la misma voz que A», 14/12/2026);
 - F7, parte 2: el renglón corregido a mano lleva su marca (con quién y
-  cuándo) y el encabezado del audio dice cuántos se corrigieron.
+  cuándo) y el encabezado del audio dice cuántos se corrigieron; con
+  «misma voz», las dos marcas conviven, y un renglón que cambió después
+  del análisis le quita la cita al hablante pero no su «misma voz».
 """
 
 import io
@@ -48,7 +50,7 @@ from app.adapters.reports.view import audio_view, case_topics, gauge_svg
 from app.application.use_cases.analysis import FALLBACK_SUFFIX
 from app.domain.analysis import InterestLabel
 from app.domain.audios import AudioDetail
-from app.domain.insight import Confidence, CrimeCategory, SpeakerProfile, SpeakerRole
+from app.domain.insight import Confidence, CrimeCategory, Evidence, SpeakerProfile, SpeakerRole
 from app.domain.transcription import ManualEdit
 from tests.unit.report_data import (
     INSIGHT,
@@ -526,3 +528,58 @@ def test_los_reportes_dicen_que_el_analisis_es_de_antes(renderer: ReportRenderer
 
 def test_las_palabras_de_lo_que_cambio() -> None:
     assert stale_note(3).startswith("3 renglones cambiaron después del último análisis; ")
+
+
+def _same_voice_corrected(*, after_analysis: bool) -> AudioDetail:
+    """B es «posiblemente la misma voz que A» (con su cita) y su renglón se corrigió a mano.
+
+    Con ``after_analysis``, la corrección es posterior al análisis: la cita de
+    B es del texto de antes.
+    """
+    found = _same_voice()
+    assert found.analysis is not None and found.analysis.insight is not None
+    insight = found.analysis.insight
+    caller, echo = insight.speakers
+    echo = replace(echo, evidence=Evidence(1, 4.0, "lo tenemos en la casa"))
+    analysis = replace(found.analysis, insight=replace(insight, speakers=(caller, echo)))
+    first, second = found.segments
+    when = WHEN + timedelta(minutes=5) if after_analysis else WHEN
+    edit = ManualEdit(4, "Luis Gómez", when, second.text, second.speaker)
+    corrected = replace(
+        second,
+        text="Sí, la tenemos en la casa de seguridad.",
+        edit=edit,
+        changed_at=when if after_analysis else None,
+    )
+    return replace(found, segments=(first, corrected), analysis=analysis)
+
+
+def test_misma_voz_y_corregido_a_mano_conviven_en_pdf_y_html(renderer: ReportRenderer) -> None:
+    report = audio_report(_same_voice_corrected(after_analysis=False))
+    pdf = _body(renderer.pdf_markup(report))
+    page = _body(renderer.html(report))
+
+    assert '<span class="muted">posiblemente la misma voz que A</span>' in pdf
+    assert pdf.count('<span class="corregido">corregido a mano</span>') == 1
+    assert '<p class="nota-corregidos">1 renglón corregido a mano;' in pdf
+    legend = page.split('<ul class="tr-voces" aria-label="Hablantes">', 1)[1].split("</ul>", 1)[0]
+    assert legend.count('<span class="tr-voz-misma">posiblemente la misma voz que A</span>') == 1
+    assert page.count('class="tr-corregido"') == 1
+    assert '<p class="tr-corregidos">1 renglón corregido a mano;' in page
+
+
+def test_un_renglon_que_cambio_quita_la_cita_del_hablante_pero_no_su_misma_voz(
+    renderer: ReportRenderer,
+) -> None:
+    # same_as no es una cita: dice qué letra, no qué se dijo en ese renglón.
+    found = _same_voice_corrected(after_analysis=True)
+    view = audio_view(found)
+
+    assert view.stale_note.startswith("1 renglón cambió después del último análisis;")
+    assert [(s.letter, s.same_as) for s in view.speakers] == [
+        ("A", ""),
+        ("B", "posiblemente la misma voz que A"),
+    ]
+    report = audio_report(found)
+    assert "posiblemente la misma voz que A" in _body(renderer.pdf_markup(report))
+    assert "posiblemente la misma voz que A" in _body(renderer.html(report))
