@@ -9,7 +9,9 @@
 - lo que escribió una persona (nombres, notas) entra escapado;
 - F7: con la IA, el tema, los hablantes con su papel, los temas para la
   fiscalía, las posibles claves y las palabras dudosas; sin la IA, ninguno
-  de sus bloques.
+  de sus bloques;
+- la voz que la IA cree que es la misma que otra letra lo dice en los dos,
+  como en la pantalla («posiblemente la misma voz que A», 14/12/2026).
 """
 
 import io
@@ -29,6 +31,7 @@ from app.adapters.reports.labels import (
     language_name,
     mexico_datetime,
     percent_text,
+    same_voice_text,
     size_text,
     speaker_color,
     speaker_title,
@@ -38,8 +41,10 @@ from app.adapters.reports.render import ReportRenderer, csp_hash, inline_safe
 from app.adapters.reports.view import audio_view, case_topics, gauge_svg
 from app.application.use_cases.analysis import FALLBACK_SUFFIX
 from app.domain.analysis import InterestLabel
+from app.domain.audios import AudioDetail
 from app.domain.insight import Confidence, CrimeCategory, SpeakerProfile, SpeakerRole
 from tests.unit.report_data import (
+    INSIGHT,
     WHEN,
     audio_report,
     case_report,
@@ -307,6 +312,50 @@ def test_la_vista_con_la_ia() -> None:
     assert view.insight_engine == "OpenAI (gpt-6-luna)"
 
 
+def _same_voice() -> AudioDetail:
+    """El audio con IA, y B sin papel ni apodo pero que la IA cree que es A."""
+    found = with_insight()
+    assert found.analysis is not None
+    echo = SpeakerProfile("B", SpeakerRole.UNKNOWN, "", None, Confidence.HIGH, None, same_as="A")
+    insight = replace(INSIGHT, speakers=(*INSIGHT.speakers, echo))
+    return replace(found, analysis=replace(found.analysis, insight=insight))
+
+
+def test_la_vista_dice_si_una_voz_es_la_misma_que_otra() -> None:
+    view = audio_view(_same_voice())
+
+    assert [(s.letter, s.same_as) for s in view.speakers] == [
+        ("A", ""),
+        ("B", "posiblemente la misma voz que A"),
+    ]
+    # Sin la IA (o en un análisis de antes) no dice nada.
+    assert [s.same_as for s in audio_view(with_insight()).speakers] == ["", ""]
+
+
+def test_pdf_y_html_dicen_si_una_voz_es_la_misma_que_otra(renderer: ReportRenderer) -> None:
+    report = audio_report(_same_voice())
+    pdf = _body(renderer.pdf_markup(report))
+    page = _body(renderer.html(report))
+
+    # PDF: una nota mate junto a lo que hace, en la tabla de hablantes.
+    assert '<span class="muted">posiblemente la misma voz que A</span>' in pdf
+    # HTML: en la banda del tema (B entra aunque no tenga papel ni apodo) y
+    # en la leyenda del texto, con la clase de la pantalla.
+    voices = page.split('<ul class="tr-tema-voces">', 1)[1].split("</ul>", 1)[0]
+    assert "Hablante B" in voices
+    assert '<span class="tr-voz-misma">posiblemente la misma voz que A</span>' in voices
+    legend = page.split('<ul class="tr-voces" aria-label="Hablantes">', 1)[1].split("</ul>", 1)[0]
+    assert legend.count('<span class="tr-voz-misma">posiblemente la misma voz que A</span>') == 1
+    # La hoja del HTML trae su estilo, como transcriptor.css.
+    css = renderer.html(report).split("</style>", 1)[0]
+    assert re.search(r"\.tr-voz \{[^}]*flex-wrap: wrap;", css)
+    assert re.search(r"\.tr-voz-misma \{[^}]*color: var\(--hud-muted\);", css)
+    # Sin nadie así, ni la nota ni B en la banda.
+    plain = _body(renderer.html(audio_report(with_insight())))
+    assert "misma voz" not in plain
+    assert "misma voz" not in _body(renderer.pdf_markup(audio_report(with_insight())))
+
+
 def test_las_palabras_de_la_ia() -> None:
     assert engine_name("openai/gpt-transcribe+gpt-4o-transcribe-diarize") == (
         "OpenAI (gpt-transcribe + gpt-4o-transcribe-diarize)"
@@ -325,3 +374,5 @@ def test_las_palabras_de_la_ia() -> None:
     assert (percent_text(0.125), percent_text(1.7), percent_text(-1)) == ("13 %", "100 %", "0 %")
     assert discarded_text(1) == "Se descartó 1 dato de la IA que no estaba en el texto."
     assert discarded_text(3) == "Se descartaron 3 datos de la IA que no estaban en el texto."
+    # Como INSIGHT_TEXTS.sameAs de la pantalla.
+    assert same_voice_text("A") == "posiblemente la misma voz que A"

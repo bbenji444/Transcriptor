@@ -34,6 +34,7 @@ from app.adapters.reports.labels import (
     language_name,
     mexico_datetime,
     percent_text,
+    same_voice_text,
     size_text,
     speaker_color,
     speaker_title,
@@ -194,6 +195,8 @@ class SpeakerView:
         share: Qué parte del tiempo habla («58 %»).
         ratio: Esa parte de 0 a 1 (el largo de su barra en el HTML).
         color: Su color (``#rrggbb``).
+        same_as: «posiblemente la misma voz que A» si la IA cree que el motor
+            partió una voz en dos letras; vacío si no.
     """
 
     letter: str
@@ -205,6 +208,7 @@ class SpeakerView:
     share: str
     ratio: float
     color: str
+    same_as: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -392,6 +396,7 @@ class _Speakers:
             share=percent_text(share),
             ratio=min(max(share, 0.0), 1.0),
             color=speaker_color(letter),
+            same_as=same_voice_text(profile.same_as) if profile and profile.same_as else "",
         )
 
 

@@ -150,7 +150,7 @@
         <td>{{ speaker.role or "—" }}</td>
         <td>{% if speaker.alias %}«{{ speaker.alias }}»{% if speaker.alias_doubtful %} <span class="muted">(dudoso)</span>{% endif %}{% else %}—{% endif %}</td>
         <td class="num">{{ speaker.share }}</td>
-        <td>{{ speaker.description or "—" }}</td>
+        <td>{{ speaker.description or ("" if speaker.same_as else "—") }}{% if speaker.same_as %}{% if speaker.description %} {% endif %}<span class="muted">{{ speaker.same_as }}</span>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>
