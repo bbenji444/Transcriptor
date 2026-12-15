@@ -54,3 +54,27 @@ Solo gpt-transcribe acepta claves (`keywords[]`): un apodo salió bien únicamen
 - **Privacidad:** a OpenAI (EE. UU.) salen el audio (con nombre neutro `audio-<id>.<ext>`), las claves del diccionario (pueden incluir apodos de las claves personales) y el texto para el análisis. Se manda `store: false`; según su política general, OpenAI guarda 30 días para revisar abusos (VERIFICAR si la cuenta tiene retención cero). La llave, el texto, las citas y los apodos nunca van a los logs; los errores de la base salen sin sus datos. Antes del primer audio real se le muestra a Benji qué sale y a dónde.
 - **Latencia:** de 0.55 a 0.9 veces la duración; con un solo trabajador, la cola crece con audios largos.
 - **VERIFICAR abiertos:** el tope real de `keywords[]` (probado con 13); `logprobs` en gpt-transcribe (funciona, no está documentado); OGG con Opus adentro; `retry-after-ms`; que OpenAI no hace cumplir los 25 MB (por eso el tope de 24 MiB del backend); hasta dónde gpt-transcribe no corta un audio largo (ventanas de 600 s); el costo contra la factura; la retención cero; y cuánto aguanta el prompt órdenes dichas dentro del audio (`make evaluar-ia`).
+
+## Cambios del 14/12/2026
+
+Con las llamadas reales de la base de desarrollo (medidas sin sacar su texto del equipo) salieron dos fallas.
+
+### Ecos del reloj en las horas
+
+- **Qué pasó:** la IA copiaba a «times» el minuto entre paréntesis con que empieza cada renglón (1 de 9 corridas). El aterrizaje lo descartaba bien, pero el aviso «se descartaron N datos» crecía sin que la IA hubiera inventado nada.
+- **Decisión:**
+  1. La regla 10 del prompt dice que ese minuto es la marca de la grabación y nunca va en «times» (12 de 12 corridas sin eco y con las horas dichas conservadas).
+  2. El reloj del renglón vive en el dominio (`line_clock` en `domain/transcription.py`), para que el prompt y el aterrizaje usen la misma forma.
+  3. Una mención que no aterriza, tiene forma de reloj y es la de su renglón o la de un vecino (`QUOTE_NEIGHBORS`) cuenta en `clock_echoes`, no en `discarded`. Una con forma de reloj que no es la del renglón sigue descartada. Vale para lugares y horas.
+  4. `clock_echoes` no se guarda (sin migración): va al log «Análisis con IA revisado», con los descartados por lista (solo conteos, nunca el texto), y a una columna de `make evaluar-ia`.
+
+### Voces dudosas
+
+- **Qué pasó:** una llamada de 60 s entre dos personas salió con 4 letras: B eran 2 palabras de A en medio de una pregunta, y D era el final de C. La IA describía a 4 personas.
+- **Decisión: marcarlas, no juntarlas.**
+  1. `doubtful_speakers` (`domain/speakers.py`): con 3 letras o más, es dudosa la que no está entre las 2 con más tiempo y tiene hasta 2 renglones o menos del 5 % del tiempo. Medido: marca B y D en la llamada de 60 s, A en otra de 6 min y nada en 6 llamadas de 2 voces.
+  2. El prompt le avisa a la IA qué letras hablan muy poco, y cada hablante del esquema estricto gana `same_as` (otra letra o `null`). El aterrizaje solo acepta otra letra que existe; si no, lo quita y lo cuenta como descartado. Va dentro de `analyses.insight` (el CHECK de la 0004 solo mira las llaves de arriba: sin migración), y la API lo da como `sameAs` (`null` en los análisis de antes).
+  3. La pantalla, el PDF y el HTML dicen «posiblemente la misma voz que A».
+  4. **Suavizado mínimo** en el motor, antes de unir turnos: un pedazo de una letra dudosa de hasta 1 s y 2 palabras, entre dos frases de la misma letra, toma esa letra, y las letras se vuelven a nombrar sin huecos. Una interjección de una voz principal (un «Sí» de B entre dos de A) no se toca. En las llamadas medidas solo cambia el pedazo de B.
+- **Alternativas consideradas:** juntar sola cada letra dudosa con la que más se le parece (descartado: una tercera voz puede ser real y la transcripción es evidencia); no hacer nada (el analista ve personas de más y la IA las describe).
+- **Consecuencias:** D cambia la transcripción de muy poco (un pedazo así por llamada, cuando lo hay). La regla 4 del prompt ganó una oración para `same_as` que no se ha medido con una llamada real (este arreglo no hizo llamadas a OpenAI): se mide con `make evaluar-ia` cuando Benji lo apruebe.

@@ -24,6 +24,8 @@ Todavía no se despliega ni se ha mandado un audio real a OpenAI: las dos cosas 
 - El resumen de respaldo (sin IA, cuando el motor no respondió) ya no dice «hecho por IA».
 - Desbordes a 375 y 900 px, y tiempos alineados en la transcripción.
 - El foco ya no se pierde al cerrar «Agregar clave» ni «Volver a transcribir».
+- Una hora que la IA copiaba del minuto del renglón ya no se cuenta como «dato descartado» ni se guarda: se cuenta aparte, en el log y en `make evaluar-ia` (ADR-0007, cambios del 14/12/2026).
+- Una llamada de dos personas ya no sale con un hablante de más por un pedazo de una o dos palabras que el motor le dio a otra letra: ese pedazo vuelve a su voz. Si la IA cree que una letra que habla muy poco es la misma voz que otra, la pantalla y los reportes dicen «posiblemente la misma voz que A».
 
 ### Seguridad
 
