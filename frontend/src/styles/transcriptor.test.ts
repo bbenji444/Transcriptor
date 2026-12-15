@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Reglas de `transcriptor.css` que jsdom no dibuja pero que sí se pueden
- * leer (F7): el tamaño de toque en el celular de lo que se agregó en la F7.
+ * leer (F7): el tamaño de toque en el celular de lo que se agregó en la F7
+ * y que los pasos de la cola queden encima del área que abre el renglón.
  * Se lee la hoja del disco (Vitest entrega vacío un `.css?raw`), se carga en
  * el CSSOM de jsdom y se buscan sus reglas; no mide píxeles (eso se ve en el
  * navegador a 375 px).
@@ -42,5 +43,14 @@ describe('transcriptor.css', () => {
   it('en el celular, las menciones miden lo mismo que lo demás que se toca', () => {
     const [entry] = find('.seccion-tactil .tr-mencion', '(max-width: 767px)');
     expect(entry?.rule.style.getPropertyValue('min-height')).toBe('var(--seccion-toque)');
+  });
+
+  it('los pasos de la cola quedan encima del área que abre el renglón', () => {
+    // .tr-q-open::after cubre todo el renglón con z-index 0 (como .tr-q-accion).
+    const [cover] = find('.tr-q-open::after');
+    expect(cover?.rule.style.getPropertyValue('z-index')).toBe('0');
+    const [steps] = find('.tr-steps');
+    expect(steps?.rule.style.getPropertyValue('position')).toBe('relative');
+    expect(Number(steps?.rule.style.getPropertyValue('z-index'))).toBeGreaterThan(0);
   });
 });

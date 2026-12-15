@@ -1663,8 +1663,14 @@ button.tr-dict-topic:focus-visible,
   margin-top: 6px;
 }
 
-/* 3.1 Etapas con nombre: una rayita y su nombre por paso; la que va corre. */
+/* 3.1 Etapas con nombre: una rayita y su nombre por paso; la que va corre.
+   Encima del área que abre el renglón (.tr-q-open::after), como
+   .tr-q-accion: si no, el puntero nunca llega a cada paso y su título
+   («Separando a quién habla»…) no aparece. Esa franja ya no abre el
+   resultado; el nombre y la línea de estado, sí. */
 .tr-steps {
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
