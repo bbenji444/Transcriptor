@@ -157,15 +157,38 @@ export function staleSegments(
 }
 
 /**
+ * Las letras que siguen siendo la voz que describió la IA en el análisis que
+ * se muestra (`_same_voices` del servidor): las que tienen un renglón que no
+ * es viejo, o que es viejo pero sigue con el hablante de la máquina (una
+ * corrección solo del texto, o una restauración). Una letra cuyos renglones
+ * de hoy llegaron todos de otra letra después del análisis es otra persona:
+ * por ejemplo, la que una corrección dejó sin renglones y que «Otra
+ * persona» vuelve a ofrecer (es la primera libre).
+ */
+function sameVoices(
+  segments: readonly Pick<Segment, 'speaker' | 'originalSpeaker'>[],
+  stale: ReadonlySet<number>,
+): ReadonlySet<string> {
+  const voices = new Set<string>();
+  segments.forEach((segment, index) => {
+    const machine = segment.originalSpeaker ?? segment.speaker;
+    if (!stale.has(index) || machine === segment.speaker) voices.add(segment.speaker);
+  });
+  return voices;
+}
+
+/**
  * El análisis sin lo que señala renglones viejos (`staleSegments`): sus
  * hallazgos y, de lo que dijo la IA, los temas y las posibles claves con su
  * cita, los lugares, las horas y la cita de cada hablante. Sus posiciones y
  * sus citas son del texto de antes: la lista «Hallazgos» cortaría el texto
  * nuevo con posiciones viejas y mostraría como dicho algo que no se dijo.
  * La «misma voz» de un hablante (`sameAs`) no es una cita y se queda, salvo
- * que señale a una letra que ya no habla: una corrección puede cambiar
- * quién habla, y entonces también se quita el papel de esa letra (el
- * aterrizaje del análisis rehecho hace lo mismo).
+ * que señale a una letra que ya no es la voz que describió la IA: una
+ * corrección puede cambiar quién habla, y entonces también se quitan el
+ * papel y el apodo de esa letra. Es la que ya no habla (el aterrizaje del
+ * análisis rehecho hace lo mismo) y la que quedó libre y se volvió a usar
+ * para otra persona (`sameVoices`).
  *
  * Es la misma regla que el reporte (`_without_lines` y los hallazgos de
  * `audio_view` en `app/adapters/reports/view.py`), para que la pantalla y
@@ -175,25 +198,26 @@ export function staleSegments(
  *
  * @param analysis El análisis que se muestra, o `null`.
  * @param stale Los renglones viejos (`staleSegments`).
- * @param segments La transcripción de hoy (de ella salen las letras que hablan).
+ * @param segments La transcripción de hoy (de ella salen las letras que
+ *   hablan y si cada una sigue siendo la misma voz).
  * @returns El mismo análisis si no hay renglones viejos; si no, uno nuevo sin lo de ellos.
  */
 export function withoutStaleLines(
   analysis: AudioAnalysis | null,
   stale: ReadonlySet<number>,
-  segments: readonly Pick<Segment, 'speaker'>[],
+  segments: readonly Pick<Segment, 'speaker' | 'originalSpeaker'>[],
 ): AudioAnalysis | null {
   if (!analysis || stale.size === 0) return analysis;
   const fresh = (item: { segment: number }) => !stale.has(item.segment);
-  const speaking = new Set(segments.map((segment) => segment.speaker));
+  const voices = sameVoices(segments, stale);
   const insight = analysis.insight && {
     ...analysis.insight,
     speakers: analysis.insight.speakers
-      .filter((profile) => speaking.has(profile.label))
+      .filter((profile) => voices.has(profile.label))
       .map((profile) => ({
         ...profile,
         evidence: profile.evidence && fresh(profile.evidence) ? profile.evidence : null,
-        sameAs: profile.sameAs !== null && speaking.has(profile.sameAs) ? profile.sameAs : null,
+        sameAs: profile.sameAs !== null && voices.has(profile.sameAs) ? profile.sameAs : null,
       })),
     topics: analysis.insight.topics.filter((topic) => fresh(topic.evidence)),
     codeSuggestions: analysis.insight.codeSuggestions.filter((topic) => fresh(topic.evidence)),

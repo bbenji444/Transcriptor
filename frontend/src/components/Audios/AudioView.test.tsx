@@ -7,7 +7,8 @@
  * correcciones a mano que se perderían; y lo del análisis de un renglón que
  * cambió después de analizarse no se muestra en ningún lado (como en el
  * reporte, ADR-0008 §6), con la misma nota que el reporte, salvo «misma voz»
- * de un hablante, que no es una cita.
+ * de un hablante, que no es una cita (y se quita si la otra letra ya no
+ * habla o es otra persona: la letra libre que se volvió a usar).
  * Los hooks de la API se simulan (sin servidor); el audio es inventado.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -321,6 +322,69 @@ describe('AudioView: un renglón corregido después del análisis', () => {
     expect(screen.queryByText('posiblemente la misma voz que A')).toBeNull();
     // Ni el papel de A en la banda del tema.
     expect(screen.queryByText('A · Quien llama')).toBeNull();
+  });
+
+  it('la letra libre que se volvió a usar no hereda el papel, el apodo ni la «misma voz»', () => {
+    const insight = api.analysis?.insight;
+    if (api.analysis && insight) {
+      const profile = {
+        role: 'unknown' as const,
+        description: '',
+        alias: null,
+        aliasConfidence: 'high' as const,
+        evidence: null,
+        sameAs: null,
+      };
+      api.analysis = {
+        ...api.analysis,
+        insight: {
+          ...insight,
+          speakers: [
+            { ...profile, label: 'A', role: 'caller' as const, sameAs: 'C' },
+            { ...profile, label: 'B', role: 'callee' as const },
+            { ...profile, label: 'C', role: 'participant' as const, alias: 'Chuy', sameAs: 'B' },
+          ],
+        },
+      };
+    }
+    // Pasaron a B el único renglón de C y, sin esperar el análisis, le
+    // dieron a un renglón de A «Otra persona», que otra vez es C.
+    const corrected = {
+      doubts: [],
+      edited: true,
+      editedBy: 'Ana López',
+      editedAt: '2026-12-14T18:06:00Z',
+      changedAt: '2026-12-14T18:06:00Z',
+    };
+    api.segments = [
+      ...api.segments,
+      {
+        ...corrected,
+        speaker: 'B',
+        start: 7,
+        end: 8,
+        text: 'Sí.',
+        originalText: 'Sí.',
+        originalSpeaker: 'C',
+      },
+      {
+        ...corrected,
+        speaker: 'C',
+        start: 9,
+        end: 11,
+        text: 'Pásale el teléfono.',
+        originalText: 'Pásale el teléfono.',
+        originalSpeaker: 'A',
+      },
+    ];
+    renderView();
+    // C sale sin papel en la leyenda; A y B conservan el suyo.
+    expect(screen.getAllByText('Hablante C').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('B · Quien contesta').length).toBeGreaterThan(0);
+    expect(screen.queryByText('C · Participa')).toBeNull();
+    expect(screen.queryByText('«Chuy»')).toBeNull();
+    expect(screen.queryByText('posiblemente la misma voz que B')).toBeNull();
+    expect(screen.queryByText('posiblemente la misma voz que C')).toBeNull();
   });
 
   it('dice por qué, con la nota del reporte', () => {

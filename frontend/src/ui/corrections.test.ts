@@ -14,6 +14,7 @@ import {
   type Finding,
   NOT_EDITED,
   type Segment,
+  type SpeakerProfile,
 } from '../services/audios';
 import {
   allowedSpeakers,
@@ -243,7 +244,7 @@ describe('el análisis sin los renglones que cambiaron', () => {
   };
 
   /** Los que hablan hoy en la transcripción (los dos de la IA). */
-  const SPEAKING = [{ speaker: 'A' }, { speaker: 'B' }];
+  const SPEAKING = [segment('A'), segment('B')];
 
   it('sin renglones viejos, el mismo análisis', () => {
     expect(withoutStaleLines(ANALYSIS, new Set(), SPEAKING)).toBe(ANALYSIS);
@@ -274,10 +275,84 @@ describe('el análisis sin los renglones que cambiaron', () => {
 
   it('sin la «misma voz» hacia una letra que ya no habla, ni el papel de esa letra', () => {
     // Pasaron a B el único renglón de A: lo de la IA es de antes de eso.
-    const shown = withoutStaleLines(ANALYSIS, new Set([1]), [{ speaker: 'B' }, { speaker: 'B' }]);
+    const moved = [segment('B'), segment('B', { originalSpeaker: 'A' })];
+    const shown = withoutStaleLines(ANALYSIS, new Set([1]), moved);
     expect(shown?.insight?.speakers.map((item) => [item.label, item.sameAs])).toEqual([
       ['B', null],
     ]);
+  });
+
+  describe('la letra que quedó libre y se volvió a usar', () => {
+    function profile(label: string, more: Partial<SpeakerProfile> = {}): SpeakerProfile {
+      return {
+        label,
+        role: 'unknown',
+        description: '',
+        alias: null,
+        aliasConfidence: 'high',
+        evidence: null,
+        sameAs: null,
+        ...more,
+      };
+    }
+    // La IA dijo que A es la misma voz que C, y que C «Participa», le dicen
+    // «Chuy» y es la misma voz que B. C solo dijo el renglón 2.
+    const insight = ANALYSIS.insight && {
+      ...ANALYSIS.insight,
+      speakers: [
+        profile('A', { role: 'caller', sameAs: 'C' }),
+        profile('B', { role: 'callee' }),
+        profile('C', {
+          role: 'participant',
+          alias: 'Chuy',
+          evidence: { segment: 2, seconds: 10, quote: 'Sí.' },
+          sameAs: 'B',
+        }),
+      ],
+    };
+    const WITH_GUEST: AudioAnalysis = { ...ANALYSIS, insight };
+
+    function speakers(shown: AudioAnalysis | null) {
+      return shown?.insight?.speakers.map((item) => [
+        item.label,
+        item.role,
+        item.alias,
+        item.sameAs,
+      ]);
+    }
+
+    it('es otra persona: sin el papel, el apodo ni la «misma voz» de la de antes', () => {
+      // Pasaron a B el único renglón de C y, sin esperar el análisis, le
+      // dieron a un renglón de A «Otra persona», que otra vez es C.
+      const today = [
+        segment('A'),
+        segment('B'),
+        segment('B', { originalSpeaker: 'C' }),
+        segment('C', { originalSpeaker: 'A' }),
+      ];
+      expect(speakers(withoutStaleLines(WITH_GUEST, new Set([2, 3]), today))).toEqual([
+        ['A', 'caller', null, null],
+        ['B', 'callee', null, null],
+      ]);
+    });
+
+    it('corregir solo el texto de su renglón no la vuelve otra persona', () => {
+      const today = [segment('A'), segment('B'), segment('C', { originalSpeaker: 'C' })];
+      expect(speakers(withoutStaleLines(WITH_GUEST, new Set([2]), today))).toEqual([
+        ['A', 'caller', null, 'C'],
+        ['B', 'callee', null, null],
+        ['C', 'participant', 'Chuy', 'B'],
+      ]);
+    });
+
+    it('con un renglón que no cambió, sigue siendo la misma persona', () => {
+      // Un renglón de A pasó a C, pero C conserva el suyo de antes.
+      const today = [segment('C', { originalSpeaker: 'A' }), segment('B'), segment('C')];
+      expect(speakers(withoutStaleLines(WITH_GUEST, new Set([0]), today))).toEqual([
+        ['B', 'callee', null, null],
+        ['C', 'participant', 'Chuy', 'B'],
+      ]);
+    });
   });
 
   it('el nivel, los temas del diccionario y el resumen son del audio entero: se quedan', () => {
