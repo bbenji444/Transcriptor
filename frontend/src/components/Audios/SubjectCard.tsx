@@ -9,7 +9,8 @@
  *   audio y el texto a ese momento (`onJump`);
  * - a un lado, la categoría con su color, la valoración propia de la IA
  *   (aparte del nivel del diccionario, con su motivo al pasar el ratón) y
- *   los hablantes de los que se sabe su papel o su apodo;
+ *   los hablantes de los que se sabe su papel o su apodo, o que la IA cree
+ *   que son la misma voz que otra letra;
  * - abajo, quién lo hizo («Análisis por IA: … · revísalo contra el audio»)
  *   y cuántos datos se descartaron por no estar en el texto.
  *
@@ -82,9 +83,10 @@ export function SubjectCard({ insight, engine, onJump }: SubjectCardProps) {
   const levelTitle = [insight.aiLevelReason, INSIGHT_TEXTS.aiLevelHint]
     .filter((part) => part !== '')
     .join(' · ');
-  // Solo los hablantes de los que la IA dijo algo útil (papel o apodo).
+  // Solo los hablantes de los que la IA dijo algo útil (papel, apodo o
+  // que son la misma voz que otra letra).
   const voices = insight.speakers.filter(
-    (profile) => profile.role !== 'unknown' || profile.alias !== null,
+    (profile) => profile.role !== 'unknown' || profile.alias !== null || profile.sameAs !== null,
   );
   const sideIndex = (index: number) => ({ '--i': index }) as CSSProperties;
   return (
@@ -148,6 +150,9 @@ export function SubjectCard({ insight, engine, onJump }: SubjectCardProps) {
                 {/* El `title` no sale con el dedo ni lo lee un lector de pantalla. */}
                 {profile.alias && profile.aliasConfidence === 'low' && (
                   <span className="sr-only">{INSIGHT_TEXTS.aliasDoubtSr}</span>
+                )}
+                {profile.sameAs && (
+                  <span className="tr-voz-misma">{INSIGHT_TEXTS.sameAs(profile.sameAs)}</span>
                 )}
               </li>
             ))}

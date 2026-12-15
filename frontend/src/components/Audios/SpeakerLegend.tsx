@@ -3,6 +3,8 @@
  * hablante con su color, su título («A · Quien llama» si la IA dijo su
  * papel; si no, «Hablante A»), su apodo si lo hay (punteado si la IA no está
  * segura) y una barrita con qué parte del tiempo habla, con su porcentaje.
+ * Si la IA cree que es la misma voz que otra letra (el motor la partió),
+ * lo dice al final: «posiblemente la misma voz que A».
  * Al final, si algún renglón trae palabras dudosas, qué significa el
  * subrayado punteado.
  *
@@ -63,6 +65,9 @@ export function SpeakerLegend({ segments, profiles }: SpeakerLegendProps) {
               <i style={{ '--s': share } as CSSProperties} />
             </span>
             <span className="tr-voz-pct">{`${String(percent)} %`}</span>
+            {profile?.sameAs && (
+              <span className="tr-voz-misma">{INSIGHT_TEXTS.sameAs(profile.sameAs)}</span>
+            )}
           </li>
         );
       })}

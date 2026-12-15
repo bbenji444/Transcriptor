@@ -843,9 +843,12 @@ button.tr-find:focus-visible,
   list-style: none;
 }
 
+/* Con la nota de «misma voz» no cabe en un renglón del celular: se parte
+   (como en transcriptor.css). */
 .tr-voz {
   --hab: var(--hud-muted);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: 0.78rem;
@@ -881,6 +884,14 @@ button.tr-find:focus-visible,
 .tr-voz-nota {
   color: var(--hud-muted);
   font-size: 0.72rem;
+}
+
+/* «posiblemente la misma voz que A» (la IA, 14/12/2026), igual que en la
+   pantalla: una nota mate, sin caja ni brillo. */
+.tr-voz-misma {
+  color: var(--hud-muted);
+  font-size: 0.72rem;
+  font-style: italic;
 }
 
 /* Palabras dudosas del motor. */

@@ -2,6 +2,10 @@
 
 - ``analyses.insight``: el ``AiInsight`` en snake_case con ``version: 1``
   (la forma de la especificación F7, B.5; la base revisa su forma con un CHECK).
+  ``same_as`` va dentro de cada hablante (el CHECK no mira adentro de las
+  listas, así que no hizo falta migración); un análisis de antes no lo trae y
+  se lee como ``None``. ``clock_echoes`` y ``discarded_by_list`` no se
+  guardan: solo van al log.
 - ``transcript_segments.doubts``: ``[{"start", "end", "probability"}]``.
 
 Leer es tolerante: un elemento mal formado se salta, un valor desconocido se
@@ -75,6 +79,7 @@ def insight_to_json(insight: AiInsight | None) -> str | None:
                 "alias": s.alias,
                 "alias_confidence": str(s.alias_confidence),
                 "evidence": _evidence(s.evidence) if s.evidence else None,
+                "same_as": s.same_as,
             }
             for s in insight.speakers
         ],
@@ -130,6 +135,7 @@ def _read_evidence(raw: object) -> Evidence:
 def _read_speaker(raw: Mapping[str, Any]) -> SpeakerProfile:
     alias = raw.get("alias")
     evidence = raw.get("evidence")
+    same_as = raw.get("same_as")
     return SpeakerProfile(
         label=_text(raw, "label"),
         role=_enum(SpeakerRole, raw.get("role"), SpeakerRole.UNKNOWN),
@@ -137,6 +143,7 @@ def _read_speaker(raw: Mapping[str, Any]) -> SpeakerProfile:
         alias=alias if isinstance(alias, str) else None,
         alias_confidence=_enum(Confidence, raw.get("alias_confidence"), Confidence.LOW),
         evidence=None if evidence is None else _read_evidence(evidence),
+        same_as=same_as if isinstance(same_as, str) and same_as else None,
     )
 
 

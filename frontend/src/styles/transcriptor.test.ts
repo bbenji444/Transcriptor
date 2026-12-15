@@ -45,6 +45,18 @@ describe('transcriptor.css', () => {
     expect(entry?.rule.style.getPropertyValue('min-height')).toBe('var(--seccion-toque)');
   });
 
+  it('una voz con su nota de «misma voz» se parte en dos renglones a 375 px', () => {
+    // Título, apodo, barra, porcentaje y la nota no caben en un renglón del
+    // celular: sin esto la leyenda se saldría de la pantalla.
+    const [voice] = find('.tr-voz');
+    expect(voice?.rule.style.getPropertyValue('flex-wrap')).toBe('wrap');
+    const [note] = find('.tr-voz-misma');
+    expect(note?.rule.style.getPropertyValue('color')).toBe('var(--hud-muted)');
+    // Texto mate, sin caja: ni píldora ni brillo.
+    expect(note?.rule.style.getPropertyValue('border-radius')).toBe('');
+    expect(note?.rule.style.getPropertyValue('text-shadow')).toBe('');
+  });
+
   it('los pasos de la cola quedan encima del área que abre el renglón', () => {
     // .tr-q-open::after cubre todo el renglón con z-index 0 (como .tr-q-accion).
     const [cover] = find('.tr-q-open::after');

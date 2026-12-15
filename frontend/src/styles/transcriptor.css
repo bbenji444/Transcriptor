@@ -1899,10 +1899,12 @@ button.tr-dict-topic:focus-visible,
   }
 }
 
-/* Las voces (en la tarjeta del tema y en la leyenda del texto). */
+/* Las voces (en la tarjeta del tema y en la leyenda del texto). Con la
+   nota de «misma voz» no caben en un renglón del celular: se parten. */
 .tr-voz {
   --hab: var(--hud-muted);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   font-size: 0.78rem;
@@ -1914,6 +1916,13 @@ button.tr-dict-topic:focus-visible,
   text-decoration: underline dotted;
   text-underline-offset: 3px;
   cursor: help;
+}
+/* «posiblemente la misma voz que A» (la IA, 14/12/2026): una nota mate,
+   como las demás notas de la leyenda; sin caja ni brillo. */
+.tr-voz-misma {
+  color: var(--hud-muted);
+  font-size: 0.72rem;
+  font-style: italic;
 }
 
 /* 3.3 Hablantes: el color de cada uno a la izquierda de su renglón; si sigue

@@ -129,10 +129,10 @@
       <div class="tr-tema-side">
         <span class="hud-chip t-slate"><span class="color-3d t-{{ view.category_color }}"></span> {{ view.category_name }}</span>
         <span class="hud-chip t-{{ view.ai_level_color }}" title="{{ view.ai_level_reason }} · Es aparte del nivel del diccionario.">{{ view.ai_level_text }}</span>
-        {% if view.speakers | selectattr("role") | list or view.speakers | selectattr("alias") | list %}
+        {% if view.speakers | selectattr("role") | list or view.speakers | selectattr("alias") | list or view.speakers | selectattr("same_as") | list %}
         <ul class="tr-tema-voces">
-          {% for speaker in view.speakers if speaker.role or speaker.alias %}
-          <li class="tr-voz" style="--hab: {{ speaker.color }}"><span class="color-3d" style="--tema: {{ speaker.color }}"></span>{{ speaker.title }}{% if speaker.alias %} <span class="tr-voz-alias{% if speaker.alias_doubtful %} tr-voz-alias--duda{% endif %}"{% if speaker.alias_doubtful %} title="Apodo dudoso: puede ser un error de la transcripción."{% endif %}>«{{ speaker.alias }}»</span>{% endif %}</li>
+          {% for speaker in view.speakers if speaker.role or speaker.alias or speaker.same_as %}
+          <li class="tr-voz" style="--hab: {{ speaker.color }}"><span class="color-3d" style="--tema: {{ speaker.color }}"></span>{{ speaker.title }}{% if speaker.alias %} <span class="tr-voz-alias{% if speaker.alias_doubtful %} tr-voz-alias--duda{% endif %}"{% if speaker.alias_doubtful %} title="Apodo dudoso: puede ser un error de la transcripción."{% endif %}>«{{ speaker.alias }}»</span>{% endif %}{% if speaker.same_as %} <span class="tr-voz-misma">{{ speaker.same_as }}</span>{% endif %}</li>
           {% endfor %}
         </ul>
         {% endif %}
@@ -159,6 +159,7 @@
             {% if speaker.alias %}<span class="tr-voz-alias{% if speaker.alias_doubtful %} tr-voz-alias--duda{% endif %}"{% if speaker.alias_doubtful %} title="Apodo dudoso: puede ser un error de la transcripción."{% endif %}>«{{ speaker.alias }}»</span>{% endif %}
             <span class="tr-voz-barra"><i style="--s: {{ "%.3f" | format(speaker.ratio) }}"></i></span>
             <span class="tr-voz-nota">{{ speaker.share }}</span>
+            {% if speaker.same_as %}<span class="tr-voz-misma">{{ speaker.same_as }}</span>{% endif %}
           </li>
           {% endfor %}
           {% if view.lines | selectattr("doubtful") | list %}

@@ -201,6 +201,18 @@ def speaker_title(letter: str, profile: SpeakerProfile | None) -> str:
     return f"{letter} · {role}" if role else speaker_name(letter)
 
 
+def same_voice_text(letter: str) -> str:
+    """La nota de una voz que la IA cree que es otra letra, como ``INSIGHT_TEXTS.sameAs``.
+
+    Args:
+        letter: La otra letra.
+
+    Returns:
+        «posiblemente la misma voz que A».
+    """
+    return f"posiblemente la misma voz que {letter}"
+
+
 def speaker_color(letter: str) -> str:
     """El color de un hablante, con la regla de ``speakerColor`` de la pantalla.
 

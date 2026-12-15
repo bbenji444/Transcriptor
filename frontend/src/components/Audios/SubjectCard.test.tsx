@@ -23,6 +23,7 @@ const INSIGHT: AiInsight = {
       alias: 'Chuy',
       aliasConfidence: 'low',
       evidence: null,
+      sameAs: null,
     },
     {
       label: 'B',
@@ -31,6 +32,7 @@ const INSIGHT: AiInsight = {
       alias: null,
       aliasConfidence: 'high',
       evidence: null,
+      sameAs: null,
     },
   ],
   topics: [],
@@ -108,6 +110,16 @@ describe('SubjectCard', () => {
     // El title no lo lee un lector de pantalla: lo dice también en texto oculto.
     expect(alias.nextElementSibling?.className).toBe('sr-only');
     expect(alias.nextElementSibling?.textContent).toBe(' (apodo dudoso)');
+  });
+
+  it('una voz sin papel ni apodo se lista si la IA cree que es la misma que otra', () => {
+    const [caller, other] = INSIGHT.speakers;
+    if (!caller || !other) throw new Error('faltan hablantes en INSIGHT');
+    renderCard({ ...INSIGHT, speakers: [caller, { ...other, sameAs: 'A' }] });
+    const voices = screen.getByRole('list', { name: 'Hablantes según la IA' });
+    expect(voices.children).toHaveLength(2);
+    expect(voices.children[1]?.textContent).toContain('Hablante B');
+    expect(screen.getByText('posiblemente la misma voz que A').className).toBe('tr-voz-misma');
   });
 
   it('dice cuántos datos se descartaron, y nada si no hubo', () => {

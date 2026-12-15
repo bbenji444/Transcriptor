@@ -22,6 +22,7 @@ from app.domain.insight import (
     MAX_SUMMARY_CHARS,
     ProposedEvidence,
     ProposedInsight,
+    ProposedMention,
     ProposedSpeaker,
     ProposedTopic,
 )
@@ -173,7 +174,9 @@ def _proposal(alias: str | None = "Chuy") -> ProposedInsight:
             ),
         ),
         places=(),
-        times=(),
+        # «00:04» es la marca del renglón 2 (empieza en 4.5 s), no una hora
+        # dicha: un eco del reloj, que no cuenta como descartado.
+        times=(ProposedMention("00:04", 2),),
     )
 
 
@@ -268,8 +271,18 @@ async def test_log_del_analisis_no_lleva_texto(caplog: pytest.LogCaptureFixture)
     ).analyze(8, ANA, SEGMENTS)
 
     (reviewed,) = [r for r in caplog.records if r.getMessage() == "Análisis con IA revisado"]
-    counts = ("audio_id", "speakers", "topics", "suggestions", "discarded")
-    assert [getattr(reviewed, name) for name in counts] == [7, 1, 1, 1, 3]
+    counts = ("audio_id", "speakers", "topics", "suggestions", "discarded", "clock_echoes")
+    assert [getattr(reviewed, name) for name in counts] == [7, 1, 1, 1, 3, 1]
+    # El desglose de lo descartado: solo conteos por lista.
+    assert reviewed.__dict__["discarded_by_list"] == {
+        "category": 0,
+        "ai_level": 0,
+        "speakers": 1,
+        "topics": 1,
+        "code_suggestions": 1,
+        "places": 0,
+        "times": 0,
+    }
     forbidden = ("pollo", "blanca", "fierro", "Entrega", "drug_trafficking", "kilos", "Chuy")
     for record in caplog.records:
         logged = record.getMessage() + str(record.__dict__)

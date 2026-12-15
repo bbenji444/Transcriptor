@@ -33,6 +33,7 @@ from app.application.ports.summarizer import SummaryInput
 from app.domain.analysis import Finding, InterestLabel, SummarizerUnavailableError
 from app.domain.insight import CrimeCategory, ground_insight
 from app.domain.transcription import Segment
+from tests.unit.domain.test_speakers import SHORT_CALL
 
 pytestmark = pytest.mark.anyio
 
@@ -69,11 +70,17 @@ SOURCE = SummaryInput(
 )
 
 
-def recorded() -> dict[str, Any]:
-    data: dict[str, Any] = json.loads(
-        (FIXTURES / "responses-01-bodega-low.json").read_text("utf-8")
-    )
+def recorded(name: str = "responses-01-bodega-low.json") -> dict[str, Any]:
+    data: dict[str, Any] = json.loads((FIXTURES / name).read_text("utf-8"))
     return data
+
+
+def cuota() -> tuple[Segment, ...]:
+    """Los renglones del diarize grabado de 02-cuota (audio sintético), uno por frase."""
+    data = json.loads((FIXTURES / "diarize-02-cuota.json").read_text("utf-8"))
+    return tuple(
+        Segment(s["speaker"], s["start"], s["end"], s["text"].strip()) for s in data["segments"]
+    )
 
 
 def answer(text: str, **values: Any) -> dict[str, Any]:
@@ -143,6 +150,32 @@ async def test_lee_la_respuesta_grabada_low(caplog: pytest.LogCaptureFixture) ->
     (log,) = [r for r in caplog.records if r.getMessage() == "Análisis de OpenAI"]
     fields = ("input_tokens", "output_tokens", "reasoning_tokens", "attempts")
     assert [getattr(log, name) for name in fields] == [766, 1184, 97, 1]
+
+
+async def test_ecos_del_reloj_no_cuentan_como_descartados() -> None:
+    # Respuesta inventada sobre 02-cuota (ver el README de los fixtures): la IA
+    # copió como «horas» la marca de 5 renglones, como pasó con una llamada
+    # real el 14/12/2026; «El viernes» sí se dijo y «03:15» no es la marca.
+    seen: list[httpx2.Request] = []
+    segments = cuota()
+    source = SummaryInput(segments, (), {})
+
+    reading = await analyst(
+        [httpx2.Response(200, json=recorded("responses-02-cuota-eco-reloj.json"))], seen
+    ).read(source)
+    insight = ground_insight(reading.proposal, segments, ())
+
+    assert "[7] (00:11) A: Usted no ha pagado la cuota de este mes." in user_text(source)
+    assert len(reading.proposal.times) == 7
+    assert [(m.text, m.segment) for m in insight.times] == [("El viernes", 18)]
+    assert insight.clock_echoes == 5
+    assert insight.discarded == 1
+    assert dict(insight.discarded_by_list)["times"] == 1
+    assert [t.term for t in insight.topics] == [
+        "la cuota",
+        "derecho de piso",
+        "le quemamos el local",
+    ]
 
 
 async def test_cuerpo_lleva_store_false_effort_y_esquema_estricto() -> None:
@@ -321,6 +354,50 @@ def test_user_text_numera_desde_1_y_corta_largos() -> None:
     assert user_text(SummaryInput((), (), {})).startswith(
         "Llamada de 0:00 con 0 renglones. Hablantes que separó la máquina: ninguno."
     )
+
+
+def test_user_text_avisa_de_las_voces_que_hablan_muy_poco() -> None:
+    # La llamada sintética de 4 letras de test_speakers: B y D son dudosas.
+    text = user_text(SummaryInput(SHORT_CALL, (), {}))
+
+    assert (
+        "Hablantes que separó la máquina: A, B, C, D. B y D hablan muy poco: pueden ser "
+        "un corte de la máquina o la misma voz que otra letra.\n\n"
+    ) in text
+    one = (*SHORT_CALL[:2], *SHORT_CALL[3:])
+    assert (
+        "Hablantes que separó la máquina: A, C, D. D habla muy poco: puede ser un corte "
+        "de la máquina o la misma voz que otra letra.\n\n"
+    ) in user_text(SummaryInput(one, (), {}))
+    three = (*SHORT_CALL, Segment("E", 58.0, 58.4, "ya"))
+    assert "B, D y E hablan muy poco" in user_text(SummaryInput(three, (), {}))
+    # Con 2 letras no hay aviso.
+    assert "muy poco" not in user_text(SOURCE)
+
+
+def test_cada_hablante_puede_ser_la_misma_voz_que_otra_letra() -> None:
+    speaker = SCHEMA["properties"]["speakers"]["items"]
+
+    # Estricto: va en «required» y puede ser null.
+    assert "same_as" in speaker["required"]
+    assert speaker["properties"]["same_as"]["type"] == ["string", "null"]
+    (rule,) = [line for line in SYSTEM_PROMPT.splitlines() if line.startswith("4. ")]
+    assert "«same_as»" in rule
+    reading = _InsightOut.model_validate_json(output_text(recorded()))
+    assert [s.same_as for s in reading.speakers] == [None, None]
+
+
+def test_regla_10_pide_las_horas_dichas_y_no_el_minuto_del_renglon() -> None:
+    # En 1 de 9 corridas de una llamada real (14/12/2026) la IA puso en «times»
+    # el minuto de cada renglón («00:02», «00:16»…) y perdió las horas dichas.
+    (rule,) = [line for line in SYSTEM_PROMPT.splitlines() if line.startswith("10. ")]
+
+    assert "las fechas u horas que DICEN las personas" in rule
+    assert (
+        "El minuto entre paréntesis al inicio de cada renglón es la marca de la grabación, "
+        "no algo que se dijo: nunca lo pongas en «times»."
+    ) in rule
+    assert rule.endswith("Si no hay, deja las listas vacías.")
 
 
 def test_lo_dicho_queda_dentro_de_la_transcripcion_aunque_parezca_orden() -> None:

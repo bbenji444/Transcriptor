@@ -49,7 +49,7 @@ Al terminar de transcribir, el trabajador busca en el texto las claves del dicci
 
 ## IA de OpenAI (F7)
 
-Con `TRANSCRIBER=openai` el texto sale separado por hablante y con `SUMMARIZER=openai` la IA analiza la llamada: el tema de la conversación, la categoría, el papel y el apodo de cada hablante, los temas para la fiscalía con su cita (que salta al minuto) y las posibles claves nuevas con «Agregar al diccionario». La IA solo lee la transcripción, nunca la reescribe; lo que dice y no está en el texto se descarta, y todo lo suyo lleva la marca «IA» y «revísalo contra el audio». Las palabras de las que el motor duda salen subrayadas con puntos, y «Volver a transcribir» pasa por OpenAI un audio que ya hizo otro motor. Por qué así, lo medido y las alternativas: [ADR-0007](docs/adr/0007-motor-openai-y-analisis-con-ia.md).
+Con `TRANSCRIBER=openai` el texto sale separado por hablante y con `SUMMARIZER=openai` la IA analiza la llamada: el tema de la conversación, la categoría, el papel y el apodo de cada hablante, los temas para la fiscalía con su cita (que salta al minuto) y las posibles claves nuevas con «Agregar al diccionario». La IA solo lee la transcripción, nunca la reescribe; lo que dice y no está en el texto se descarta; si cree que una letra que habla muy poco es la misma voz que otra, lo dice («posiblemente la misma voz que A»), y todo lo suyo lleva la marca «IA» y «revísalo contra el audio». Las palabras de las que el motor duda salen subrayadas con puntos, y «Volver a transcribir» pasa por OpenAI un audio que ya hizo otro motor. Por qué así, lo medido y las alternativas: [ADR-0007](docs/adr/0007-motor-openai-y-analisis-con-ia.md).
 
 ### Usar OpenAI
 

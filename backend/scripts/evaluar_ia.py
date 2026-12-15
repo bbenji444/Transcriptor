@@ -9,6 +9,8 @@ guion:
 - si la **categoría** acierta (el 07 acepta robo de combustible o lavado);
 - el **largo del título** (debe caber en 80 letras);
 - lo **descartado** por el aterrizaje;
+- los **ecos del reloj**: «horas» que eran el minuto del renglón (la marca
+  con que la IA recibe cada renglón), que no cuentan como descartadas;
 - cuántas **citas aterrizan** de cuántas propuso la IA (de hablantes, temas
   y claves sugeridas), antes de descartar;
 - cuántas **claves del guion** salieron como tema de la IA o como hallazgo
@@ -122,6 +124,7 @@ class Row:
     quotes: int = 0
     quotes_landed: int = 0
     discarded: int = 0
+    clock_echoes: int = 0
     keywords_found: int = 0
     known_suggestions: int = 0
 
@@ -285,6 +288,7 @@ async def analyze(
     row.quotes = len(quotes)
     row.quotes_landed = sum(locate_evidence(q, item.segments) is not None for q in quotes)
     row.discarded = insight.discarded
+    row.clock_echoes = insight.clock_echoes
     row.keywords_found = keywords_covered(item.guion, insight, findings, item.segments)
     row.known_suggestions = sum(
         " ".join(normalize_words(s.term)) in known for s in insight.code_suggestions
@@ -350,13 +354,13 @@ def _cell(text: str) -> str:
 def _row(row: Row) -> str:
     name = row.item.name
     if row.error:
-        return f"| {name} | falló: {_cell(row.error)} |||||||||| {row.seconds:.1f} s |"
+        return f"| {name} | falló: {_cell(row.error)} ||||||||||| {row.seconds:.1f} s |"
     expected = "/".join(sorted(EXPECTED_CATEGORIES.get(row.item.guion.id, ())))
     usd = f"{row.spend.usd:.5f}" if row.spend.usd is not None else "—"
     return (
         f"| {name} | {row.category} ({_yes(row.category_ok)}; esperada {expected or '—'}) "
         f"| {_cell(row.title)} | {row.title_chars} | {row.ai_level} | {row.topics} "
-        f"| {_pct(row.quotes_landed, row.quotes)} | {row.discarded} "
+        f"| {_pct(row.quotes_landed, row.quotes)} | {row.discarded} | {row.clock_echoes} "
         f"| {_pct(row.keywords_found, len(row.item.guion.keywords))} | {row.known_suggestions} "
         f"| {row.spend.input_tokens}/{row.spend.output_tokens} ({row.spend.reasoning_tokens}) "
         f"· {usd} USD | {row.seconds:.1f} s |"
@@ -412,13 +416,15 @@ def render(rows: Sequence[Row], meta: Mapping[str, str]) -> str:
             "## Por audio",
             "",
             "| Audio | Categoría | Título | Letras | Valoración IA | Temas | Citas aterrizadas "
-            "| Descartado | Claves del guion | Sugerencias ya en el diccionario "
+            "| Descartado | Ecos del reloj | Claves del guion | Sugerencias ya en el diccionario "
             "| Fichas entrada/salida (razonamiento) · costo | Tiempo |",
-            "|---|---|---|---|---|---|---|---|---|---|---|---|",
+            "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
             *(_row(row) for row in rows),
             "",
             "- **Citas aterrizadas**: las de hablantes, temas y claves sugeridas que están "
             "en su renglón o en uno vecino, antes de quitar repetidos o pasar topes.",
+            "- **Ecos del reloj**: «horas» que eran el minuto del renglón (la marca de la "
+            "grabación); se quitan sin contarlas como descartadas.",
             "- **Claves del guion**: las que salieron como tema de la IA o como hallazgo "
             "del diccionario de inicio.",
             "- Las citas no van aquí: solo números y el título del tema (audios sintéticos).",

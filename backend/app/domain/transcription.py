@@ -11,6 +11,9 @@ cuentas que no dependen de ningún motor:
   igual.
 - ``word_error_rate``: la tasa de error por palabra (WER) contra el texto
   real, la medida estándar para comparar motores.
+- ``line_clock`` y ``audio_clock``: el minuto de un renglón y la duración
+  como reloj, igual que los ve la IA (el prompt del analista y el
+  aterrizaje usan la misma forma).
 
 ``Doubt`` marca una palabra que el motor escribió con poca seguridad (F7):
 se subraya en pantalla para revisarla en el audio, nunca se corrige sola.
@@ -25,6 +28,8 @@ from app.domain.errors import DomainError, ServiceUnavailableError
 
 # Los hablantes se nombran con letras, como en la maqueta («Hablante A»).
 SPEAKER_LABELS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+_SECONDS_PER_MINUTE = 60
+_SECONDS_PER_HOUR = 3600
 
 
 class TranscriptionFailedError(DomainError):
@@ -132,6 +137,48 @@ def relabel_speakers(raw: list[str]) -> list[str]:
         if name not in seen:
             seen[name] = speaker_label(len(seen))
     return [seen[name] for name in raw]
+
+
+def audio_clock(seconds: float, *, pad_minutes: bool = True) -> str:
+    """Un segundo del audio (o una duración) como reloj, en segundos completos.
+
+    Args:
+        seconds: Los segundos; uno negativo cuenta como 0.
+        pad_minutes: Si los minutos llevan dos cifras («00:37») o no («0:37»).
+
+    Returns:
+        «mm:ss» (o «m:ss» sin ``pad_minutes``), y «h:mm:ss» desde una hora.
+
+    Example:
+        >>> audio_clock(12.7)
+        '00:12'
+        >>> audio_clock(37, pad_minutes=False)
+        '0:37'
+        >>> audio_clock(3725)
+        '1:02:05'
+    """
+    whole = max(0, int(seconds))
+    hours, rest = divmod(whole, _SECONDS_PER_HOUR)
+    minutes, secs = divmod(rest, _SECONDS_PER_MINUTE)
+    if hours:
+        return f"{hours}:{minutes:02d}:{secs:02d}"
+    return f"{minutes:02d}:{secs:02d}" if pad_minutes else f"{minutes}:{secs:02d}"
+
+
+def line_clock(start: float) -> str:
+    """La marca de un renglón, como la recibe la IA: el minuto en que empieza.
+
+    El prompt del analista la pone entre paréntesis al inicio de cada
+    renglón («[3] (00:12) B: …»), y el aterrizaje la usa para reconocer
+    cuando la IA la copia como si fuera una hora dicha.
+
+    Args:
+        start: El segundo en que empieza el renglón.
+
+    Returns:
+        «00:12» (o «1:00:00» desde una hora).
+    """
+    return audio_clock(start)
 
 
 def normalize_words(text: str) -> list[str]:

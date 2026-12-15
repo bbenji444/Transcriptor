@@ -37,7 +37,7 @@ INSIGHT = AiInsight(
             Confidence.MEDIUM,
             Evidence(0, 0.54, "qué onda, Chuy"),
         ),
-        SpeakerProfile("B", SpeakerRole.UNKNOWN, "Avisa.", None, Confidence.LOW, None),
+        SpeakerProfile("B", SpeakerRole.UNKNOWN, "Avisa.", None, Confidence.LOW, None, "A"),
     ),
     topics=(
         AiTopic(
@@ -71,6 +71,10 @@ def test_ida_y_vuelta() -> None:
     data = json.loads(raw)
     assert data["version"] == 1
     assert data["speakers"][1]["evidence"] is None
+    assert [s["same_as"] for s in data["speakers"]] == [None, "A"]
+    # Lo que no se guarda (solo va al log) no está en el JSON.
+    assert "clock_echoes" not in data
+    assert "discarded_by_list" not in data
     assert data["topics"][0]["evidence"] == {
         "segment": 3,
         "seconds": 11.2,
@@ -138,3 +142,21 @@ def test_dudas_ida_y_vuelta() -> None:
             {"start": 1, "end": 4, "probability": 0},
         ]
     ) == (Doubt(1, 4, 0.0),)
+
+
+def test_analisis_viejo_sin_misma_voz_se_lee_como_ninguna() -> None:
+    data = json.loads(insight_to_json(INSIGHT) or "{}")
+    for speaker in data["speakers"]:
+        del speaker["same_as"]
+    data["speakers"].append(
+        {"label": "C", "role": "unknown", "description": "", "same_as": 7, "evidence": None}
+    )
+
+    insight = insight_from_json(data)
+
+    assert insight is not None
+    assert [(s.label, s.same_as) for s in insight.speakers] == [
+        ("A", None),
+        ("B", None),
+        ("C", None),
+    ]

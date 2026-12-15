@@ -203,6 +203,11 @@ export interface SpeakerProfile {
   alias: string | null;
   aliasConfidence: Confidence;
   evidence: Evidence | null;
+  /**
+   * Otra letra que, según la IA, posiblemente es la misma voz (el motor la
+   * partió); `null` si no, o si el análisis es de antes del 14/12/2026.
+   */
+  sameAs: string | null;
 }
 
 /** Un tema de interés (o una posible clave) que encontró la IA. */
@@ -522,6 +527,7 @@ function parseSpeakerProfile(body: unknown): SpeakerProfile | null {
   if (typeof label !== 'string' || label === '') return null;
   if (!isRole(role) || !isConfidence(aliasConfidence)) return null;
   const alias = typeof body.alias === 'string' && body.alias !== '' ? body.alias : null;
+  const sameAs = typeof body.sameAs === 'string' && body.sameAs !== '' ? body.sameAs : null;
   return {
     label,
     role,
@@ -530,6 +536,7 @@ function parseSpeakerProfile(body: unknown): SpeakerProfile | null {
     aliasConfidence,
     // Una cita rota no tumba al hablante: solo se queda sin cita.
     evidence: parseEvidence(body.evidence),
+    sameAs,
   };
 }
 

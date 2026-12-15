@@ -86,6 +86,8 @@ La F2 los compara con audios sintéticos y el resultado queda en ADR-0002.
 
 **Diarize de OpenAI con audios largos (14/12/2026, ADR-0007).** El diarize va siempre en stream (sin stream, una petición de más de unos 2 min nunca regresa) y se corta si pasan 120 s sin ningún evento o si pasa de 0.6 veces lo que dura su audio más 120 s, sin reintento (lo reintenta el trabajador); `TRANSCRIPTION_TIMEOUT_SECONDS` ya solo manda sobre el texto. El diarize acepta hasta 1400 s por petición: hasta 1380 s va en una sola y, más largo, en `ceil(duración / 1200)` pedazos parejos cortados en silencios, cada uno con 30 s de traslape hacia atrás; las letras de los pedazos se unen por los segundos que comparten en el traslape (`domain/speaker_stitching.py`) y cada frase se queda en un solo pedazo. Un 400 por duración es un error claro, no cae a «sin hablantes».
 
+**Voces dudosas y ecos del reloj (14/12/2026, ADR-0007).** Con 3 letras o más, es dudosa la que no está entre las 2 con más tiempo y tiene hasta 2 renglones o menos del 5 % del tiempo (`domain/speakers.py`). En el motor, un pedazo suyo de hasta 1 s y 2 palabras, entre dos frases de la misma letra, toma esa letra antes de unir turnos (sobre las frases ya unidas si el diarize fue en pedazos); lo demás no se junta. Al análisis se le avisa qué letras hablan muy poco, y cada hablante puede traer `same_as`: otra letra que posiblemente es la misma voz (solo se acepta una letra que existe; si no, se descarta y se cuenta). Una hora que la IA copia del minuto de su renglón (o de uno vecino) es un eco del reloj: no se guarda ni cuenta como descartada, se cuenta aparte en el log «Análisis con IA revisado» (con los descartados por lista, solo conteos) y en `make evaluar-ia`.
+
 ## 8. API REST (`/api/v1`)
 
 | Ruta | Qué hace | Fase |
@@ -98,7 +100,7 @@ La F2 los compara con audios sintéticos y el resultado queda en ADR-0002.
 | `GET /events` | Avisos en vivo (SSE) | F0 |
 | `/audios/*` | Subir, listar, ver, escuchar, volver a analizar, borrar | F3–F4 |
 | `POST /audios/{id}/retranscribe` | Volver a transcribir un audio listo (la dueña o un superusuario; 409 si ya se está haciendo) | F7 |
-| `GET /audios/{id}` (ampliado) | `insight` (el análisis de la IA), `doubts` por renglón, `subject`, `category` y `redoPending` | F7 |
+| `GET /audios/{id}` (ampliado) | `insight` (el análisis de la IA; cada hablante con `sameAs`, `null` en análisis de antes del 14/12/2026), `doubts` por renglón, `subject`, `category` y `redoPending` | F7 |
 | `GET /audios/limits` (ampliado) | `engine` (el motor de hoy) y `separatesSpeakers` (si separa hablantes) | F7 |
 | `/cases/*` | Carpetas de audios | F3 |
 | `/dictionary/*` | Temas, palabras y claves | F4 |
@@ -110,7 +112,7 @@ El diseño es el de la maqueta aprobada (`docs/maqueta/maqueta.html`): encabezad
 
 Color por tema (paleta de estados de Oráculo, mate): narcotráfico violeta, extorsión y secuestro ámbar, homicidio y armas rojo, lavado y fraude verde, temas propios cian.
 
-**F7:** en el audio abierto, la banda «Tema de la conversación» (título, categoría, valoración de la IA, lugares y horas que llevan al minuto); cada hablante con su papel y apodo (el dudoso, marcado); a un lado, los temas para la fiscalía con su cita y las posibles claves con «Agregar al diccionario»; las palabras dudosas subrayadas; «Volver a transcribir» con su costo. En «En proceso», los cinco pasos con nombre (Subir, Transcribir, Hablantes, Analizar, Listo). Lo que hace la IA lleva la marca «IA» y «revísalo contra el audio».
+**F7:** en el audio abierto, la banda «Tema de la conversación» (título, categoría, valoración de la IA, lugares y horas que llevan al minuto); cada hablante con su papel y apodo (el dudoso, marcado) y, si la IA cree que una letra es la misma voz que otra, «posiblemente la misma voz que A» (también en los reportes); a un lado, los temas para la fiscalía con su cita y las posibles claves con «Agregar al diccionario»; las palabras dudosas subrayadas; «Volver a transcribir» con su costo. En «En proceso», los cinco pasos con nombre (Subir, Transcribir, Hablantes, Analizar, Listo). Lo que hace la IA lleva la marca «IA» y «revísalo contra el audio».
 
 ## 10. Integración con Oráculo
 
@@ -176,3 +178,4 @@ Cada fase cierra con el tag `v0.<N>.0`.
   - el costo estimado sube de ~9 a ~97 USD/mes con 60 h (§15);
   - «ADR-0007» a secas pasa a ser el de esta fase; el de los avisos en vivo se cita como «ADR-0007 del localizador».
 - 14/12/2026 (F7, con llamadas reales): el diarize va en stream y, con audios de más de 1380 s, en pedazos con traslape cuyas letras se unen por tiempo (§7, ADR-0007 «Cambios del 14/12/2026»).
+- 14/12/2026 (F7, arreglos medidos con llamadas reales): voces dudosas, `same_as`/`sameAs`, el suavizado del diarize y los ecos del reloj en las horas (§7, §8, §9; ADR-0007, «Cambios del 14/12/2026»). Sin migración: `same_as` va dentro de `analyses.insight` y los ecos no se guardan.

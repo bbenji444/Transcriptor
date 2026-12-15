@@ -365,6 +365,9 @@ INSIGHT = AiInsight(
             Confidence.LOW,
             Evidence(0, 0.0, "¿Ya llegó el pollo?"),
         ),
+        SpeakerProfile(
+            "B", SpeakerRole.UNKNOWN, "Dice una palabra.", None, Confidence.LOW, None, "A"
+        ),
     ),
     topics=(
         AiTopic(
@@ -421,7 +424,18 @@ async def test_detalle_trae_insight_doubts_subject_category_redo(
                 "alias": None,
                 "aliasConfidence": "low",
                 "evidence": {"segment": 0, "seconds": 0.0, "quote": "¿Ya llegó el pollo?"},
-            }
+                # Un análisis de antes de same_as la trae null.
+                "sameAs": None,
+            },
+            {
+                "label": "B",
+                "role": "unknown",
+                "description": "Dice una palabra.",
+                "alias": None,
+                "aliasConfidence": "low",
+                "evidence": None,
+                "sameAs": "A",
+            },
         ],
         "topics": [
             {

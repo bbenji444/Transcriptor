@@ -8,6 +8,7 @@ from typing import Any
 
 from app.domain.analysis import InterestLabel
 from app.domain.insight import (
+    DISCARD_LISTS,
     MAX_AI_TOPICS,
     MAX_SUBJECT_TITLE_CHARS,
     Confidence,
@@ -47,7 +48,13 @@ def _topic(term: str, segment: int, quote: str, **values: str) -> ProposedTopic:
     )
 
 
-def _speaker(label: str, segment: int, quote: str, alias: str | None = None) -> ProposedSpeaker:
+def _speaker(
+    label: str,
+    segment: int,
+    quote: str,
+    alias: str | None = None,
+    same_as: str | None = None,
+) -> ProposedSpeaker:
     return ProposedSpeaker(
         label,
         "caller",
@@ -55,6 +62,7 @@ def _speaker(label: str, segment: int, quote: str, alias: str | None = None) -> 
         alias,
         "medium",
         ProposedEvidence(segment, quote),
+        same_as,
     )
 
 
@@ -350,3 +358,144 @@ def test_ubicar_una_cita_sola() -> None:
     assert locate_evidence(ProposedEvidence(5, "llegó el pollo"), SEGMENTS) is None
     assert locate_evidence(ProposedEvidence(2, "   "), SEGMENTS) is None
     assert locate_evidence(ProposedEvidence(99, "el pollo"), SEGMENTS) is None
+
+
+# --- Ecos del reloj (14/12/2026): la IA copia el minuto del renglón como hora ---
+
+
+def test_hora_igual_al_minuto_del_renglon_es_eco_y_no_inventada() -> None:
+    # Así lo vio la IA: «[4] (00:12) A: ¿Y la merca…», «[5] (00:15) B: …».
+    insight = ground_insight(
+        _proposal(
+            times=(
+                ProposedMention("00:12", 4),
+                # Entre paréntesis, y del renglón vecino (la IA a veces se
+                # equivoca por uno, como con las citas).
+                ProposedMention(" (00:15) ", 4),
+                ProposedMention("a las seis", 6),
+            )
+        ),
+        SEGMENTS,
+        (),
+    )
+
+    assert [(m.text, m.segment) for m in insight.times] == [("a las seis", 5)]
+    assert insight.clock_echoes == 2
+    assert insight.discarded == 0
+
+
+def test_hora_con_forma_de_reloj_que_no_es_la_del_renglon_se_descarta() -> None:
+    insight = ground_insight(
+        _proposal(
+            times=(
+                # El minuto del renglón 6 (00:32), pero dicho del renglón 2.
+                ProposedMention("00:32", 2),
+                ProposedMention("10:30", 3),
+                ProposedMention("1:00:12", 4),
+            )
+        ),
+        SEGMENTS,
+        (),
+    )
+
+    assert (insight.times, insight.clock_echoes, insight.discarded) == ((), 0, 3)
+    assert dict(insight.discarded_by_list)["times"] == 3
+
+
+def test_hora_con_forma_de_reloj_dicha_en_el_texto_aterriza() -> None:
+    segments = (*SEGMENTS, Segment("B", 40.0, 43.0, "Mejor a las 10:30 en la bodega."))
+
+    insight = ground_insight(
+        _proposal(times=(ProposedMention("a las 10:30", 7), ProposedMention("10:30", 7))),
+        segments,
+        (),
+    )
+
+    assert [(m.text, m.segment, m.seconds) for m in insight.times] == [
+        ("a las 10:30", 6, 40.0),
+        ("10:30", 6, 40.0),
+    ]
+    assert (insight.clock_echoes, insight.discarded) == (0, 0)
+
+
+def test_lo_descartado_se_desglosa_por_lista() -> None:
+    insight = ground_insight(
+        _proposal(
+            category="narcotráfico",
+            speakers=(_speaker("C", 1, "qué onda, Chuy"),),
+            topics=(_topic("el pollo", 2, "Ya llegó el pollo a la casa."),),
+            code_suggestions=(
+                _topic("la merca", 99, "la merca viene limpia"),
+                _topic("El Patrón", 5, "el patrón quiere que la repartan"),
+            ),
+            places=(ProposedMention("Tepito", 3),),
+            times=(ProposedMention("00:12", 4), ProposedMention("el lunes", 1)),
+        ),
+        SEGMENTS,
+        ("el patron",),
+    )
+
+    assert [name for name, _ in insight.discarded_by_list] == list(DISCARD_LISTS)
+    assert dict(insight.discarded_by_list) == {
+        "category": 1,
+        "ai_level": 0,
+        "speakers": 1,
+        "topics": 1,
+        "code_suggestions": 2,
+        "places": 1,
+        "times": 1,
+    }
+    assert insight.discarded == 7
+    assert insight.clock_echoes == 1
+
+
+# --- La misma voz que otra letra (same_as, 14/12/2026) ---
+
+
+def test_misma_voz_que_otra_letra_que_existe_se_conserva() -> None:
+    segments = (*SEGMENTS, Segment("C", 37.0, 37.4, "Va."))
+
+    insight = ground_insight(
+        _proposal(
+            speakers=(
+                _speaker("A", 1, "qué onda, Chuy"),
+                _speaker("C", 7, "Va", same_as=" A "),
+                _speaker("B", 3, "llegaron diez kilos", same_as=None),
+            )
+        ),
+        segments,
+        (),
+    )
+
+    assert [(s.label, s.same_as) for s in insight.speakers] == [
+        ("A", None),
+        ("B", None),
+        ("C", "A"),
+    ]
+    assert insight.discarded == 0
+
+
+def test_misma_voz_con_letra_que_no_existe_o_la_propia_se_quita() -> None:
+    insight = ground_insight(
+        _proposal(
+            speakers=(
+                _speaker("A", 1, "qué onda, Chuy", same_as="A"),
+                _speaker("B", 3, "llegaron diez kilos", same_as="D"),
+            )
+        ),
+        SEGMENTS,
+        (),
+    )
+
+    assert [(s.label, s.same_as) for s in insight.speakers] == [("A", None), ("B", None)]
+    assert insight.discarded == 2
+    assert dict(insight.discarded_by_list)["speakers"] == 2
+
+
+def test_misma_voz_vacia_es_ninguna() -> None:
+    insight = ground_insight(
+        _proposal(speakers=(_speaker("A", 1, "qué onda, Chuy", same_as="  "),)), SEGMENTS, ()
+    )
+
+    assert insight.speakers[0].same_as is None
+    assert insight.discarded == 0
