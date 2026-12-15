@@ -6,7 +6,8 @@
  * F7, parte 2: la ventana junta el aviso del motor de hoy y el de las
  * correcciones a mano que se perderían; y lo del análisis de un renglón que
  * cambió después de analizarse no se muestra en ningún lado (como en el
- * reporte, ADR-0008 §6), con la misma nota que el reporte.
+ * reporte, ADR-0008 §6), con la misma nota que el reporte, salvo «misma voz»
+ * de un hablante, que no es una cita.
  * Los hooks de la API se simulan (sin servidor); el audio es inventado.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -267,6 +268,26 @@ describe('AudioView: un renglón corregido después del análisis', () => {
     expect(screen.queryByRole('button', { name: /la bodega/ })).toBeNull();
     // La banda del tema sigue: es de toda la llamada.
     expect(screen.getByRole('region', { name: 'Entrega' })).toBeTruthy();
+  });
+
+  it('el hablante de ese renglón pierde su cita pero no su «misma voz»', () => {
+    const insight = api.analysis?.insight;
+    if (api.analysis && insight) {
+      const echo = {
+        label: 'B',
+        role: 'unknown' as const,
+        description: '',
+        alias: null,
+        aliasConfidence: 'high' as const,
+        evidence: { segment: 1, seconds: 3, quote: 'Ya llegó el pollo, jefe' },
+        sameAs: 'A',
+      };
+      api.analysis = { ...api.analysis, insight: { ...insight, speakers: [echo] } };
+    }
+    renderView();
+    // En la banda del tema y en la leyenda del texto, con el renglón corregido.
+    expect(screen.getAllByText('posiblemente la misma voz que A')).toHaveLength(2);
+    expect(screen.getAllByText('Corregido a mano').length).toBeGreaterThan(0);
   });
 
   it('dice por qué, con la nota del reporte', () => {

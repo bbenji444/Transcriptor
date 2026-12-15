@@ -228,7 +228,7 @@ describe('el análisis sin los renglones que cambiaron', () => {
           alias: null,
           aliasConfidence: 'high',
           evidence: { segment: 0, seconds: 0, quote: 'mande' },
-          sameAs: null,
+          sameAs: 'A',
         },
       ],
       topics: [aiTopic(0, 'la merca'), aiTopic(1, 'el pollo')],
@@ -257,6 +257,16 @@ describe('el análisis sin los renglones que cambiaron', () => {
     expect(insight?.times).toEqual([]);
     // El hablante se queda, sin la cita de ese renglón.
     expect(insight?.speakers.map((item) => item.evidence?.quote ?? null)).toEqual([null, 'mande']);
+  });
+
+  it('«misma voz» no es una cita: se queda aunque el renglón de su cita cambie', () => {
+    const shown = withoutStaleLines(ANALYSIS, new Set([0]));
+    expect(
+      shown?.insight?.speakers.map((item) => [item.evidence?.quote ?? null, item.sameAs]),
+    ).toEqual([
+      ['jefe', null],
+      [null, 'A'],
+    ]);
   });
 
   it('el nivel, los temas del diccionario y el resumen son del audio entero: se quedan', () => {
