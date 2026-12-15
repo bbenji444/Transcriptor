@@ -432,6 +432,66 @@ def test_0005_check_de_correccion(alembic_config: Config, conn: Connection) -> N
     )
 
 
+def test_0005_la_base_no_deja_pisar_el_original(alembic_config: Config, conn: Connection) -> None:
+    command.upgrade(alembic_config, "head")
+    owner_id = _person_0005(conn, _DUENA)
+    audio_id = _audio_with_segment(conn, _DUENA, owner_id)
+    _as(conn, "user", _DUENA)
+    first_edit = (
+        "original_text = text, original_speaker = speaker, text = 'Corregido', "
+        "edited_by = :by, edited_at = now()"
+    )
+
+    def refused(change: str) -> bool:
+        try:
+            with conn.begin_nested():
+                conn.execute(
+                    text(f"UPDATE transcript_segments SET {change} WHERE audio_id = :a"),  # noqa: S608 — texto fijo de la prueba
+                    {"a": audio_id, "by": owner_id},
+                )
+        except IntegrityError as error:
+            assert "transcript_segments_evidence" in str(error)
+            return True
+        return False
+
+    # Sin corregir: ni el texto ni las columnas fijas cambian sin quién y cuándo.
+    untouched = [
+        refused("text = 'Otro'"),
+        refused("speaker = 'B'"),
+        refused("position = 7"),
+        refused("start_seconds = 9"),
+        # La primera corrección no puede inventar el original.
+        refused(first_edit.replace("original_text = text", "original_text = 'Inventado'")),
+    ]
+    assert not refused(first_edit)
+    edited = [
+        # Ya corregido: el original no se pisa ni se borra a medias.
+        refused("original_text = 'Inventado'"),
+        refused("original_speaker = 'C'"),
+        # Restaurar es volver exactamente al original.
+        refused(
+            "text = 'Otra cosa', original_text = NULL, original_speaker = NULL, "
+            "edited_by = NULL, edited_at = NULL"
+        ),
+    ]
+    # Una segunda corrección y la restauración de verdad sí pasan.
+    second = refused("text = 'Corregido otra vez', edited_at = now()")
+    restored = refused(
+        "text = original_text, speaker = original_speaker, original_text = NULL, "
+        "original_speaker = NULL, edited_by = NULL, edited_at = NULL"
+    )
+    _as(conn, "", "")
+    final = conn.execute(
+        text("SELECT text, edited_at IS NULL FROM transcript_segments WHERE audio_id = :a"),
+        {"a": audio_id},
+    ).one()
+
+    assert untouched == [True] * 5
+    assert edited == [True] * 3
+    assert (second, restored) == (False, False)
+    assert tuple(final) == ("¿Ya llegó?", True)
+
+
 def test_0005_sube_y_baja(alembic_config: Config, settings: Settings) -> None:
     command.upgrade(alembic_config, "head")
     engine = create_engine(settings.database_url(test=True))
@@ -464,12 +524,20 @@ def test_0005_sube_y_baja(alembic_config: Config, settings: Settings) -> None:
                 text("SELECT policyname FROM pg_policies WHERE tablename = 'transcript_segments'")
             ).scalars()
             policy_names = set(policies)
+            triggers = connection.execute(
+                text(
+                    "SELECT tgname FROM pg_trigger "
+                    "WHERE tgrelid = 'transcript_segments'::regclass AND NOT tgisinternal"
+                )
+            ).scalars()
+            trigger_names = set(triggers)
 
         # Lo que se conserva al bajar es lo de la máquina, y el análisis se rehace.
         assert tuple(row) == ("¿Ya llegó?", "A")
         assert pending is True
         assert not {"original_text", "original_speaker", "edited_by", "edited_at"} & columns
         assert "transcript_segments_edit" not in policy_names
+        assert "transcript_segments_evidence" not in trigger_names
 
         command.upgrade(alembic_config, "head")
         with engine.connect() as connection:

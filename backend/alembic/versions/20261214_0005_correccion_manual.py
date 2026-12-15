@@ -26,6 +26,18 @@ persona con la carpeta compartida solo los lee. Insertar y borrar
 renglones sigue siendo solo del sistema (``transcript_segments_write``, sin
 cambios).
 
+La política no puede decir qué columnas cambian, así que el disparador
+``transcript_segments_evidence`` (BEFORE UPDATE) cuida la evidencia aunque
+una consulta futura de la app tenga un error. Fuera del modo sistema (el
+trabajador y las migraciones reemplazan renglones a su modo):
+
+- ``audio_id``, ``position``, ``start_seconds`` y ``end_seconds`` no cambian;
+- un renglón sin corregir no cambia su texto ni su hablante sin dejar quién
+  y cuándo;
+- la primera corrección guarda como original lo que había;
+- las siguientes no tocan el original;
+- restaurar regresa exactamente al original.
+
 Sin índices nuevos (CLAUDE.md §6.3): nada filtra ni une por estas columnas;
 el conteo de corregidos de un audio usa ``transcript_segments_audio``. El
 nombre de quien corrigió se pide aparte por su id. Las personas no se
@@ -55,9 +67,47 @@ _EDITED_CHECK = (
     "AND (edited_at IS NULL) = (original_text IS NULL AND original_speaker IS NULL)"
 )
 
+# El disparador que cuida la evidencia (ver arriba). Sin corregir, el
+# original vale lo vigente; ``coalesce`` cubre un original que falte porque
+# no cambió (el CHECK pide al menos uno).
+_EVIDENCE_FUNCTION = """
+CREATE FUNCTION transcript_segments_evidence() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    ok boolean;
+BEGIN
+    IF coalesce(current_setting('app.role', true), '') IN ('', 'system') THEN
+        RETURN NEW;
+    END IF;
+    IF NEW.audio_id IS DISTINCT FROM OLD.audio_id
+        OR NEW.position IS DISTINCT FROM OLD.position
+        OR NEW.start_seconds IS DISTINCT FROM OLD.start_seconds
+        OR NEW.end_seconds IS DISTINCT FROM OLD.end_seconds THEN
+        ok := false;
+    ELSIF OLD.edited_at IS NULL AND NEW.edited_at IS NULL THEN
+        ok := NEW.text = OLD.text AND NEW.speaker = OLD.speaker;
+    ELSIF OLD.edited_at IS NULL THEN
+        ok := coalesce(NEW.original_text, NEW.text) = OLD.text
+            AND coalesce(NEW.original_speaker, NEW.speaker) = OLD.speaker;
+    ELSIF NEW.edited_at IS NOT NULL THEN
+        ok := NEW.original_text IS NOT DISTINCT FROM OLD.original_text
+            AND NEW.original_speaker IS NOT DISTINCT FROM OLD.original_speaker;
+    ELSE
+        ok := NEW.text = coalesce(OLD.original_text, OLD.text)
+            AND NEW.speaker = coalesce(OLD.original_speaker, OLD.speaker);
+    END IF;
+    IF NOT ok THEN
+        RAISE EXCEPTION 'transcript_segments_evidence: el original de la máquina no se pisa'
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END
+$$;
+"""
+
 
 def upgrade() -> None:
-    """Agrega el original, quién y cuándo, su CHECK y la política de corregir."""
+    """Agrega el original, quién y cuándo, su CHECK, la política de corregir y su disparador."""
     op.execute(
         "ALTER TABLE transcript_segments "
         "ADD COLUMN original_text text NULL, "
@@ -73,6 +123,11 @@ def upgrade() -> None:
         "CREATE POLICY transcript_segments_edit ON transcript_segments FOR UPDATE "
         f"USING {_CAN_EDIT} WITH CHECK {_CAN_EDIT}"
     )
+    op.execute(_EVIDENCE_FUNCTION)
+    op.execute(
+        "CREATE TRIGGER transcript_segments_evidence BEFORE UPDATE ON transcript_segments "
+        "FOR EACH ROW EXECUTE FUNCTION transcript_segments_evidence()"
+    )
 
 
 def downgrade() -> None:
@@ -84,6 +139,8 @@ def downgrade() -> None:
     Sus audios recuentan sus hablantes y quedan pedidos para volver a
     analizar, para que los hallazgos cuadren con el texto.
     """
+    op.execute("DROP TRIGGER transcript_segments_evidence ON transcript_segments")
+    op.execute("DROP FUNCTION transcript_segments_evidence()")
     op.execute(
         "UPDATE audios SET "
         "speakers = (SELECT count(DISTINCT coalesce(s.original_speaker, s.speaker)) "
