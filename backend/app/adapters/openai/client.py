@@ -214,11 +214,15 @@ def _retry_after(headers: httpx2.Headers) -> float | None:
 
 
 def _failure(response: httpx2.Response) -> OpenAIError:
-    """La falla de una respuesta 4xx o 5xx (sin leer ``error.message``)."""
+    """La falla de una respuesta 4xx o 5xx (sin leer ``error.message``).
+
+    Si el cuerpo no se pudo leer (en el stream, uno cortado a la mitad:
+    ``ResponseNotRead``), la falla sale solo del código HTTP.
+    """
     status = response.status_code
     try:
         body = response.json()
-    except ValueError:
+    except (ValueError, httpx2.StreamError):
         body = None
     error = body.get("error") if isinstance(body, dict) else None
     fields: dict[str, Any] = error if isinstance(error, dict) else {}

@@ -529,6 +529,37 @@ async def test_stream_400_lee_el_cuerpo() -> None:
     assert len(seen) == 1
 
 
+@pytest.mark.parametrize(
+    ("status", "failure", "attempts"),
+    [
+        (502, OpenAIFailure.SERVER, 4),
+        (429, OpenAIFailure.RATE_LIMIT, 4),
+        (400, OpenAIFailure.BAD_REQUEST, 1),
+    ],
+)
+@pytest.mark.parametrize(
+    "cut", [httpx2.ReadError("se cayó"), httpx2.DecodingError("roto")], ids=["red", "cuerpo-roto"]
+)
+async def test_stream_error_con_el_cuerpo_cortado_sale_del_codigo_http(
+    status: int, failure: OpenAIFailure, attempts: int, cut: Exception
+) -> None:
+    # Un proxy o una conexión caída cortan el cuerpo del error a la mitad:
+    # la falla sale solo del código HTTP y se reintenta si toca (antes se
+    # escapaba un ResponseNotRead de httpx2 y el audio se quedaba atorado).
+    async def body() -> AsyncIterator[bytes]:
+        yield b'{"error": {"co'
+        raise cut
+
+    handler, seen = replies(*[httpx2.Response(status, content=body()) for _ in range(attempts)])
+    waits = Waits()
+
+    with pytest.raises(OpenAIError) as caught:
+        await collect(api(handler, waits))
+
+    assert (caught.value.failure, caught.value.status, caught.value.code) == (failure, status, "")
+    assert len(seen) == attempts
+
+
 async def test_stream_conexion_rechazada_y_503_si_reintentan() -> None:
     handler, seen = replies(
         httpx2.ConnectError("conexión rechazada"),
