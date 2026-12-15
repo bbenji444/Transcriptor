@@ -105,6 +105,9 @@ describe('SubjectCard', () => {
     expect(alias.getAttribute('title')).toBe(
       'Apodo dudoso: puede ser un error de la transcripción.',
     );
+    // El title no lo lee un lector de pantalla: lo dice también en texto oculto.
+    expect(alias.nextElementSibling?.className).toBe('sr-only');
+    expect(alias.nextElementSibling?.textContent).toBe(' (apodo dudoso)');
   });
 
   it('dice cuántos datos se descartaron, y nada si no hubo', () => {

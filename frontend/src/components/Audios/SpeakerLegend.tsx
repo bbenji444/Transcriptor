@@ -56,6 +56,9 @@ export function SpeakerLegend({ segments, profiles }: SpeakerLegendProps) {
                 {INSIGHT_TEXTS.alias(profile.alias)}
               </span>
             )}
+            {profile?.alias && doubtful && (
+              <span className="sr-only">{INSIGHT_TEXTS.aliasDoubtSr}</span>
+            )}
             <span aria-hidden="true" className="tr-voz-barra">
               <i style={{ '--s': share } as CSSProperties} />
             </span>

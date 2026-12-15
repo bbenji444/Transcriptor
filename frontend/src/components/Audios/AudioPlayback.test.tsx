@@ -283,7 +283,11 @@ describe('AudioPlayback', () => {
     expect(doubts[0]?.getAttribute('title')).toBe('Palabra dudosa (42 %): revísala en el audio');
     expect(doubts[1]?.textContent).toBe('pollo');
     expect(doubts[1]?.closest('mark')).toBeTruthy();
-    expect(rows()[0]?.textContent).toContain('El jueves llega el pollo.');
+    // El lector de pantalla oye la duda junto a la palabra (el title no se lee).
+    expect(rows()[0]?.textContent).toContain(
+      'El jueves (palabra dudosa, 42 %) llega el pollo (palabra dudosa, 30 %).',
+    );
+    expect(screen.getByText('(palabra dudosa, 42 %)', { exact: false }).className).toBe('sr-only');
     expect(screen.getByText('Subrayado punteado: palabra dudosa')).toBeTruthy();
   });
 

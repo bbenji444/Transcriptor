@@ -104,13 +104,21 @@ const NO_FINDINGS: readonly Finding[] = [];
 /** Sin lo que dijo la IA de los hablantes (sin análisis de la IA). */
 const NO_PROFILES: ReadonlyMap<string, SpeakerProfile> = new Map();
 
-/** Un pedazo que el motor escribió con poca seguridad: subrayado con puntos. */
+/**
+ * Un pedazo que el motor escribió con poca seguridad: subrayado con puntos.
+ * El `title` no sale con el dedo ni lo lee un lector de pantalla: la duda y
+ * su porcentaje van también en texto oculto, junto a la palabra.
+ */
 function DoubtText({ text, doubt }: { text: string; doubt: Doubt | undefined }) {
   if (!doubt) return <>{text}</>;
+  const percent = doubtPercent(doubt);
   return (
-    <span className="tr-duda" title={INSIGHT_TEXTS.doubt(doubtPercent(doubt))}>
-      {text}
-    </span>
+    <>
+      <span className="tr-duda" title={INSIGHT_TEXTS.doubt(percent)}>
+        {text}
+      </span>
+      <span className="sr-only">{INSIGHT_TEXTS.doubtSr(percent)}</span>
+    </>
   );
 }
 

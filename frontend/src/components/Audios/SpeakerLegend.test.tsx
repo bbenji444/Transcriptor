@@ -52,6 +52,9 @@ describe('SpeakerLegend', () => {
     const alias = screen.getByText('«Chuy»');
     expect(alias.className).toContain('tr-voz-alias--duda');
     expect(alias.title).toBe('Apodo dudoso: puede ser un error de la transcripción.');
+    // El title no lo lee un lector de pantalla: lo dice también en texto oculto.
+    expect(alias.nextElementSibling?.className).toBe('sr-only');
+    expect(alias.nextElementSibling?.textContent).toBe(' (apodo dudoso)');
   });
 
   it('un apodo seguro no se marca', () => {
@@ -64,6 +67,7 @@ describe('SpeakerLegend', () => {
     const alias = screen.getByText('«Chuy»');
     expect(alias.className).not.toContain('tr-voz-alias--duda');
     expect(alias.title).toBe('');
+    expect(screen.queryByText('(apodo dudoso)', { exact: false })).toBeNull();
   });
 
   it('la leyenda de las dudas solo aparece si algún renglón las trae', () => {

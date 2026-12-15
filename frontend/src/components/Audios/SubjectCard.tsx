@@ -145,6 +145,10 @@ export function SubjectCard({ insight, engine, onJump }: SubjectCardProps) {
                     {INSIGHT_TEXTS.alias(profile.alias)}
                   </span>
                 )}
+                {/* El `title` no sale con el dedo ni lo lee un lector de pantalla. */}
+                {profile.alias && profile.aliasConfidence === 'low' && (
+                  <span className="sr-only">{INSIGHT_TEXTS.aliasDoubtSr}</span>
+                )}
               </li>
             ))}
           </ul>

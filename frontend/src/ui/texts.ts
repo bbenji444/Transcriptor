@@ -552,6 +552,8 @@ export const INSIGHT_TEXTS = {
     role ? `${letter} · ${role}` : `Hablante ${letter}`,
   alias: (alias: string) => `«${alias}»`,
   aliasDoubt: 'Apodo dudoso: puede ser un error de la transcripción.',
+  // Lo mismo para el lector de pantalla (el `title` no se lee ni sale al tocar).
+  aliasDoubtSr: ' (apodo dudoso)',
   voicesLabel: 'Hablantes según la IA',
   shareTitle: (who: string, percent: number) => `${who} habla el ${String(percent)} % del tiempo`,
   topicsTitle: 'Temas para la fiscalía',
@@ -578,6 +580,8 @@ export const INSIGHT_TEXTS = {
       ? 'Se descartó 1 dato de la IA que no estaba en el texto.'
       : `Se descartaron ${String(count)} datos de la IA que no estaban en el texto.`,
   doubt: (percent: number) => `Palabra dudosa (${String(percent)} %): revísala en el audio`,
+  // Lo mismo para el lector de pantalla, justo después de la palabra.
+  doubtSr: (percent: number) => ` (palabra dudosa, ${String(percent)} %)`,
   doubtsLegend: 'Subrayado punteado: palabra dudosa',
 } as const;
 
