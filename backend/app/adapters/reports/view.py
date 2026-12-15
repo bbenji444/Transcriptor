@@ -441,17 +441,31 @@ def _mentions(items: Sequence[Mention]) -> tuple[MentionView, ...]:
     )
 
 
-def _without_lines(insight: AiInsight, stale: frozenset[int]) -> AiInsight:
-    """Lo de la IA sin las citas de renglones que cambiaron después del análisis."""
+def _without_lines(insight: AiInsight, stale: frozenset[int], letters: frozenset[str]) -> AiInsight:
+    """Lo de la IA sin las citas de renglones que cambiaron después del análisis.
+
+    Un hablante pierde la cita de un renglón que cambió, pero no su
+    ``same_as``, que no es una cita. Como una corrección puede cambiar quién
+    habla, también se quitan el papel de una letra que ya no habla y el
+    ``same_as`` que señala a una (el aterrizaje del análisis rehecho hace lo
+    mismo).
+
+    Args:
+        insight: Lo que dijo la IA en el último análisis.
+        stale: Los renglones que cambiaron después de ese análisis.
+        letters: Las letras que hablan hoy en la transcripción.
+
+    Returns:
+        El mismo análisis si no cambió ningún renglón; si no, uno nuevo sin lo de ellos.
+    """
     if not stale:
         return insight
     return replace(
         insight,
         speakers=tuple(
-            replace(profile, evidence=None)
-            if profile.evidence and profile.evidence.segment in stale
-            else profile
+            _without_stale_speaker(profile, stale, letters)
             for profile in insight.speakers
+            if profile.label in letters
         ),
         topics=tuple(t for t in insight.topics if t.evidence.segment not in stale),
         code_suggestions=tuple(
@@ -460,6 +474,17 @@ def _without_lines(insight: AiInsight, stale: frozenset[int]) -> AiInsight:
         places=tuple(m for m in insight.places if m.segment not in stale),
         times=tuple(m for m in insight.times if m.segment not in stale),
     )
+
+
+def _without_stale_speaker(
+    profile: SpeakerProfile, stale: frozenset[int], letters: frozenset[str]
+) -> SpeakerProfile:
+    """El papel de una voz sin la cita de un renglón viejo ni una «misma voz» que ya no habla."""
+    evidence = profile.evidence
+    if evidence is not None and evidence.segment in stale:
+        evidence = None
+    same_as = profile.same_as if profile.same_as in letters else None
+    return replace(profile, evidence=evidence, same_as=same_as)
 
 
 def _with_insight(
@@ -503,7 +528,10 @@ def audio_view(detail: AudioDetail) -> AudioView:
     stale = (
         changed_after_analysis(detail.segments, analysis.analyzed_at) if analysis else frozenset()
     )
-    insight = _without_lines(analysis.insight, stale) if analysis and analysis.insight else None
+    letters = frozenset(segment.speaker for segment in detail.segments)
+    insight = (
+        _without_lines(analysis.insight, stale, letters) if analysis and analysis.insight else None
+    )
     speakers = _Speakers(detail.segments, insight)
     findings = tuple(f for f in analysis.findings if f.segment not in stale) if analysis else ()
     by_line: dict[int, list[FindingView]] = {}

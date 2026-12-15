@@ -15,7 +15,8 @@
 - F7, parte 2: el renglón corregido a mano lleva su marca (con quién y
   cuándo) y el encabezado del audio dice cuántos se corrigieron; con
   «misma voz», las dos marcas conviven, y un renglón que cambió después
-  del análisis le quita la cita al hablante pero no su «misma voz».
+  del análisis le quita la cita al hablante pero no su «misma voz», salvo
+  que la otra letra ya no hable.
 """
 
 import io
@@ -583,3 +584,32 @@ def test_un_renglon_que_cambio_quita_la_cita_del_hablante_pero_no_su_misma_voz(
     report = audio_report(found)
     assert "posiblemente la misma voz que A" in _body(renderer.pdf_markup(report))
     assert "posiblemente la misma voz que A" in _body(renderer.html(report))
+
+
+def _same_voice_as_gone() -> AudioDetail:
+    """La IA dijo que A es la misma voz que B; después alguien pasó a A el único renglón de B."""
+    found = with_insight()
+    assert found.analysis is not None and found.analysis.insight is not None
+    insight = found.analysis.insight
+    (caller,) = insight.speakers
+    callee = SpeakerProfile("B", SpeakerRole.CALLEE, "Contesta.", None, Confidence.HIGH, None)
+    speakers = (replace(caller, same_as="B"), callee)
+    analysis = replace(found.analysis, insight=replace(insight, speakers=speakers))
+    first, second = found.segments
+    later = WHEN + timedelta(minutes=5)
+    edit = ManualEdit(4, "Luis Gómez", later, second.text, second.speaker)
+    moved = replace(second, speaker="A", edit=edit, changed_at=later)
+    return replace(found, segments=(first, moved), analysis=analysis)
+
+
+def test_no_dice_misma_voz_que_una_letra_que_ya_no_habla(renderer: ReportRenderer) -> None:
+    # Hasta que el análisis se rehaga (o si falla), lo de la IA es de antes de
+    # la corrección: «la misma voz que B» señalaría una letra que ya no está.
+    found = _same_voice_as_gone()
+
+    view = audio_view(found)
+
+    assert [(s.letter, s.same_as) for s in view.speakers] == [("A", "")]
+    report = audio_report(found)
+    assert "misma voz" not in _body(renderer.pdf_markup(report))
+    assert "misma voz" not in _body(renderer.html(report))
