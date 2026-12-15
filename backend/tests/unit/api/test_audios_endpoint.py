@@ -247,6 +247,24 @@ async def test_escuchar_uno_borrado_por_antiguedad(
     assert response.json()["error"]["code"] == "audio_file_gone"
 
 
+async def test_el_motivo_de_la_falla_no_dice_con_que_se_transcribio(
+    as_ana: httpx2.AsyncClient, world: World
+) -> None:
+    # Un audio que falló antes de la regla de Benji (11-12/12/2026) guardó
+    # el motivo técnico: la base no se reescribe, pero no se muestra así.
+    old = (await _upload(as_ana)).json()
+    new = (await _upload(as_ana, "otra.mp3")).json()
+    await world.store.fail(old["id"], "OpenAI rechazó la llave (OPENAI_API_KEY).")
+    await world.store.fail(new["id"], "No se pudo leer el audio (¿está dañado?).")
+
+    listed = {a["id"]: a["error"] for a in (await as_ana.get(BASE)).json()["items"]}
+    one = (await as_ana.get(f"{BASE}/{old['id']}")).json()
+
+    assert listed[old["id"]] == "No se pudo transcribir este audio."
+    assert listed[new["id"]] == "No se pudo leer el audio (¿está dañado?)."
+    assert one["audio"]["error"] == "No se pudo transcribir este audio."
+
+
 async def test_mover_renombrar_reintentar_y_borrar(
     as_ana: httpx2.AsyncClient, as_pepe: httpx2.AsyncClient, world: World
 ) -> None:

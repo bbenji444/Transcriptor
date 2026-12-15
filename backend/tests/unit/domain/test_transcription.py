@@ -1,16 +1,32 @@
-"""Segmentos, hablantes, normalización y WER (``app.domain.transcription``)."""
+"""Segmentos, hablantes, normalización, WER y los errores que lee el analista.
+
+``app.domain.transcription``.
+"""
+
+import re
 
 import pytest
 
 from app.domain.transcription import (
+    AUDIO_LONGER_THAN_SAID,
+    AUDIO_TOO_HEAVY,
+    SPEAKERS_FAILED,
+    UNAVAILABLE_GAVE_UP,
+    UNAVAILABLE_RETRYING,
+    UNREADABLE_AUDIO,
+    UNTRANSCRIBABLE_AUDIO,
+    UNTRANSCRIBED,
     Doubt,
     Segment,
+    TranscriberUnavailableError,
     Transcript,
+    TranscriptionFailedError,
     audio_clock,
     line_clock,
     normalize_words,
     phrase_found,
     relabel_speakers,
+    shown_error,
     speaker_label,
     word_error_rate,
 )
@@ -86,3 +102,60 @@ def test_reloj_del_renglon_y_de_la_duracion() -> None:
     ]
     assert audio_clock(37, pad_minutes=False) == "0:37"
     assert audio_clock(3725, pad_minutes=False) == "1:02:05"
+
+
+# Lo que no puede leer el analista (la misma expresión de las pruebas de la
+# pantalla y de los reportes; regla de Benji, 11-12/12/2026).
+_FORBIDDEN = re.compile(
+    r"\bIA\b|inteligencia artificial|OpenAI|gpt-|whisper|assemblyai|\bmotor\b|\bmodelo\b"
+    r"|USD|d[oó]lar",
+    re.IGNORECASE,
+)
+
+
+def test_los_errores_de_la_transcripcion_no_dicen_con_que() -> None:
+    unavailable = TranscriberUnavailableError(detail="OpenAI rechazó la llave (OPENAI_API_KEY).")
+    failed = TranscriptionFailedError(UNTRANSCRIBABLE_AUDIO, detail="OpenAI no pudo con él.")
+
+    # El analista lee el mensaje; lo técnico va aparte y no sale en la API.
+    assert unavailable.message == UNAVAILABLE_RETRYING
+    assert str(unavailable) == UNAVAILABLE_RETRYING
+    assert unavailable.detail == "OpenAI rechazó la llave (OPENAI_API_KEY)."
+    assert (unavailable.details, failed.details) == ({}, {})
+    assert (failed.message, failed.detail) == (UNTRANSCRIBABLE_AUDIO, "OpenAI no pudo con él.")
+    assert TranscriptionFailedError(UNREADABLE_AUDIO).detail == ""
+    for shown in (
+        UNAVAILABLE_RETRYING,
+        UNAVAILABLE_GAVE_UP,
+        UNREADABLE_AUDIO,
+        UNTRANSCRIBABLE_AUDIO,
+        AUDIO_TOO_HEAVY,
+        AUDIO_LONGER_THAN_SAID,
+        SPEAKERS_FAILED,
+        UNTRANSCRIBED,
+    ):
+        assert _FORBIDDEN.search(shown) is None, shown
+        assert shown_error(shown) == shown
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [
+        "OpenAI rechazó la llave (OPENAI_API_KEY).",
+        "La cuenta de OpenAI no tiene saldo. Avísale al administrador.",
+        "El audio pesa demasiado para OpenAI aun comprimido.",
+        "Whisper no pudo leer este audio (¿está dañado?).",
+        "AssemblyAI tardó más de lo permitido. Intenta de nuevo más tarde.",
+        "ElevenLabs rechazó la llave (ELEVENLABS_API_KEY).",
+        "El audio dura más de lo permitido (AUDIO_MAX_MINUTES), aunque su archivo decía menos.",
+        "El motor no pudo con este audio.",
+        "El archivo del audio no se pudo descifrar (¿cambió AUDIO_KEY?).",
+    ],
+)
+def test_un_motivo_guardado_antes_de_la_regla_se_muestra_neutro(stored: str) -> None:
+    assert shown_error(stored) == UNTRANSCRIBED
+
+
+def test_un_motivo_neutro_pasa_igual() -> None:
+    for stored in ("", "El archivo del audio está dañado.", "falló"):
+        assert shown_error(stored) == stored

@@ -101,9 +101,11 @@ class AnalyzeTranscript:
             else:
                 summary = await self._summarizer.summarize(source)
                 engine = self._summarizer.name
-        except SummarizerUnavailableError:
+        except SummarizerUnavailableError as error:
             logger.warning(
-                "El análisis con IA falló; se usa el resumen sin IA", extra={"audio_id": audio_id}
+                "El análisis con IA falló; se usa el resumen sin IA",
+                # Qué pasó y con qué servicio: solo aquí, nunca en pantalla.
+                extra={"audio_id": audio_id, "detail": error.message},
             )
             summary = await self._fallback.summarize(source)
             engine = self._fallback.name + FALLBACK_SUFFIX

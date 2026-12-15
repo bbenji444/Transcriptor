@@ -407,8 +407,9 @@ def test_whisper_decodifica_a_16_khz_mono() -> None:
 async def test_whisper_sin_instalar(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, "faster_whisper", None)
 
-    with pytest.raises(TranscriberUnavailableError, match="no está instalado"):
+    with pytest.raises(TranscriberUnavailableError) as caught:
         await whisper().transcribe(AUDIO)
+    assert "no está instalado" in caught.value.detail
 
 
 async def test_whisper_modelo_que_no_carga(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -419,8 +420,9 @@ async def test_whisper_modelo_que_no_carga(monkeypatch: pytest.MonkeyPatch) -> N
     module.WhisperModel = broken  # type: ignore[attr-defined]  # módulo falso armado a mano
     monkeypatch.setitem(sys.modules, "faster_whisper", module)
 
-    with pytest.raises(TranscriberUnavailableError, match="No se pudo cargar"):
+    with pytest.raises(TranscriberUnavailableError) as caught:
         await whisper().transcribe(AUDIO)
+    assert "No se pudo cargar" in caught.value.detail
 
 
 # --- elegir el motor -------------------------------------------------------------

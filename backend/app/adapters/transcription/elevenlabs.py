@@ -23,6 +23,7 @@ import httpx2
 from app.adapters.transcription.cloud import CloudOptions
 from app.application.ports.transcriber import AudioInput, StageCallback
 from app.domain.transcription import (
+    UNTRANSCRIBABLE_AUDIO,
     Segment,
     TranscriberUnavailableError,
     Transcript,
@@ -99,22 +100,22 @@ class ElevenLabsTranscriber:
             )
         except httpx2.HTTPError:
             msg = "No se pudo conectar con ElevenLabs. Intenta de nuevo más tarde."
-            raise TranscriberUnavailableError(msg) from None
+            raise TranscriberUnavailableError(detail=msg) from None
         if response.status_code in _AUTH_STATUSES:
             msg = "ElevenLabs rechazó la llave (ELEVENLABS_API_KEY)."
-            raise TranscriberUnavailableError(msg)
+            raise TranscriberUnavailableError(detail=msg)
         if response.status_code >= httpx2.codes.INTERNAL_SERVER_ERROR:
             msg = "ElevenLabs tuvo una falla. Intenta de nuevo más tarde."
-            raise TranscriberUnavailableError(msg)
+            raise TranscriberUnavailableError(detail=msg)
         if response.status_code >= httpx2.codes.BAD_REQUEST:
             logger.warning("ElevenLabs rechazó la petición", extra={"status": response.status_code})
             msg = "ElevenLabs no pudo transcribir este audio (¿está dañado o no tiene voz?)."
-            raise TranscriptionFailedError(msg)
+            raise TranscriptionFailedError(UNTRANSCRIBABLE_AUDIO, detail=msg)
         try:
             data = response.json()
         except ValueError:
             msg = "ElevenLabs respondió algo que no se entiende."
-            raise TranscriberUnavailableError(msg) from None
+            raise TranscriberUnavailableError(detail=msg) from None
         return self._to_transcript(data if isinstance(data, dict) else {})
 
     def _to_transcript(self, data: dict[str, Any]) -> Transcript:

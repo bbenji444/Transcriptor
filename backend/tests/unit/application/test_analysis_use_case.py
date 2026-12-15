@@ -95,7 +95,8 @@ async def test_usa_las_claves_del_equipo_y_las_del_duenio() -> None:
     assert summarizer.seen[0].topic_names == {1: "Narcotráfico"}
 
 
-async def test_si_la_ia_falla_se_usa_el_resumen_sin_ia() -> None:
+async def test_si_la_ia_falla_se_usa_el_resumen_sin_ia(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.WARNING)
     analyze = AnalyzeTranscript(_dictionary(), _Broken(), ExtractiveSummarizer())
 
     result = await analyze.analyze(1, PEPE, SEGMENTS)
@@ -104,6 +105,9 @@ async def test_si_la_ia_falla_se_usa_el_resumen_sin_ia() -> None:
     assert result.summary.startswith("Conversación de 2 hablantes (00:12).")
     assert "Homicidio y armas («fierro»)" in result.summary
     assert result.level > 0
+    # Qué pasó queda en el log (la pantalla no lo dice, regla de Benji).
+    (warning,) = [r for r in caplog.records if r.getMessage().startswith("El análisis con IA")]
+    assert getattr(warning, "detail", None) == "No respondió."
 
 
 async def test_sin_hallazgos() -> None:

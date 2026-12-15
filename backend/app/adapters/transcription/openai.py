@@ -68,6 +68,11 @@ from app.domain.errors import DomainError
 from app.domain.speaker_stitching import DiarizedPiece, stitch_pieces
 from app.domain.speakers import smooth_doubtful
 from app.domain.transcription import (
+    AUDIO_LONGER_THAN_SAID,
+    AUDIO_TOO_HEAVY,
+    SPEAKERS_FAILED,
+    UNREADABLE_AUDIO,
+    UNTRANSCRIBABLE_AUDIO,
     Segment,
     TranscriberUnavailableError,
     Transcript,
@@ -136,54 +141,36 @@ _ONLY_SPEAKER = "A"
 # miente sobre su duración no llega a OpenAI (que cobra lo que dure).
 _DURATION_MARGIN = 1.1
 
-_MESSAGES: dict[OpenAIFailure, tuple[type[DomainError], str]] = {
-    OpenAIFailure.NETWORK: (
-        TranscriberUnavailableError,
-        "No se pudo conectar con OpenAI. Se reintenta solo.",
-    ),
-    OpenAIFailure.AUTH: (TranscriberUnavailableError, "OpenAI rechazó la llave (OPENAI_API_KEY)."),
-    OpenAIFailure.NO_CREDIT: (
-        TranscriberUnavailableError,
-        "La cuenta de OpenAI no tiene saldo. Avísale al administrador.",
-    ),
-    OpenAIFailure.RATE_LIMIT: (
-        TranscriberUnavailableError,
-        "OpenAI está saturado. Se reintenta solo.",
-    ),
-    OpenAIFailure.SERVER: (
-        TranscriberUnavailableError,
-        "OpenAI tuvo una falla. Se reintenta solo.",
-    ),
+# Lo técnico de cada falla, solo para el log: el analista lee un mensaje que
+# no dice con qué se transcribe (``domain/transcription.py``; regla de Benji,
+# 11-12/12/2026).
+_DETAILS: dict[OpenAIFailure, str] = {
+    OpenAIFailure.NETWORK: "No se pudo conectar con OpenAI.",
+    OpenAIFailure.AUTH: "OpenAI rechazó la llave (OPENAI_API_KEY).",
+    OpenAIFailure.NO_CREDIT: "La cuenta de OpenAI no tiene saldo.",
+    OpenAIFailure.RATE_LIMIT: "OpenAI está saturado.",
+    OpenAIFailure.SERVER: "OpenAI tuvo una falla.",
     OpenAIFailure.NOT_FOUND: (
-        TranscriberUnavailableError,
-        "OpenAI ya no tiene el modelo configurado "
-        "(OPENAI_TRANSCRIBE_MODEL u OPENAI_DIARIZE_MODEL).",
+        "OpenAI ya no tiene el modelo configurado (OPENAI_TRANSCRIBE_MODEL u OPENAI_DIARIZE_MODEL)."
     ),
-    OpenAIFailure.BAD_RESPONSE: (
-        TranscriberUnavailableError,
-        "OpenAI respondió algo que no se entiende.",
-    ),
-    OpenAIFailure.TIMEOUT: (
-        TranscriberUnavailableError,
-        "OpenAI dejó de contestar a media transcripción. Se reintenta solo.",
-    ),
-    OpenAIFailure.TOO_LARGE: (
-        TranscriptionFailedError,
-        "El audio pesa demasiado para OpenAI aun comprimido.",
-    ),
-    OpenAIFailure.BAD_REQUEST: (
-        TranscriptionFailedError,
-        "OpenAI no pudo transcribir este audio (¿está dañado o no tiene voz?).",
-    ),
+    OpenAIFailure.BAD_RESPONSE: "OpenAI respondió algo que no se entiende.",
+    OpenAIFailure.TIMEOUT: "OpenAI dejó de contestar a media transcripción.",
+    OpenAIFailure.TOO_LARGE: "El audio pesa demasiado para OpenAI aun comprimido.",
+    OpenAIFailure.BAD_REQUEST: "OpenAI no pudo transcribir este audio.",
 }
-_UNREADABLE = "No se pudo leer el audio (¿está dañado?)."
+# Las fallas que son del audio (no se reintentan), con lo que lee el analista;
+# las demás son del servicio y el trabajador las reintenta.
+_AUDIO_FAILURES: dict[OpenAIFailure, str] = {
+    OpenAIFailure.TOO_LARGE: AUDIO_TOO_HEAVY,
+    OpenAIFailure.BAD_REQUEST: UNTRANSCRIBABLE_AUDIO,
+}
+_UNREADABLE = "No se pudo decodificar el audio."
 # No debería pasar (nada de más de DIARIZE_MAX_SECONDS sale), pero si pasa no
 # se disfraza de «sin hablantes».
 _DIARIZE_TOO_LONG = (
-    "OpenAI rechazó un pedazo del audio por largo al separar hablantes "
-    "(acepta hasta 1400 s). Avísale al administrador."
+    "OpenAI rechazó un pedazo del audio por largo al separar hablantes (acepta hasta 1400 s)."
 )
-_TOO_LONG = "El audio dura más de lo permitido (AUDIO_MAX_MINUTES), aunque su archivo decía menos."
+_TOO_LONG = "El audio pasa de AUDIO_MAX_MINUTES al decodificarlo, aunque su metadato decía menos."
 
 
 class TranscribeMode(StrEnum):
@@ -281,8 +268,11 @@ def mode_name(mode: TranscribeMode, text_model: str, diarize_model: str) -> str:
 
 
 def _translate(error: OpenAIError) -> DomainError:
-    kind, message = _MESSAGES[error.failure]
-    return kind(message)
+    detail = _DETAILS[error.failure]
+    shown = _AUDIO_FAILURES.get(error.failure)
+    if shown is not None:
+        return TranscriptionFailedError(shown, detail=detail)
+    return TranscriberUnavailableError(detail=detail)
 
 
 def _tokens(data: dict[str, Any]) -> tuple[tuple[str, float], ...] | None:
@@ -364,15 +354,16 @@ class OpenAITranscriber:
                 max_seconds=self._options.max_audio_seconds * _DURATION_MARGIN,
             )
         except AudioTooLongError:
-            raise TranscriptionFailedError(_TOO_LONG) from None
+            raise TranscriptionFailedError(AUDIO_LONGER_THAN_SAID, detail=_TOO_LONG) from None
         except ValueError:
-            raise TranscriptionFailedError(_UNREADABLE) from None
+            raise TranscriptionFailedError(UNREADABLE_AUDIO, detail=_UNREADABLE) from None
         try:
             encoded = await asyncio.to_thread(
                 prepare, audio.content, audio.mime_type, decoded, max_bytes=MAX_UPLOAD_BYTES
             )
         except ValueError:
-            raise TranscriptionFailedError(_MESSAGES[OpenAIFailure.TOO_LARGE][1]) from None
+            detail = _DETAILS[OpenAIFailure.TOO_LARGE]
+            raise TranscriptionFailedError(AUDIO_TOO_HEAVY, detail=detail) from None
         filename = Path(audio.filename).with_suffix("." + encoded.extension).name
         timeout = min(
             _MAX_REQUEST_SECONDS,
@@ -619,7 +610,7 @@ class OpenAITranscriber:
             logger.warning(
                 "Un pedazo del diarize pasa del tope", extra={"seconds": round(seconds, 1)}
             )
-            raise TranscriptionFailedError(_DIARIZE_TOO_LONG)
+            raise TranscriptionFailedError(SPEAKERS_FAILED, detail=_DIARIZE_TOO_LONG)
         fields = [
             ("model", self._options.diarize_model),
             ("response_format", "diarized_json"),
@@ -646,7 +637,7 @@ class OpenAITranscriber:
                     "OpenAI rechazó la duración de un pedazo del diarize",
                     extra={"seconds": round(seconds, 1), "code": error.code},
                 )
-                raise TranscriptionFailedError(_DIARIZE_TOO_LONG) from None
+                raise TranscriptionFailedError(SPEAKERS_FAILED, detail=_DIARIZE_TOO_LONG) from None
             raise
         if not done:
             # El flujo se cerró antes de terminar: faltaría el final de la llamada.

@@ -63,6 +63,7 @@ from app.domain.audios import (
 from app.domain.changes import Change, ChangeKind
 from app.domain.dictionary import transcription_hints
 from app.domain.transcription import (
+    UNAVAILABLE_GAVE_UP,
     Segment,
     TranscriberUnavailableError,
     TranscriptionFailedError,
@@ -153,9 +154,12 @@ class TranscribeAudios:
                 on_diarizing=lambda: self._diarizing(job),
             )
         except TranscriberUnavailableError as error:
-            await self._unavailable(job, error.message)
+            await self._unavailable(job, error)
             return True
-        except (TranscriptionFailedError, AudioFileGoneError) as error:
+        except TranscriptionFailedError as error:
+            await self._fail(job, error.message, error.code, error.detail)
+            return True
+        except AudioFileGoneError as error:
             await self._fail(job, error.message, error.code)
             return True
         await self._jobs.finish(job.id, transcript, AudioStatus.ANALYZING)
@@ -266,24 +270,38 @@ class TranscribeAudios:
             logger.info("Archivos de audio borrados por antigüedad", extra={"count": len(expired)})
         return len(expired)
 
-    async def _unavailable(self, job: AudioJob, message: str) -> None:
+    async def _unavailable(self, job: AudioJob, error: TranscriberUnavailableError) -> None:
+        # El analista lee un aviso que no dice con qué se transcribe; lo
+        # técnico (``detail``) va solo al log (regla de Benji, 11-12/12/2026).
         if job.attempts < MAX_ATTEMPTS:
             retry_at = self._clock() + retry_delay(job.attempts)
-            await self._jobs.postpone(job.id, retry_at, message)
+            await self._jobs.postpone(job.id, retry_at, error.message)
             logger.warning(
                 "El motor no respondió; se reintenta",
-                extra={"audio_id": job.id, "attempt": job.attempts, "retry_at": retry_at},
+                extra={
+                    "audio_id": job.id,
+                    "attempt": job.attempts,
+                    "retry_at": retry_at,
+                    "detail": error.detail,
+                },
             )
             await self._notify(job, AudioStatus.QUEUED)
             return
-        await self._fail(job, message, TranscriberUnavailableError.code)
+        # Ya no se reintenta: «se reintenta solo» dejaría de ser cierto.
+        await self._fail(job, UNAVAILABLE_GAVE_UP, error.code, error.detail)
 
-    async def _fail(self, job: AudioJob, message: str, code: str) -> None:
+    async def _fail(self, job: AudioJob, message: str, code: str, detail: str = "") -> None:
         # Volver a transcribir que falla regresa a listo con el texto de antes.
         status = await self._jobs.fail(job.id, message)
         logger.warning(
             "El audio falló",
-            extra={"audio_id": job.id, "code": code, "redo": job.redo, "status": str(status)},
+            extra={
+                "audio_id": job.id,
+                "code": code,
+                "detail": detail,
+                "redo": job.redo,
+                "status": str(status),
+            },
         )
         await self._notify(job, status)
 

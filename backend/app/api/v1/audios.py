@@ -87,7 +87,7 @@ from app.domain.insight import (
     SpeakerProfile,
     SpeakerRole,
 )
-from app.domain.transcription import Doubt, Segment
+from app.domain.transcription import Doubt, Segment, shown_error
 
 AudioId = Annotated[int, Path(ge=1)]
 # transcript_segments.position es integer (0002).
@@ -222,7 +222,7 @@ class AudioOut(_CamelModel):
             engine=audio.engine,
             language=audio.language,
             speakers=audio.speakers,
-            error=audio.error,
+            error=shown_error(audio.error),
             attempts=audio.attempts,
             created_at=audio.created_at,
             finished_at=audio.finished_at,

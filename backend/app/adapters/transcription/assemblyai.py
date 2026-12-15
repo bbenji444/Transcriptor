@@ -31,6 +31,7 @@ import httpx2
 from app.adapters.transcription.cloud import CloudOptions
 from app.application.ports.transcriber import AudioInput, StageCallback
 from app.domain.transcription import (
+    UNTRANSCRIBABLE_AUDIO,
     Segment,
     TranscriberUnavailableError,
     Transcript,
@@ -134,10 +135,10 @@ class AssemblyAITranscriber:
                     "AssemblyAI no pudo transcribir", extra={"motivo": result.get("error")}
                 )
                 msg = "AssemblyAI no pudo transcribir este audio (¿está dañado o no tiene voz?)."
-                raise TranscriptionFailedError(msg)
+                raise TranscriptionFailedError(UNTRANSCRIBABLE_AUDIO, detail=msg)
             if time.monotonic() >= deadline:
                 msg = "AssemblyAI tardó más de lo permitido. Intenta de nuevo más tarde."
-                raise TranscriberUnavailableError(msg)
+                raise TranscriberUnavailableError(detail=msg)
             await asyncio.sleep(_POLL_SECONDS)
 
     async def _forget(self, transcript_id: str) -> None:
@@ -187,25 +188,25 @@ class AssemblyAITranscriber:
         except httpx2.HTTPError:
             # Sin encadenar: la excepción original lleva la petición completa.
             msg = "No se pudo conectar con AssemblyAI. Intenta de nuevo más tarde."
-            raise TranscriberUnavailableError(msg) from None
+            raise TranscriberUnavailableError(detail=msg) from None
         if response.status_code in _AUTH_STATUSES:
             msg = "AssemblyAI rechazó la llave (ASSEMBLYAI_API_KEY)."
-            raise TranscriberUnavailableError(msg)
+            raise TranscriberUnavailableError(detail=msg)
         if response.status_code >= httpx2.codes.INTERNAL_SERVER_ERROR:
             msg = "AssemblyAI tuvo una falla. Intenta de nuevo más tarde."
-            raise TranscriberUnavailableError(msg)
+            raise TranscriberUnavailableError(detail=msg)
         if response.status_code >= httpx2.codes.BAD_REQUEST:
             logger.warning("AssemblyAI rechazó la petición", extra={"status": response.status_code})
             msg = "AssemblyAI rechazó el audio o la petición."
-            raise TranscriptionFailedError(msg)
+            raise TranscriptionFailedError(UNTRANSCRIBABLE_AUDIO, detail=msg)
         if method == "DELETE":
             return {}
         try:
             data = response.json()
         except ValueError:
             msg = "AssemblyAI respondió algo que no se entiende."
-            raise TranscriberUnavailableError(msg) from None
+            raise TranscriberUnavailableError(detail=msg) from None
         if not isinstance(data, dict):
             msg = "AssemblyAI respondió algo que no se entiende."
-            raise TranscriberUnavailableError(msg)
+            raise TranscriberUnavailableError(detail=msg)
         return data

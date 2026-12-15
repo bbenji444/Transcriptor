@@ -33,6 +33,10 @@ from app.application.ports.transcriber import AudioInput
 from app.domain.alignment import merge_turns
 from app.domain.speakers import doubtful_speakers
 from app.domain.transcription import (
+    AUDIO_TOO_HEAVY,
+    SPEAKERS_FAILED,
+    UNAVAILABLE_RETRYING,
+    UNTRANSCRIBABLE_AUDIO,
     Segment,
     TranscriberUnavailableError,
     TranscriptionFailedError,
@@ -299,9 +303,10 @@ async def test_falla_de_reintento_cancela_la_otra() -> None:
 
     server = FakeOpenAI(text=[httpx2.Response(503)], diarize=[slow_diarize])
 
-    with pytest.raises(TranscriberUnavailableError, match="falla"):
+    with pytest.raises(TranscriberUnavailableError) as caught:
         await transcriber(server).transcribe(AUDIO)
 
+    assert "falla" in caught.value.detail
     assert cancelled.is_set()
 
 
@@ -351,10 +356,11 @@ async def test_si_el_diarize_falla_sin_caer_a_texto_no_espera_el_texto(
 
     server = FakeOpenAI(text=[slow_text], diarize=[failing_diarize])
 
-    with pytest.raises(TranscriberUnavailableError, match=message):
+    with pytest.raises(TranscriberUnavailableError) as caught:
         await asyncio.wait_for(
             transcriber(server, diarize_fallback=fallback).transcribe(AUDIO), timeout=5
         )
+    assert message in caught.value.detail
 
     assert cancelled.is_set()
 
@@ -542,8 +548,10 @@ async def test_400_por_duracion_no_cae_a_texto_sin_avisar(
     too_long = httpx2.Response(400, json=recorded("error-400-duracion-1510s.json"))
     server = FakeOpenAI(text=[ok({"text": "Ya llegó."})], diarize=[too_long])
 
-    with pytest.raises(TranscriptionFailedError, match="1400 s"):
+    with pytest.raises(TranscriptionFailedError) as caught:
         await transcriber(server, mode=mode).transcribe(AUDIO)
+    assert "1400 s" in caught.value.detail
+    assert caught.value.message == SPEAKERS_FAILED
 
     assert len(server.of(DIARIZE)) == 1
     assert "OpenAI rechazó la duración de un pedazo del diarize" in caplog.text
@@ -585,8 +593,9 @@ async def test_nada_de_mas_de_1400_s_sale_al_diarize(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(engine, "DIARIZE_MAX_SECONDS", 10.0)
     server = FakeOpenAI(diarize=[diarized(("A", 0.5, 2.5, "ya llegó"))])
 
-    with pytest.raises(TranscriptionFailedError, match="1400 s"):
+    with pytest.raises(TranscriptionFailedError) as caught:
         await transcriber(server, mode=TranscribeMode.DIARIZE).transcribe(AUDIO)
+    assert "1400 s" in caught.value.detail
 
     assert server.sent == []
 
@@ -603,8 +612,9 @@ async def test_diarize_que_no_contesta_no_se_reintenta(monkeypatch: pytest.Monke
 
     server = FakeOpenAI(text=[ok({"text": "Ya llegó."})], diarize=[silent])
 
-    with pytest.raises(TranscriberUnavailableError, match="dejó de contestar"):
+    with pytest.raises(TranscriberUnavailableError) as caught:
         await transcriber(server).transcribe(AUDIO)
+    assert "dejó de contestar" in caught.value.detail
 
     # Una sola petición: el trabajador lo reintenta con su propia espera.
     assert len(server.of(DIARIZE)) == 1
@@ -621,8 +631,9 @@ async def test_diarize_que_no_contesta_no_se_reintenta(monkeypatch: pytest.Monke
 async def test_stream_del_diarize_raro(reply: httpx2.Response) -> None:
     server = FakeOpenAI(diarize=[reply])
 
-    with pytest.raises(TranscriberUnavailableError, match="no se entiende"):
+    with pytest.raises(TranscriberUnavailableError) as caught:
         await transcriber(server, mode=TranscribeMode.DIARIZE).transcribe(AUDIO)
+    assert "no se entiende" in caught.value.detail
 
 
 # --- voces dudosas ---------------------------------------------------------------------
@@ -863,8 +874,9 @@ async def test_otro_400_no_reintenta_sin_pistas() -> None:
     other = {"error": {"type": "invalid_request_error", "param": "file"}}
     server = FakeOpenAI(text=[httpx2.Response(400, json=other)])
 
-    with pytest.raises(TranscriptionFailedError, match="no pudo transcribir"):
+    with pytest.raises(TranscriptionFailedError) as caught:
         await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO, HINTS)
+    assert "no pudo transcribir" in caught.value.detail
 
     assert len(server.of(TEXT)) == 1
 
@@ -915,8 +927,9 @@ async def test_diarize_que_ya_no_existe_con_fail_falla() -> None:
         diarize=[httpx2.Response(404, json={"error": {"code": "model_not_found"}})],
     )
 
-    with pytest.raises(TranscriberUnavailableError, match="OPENAI_DIARIZE_MODEL"):
+    with pytest.raises(TranscriberUnavailableError) as caught:
         await transcriber(server, diarize_fallback="fail").transcribe(AUDIO)
+    assert "OPENAI_DIARIZE_MODEL" in caught.value.detail
 
 
 @pytest.mark.parametrize(
@@ -932,8 +945,9 @@ async def test_diarize_sin_llave_o_sin_saldo_no_cae_a_texto(
         text=[ok({"text": "Ya llegó."})], diarize=[httpx2.Response(status, json=recorded(name))]
     )
 
-    with pytest.raises(TranscriberUnavailableError, match=message):
+    with pytest.raises(TranscriberUnavailableError) as caught:
         await transcriber(server).transcribe(AUDIO)
+    assert message in caught.value.detail
 
 
 async def test_audio_que_no_cabe_se_manda_como_mp3_a_los_dos(
@@ -1013,8 +1027,9 @@ async def test_diarize_que_responde_raro() -> None:
         diarize=[sse({"type": "transcript.text.segment", "speaker": "A"})],
     )
 
-    with pytest.raises(TranscriberUnavailableError, match="no se entiende"):
+    with pytest.raises(TranscriberUnavailableError) as caught:
         await transcriber(server, mode=TranscribeMode.DIARIZE).transcribe(AUDIO)
+    assert "no se entiende" in caught.value.detail
     # Unos logprobs mal formados no tumban el texto: solo no hay dudas.
     text_only = await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
     assert [(s.text, s.doubts) for s in text_only.segments] == [("hola", ())]
@@ -1046,7 +1061,9 @@ AUTH = httpx2.Response(401, json=recorded("error-401.json"))
     ],
 )
 async def test_errores_se_traducen(
-    reply: httpx2.Response | Exception, error: type[Exception], message: str
+    reply: httpx2.Response | Exception,
+    error: type[TranscriberUnavailableError | TranscriptionFailedError],
+    message: str,
 ) -> None:
     async def answer(sent: Sent) -> httpx2.Response:
         del sent
@@ -1057,9 +1074,17 @@ async def test_errores_se_traducen(
 
     server = FakeOpenAI(text=[answer])
 
-    with pytest.raises(error, match=message) as caught:
+    with pytest.raises(error) as caught:
         await transcriber(server, mode=TranscribeMode.TEXT).transcribe(AUDIO)
 
+    # Lo técnico, para el log; el analista lee uno que no dice con qué.
+    raised = caught.value
+    assert isinstance(raised, TranscriberUnavailableError | TranscriptionFailedError)
+    assert message in raised.detail
+    shown = {413: AUDIO_TOO_HEAVY, 400: UNTRANSCRIBABLE_AUDIO}
+    status = reply.status_code if isinstance(reply, httpx2.Response) else 0
+    assert raised.message == shown.get(status, UNAVAILABLE_RETRYING)
+    assert "OpenAI" not in raised.message
     assert caught.value.__cause__ is None
     assert caught.value.__suppress_context__
 

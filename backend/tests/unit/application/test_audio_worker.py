@@ -34,6 +34,9 @@ from app.domain.audios import MAX_ATTEMPTS, AudioStatus, NewAudio
 from app.domain.dictionary import Keyword
 from app.domain.insight import ProposedEvidence, ProposedInsight, ProposedSpeaker
 from app.domain.transcription import (
+    UNAVAILABLE_GAVE_UP,
+    UNAVAILABLE_RETRYING,
+    UNTRANSCRIBABLE_AUDIO,
     Segment,
     TranscriberUnavailableError,
     Transcript,
@@ -189,14 +192,22 @@ async def test_al_superusuario_no_se_le_cobra() -> None:
     assert world.credits.charges == []
 
 
-async def test_si_el_motor_no_puede_falla_sin_cobrar() -> None:
-    world = World(TranscriptionFailedError("El motor no pudo con este audio."))
+def _details(caplog: pytest.LogCaptureFixture, message: str) -> list[object]:
+    """Lo técnico que anotó el log con ese mensaje (el campo extra ``detail``)."""
+    return [getattr(r, "detail", None) for r in caplog.records if r.getMessage() == message]
+
+
+async def test_si_el_motor_no_puede_falla_sin_cobrar(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.WARNING)
+    world = World(TranscriptionFailedError(UNTRANSCRIBABLE_AUDIO, detail="El motor dijo 400."))
     audio_id = await world.queue()
 
     await world.worker.run_once()
 
     audio = world.jobs.audios[audio_id]
-    assert (audio.status, audio.error) == (AudioStatus.FAILED, "El motor no pudo con este audio.")
+    # El analista lee el mensaje neutro; lo técnico va solo al log.
+    assert (audio.status, audio.error) == (AudioStatus.FAILED, UNTRANSCRIBABLE_AUDIO)
+    assert _details(caplog, "El audio falló") == ["El motor dijo 400."]
     assert world.credits.charges == []
     assert world.stages() == ["transcribing", "failed"]
 
@@ -212,16 +223,17 @@ async def test_sin_archivo_falla() -> None:
     assert world.transcriber.seen == []
 
 
-async def test_si_el_motor_no_responde_reintenta_y_luego_falla() -> None:
-    world = World(TranscriberUnavailableError("No se pudo conectar con AssemblyAI."))
+async def test_si_el_motor_no_responde_reintenta_y_luego_falla(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.WARNING)
+    world = World(TranscriberUnavailableError(detail="No se pudo conectar con AssemblyAI."))
     audio_id = await world.queue()
 
     await world.worker.run_once()
     audio = world.jobs.audios[audio_id]
-    assert (audio.status, audio.error) == (
-        AudioStatus.QUEUED,
-        "No se pudo conectar con AssemblyAI.",
-    )
+    # En la cola dice que se reintenta, sin decir con qué servicio.
+    assert (audio.status, audio.error) == (AudioStatus.QUEUED, UNAVAILABLE_RETRYING)
     assert world.jobs.retry_at[audio_id] == WHEN + timedelta(seconds=30)
     # Antes de la hora del reintento no se toma.
     assert await world.worker.run_once() is False
@@ -232,8 +244,14 @@ async def test_si_el_motor_no_responde_reintenta_y_luego_falla() -> None:
 
     audio = world.jobs.audios[audio_id]
     assert (audio.status, audio.attempts) == (AudioStatus.FAILED, MAX_ATTEMPTS)
+    # Ya no se reintenta: no puede seguir diciendo «se reintenta solo».
+    assert audio.error == UNAVAILABLE_GAVE_UP
     assert world.stages()[-1] == "failed"
     assert world.credits.charges == []
+    # Lo técnico, solo en el log: en cada reintento y al rendirse.
+    expected = ["No se pudo conectar con AssemblyAI."]
+    assert _details(caplog, "El motor no respondió; se reintenta") == expected * (MAX_ATTEMPTS - 1)
+    assert _details(caplog, "El audio falló") == expected
 
 
 async def test_recupera_lo_que_quedo_a_medias() -> None:
@@ -473,14 +491,14 @@ async def test_volver_a_transcribir_que_falla_avisa_listo() -> None:
     audio_id = await world.queue()
     await _redo(world, audio_id, charge=True)
     before = world.jobs.analyses[audio_id]
-    world.transcriber.error = TranscriptionFailedError("El motor no pudo con este audio.")
+    world.transcriber.error = TranscriptionFailedError(UNTRANSCRIBABLE_AUDIO, detail="400")
 
     await world.worker.run_once()
 
     audio = world.jobs.audios[audio_id]
     assert (audio.status, audio.error, audio.redo_pending) == (
         AudioStatus.DONE,
-        "El motor no pudo con este audio.",
+        UNTRANSCRIBABLE_AUDIO,
         False,
     )
     # Se queda con su texto y su análisis de antes, y no se cobra otra vez.

@@ -18,6 +18,11 @@ cuentas que no dependen de ningún motor:
 ``Doubt`` marca una palabra que el motor escribió con poca seguridad (F7):
 se subraya en pantalla para revisarla en el audio, nunca se corrige sola.
 
+Los errores de la transcripción llevan un mensaje para el analista que no
+dice con qué se transcribe y, aparte, ``detail`` con lo técnico, solo para
+el log (regla de Benji, 11-12/12/2026); ``shown_error`` cambia por uno
+neutro el motivo que un audio guardó antes de esa regla.
+
 ``ManualEdit`` dice que una persona corrigió el renglón a mano (F7, parte 2):
 quién, cuándo y lo que había escrito la máquina (las reglas de la corrección
 están en ``domain/corrections.py``).
@@ -25,6 +30,7 @@ están en ``domain/corrections.py``).
 No hace: no llama a ningún motor ni lee archivos.
 """
 
+import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
@@ -37,16 +43,92 @@ _SECONDS_PER_MINUTE = 60
 _SECONDS_PER_HOUR = 3600
 
 
+# Lo que lee el analista cuando algo sale mal al transcribir. No dice con qué
+# servicio ni por qué (regla de Benji, 11-12/12/2026): eso va en ``detail``,
+# que solo llega al log.
+UNAVAILABLE_RETRYING = "No se pudo transcribir por ahora; se reintenta solo."
+UNAVAILABLE_GAVE_UP = "El servicio de transcripción no está disponible; avisa a un superusuario."
+UNREADABLE_AUDIO = "No se pudo leer el audio (¿está dañado?)."
+UNTRANSCRIBABLE_AUDIO = "No se pudo transcribir este audio (¿está dañado o no tiene voz?)."
+AUDIO_TOO_HEAVY = "El audio pesa demasiado para transcribirlo, aun comprimido. Córtalo en partes."
+AUDIO_LONGER_THAN_SAID = "El audio dura más de lo permitido, aunque su archivo decía menos."
+SPEAKERS_FAILED = "No se pudo separar a los hablantes de este audio. Avisa a un superusuario."
+# Lo que se muestra en lugar de un motivo guardado antes de la regla.
+UNTRANSCRIBED = "No se pudo transcribir este audio."
+# Un motivo que dice con qué se transcribió: el nombre de un servicio o de
+# un modelo, «IA», «motor» o dinero (la misma lista que revisan las pruebas
+# de la pantalla y de los reportes), o una variable de configuración en
+# mayúsculas con guion bajo («OPENAI_API_KEY», «AUDIO_MAX_MINUTES»).
+_TECHNICAL_WORDS = re.compile(
+    r"\bIA\b|inteligencia artificial|OpenAI|gpt-|whisper|assemblyai|elevenlabs"
+    r"|\bmotor\b|\bmodelo\b|\bUSD\b|d[oó]lar",
+    re.IGNORECASE,
+)
+_SETTING_NAME = re.compile(r"\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b")
+
+
+def shown_error(message: str) -> str:
+    """El motivo de una falla como lo lee el analista.
+
+    Los audios que fallaron antes de la regla de Benji (11-12/12/2026)
+    guardaron un motivo que dice con qué se transcribió («OpenAI rechazó la
+    llave (OPENAI_API_KEY).»). No se reescriben en la base: al mostrarse,
+    uno así se cambia por ``UNTRANSCRIBED``. Los de ahora ya son neutros y
+    pasan igual.
+
+    Args:
+        message: El motivo guardado (vacío si no falló).
+
+    Returns:
+        El mismo motivo, o ``UNTRANSCRIBED`` si dice con qué se hizo.
+    """
+    if _TECHNICAL_WORDS.search(message) or _SETTING_NAME.search(message):
+        return UNTRANSCRIBED
+    return message
+
+
 class TranscriptionFailedError(DomainError):
-    """El motor recibió el audio pero no pudo transcribirlo (audio dañado, sin voz…)."""
+    """El motor recibió el audio pero no pudo transcribirlo (audio dañado, sin voz…).
+
+    Attributes:
+        detail: Lo técnico (qué motor y qué respondió), solo para el log;
+            nunca el texto transcrito ni el nombre del archivo.
+    """
 
     code = "transcription_failed"
 
+    def __init__(self, message: str, *, detail: str = "") -> None:
+        """Arma el error.
+
+        Args:
+            message: Lo que lee el analista, sin decir con qué se transcribe
+                (una de las frases de arriba).
+            detail: Lo técnico, para el log.
+        """
+        super().__init__(message)
+        self.detail = detail
+
 
 class TranscriberUnavailableError(ServiceUnavailableError):
-    """El motor no respondió, rechazó la llave o no está instalado."""
+    """El motor no respondió, rechazó la llave o no está instalado.
+
+    El analista lee siempre ``UNAVAILABLE_RETRYING`` (el trabajador lo
+    reintenta y, si se rinde, guarda ``UNAVAILABLE_GAVE_UP``).
+
+    Attributes:
+        detail: Qué pasó y con qué motor, solo para el log.
+    """
 
     code = "transcriber_unavailable"
+
+    def __init__(self, *, detail: str) -> None:
+        """Arma el error.
+
+        Args:
+            detail: Lo técnico, para el log.
+        """
+        super().__init__(UNAVAILABLE_RETRYING)
+        self.detail = detail
 
 
 @dataclass(frozen=True, slots=True)

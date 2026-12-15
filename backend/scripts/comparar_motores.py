@@ -64,7 +64,13 @@ from app.core.config import Settings, get_settings
 from app.domain.alignment import speaker_attribution
 from app.domain.audios import AUDIO_TYPES
 from app.domain.errors import DomainError
-from app.domain.transcription import Transcript, phrase_found, word_error_rate
+from app.domain.transcription import (
+    TranscriberUnavailableError,
+    Transcript,
+    TranscriptionFailedError,
+    phrase_found,
+    word_error_rate,
+)
 from scripts.armar_audios import AUDIOS_DIR, GUIONES_DIR, PHONE_SUFFIX
 from scripts.costo_openai import UsageMeter
 
@@ -295,7 +301,7 @@ async def run_engine(
         try:
             await transcriber.transcribe(_audio(shortest), hints)
         except DomainError as error:
-            run.skipped = error.message
+            run.skipped = _why(error)
             return run
         run.warmup_seconds = time.perf_counter() - started
     _spent(meter)  # lo de antes (la carga) no es de ningún audio
@@ -308,7 +314,7 @@ async def run_engine(
                 Result(
                     sample,
                     time.perf_counter() - started,
-                    error=error.message,
+                    error=_why(error),
                     cost_usd=_spent(meter),
                 )
             )
@@ -317,6 +323,17 @@ async def run_engine(
         result.cost_usd = _spent(meter)
         run.results.append(result)
     return run
+
+
+def _why(error: DomainError) -> str:
+    """Por qué falló un motor, con lo técnico: esta comparación es para quien programa.
+
+    El analista lee el mensaje neutro; aquí va ``detail`` (qué motor y qué
+    respondió), si lo hay.
+    """
+    if isinstance(error, TranscriptionFailedError | TranscriberUnavailableError) and error.detail:
+        return error.detail
+    return error.message
 
 
 def _audio(sample: Sample) -> AudioInput:
