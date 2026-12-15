@@ -2,7 +2,7 @@
 
 Lee este archivo al inicio de cada sesión. Aquí está **cómo** trabajamos.
 **Qué** construimos está en `docs/ESPECIFICACION.md` (léelo completo antes de planear cualquier fase).
-**Fase activa:** F7 «IA de OpenAI: transcripción con hablantes y análisis», en curso (rama `feat/f7-ia-openai`, desde el 14/12/2026; ADR-0007; versión `0.7.0`). F0 (`v0.0.0`), F1 (`v0.1.0`), F2 (`v0.2.0`), F3 (`v0.3.0`), F4 (`v0.4.0`), F5 (`v0.5.0`) y F6 (`v0.6.0`) terminadas el 09/12/2026; el despliegue en la VM espera la aprobación de Benji (`docs/despliegue-vm.md`). Plan aprobado por Benji el 09/12/2026 (`docs/PLAN-PROPUESTO.md`, maqueta en `docs/maqueta/maqueta.html`).
+**Fase activa:** F7 «IA de OpenAI: transcripción con hablantes y análisis», en curso (rama `feat/f7-ia-openai`, desde el 14/12/2026; ADR-0007; versión `0.7.0`); la parte 2, corregir a mano un renglón, va en `feat/f7-correccion` (ADR-0008). F0 (`v0.0.0`), F1 (`v0.1.0`), F2 (`v0.2.0`), F3 (`v0.3.0`), F4 (`v0.4.0`), F5 (`v0.5.0`) y F6 (`v0.6.0`) terminadas el 09/12/2026; el despliegue en la VM espera la aprobación de Benji (`docs/despliegue-vm.md`). Plan aprobado por Benji el 09/12/2026 (`docs/PLAN-PROPUESTO.md`, maqueta en `docs/maqueta/maqueta.html`).
 Si una petición puntual en el chat contradice algo de aquí, pregunta antes de actuar.
 
 Viene del `CLAUDE.md` del localizador (`localizador@1da3622`), adaptado: lo que allá era del globo y de las consultas a las compañías aquí es de los audios.
