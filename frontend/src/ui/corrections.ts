@@ -19,6 +19,12 @@ import { CORRECTION_TEXTS } from './texts';
 
 /** Lo más largo de un renglón corregido (`MAX_SEGMENT_CHARS` del servidor). */
 export const MAX_SEGMENT_CHARS = 2000;
+/**
+ * Lo que puede crecer un renglón de la máquina más largo que eso
+ * (`SEGMENT_GROWTH_CHARS` del servidor): OpenAI sin hablantes arma uno por
+ * ventana de 10 minutos y ElevenLabs junta un monólogo entero.
+ */
+export const SEGMENT_GROWTH_CHARS = 500;
 
 /** Las letras de los hablantes, como `SPEAKER_LABELS` del servidor. */
 const SPEAKER_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -63,22 +69,38 @@ export function allowedSpeakers(segments: readonly Segment[]): string[] {
 /** El texto limpio, o por qué no se puede guardar. */
 export type CleanText = { ok: true; text: string } | { ok: false; error: string };
 
+/** Cuántas letras cuenta Python: puntos de código, no unidades de UTF-16. */
+function letterCount(text: string): number {
+  return Array.from(text).length;
+}
+
+/**
+ * Lo más largo que puede quedar un renglón corregido (`max_segment_chars`
+ * del servidor): `MAX_SEGMENT_CHARS` o, si lo que escribió la máquina ya era
+ * más largo, su largo más `SEGMENT_GROWTH_CHARS`. Se mide contra el
+ * original: así corregir varias veces no lo hace crecer.
+ */
+export function maxSegmentChars(segment: Pick<Segment, 'text' | 'originalText'>): number {
+  const machine = segment.originalText ?? segment.text;
+  return Math.max(MAX_SEGMENT_CHARS, letterCount(machine) + SEGMENT_GROWTH_CHARS);
+}
+
 /**
  * El texto corregido como lo guarda el servidor: los saltos de línea y
  * tabuladores vueltos espacio, sin espacios en los extremos, de 1 a
- * `MAX_SEGMENT_CHARS` letras y sin caracteres invisibles.
+ * `maxChars` letras y sin caracteres invisibles.
  *
+ * @param maxChars El tope del renglón (`maxSegmentChars`).
  * @example cleanSegmentText('  Ya\nllegó  ') // { ok: true, text: 'Ya llegó' }
  */
-export function cleanSegmentText(raw: string): CleanText {
+export function cleanSegmentText(raw: string, maxChars = MAX_SEGMENT_CHARS): CleanText {
   const letters = Array.from(raw.replaceAll('\r\n', ' ')).map((char) =>
     TO_SPACE.has(char) ? ' ' : char,
   );
   const text = letters.join('').trim();
   if (text === '') return { ok: false, error: CORRECTION_TEXTS.empty };
-  // Se cuentan letras como Python (puntos de código), no unidades de UTF-16.
-  if (Array.from(text).length > MAX_SEGMENT_CHARS) {
-    return { ok: false, error: CORRECTION_TEXTS.tooLong(MAX_SEGMENT_CHARS) };
+  if (letterCount(text) > maxChars) {
+    return { ok: false, error: CORRECTION_TEXTS.tooLong(maxChars) };
   }
   if (INVISIBLE.test(text)) return { ok: false, error: CORRECTION_TEXTS.badChars };
   return { ok: true, text };

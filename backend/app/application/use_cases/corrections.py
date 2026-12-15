@@ -49,6 +49,7 @@ from app.domain.corrections import (
     check_speaker,
     clean_segment_text,
     is_busy,
+    max_segment_chars,
     may_correct,
 )
 from app.domain.errors import DomainError
@@ -141,7 +142,12 @@ class CorrectTranscript:
             raise EmptySegmentEditError(_EMPTY)
         detail = await self._editable(user, audio_id)
         current = _segment_at(detail, position)
-        text = clean_segment_text(wanted.text) if wanted.text is not None else current.text
+        machine_text = current.edit.original_text if current.edit else current.text
+        text = (
+            clean_segment_text(wanted.text, max_segment_chars(machine_text))
+            if wanted.text is not None
+            else current.text
+        )
         speaker = (
             check_speaker(wanted.speaker, detail.segments)
             if wanted.speaker is not None

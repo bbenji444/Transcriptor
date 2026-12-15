@@ -280,7 +280,8 @@ async def test_409_alguien_mas_lo_cambio(
         ({"baseText": "Ya.", "baseSpeaker": "B"}, "empty_segment_edit"),
         ({"text": "Ya"}, "invalid_request"),
         ({"text": "Ya", "baseText": "Ya."}, "invalid_request"),
-        ({"text": "x" * 4001, "baseText": "Ya.", "baseSpeaker": "B"}, "invalid_request"),
+        ({"text": "x" * 601_001, "baseText": "Ya.", "baseSpeaker": "B"}, "invalid_request"),
+        ({"text": "x", "baseText": "x" * 300_001, "baseSpeaker": "B"}, "invalid_request"),
     ],
 )
 async def test_422(
@@ -292,6 +293,27 @@ async def test_422(
 
     assert response.status_code == 422
     assert response.json()["error"]["code"] == code
+
+
+async def test_un_renglon_de_la_maquina_muy_largo_se_corrige(
+    world: World, as_ana: httpx2.AsyncClient
+) -> None:
+    audio_id = await world.audio()
+    # Un monólogo entero en un renglón (ElevenLabs no los corta): más de 20,000 letras.
+    machine = ("Ya llegó el pollo. " * 1500).strip()
+    world.store.segments[audio_id] = (Segment("A", 0, 900, machine), SEGMENTS[1])
+
+    response = await as_ana.patch(
+        f"{BASE}/{audio_id}/segments/0",
+        json={
+            "text": machine.replace("pollo", "pollito", 1),
+            "baseText": machine,
+            "baseSpeaker": "A",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["text"].startswith("Ya llegó el pollito.")
 
 
 async def test_un_surrogado_suelto_es_422_y_no_500(

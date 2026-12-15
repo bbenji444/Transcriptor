@@ -42,7 +42,7 @@ import {
   type SpeakerProfile,
 } from '../../services/audios';
 import { speakerColor } from '../../ui/audios';
-import { cleanSegmentText, editedTooltip } from '../../ui/corrections';
+import { cleanSegmentText, editedTooltip, maxSegmentChars } from '../../ui/corrections';
 import { speakerTitle } from '../../ui/insight';
 import { CORRECTION_TEXTS } from '../../ui/texts';
 import { ConfirmDelete } from '../ConfirmDelete';
@@ -353,7 +353,7 @@ export function SegmentEditor({
 
   const save = (against: Base = base) => {
     if (pending) return;
-    const clean = cleanSegmentText(draft);
+    const clean = cleanSegmentText(draft, maxSegmentChars(segment));
     if (!clean.ok) {
       setInvalid(clean.error);
       field.current?.focus();

@@ -8,6 +8,7 @@ from app.domain.access import AuthUser, Role
 from app.domain.audios import Audio, AudioDetail, AudioStatus
 from app.domain.corrections import (
     MAX_SEGMENT_CHARS,
+    SEGMENT_GROWTH_CHARS,
     InvalidSegmentTextError,
     InvalidSpeakerError,
     allowed_speakers,
@@ -15,6 +16,7 @@ from app.domain.corrections import (
     check_speaker,
     clean_segment_text,
     is_busy,
+    max_segment_chars,
     may_correct,
 )
 from app.domain.transcription import ManualEdit, Segment, speaker_label
@@ -99,6 +101,20 @@ def test_el_texto_muy_largo_dice_el_tope() -> None:
 
     assert error.value.details["max_chars"] == MAX_SEGMENT_CHARS
     assert "2,000" in error.value.message
+
+
+def test_un_renglon_largo_de_la_maquina_se_corrige_con_su_largo_y_un_margen() -> None:
+    machine = "palabra " * 1000  # unas 8,000 letras, como una ventana de OpenAI sin hablantes
+    limit = max_segment_chars(machine)
+
+    fixed = clean_segment_text(machine.replace("palabra", "palabras", 1), limit)
+
+    assert limit == len(machine) + SEGMENT_GROWTH_CHARS
+    assert fixed.startswith("palabras palabra")
+    assert max_segment_chars("Ya.") == MAX_SEGMENT_CHARS
+    with pytest.raises(InvalidSegmentTextError) as error:
+        clean_segment_text("x" * (limit + 1), limit)
+    assert error.value.details["max_chars"] == limit
 
 
 def test_hablantes_permitidos_son_los_del_audio_y_la_letra_siguiente() -> None:

@@ -346,6 +346,29 @@ async def test_validaciones() -> None:
     assert world.store.audits == []
 
 
+async def test_un_renglon_largo_de_la_maquina_se_puede_corregir() -> None:
+    world = World()
+    audio_id = await world.audio()
+    # La máquina escribió un renglón de unas 8,000 letras (una ventana sin hablantes).
+    machine = "dijo que sí " * 700
+    world.store.segments[audio_id] = (Segment("A", 0, 600, machine.strip()), SEGMENTS[1])
+    base = machine.strip()
+
+    first = await world.as_(ANA).edit(
+        ANA, audio_id, 0, _text(base.replace("sí", "no", 1), base), IP
+    )
+    # La segunda corrección se mide contra el original de la máquina, no contra lo corregido.
+    grown = first.segment.text + " y algo más" * 40
+    second = await world.as_(ANA).edit(ANA, audio_id, 0, _text(grown, first.segment.text), IP)
+    with pytest.raises(InvalidSegmentTextError):
+        await world.as_(ANA).edit(
+            ANA, audio_id, 0, _text(grown + " x" * 300, second.segment.text), IP
+        )
+
+    assert first.segment.text.startswith("dijo que no dijo que sí")
+    assert second.segment.text == grown
+
+
 async def test_restaurar_el_original() -> None:
     world = World()
     audio_id = await world.audio()

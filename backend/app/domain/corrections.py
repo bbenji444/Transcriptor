@@ -13,7 +13,8 @@ Aquí vive lo que no depende de la base ni de HTTP:
   seguidos solo vuelve a pedirlo, y el trabajador descarta un análisis que
   se volvió a pedir a medias;
 - el texto: sin espacios en los extremos, de 1 a ``MAX_SEGMENT_CHARS``
-  letras, con los saltos de línea y tabuladores vueltos espacio y sin otros
+  letras (o lo que medía el renglón de la máquina, más un margen, si era más
+  largo), con los saltos de línea y tabuladores vueltos espacio y sin otros
   caracteres invisibles (de control, de formato como la inversión bidi o el
   espacio de ancho cero, surrogados sueltos, de uso privado o sin asignar):
   en un texto que es evidencia, lo que se ve tiene que ser lo que se guarda;
@@ -34,6 +35,12 @@ from app.domain.transcription import Segment, speaker_label
 # Un renglón corregido es una frase o dos; 2,000 letras sobran y cortan un
 # pegado por error de toda una transcripción (diseño F7, parte 2).
 MAX_SEGMENT_CHARS = 2000
+# Pero la máquina puede escribir renglones mucho más largos: OpenAI sin
+# hablantes arma uno por ventana de 10 minutos (miles de letras) y
+# ElevenLabs junta un monólogo entero. Esos se pueden corregir con lo que ya
+# miden más este margen: varias palabras que la máquina se comió, sin abrir
+# la puerta a pegar otra transcripción.
+SEGMENT_GROWTH_CHARS = 500
 # Lo que se vuelve espacio: saltos de línea (también los de Unicode) y el tabulador.
 _TO_SPACE = str.maketrans(dict.fromkeys("\n\r\t\v\f\x85  ", " "))
 # Las categorías Unicode «Otro» (C): control (Cc), formato (Cf: U+202E
@@ -85,18 +92,39 @@ class EmptySegmentEditError(InvalidRequestError):
     code = "empty_segment_edit"
 
 
-def clean_segment_text(raw: str) -> str:
+def max_segment_chars(machine_text: str) -> int:
+    """Lo más largo que puede quedar un renglón corregido.
+
+    Args:
+        machine_text: Lo que escribió la máquina en ese renglón (el original,
+            no lo corregido: así corregir varias veces no lo hace crecer).
+
+    Returns:
+        ``MAX_SEGMENT_CHARS`` o, si el renglón de la máquina ya era más
+        largo, su largo más ``SEGMENT_GROWTH_CHARS``.
+
+    Example:
+        >>> max_segment_chars("Ya.")
+        2000
+        >>> max_segment_chars("x" * 8000)
+        8500
+    """
+    return max(MAX_SEGMENT_CHARS, len(machine_text) + SEGMENT_GROWTH_CHARS)
+
+
+def clean_segment_text(raw: str, max_chars: int = MAX_SEGMENT_CHARS) -> str:
     """El texto corregido como se guarda.
 
     Args:
         raw: Lo que escribió la persona.
+        max_chars: Su tope (``max_segment_chars`` del renglón).
 
     Returns:
         El texto sin espacios en los extremos y con los saltos de línea
         vueltos espacio.
 
     Raises:
-        InvalidSegmentTextError: Si queda vacío, pasa de ``MAX_SEGMENT_CHARS``
+        InvalidSegmentTextError: Si queda vacío, pasa de ``max_chars``
             o trae un carácter invisible (control, formato, surrogado suelto…).
 
     Example:
@@ -107,9 +135,9 @@ def clean_segment_text(raw: str) -> str:
     if not text:
         msg = "El renglón no puede quedar vacío."
         raise InvalidSegmentTextError(msg, {"field": "text"})
-    if len(text) > MAX_SEGMENT_CHARS:
-        msg = f"El renglón puede tener hasta {MAX_SEGMENT_CHARS:,} letras."
-        raise InvalidSegmentTextError(msg, {"field": "text", "max_chars": MAX_SEGMENT_CHARS})
+    if len(text) > max_chars:
+        msg = f"El renglón puede tener hasta {max_chars:,} letras."
+        raise InvalidSegmentTextError(msg, {"field": "text", "max_chars": max_chars})
     if any(unicodedata.category(char) in _INVISIBLE for char in text):
         msg = "El renglón trae caracteres que no se pueden guardar; vuelve a escribirlo."
         raise InvalidSegmentTextError(msg, {"field": "text"})

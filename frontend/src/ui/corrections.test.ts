@@ -13,6 +13,8 @@ import {
   editedTooltip,
   lockReason,
   MAX_SEGMENT_CHARS,
+  maxSegmentChars,
+  SEGMENT_GROWTH_CHARS,
   speakerLabel,
   staleSegments,
 } from './corrections';
@@ -62,6 +64,20 @@ describe('el texto', () => {
     });
     // Un emoji es una letra para Python, aunque en UTF-16 sean dos.
     expect(cleanSegmentText('😀'.repeat(MAX_SEGMENT_CHARS)).ok).toBe(true);
+  });
+
+  it('un renglón largo de la máquina se corrige con su largo y un margen', () => {
+    const machine = 'palabra '.repeat(1000).trim();
+    const limit = maxSegmentChars({ text: machine, originalText: null });
+    expect(limit).toBe(machine.length + SEGMENT_GROWTH_CHARS);
+    expect(cleanSegmentText(machine.replace('palabra', 'palabras'), limit).ok).toBe(true);
+    expect(cleanSegmentText('x'.repeat(limit + 1), limit)).toEqual({
+      ok: false,
+      error: `El renglón puede tener hasta ${limit.toLocaleString('es-MX')} letras.`,
+    });
+    // Se mide contra el original de la máquina, no contra lo corregido.
+    expect(maxSegmentChars({ text: 'corto', originalText: machine })).toBe(limit);
+    expect(maxSegmentChars({ text: 'Ya.', originalText: null })).toBe(MAX_SEGMENT_CHARS);
   });
 
   it('sin otros caracteres de control', () => {

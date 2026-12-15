@@ -73,7 +73,7 @@ from app.domain.audios import (
     AudioStatus,
     AudioTooLargeError,
 )
-from app.domain.corrections import MAX_SEGMENT_CHARS, can_edit
+from app.domain.corrections import SEGMENT_GROWTH_CHARS, can_edit
 from app.domain.insight import (
     AiInsight,
     AiTopic,
@@ -100,11 +100,15 @@ _STATUS_GROUPS: dict[str, frozenset[AudioStatus]] = {
 _RANGE = re.compile(r"^bytes=(\d*)-(\d*)$")
 _MAX_QUERY_CHARS = 100
 _MAX_ID = 2**63 - 1
-# Lo que puede traer el cuerpo antes de limpiarlo: el texto corregido (con
-# saltos de línea y espacios de sobra) y el de la pantalla, que es el de la
-# máquina y puede ser más largo que el tope de una corrección.
-_MAX_EDIT_CHARS = MAX_SEGMENT_CHARS * 2
-_MAX_BASE_CHARS = 20_000
+# Lo que puede traer el cuerpo antes de limpiarlo. El texto de la pantalla
+# es el de un renglón de la máquina, que puede ser un monólogo entero:
+# 240 minutos (el tope de AUDIO_MAX_MINUTES) a unas 1,200 letras por minuto
+# de habla rápida caben en 300,000. El corregido puede crecer hasta
+# max_segment_chars de ese renglón (su largo más SEGMENT_GROWTH_CHARS) y
+# traer saltos de línea y espacios de sobra (por eso el doble); el tope
+# exacto lo pone el dominio.
+_MAX_BASE_CHARS = 300_000
+_MAX_EDIT_CHARS = (_MAX_BASE_CHARS + SEGMENT_GROWTH_CHARS) * 2
 # «A», «B»… y después de la Z, «A2»: ocho letras sobran.
 _MAX_SPEAKER_CHARS = 8
 
