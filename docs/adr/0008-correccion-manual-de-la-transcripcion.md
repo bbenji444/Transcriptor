@@ -40,3 +40,36 @@ Los hallazgos del análisis (F4) y las citas de la IA (F7, parte 1) se calculan 
 - Corregir un renglón vuelve a gastar una llamada a la IA en el análisis rehecho (no cobra créditos al usuario).
 - El trabajador y las migraciones siguen reemplazando renglones en modo sistema; el disparador solo les pone `changed_at`.
 - El cuerpo de la corrección pasa por el `location /api/` de nginx, con su tope de 1 MB de fábrica: basta para cualquier renglón real (uno de 10 minutos de OpenAI ronda las 10,000 letras); uno de cientos de miles de letras no cabría.
+
+## Unir letras (14/12/2026)
+
+- **Estado:** propuesto; espera el visto bueno de Benji.
+
+### Contexto
+
+La máquina a veces parte una misma voz en dos letras. En la prueba con llamadas reales del 14/12/2026, 4 de las 17 tienen una letra que el análisis cree que es «posiblemente la misma voz» que otra (ADR-0007). Juntarlas con el lápiz es un renglón a la vez: 3 acciones por renglón (lápiz, letra, «Guardar») y una petición `PATCH` cada una. En esas 4 llamadas son de 8 renglones (moviendo siempre la letra con menos) a 15 (siguiendo la «misma voz» que dio el análisis): de 24 a 45 acciones y de 8 a 15 peticiones.
+
+### Decisión
+
+1. **`POST audios/{id}/speakers/merge` `{from, into}`** pasa todos los renglones de `from` a `into` en **una transacción**, como correcciones a mano: cada renglón guarda su original la primera vez (si ya estaba corregido, no se toca), lleva quién y cuándo, y el texto y las palabras dudosas se quedan. Mismos permisos y estados que corregir un renglón (dueña o superusuario; 403, 404, 409 `audio_busy`); 422 `invalid_speaker` si alguna letra no tiene renglones hoy y `same_speaker` si son la misma. Pide rehacer el análisis igual que una corrección. Responde `{lines, positions, detail}`, con el audio como lo da `GET`: la pantalla lo pone tal cual.
+2. **Todo o nada, con choque optimista.** El caso de uso lee qué renglones tiene `from`; la escritura bloquea el audio (como el `PATCH`) y cambia exactamente esos. Si otro movió un renglón de esa letra a la vez, o le queda alguno, nada cambia y responde 409 `speakers_changed`; la pantalla vuelve a pedir el audio.
+3. **Deshacer es por letra: `POST audios/{id}/speakers/split` `{letter}`.** Regresa a esa letra de la máquina todos los renglones que la máquina le dio y hoy hablan con otra, también los que alguien movió uno a uno con el lápiz. **Solo el hablante**: una corrección del texto se queda. Un renglón que así vuelve a quedar exactamente como lo dejó la máquina (texto y hablante) pierde su marca de corrección, igual que al restaurarlo; por eso unir y separar regresa el audio a como estaba. Si no hay nada que regresar responde `lines: 0` y no escribe nada (ni bitácora). Es lo más simple que sirve: no hay que guardar qué movió cada unión, porque la letra de la máquina ya está en `original_speaker`.
+4. **Sin migración.** Qué letra quedó unida se deduce de los renglones: una letra de la máquina sin renglones hoy, con las letras a las que pasaron los suyos. Con un renglón que todavía le quede, no se dice unida (ese cambio se ve renglón por renglón).
+5. **Las letras no se vuelven a nombrar.** «Hablantes: A, B, D» está bien: renombrar movería letras que la persona no tocó y las citas del análisis. «Otra persona» sigue ofreciendo la primera letra libre, así que una letra unida puede regresar con el lápiz.
+6. **Bitácora** `audio.speakers_merged` (`name`, `from`, `into`, `lines`) y `audio.speakers_split` (`name`, `letter`, `lines`), sin texto.
+7. **Pantalla.** En la leyenda de los hablantes, para quien puede corregir: «Unir con…» en cada letra (una ventana pregunta con cuál, con la «misma voz» ya elegida) y, si la «misma voz» todavía habla, el directo «Unir con A». La ventana dice «Los N renglones de C pasarán a A. Cada renglón conserva su original y se puede restaurar.». Al unir, un aviso con «Deshacer»; después, la nota «Letras unidas a mano: C → A» con «Separar C». El análisis dice «Actualizando el análisis…» como al corregir un renglón.
+8. **Reportes.** Los renglones unidos ya salen como «corregido a mano»; el encabezado del audio suma «Letras unidas a mano: C → A.», sin decir cómo se separaron las voces.
+
+Con «Unir letras», cada unión son 2 acciones (el botón y «Unir»; 3 si hay que elegir la letra) y **una** petición, sin importar cuántos renglones mueva: en esas 4 llamadas, 8 acciones y 4 peticiones en lugar de 24 a 45 acciones y 8 a 15 peticiones.
+
+### Alternativas consideradas
+
+- **Volver a nombrar las letras** («A, B, C» en lugar de «A, B, D»): se ve más ordenado, pero cambia la letra de renglones que nadie tocó, desacomoda las citas del análisis y lo que ya se anotó en otro lado («lo dijo D»).
+- **Guardar cada unión** (una tabla con qué renglones movió) para deshacerla exacta: más estado y más reglas en la base para lo mismo que ya dice `original_speaker`. Con «separar por letra», si después se movió un renglón con el lápiz, también regresa; es lo que se espera de «Separar C».
+- **Unir y deshacer desde la pantalla con un `PATCH` por renglón:** las mismas reglas en la base, pero sin transacción: una unión podía quedar a medias si algo fallaba, y la bitácora diría N correcciones sueltas en lugar de una unión.
+
+### Consecuencias
+
+- Unir no cuesta créditos; rehacer el análisis vuelve a gastar una llamada a la IA, como al corregir un renglón.
+- «Volver a transcribir» también se lleva las uniones (son correcciones).
+- Una letra a la que todavía le queda un renglón no sale en la nota «Letras unidas a mano»: sus renglones movidos se ven como corregidos uno por uno.
