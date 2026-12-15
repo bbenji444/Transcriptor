@@ -482,14 +482,28 @@ async def test_openai_mide_el_costo_con_usage(tmp_path: Path) -> None:
 
 
 @pytest.mark.anyio
-async def test_un_audio_que_falla_tambien_anota_su_costo(tmp_path: Path) -> None:
+async def test_un_audio_que_falla_tambien_anota_su_costo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     dirs = prepare(tmp_path)
     build(dirs)
     samples = find_samples(dirs["audios"], load_guiones(dirs["guiones"]))[:1]
     text = recorded("transcribe-01-bodega-telefono.json")
+    # El híbrido cancela el texto en cuanto el diarize falla sin caída a texto
+    # (esperarlo sería pagarlo de balde): el diarize falla cuando el texto ya
+    # se cobró, para que haya un costo que anotar.
+    measured = asyncio.Event()
+    measure = UsageMeter._measure
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
+    def measuring(meter: UsageMeter, path: str, body: bytes) -> None:
+        measure(meter, path, body)
+        measured.set()
+
+    monkeypatch.setattr(UsageMeter, "_measure", measuring)
+
+    async def handler(request: httpx2.Request) -> httpx2.Response:
         if b"gpt-4o-transcribe-diarize" in request.content:
+            await asyncio.wait_for(measured.wait(), timeout=5)
             return httpx2.Response(401, json=recorded("error-401.json"))
         return httpx2.Response(200, json=text)
 
