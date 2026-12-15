@@ -401,6 +401,41 @@ def test_0005_quien_corrige_un_renglon(alembic_config: Config, conn: Connection)
     assert borrados == 0
 
 
+_INVITADA = "prueba-0005-invitada"
+
+
+def test_0005_la_invitada_de_carpeta_ve_el_renglon_pero_no_lo_corrige(
+    alembic_config: Config, conn: Connection
+) -> None:
+    command.upgrade(alembic_config, "head")
+    owner_id = _person_0005(conn, _DUENA)
+    guest_id = _person_0005(conn, _INVITADA)
+    audio_id = _audio_with_segment(conn, _DUENA, owner_id)
+    # La carpeta de la dueña, compartida con la invitada, con el audio adentro.
+    _as(conn, "user", _DUENA)
+    case_id = conn.execute(
+        text("INSERT INTO cases (user_id, name) VALUES (:u, 'Caso 0005') RETURNING id"),
+        {"u": owner_id},
+    ).scalar_one()
+    conn.execute(
+        text("INSERT INTO case_shares (case_id, user_id, owner_id) VALUES (:c, :g, :o)"),
+        {"c": case_id, "g": guest_id, "o": owner_id},
+    )
+    conn.execute(
+        text("UPDATE audios SET case_id = :c WHERE id = :a"), {"c": case_id, "a": audio_id}
+    )
+
+    _as(conn, "user", _INVITADA)
+    seen = conn.execute(
+        text("SELECT count(*) FROM transcript_segments WHERE audio_id = :a"), {"a": audio_id}
+    ).scalar_one()
+    # Directo a la tabla, sin pasar por la API ni por la política de audios.
+    edited = conn.execute(_EDIT, {"t": "Lo de la invitada", "by": guest_id, "a": audio_id}).rowcount
+
+    # Lo ve (la lectura sí llega por la carpeta), pero la política de corregir la frena.
+    assert (seen, edited) == (1, 0)
+
+
 def test_0005_check_de_correccion(alembic_config: Config, conn: Connection) -> None:
     command.upgrade(alembic_config, "head")
     owner_id = _person_0005(conn, _DUENA)
