@@ -6,6 +6,7 @@ de una sola petición y la pieza 2 del de 10 min, que empieza a los 314.475 s
 (lo que duró la pieza 1). Los demás casos son inventados.
 """
 
+import itertools
 import json
 from pathlib import Path
 
@@ -212,6 +213,112 @@ def test_tres_pedazos_y_letras_en_orden_de_aparicion() -> None:
         ("B", "cuatro"),
         ("A", "cinco"),
         ("C", "seis"),
+    ]
+
+
+def _key_text(segment: Segment, parts: dict[float, str]) -> Segment:
+    """La frase con su texto inventado si es una de las de 325–328 s; si no, «relleno»."""
+    for start, text in parts.items():
+        if segment.start == pytest.approx(start, abs=0.01):
+            return Segment(segment.speaker, segment.start, segment.end, text)
+    return Segment(segment.speaker, segment.start, segment.end, "relleno")
+
+
+@pytest.mark.parametrize(
+    "overlap", [24.0, 25.0], ids=["se-perdia-la-primera-parte", "salia-dos-veces-la-segunda"]
+)
+def test_una_frase_que_los_pedazos_parten_distinto_sale_una_vez_y_completa(
+    overlap: float,
+) -> None:
+    # Tiempos grabados: el stream entero trae una sola frase de 325.146 a
+    # 328.196 s y la pieza 2 la parte en dos (325.125–326.675 y
+    # 327.175–328.225). Con el corte a la mitad de la zona común (326.475 o
+    # 326.975 s con estos traslapes) caía en medio de esa frase: se perdía su
+    # primera parte o salía dos veces la segunda. El texto es inventado.
+    zone_end = PIECE_2_OFFSET + overlap
+    # El pedazo 1 termina en la zona común: su audio se acaba ahí.
+    first = [
+        _key_text(
+            Segment(s.speaker, s.start, min(s.end, zone_end), ""),
+            {325.146: "cinco seis siete ocho"},
+        )
+        for s in WHOLE
+        if s.start < zone_end
+    ]
+    second = [_key_text(s, {325.125: "cinco seis", 327.175: "siete ocho"}) for s in PIECE_2]
+    pieces = [
+        DiarizedPiece(0.0, 0.0, tuple(first)),
+        DiarizedPiece(
+            PIECE_2_OFFSET,
+            overlap,
+            tuple(
+                Segment(s.speaker, s.start - PIECE_2_OFFSET, s.end - PIECE_2_OFFSET, s.text)
+                for s in second
+            ),
+        ),
+    ]
+
+    stitched = stitch_pieces(pieces)
+
+    text = " ".join(s.text for s in stitched)
+    assert text.count("cinco seis") == 1
+    assert text.count("siete ocho") == 1
+    assert text.index("cinco seis") < text.index("siete ocho")
+    # Ninguna frase se encima con la anterior: nada salió dos veces.
+    for before, after in itertools.pairwise(stitched):
+        assert after.start >= before.end - 0.01
+
+
+def test_el_paso_de_un_pedazo_al_otro_va_en_un_hueco_de_los_dos() -> None:
+    # La zona común (de 10 a 20 s) tiene dos huecos sin habla en los dos
+    # pedazos: de 12 a 12.5 y de 16 a 17. El pedazo 2 parte en dos la frase
+    # «tres cuatro»: con el paso a la mitad de la zona (15 s), «cuatro» salía
+    # dos veces. En el hueco más ancho ninguna frase lo pisa.
+    first = DiarizedPiece(
+        0.0,
+        0.0,
+        (
+            seg("A", 0, 9, "uno"),
+            seg("B", 9.5, 12, "dos"),
+            seg("A", 12.5, 16, "tres cuatro"),
+            seg("B", 17, 20, "cinco"),
+        ),
+    )
+    second = DiarizedPiece(
+        10.0,
+        10.0,
+        (
+            seg("A", 0, 2, "dos"),
+            seg("B", 2.5, 4, "tres"),
+            seg("B", 5, 6, "cuatro"),
+            seg("A", 7, 12, "cinco seis"),
+        ),
+    )
+
+    stitched = stitch_pieces([first, second])
+
+    assert [(s.speaker, s.text) for s in stitched] == [
+        ("A", "uno"),
+        ("B", "dos"),
+        ("A", "tres cuatro"),
+        ("B", "cinco seis"),
+    ]
+
+
+def test_sin_hueco_en_la_zona_comun_el_paso_va_al_final_de_la_zona() -> None:
+    # Habla sin pausa en toda la zona: el paso va donde termina (el corte
+    # en silencio), y cada frase se queda donde cae su punto medio.
+    first = DiarizedPiece(0.0, 0.0, (seg("A", 0, 7, "uno"), seg("B", 7, 10, "dos")))
+    second = DiarizedPiece(
+        5.0, 5.0, (seg("A", 0, 2, "uno"), seg("B", 2, 5.5, "dos"), seg("A", 5.5, 8, "tres"))
+    )
+
+    stitched = stitch_pieces([first, second])
+
+    assert [(s.speaker, s.text) for s in stitched] == [
+        ("A", "uno"),
+        ("B", "dos"),
+        ("A", "tres"),
     ]
 
 

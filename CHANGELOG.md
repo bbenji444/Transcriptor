@@ -24,7 +24,7 @@ Todavía no se despliega ni se ha mandado un audio real a OpenAI: las dos cosas 
 - El resumen de respaldo (sin IA, cuando el motor no respondió) ya no dice «hecho por IA».
 - Desbordes a 375 y 900 px, y tiempos alineados en la transcripción.
 - El foco ya no se pierde al cerrar «Agregar clave» ni «Volver a transcribir».
-- **Audios largos con OpenAI:** separar hablantes ya no se queda colgado. El diarize va en stream y, si OpenAI deja de contestar 2 min, falla sin reintentar en silencio (lo reintenta la cola). Los audios de más de 23 min, que el modelo rechazaba, van en pedazos de hasta 20 min que se enciman 30 s, y las letras de los hablantes se unen por la parte común: la misma voz conserva su letra en toda la llamada.
+- **Audios largos con OpenAI:** separar hablantes ya no se queda colgado. El diarize va en stream y, si OpenAI deja de contestar 2 min, falla sin reintentar en silencio (lo reintenta la cola). Los audios de más de 23 min, que el modelo rechazaba, van en pedazos de hasta 20 min que se enciman 30 s, y las letras de los hablantes se unen por la parte común: la misma voz conserva su letra en toda la llamada, y ninguna frase de la parte común sale dos veces ni se pierde.
 - Una hora que la IA copiaba del minuto del renglón ya no se cuenta como «dato descartado» ni se guarda: se cuenta aparte, en el log y en `make evaluar-ia` (ADR-0007, cambios del 14/12/2026).
 - Una llamada de dos personas ya no sale con un hablante de más por un pedazo de una o dos palabras que el motor le dio a otra letra: ese pedazo vuelve a su voz. Si la IA cree que una letra que habla muy poco es la misma voz que otra, la pantalla y los reportes dicen «posiblemente la misma voz que A».
 

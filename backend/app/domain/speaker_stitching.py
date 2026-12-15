@@ -11,8 +11,9 @@ juntan:
   (medido el 14/12/2026: emparejar por tiempo sí sirve;
   ``known_speaker_references`` revolvió las letras);
 - ``stitch_pieces``: las frases de todos los pedazos en el tiempo del audio
-  completo, sin repetir las de la zona común y con las letras en orden de
-  aparición.
+  completo, sin repetir ni perder las de la zona común (el paso de un pedazo
+  al otro va en un hueco donde ninguno de los dos tiene habla) y con las
+  letras en orden de aparición.
 
 Lo usa el motor OpenAI (``adapters/transcription/openai.py``). No hace: no
 corta el audio ni llama a nadie; tampoco reconoce voces, solo compara
@@ -156,16 +157,44 @@ def _midpoint(segment: Segment) -> float:
     return (segment.start + segment.end) / 2
 
 
+def _handover(
+    prev: Sequence[Segment], nxt: Sequence[Segment], zone_start: float, zone_end: float
+) -> float:
+    """Dónde se pasa de un pedazo al siguiente: el centro del hueco más ancho sin habla de los dos.
+
+    Cada diarize parte las frases a su manera (respuestas grabadas del
+    14/12/2026: una frase de 3 s en un pedazo eran dos en el otro). En un
+    lugar donde ninguno de los dos tiene habla ninguna frase queda partida
+    entre los dos pedazos, así que no sale dos veces ni se pierde. Si no hay
+    hueco en toda la zona, el paso va donde termina (el corte, que
+    ``silence_cuts`` buscó en un silencio).
+    """
+    spans = sorted(
+        (max(s.start, zone_start), min(s.end, zone_end))
+        for s in [*prev, *nxt]
+        if s.end > zone_start and s.start < zone_end
+    )
+    widest, handover = 0.0, zone_end
+    cursor = zone_start
+    for start, end in [*spans, (zone_end, zone_end)]:
+        if start - cursor > widest:
+            widest, handover = start - cursor, (cursor + start) / 2
+        cursor = max(cursor, end)
+    return handover
+
+
 def stitch_pieces(
     pieces: Sequence[DiarizedPiece], *, min_seconds: float = MIN_SHARED_SECONDS
 ) -> tuple[Segment, ...]:
     """Las frases de todos los pedazos en el tiempo del audio completo, con una sola letra por voz.
 
     Las letras de cada pedazo se pasan a las del anterior con
-    ``map_letters`` en su zona común. Cada frase se queda solo en el pedazo
-    «dueño» de su punto medio: el corte entre dos pedazos va a la mitad de
-    la zona común, así ninguna frase sale dos veces. Al final las letras se
-    vuelven a nombrar en orden de aparición.
+    ``map_letters`` en su zona común. El paso de un pedazo al siguiente va
+    en el hueco más ancho de la zona común donde ninguno de los dos tiene
+    habla (``_handover``): las frases de antes son del pedazo anterior y las
+    de después, del siguiente (cada una según su punto medio). Así una frase
+    que los dos diarize partieron distinto sale una sola vez y completa. Al
+    final las letras se vuelven a nombrar en orden de aparición.
 
     Args:
         pieces: Los pedazos en orden, cada uno con su desplazamiento, lo que
@@ -175,21 +204,27 @@ def stitch_pieces(
     Returns:
         Las frases, en orden de tiempo.
     """
+    absolute = [
+        [replace(s, start=s.start + piece.offset, end=s.end + piece.offset) for s in piece.segments]
+        for piece in pieces
+    ]
+    # El paso entre el pedazo i - 1 y el i va en la zona común del i.
+    handovers = [
+        _handover(absolute[i - 1], absolute[i], piece.offset, piece.offset + piece.overlap)
+        for i, piece in enumerate(pieces)
+        if i
+    ]
+    bounds = [-math.inf, *handovers, math.inf]
     placed: list[Segment] = []
     kept: list[Segment] = []
     for index, piece in enumerate(pieces):
-        absolute = [
-            replace(s, start=s.start + piece.offset, end=s.end + piece.offset)
-            for s in piece.segments
-        ]
-        zone_start, zone_end = piece.offset, piece.offset + piece.overlap
+        phrases = absolute[index]
         if index:
-            mapping = map_letters(placed, absolute, zone_start, zone_end, min_seconds=min_seconds)
-            absolute = [replace(s, speaker=mapping[s.speaker]) for s in absolute]
-        own_start = zone_start + piece.overlap / 2 if index else -math.inf
-        following = pieces[index + 1] if index + 1 < len(pieces) else None
-        own_end = following.offset + following.overlap / 2 if following else math.inf
-        kept.extend(s for s in absolute if own_start <= _midpoint(s) < own_end)
-        placed.extend(absolute)
+            zone_start, zone_end = piece.offset, piece.offset + piece.overlap
+            mapping = map_letters(placed, phrases, zone_start, zone_end, min_seconds=min_seconds)
+            phrases = [replace(s, speaker=mapping[s.speaker]) for s in phrases]
+        own_start, own_end = bounds[index], bounds[index + 1]
+        kept.extend(s for s in phrases if own_start <= _midpoint(s) < own_end)
+        placed.extend(phrases)
     labels = relabel_speakers([segment.speaker for segment in kept])
     return tuple(replace(s, speaker=label) for s, label in zip(kept, labels, strict=True))
