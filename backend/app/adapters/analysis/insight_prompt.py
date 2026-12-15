@@ -15,13 +15,12 @@ revisa la respuesta.
 from typing import Any
 
 from app.application.ports.summarizer import SummaryInput
+from app.domain.transcription import audio_clock, line_clock
 
 SCHEMA_NAME = "analisis_llamada"
 # Unas 2 h de habla. gpt-6-luna admite 1.05 M de fichas; el tope es para no
 # gastar de más con un audio fuera de lo común.
 MAX_ANALYSIS_CHARS = 120_000
-_SECONDS_PER_MINUTE = 60
-_SECONDS_PER_HOUR = 3600
 _TRUNCATED = "[…la transcripción sigue; analiza solo lo que está arriba]"
 # Lo que dijeron las personas va entre estas etiquetas: es dato, no
 # instrucción (regla 13 del SYSTEM_PROMPT). Alguien que sabe que lo graban
@@ -209,16 +208,6 @@ SCHEMA: dict[str, Any] = _strict(
 )
 
 
-def _clock(seconds: float, *, pad_minutes: bool = True) -> str:
-    """«mm:ss» (o «m:ss» sin ``pad_minutes``), y «h:mm:ss» desde una hora."""
-    whole = max(0, int(seconds))
-    hours, rest = divmod(whole, _SECONDS_PER_HOUR)
-    minutes, secs = divmod(rest, _SECONDS_PER_MINUTE)
-    if hours:
-        return f"{hours}:{minutes:02d}:{secs:02d}"
-    return f"{minutes:02d}:{secs:02d}" if pad_minutes else f"{minutes}:{secs:02d}"
-
-
 def user_text(source: SummaryInput) -> str:
     """La transcripción numerada desde 1 y las palabras del diccionario que salieron.
 
@@ -242,7 +231,7 @@ def user_text(source: SummaryInput) -> str:
         # como si fuera instrucción. La cita se revisa sin puntuación, así
         # que quitarlos no cambia el aterrizaje.
         spoken = segment.text.translate(_TAG_CHARS)
-        line = f"[{number}] ({_clock(segment.start)}) {segment.speaker}: {spoken}"
+        line = f"[{number}] ({line_clock(segment.start)}) {segment.speaker}: {spoken}"
         if used + len(line) > MAX_ANALYSIS_CHARS:
             truncated = f"\n{_TRUNCATED}"
             break
@@ -260,7 +249,7 @@ def user_text(source: SummaryInput) -> str:
     )
     transcript = "\n".join(lines)
     return (
-        f"Llamada de {_clock(duration, pad_minutes=False)} con {len(segments)} renglones. "
+        f"Llamada de {audio_clock(duration, pad_minutes=False)} con {len(segments)} renglones. "
         f"Hablantes que separó la máquina: {speakers}.\n\n"
         f"Transcripción:\n{_OPEN}\n{transcript}\n{_CLOSE}{truncated}\n\n"
         "Palabras del diccionario que ya salieron (tema: «palabra» = significado):\n"

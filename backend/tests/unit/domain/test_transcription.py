@@ -6,6 +6,8 @@ from app.domain.transcription import (
     Doubt,
     Segment,
     Transcript,
+    audio_clock,
+    line_clock,
     normalize_words,
     phrase_found,
     relabel_speakers,
@@ -70,3 +72,17 @@ def test_segmento_sin_dudas_por_omision() -> None:
     assert Segment("A", 0, 1, "Hola").doubts == ()
     doubtful = Segment("A", 0, 1, "Ya llegó", (Doubt(3, 8, 0.42),))
     assert doubtful.text[doubtful.doubts[0].start : doubtful.doubts[0].end] == "llegó"
+
+
+def test_reloj_del_renglon_y_de_la_duracion() -> None:
+    # La misma forma que ve la IA: «(00:12)» al inicio de cada renglón.
+    assert [line_clock(s) for s in (0, 12.9, 75, 3600, 3725.4, -3)] == [
+        "00:00",
+        "00:12",
+        "01:15",
+        "1:00:00",
+        "1:02:05",
+        "00:00",
+    ]
+    assert audio_clock(37, pad_minutes=False) == "0:37"
+    assert audio_clock(3725, pad_minutes=False) == "1:02:05"
