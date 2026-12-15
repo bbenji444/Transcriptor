@@ -247,10 +247,18 @@ describe('el lápiz', () => {
     const button = pencil('0:02');
     expect(button.getAttribute('aria-disabled')).toBe('true');
     expect(button.getAttribute('title')).toBe('Se corrige cuando el audio esté listo.');
+    // La razón es la descripción del lápiz, no un texto más del renglón: el
+    // lector de pantalla no la repite al leer la transcripción.
     const describedBy = button.getAttribute('aria-describedby') ?? '';
-    expect(document.getElementById(describedBy)?.textContent).toBe(
-      'Se corrige cuando el audio esté listo.',
-    );
+    const reason = document.getElementById(describedBy);
+    expect(reason?.textContent).toBe('Se corrige cuando el audio esté listo.');
+    expect(reason?.hidden).toBe(true);
+    expect(
+      screen.getByRole('button', {
+        name: 'Corregir el renglón del minuto 0:02',
+        description: 'Se corrige cuando el audio esté listo.',
+      }),
+    ).toBe(button);
     fireEvent.click(button);
     expect(screen.queryByRole('textbox')).toBeNull();
   });

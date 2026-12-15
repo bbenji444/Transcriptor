@@ -86,7 +86,10 @@ export function EditButton({ time, lockedReason, onEdit, buttonRef }: EditButton
         <Icon name="edit" />
       </button>
       {locked && (
-        <span id={reasonId} className="tr-solo-lector">
+        // `hidden`: es la descripción del botón (aria-describedby la lee aunque
+        // esté oculta), no un texto más del renglón que el lector de pantalla
+        // repita en cada uno al leer la transcripción.
+        <span id={reasonId} hidden>
           {lockedReason}
         </span>
       )}
