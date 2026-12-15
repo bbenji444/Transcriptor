@@ -156,10 +156,12 @@ async def test_corregir_y_ver_el_detalle(world: World, as_ana: httpx2.AsyncClien
         "editedAt": body["editedAt"],
         "originalText": "¿Ya llegó el pollo?",
         "originalSpeaker": "A",
+        "changedAt": body["changedAt"],
         "position": 0,
         "analysisPending": True,
     }
     assert body["editedAt"].startswith("2026-12-09")
+    assert body["changedAt"].startswith("2026-12-09")
     assert (detail["audio"]["editedSegments"], detail["audio"]["canEdit"]) == (1, True)
     assert detail["audio"]["analysisRequested"] is True
     first, second = detail["segments"]
@@ -170,6 +172,7 @@ async def test_corregir_y_ver_el_detalle(world: World, as_ana: httpx2.AsyncClien
     )
     assert (second["edited"], second["editedBy"], second["editedAt"]) == (False, None, None)
     assert (second["originalText"], second["originalSpeaker"]) == (None, None)
+    assert second["changedAt"] is None
 
 
 async def test_restaurar(world: World, as_jefa: httpx2.AsyncClient) -> None:
@@ -185,6 +188,8 @@ async def test_restaurar(world: World, as_jefa: httpx2.AsyncClient) -> None:
     assert response.status_code == 200
     assert (response.json()["text"], response.json()["edited"]) == ("Ya.", False)
     assert response.json()["analysisPending"] is True
+    # Restaurado: ya no está corregido, pero cambió después del análisis.
+    assert response.json()["changedAt"] is not None
     assert again.status_code == 200
     assert again.json()["originalText"] is None
 

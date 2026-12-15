@@ -255,6 +255,9 @@ class SegmentOut(_CamelModel):
     ``text`` y ``speaker`` son lo vigente. Si alguien lo corrigió a mano (F7,
     parte 2), ``edited`` es ``true`` y trae quién (``editedBy``, su nombre),
     cuándo y lo que había escrito la máquina; si no, esos van en ``null``.
+    ``changedAt`` es la última vez que una persona cambió su texto o su
+    hablante, también al restaurar (``null`` si nunca): si es posterior al
+    análisis, sus hallazgos son del texto de antes y no se marcan.
     """
 
     speaker: str
@@ -267,6 +270,7 @@ class SegmentOut(_CamelModel):
     edited_at: datetime | None
     original_text: str | None
     original_speaker: str | None
+    changed_at: datetime | None
 
     @classmethod
     def of(cls, segment: Segment) -> "SegmentOut":
@@ -283,6 +287,7 @@ class SegmentOut(_CamelModel):
             edited_at=edit.edited_at if edit else None,
             original_text=edit.original_text if edit else None,
             original_speaker=edit.original_speaker if edit else None,
+            changed_at=segment.changed_at,
         )
 
 

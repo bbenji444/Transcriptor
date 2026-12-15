@@ -323,18 +323,25 @@ export interface Segment {
   editedAt: string | null;
   originalText: string | null;
   originalSpeaker: string | null;
+  /**
+   * La última vez que una persona cambió su texto o su hablante (ISO 8601),
+   * también al restaurar; `null` si nunca. Si es posterior al análisis, sus
+   * hallazgos son del texto de antes y no se resaltan.
+   */
+  changedAt: string | null;
 }
 
-/** Lo de la corrección a mano de un renglón que nunca se corrigió. */
+/** Lo de la corrección a mano de un renglón que nunca se corrigió ni cambió. */
 export const NOT_EDITED = {
   edited: false,
   editedBy: null,
   editedAt: null,
   originalText: null,
   originalSpeaker: null,
+  changedAt: null,
 } as const satisfies Pick<
   Segment,
-  'edited' | 'editedBy' | 'editedAt' | 'originalText' | 'originalSpeaker'
+  'edited' | 'editedBy' | 'editedAt' | 'originalText' | 'originalSpeaker' | 'changedAt'
 >;
 
 /** Un audio con su transcripción y su análisis. */
@@ -727,7 +734,10 @@ export function parseSegment(body: unknown): Segment {
   // Un servidor de antes de la F7 no manda `doubts`: queda vacío.
   const doubts = tolerantList(body.doubts, parseDoubt);
   // Ni la corrección a mano (F7, parte 2): queda como no corregido.
-  if (body.edited !== true) return { speaker, start, end, text, doubts, ...NOT_EDITED };
+  const changedAt = typeof body.changedAt === 'string' ? body.changedAt : null;
+  if (body.edited !== true) {
+    return { speaker, start, end, text, doubts, ...NOT_EDITED, changedAt };
+  }
   const { editedAt } = body;
   return {
     speaker,
@@ -735,6 +745,7 @@ export function parseSegment(body: unknown): Segment {
     end,
     text,
     doubts,
+    changedAt,
     edited: true,
     editedBy: textOr(body.editedBy) || null,
     editedAt: typeof editedAt === 'string' ? editedAt : null,

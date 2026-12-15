@@ -253,6 +253,7 @@ class FakeAudios:
             text=old.text if change.text is None else change.text,
             speaker=old.speaker if change.speaker is None else change.speaker,
             doubts=old.doubts if change.text is None else (),
+            changed_at=WHEN,
             edit=ManualEdit(
                 change.editor_id,
                 f"Persona {change.editor_id}",
@@ -278,6 +279,7 @@ class FakeAudios:
             speaker=old.edit.original_speaker,
             doubts=old.doubts if same_text else (),
             edit=None,
+            changed_at=WHEN,
         )
         self._put_segment(audio_id, position, restored)
         self.audits.append((audio_id, audit))

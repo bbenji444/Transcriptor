@@ -128,10 +128,13 @@ export function editedTooltip(segment: Segment): string {
 }
 
 /**
- * Los renglones cuyos hallazgos son de un texto que ya no está: mientras el
- * análisis se rehace, los que se corrigieron aquí (`touched`) y los que
- * alguien corrigió después del último análisis. Sus posiciones ya no
- * cuadran con el texto nuevo, así que no se resaltan hasta que termine.
+ * Los renglones cuyos hallazgos son de un texto que ya no está: los que
+ * cambiaron (por corregirlos o restaurarlos, aquí o en otra pantalla)
+ * después del análisis que se muestra (`changedAt`, la misma regla que
+ * `changed_after_analysis` del servidor), y, mientras el análisis se rehace,
+ * los que se tocaron aquí aunque el renglón nuevo todavía no llegue. Sus
+ * posiciones ya no cuadran con el texto nuevo: no se resaltan hasta que el
+ * análisis se rehaga, ni si el rehecho falla.
  *
  * @param segments Los renglones como están ahora.
  * @param analyzedAt Cuándo se hizo el análisis que se muestra (ISO 8601), o `null`.
@@ -144,11 +147,10 @@ export function staleSegments(
   touched: ReadonlySet<number>,
   reanalyzing: boolean,
 ): ReadonlySet<number> {
-  if (!reanalyzing) return new Set();
-  const stale = new Set(touched);
-  const since = analyzedAt === null ? Number.NaN : Date.parse(analyzedAt);
+  const stale = new Set(reanalyzing ? touched : []);
+  const since = analyzedAt === null ? Number.NEGATIVE_INFINITY : Date.parse(analyzedAt);
   segments.forEach((segment, index) => {
-    if (segment.editedAt !== null && Date.parse(segment.editedAt) > since) stale.add(index);
+    if (segment.changedAt !== null && Date.parse(segment.changedAt) > since) stale.add(index);
   });
   return stale;
 }

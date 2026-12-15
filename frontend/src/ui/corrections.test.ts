@@ -137,23 +137,29 @@ describe('la etiqueta «Corregido a mano»', () => {
   });
 });
 
-describe('hallazgos viejos mientras el análisis se rehace', () => {
+describe('hallazgos viejos de renglones que cambiaron', () => {
   const ANALYZED = '2026-12-14T19:00:00Z';
   const segments = [
     segment('A'),
-    segment('B', { editedAt: '2026-12-14T19:05:00Z' }),
-    segment('A', { editedAt: '2026-12-14T18:00:00Z' }),
+    segment('B', { edited: true, changedAt: '2026-12-14T19:05:00Z' }),
+    segment('A', { edited: true, changedAt: '2026-12-14T18:00:00Z' }),
+    // Otra persona lo restauró después del análisis: ya no está corregido.
+    segment('B', { changedAt: '2026-12-14T19:10:00Z' }),
   ];
 
-  it('los corregidos aquí y los corregidos después del análisis', () => {
-    expect([...staleSegments(segments, ANALYZED, new Set([0]), true)].sort()).toEqual([0, 1]);
+  it('mientras se rehace: los tocados aquí y los que cambiaron después del análisis', () => {
+    expect([...staleSegments(segments, ANALYZED, new Set([0]), true)].sort()).toEqual([0, 1, 3]);
   });
 
-  it('sin rehacerse, ninguno', () => {
-    expect(staleSegments(segments, ANALYZED, new Set([0]), false).size).toBe(0);
+  it('si el análisis rehecho falló, los que cambiaron después siguen sin resaltarse', () => {
+    expect([...staleSegments(segments, ANALYZED, new Set([0]), false)].sort()).toEqual([1, 3]);
   });
 
-  it('sin análisis, solo los corregidos aquí', () => {
-    expect([...staleSegments(segments, null, new Set([2]), true)]).toEqual([2]);
+  it('un análisis hecho después de los cambios cuadra con todos', () => {
+    expect(staleSegments(segments, '2026-12-14T19:30:00Z', new Set(), false).size).toBe(0);
+  });
+
+  it('sin análisis, todos los que cambiaron', () => {
+    expect([...staleSegments(segments, null, new Set([2]), true)].sort()).toEqual([1, 2, 3]);
   });
 });

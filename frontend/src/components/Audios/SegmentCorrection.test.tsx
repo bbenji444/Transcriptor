@@ -87,6 +87,7 @@ const EDITED: Segment = {
   editedAt: EDITED_AT,
   originalText: '¿Ya llegó el polo?',
   originalSpeaker: 'A',
+  changedAt: EDITED_AT,
 };
 
 interface Call {

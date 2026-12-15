@@ -525,6 +525,7 @@ describe('corrección a mano (F7, parte 2)', () => {
     editedAt: '2026-12-14T19:05:00Z',
     originalText: '¿Ya llegó el polo?',
     originalSpeaker: 'A',
+    changedAt: '2026-12-14T19:05:00Z',
   };
 
   it('un renglón corregido trae quién, cuándo y lo de la máquina', () => {
@@ -532,7 +533,15 @@ describe('corrección a mano (F7, parte 2)', () => {
   });
 
   it('uno sin corregir (o de un servidor de antes) queda sin corrección', () => {
-    expect(parseSegment({ ...EDITED, edited: false })).toMatchObject(NOT_EDITED);
+    // Restaurado: ya no está corregido, pero cambió (sus hallazgos viejos no cuadran).
+    expect(parseSegment({ ...EDITED, edited: false })).toEqual({
+      ...EDITED,
+      ...NOT_EDITED,
+      changedAt: '2026-12-14T19:05:00Z',
+    });
+    expect(parseSegment({ ...EDITED, edited: false, changedAt: undefined })).toMatchObject(
+      NOT_EDITED,
+    );
     expect(parseSegment({ ...EDITED, edited: 'sí' }).edited).toBe(false);
   });
 
