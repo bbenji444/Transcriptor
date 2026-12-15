@@ -405,6 +405,23 @@ describe('unir', () => {
     });
   });
 
+  it('Enter une también cuando la ventana pregunta con qué letra (el foco está en ella)', async () => {
+    const server = fakeServer();
+    await renderHarness(options(), new Map([['C', SAME_AS_A]]));
+    fireEvent.click(chooseButton('C'));
+    const group = within(dialog()).getByRole('radiogroup');
+    fireEvent.keyDown(group, { key: 'ArrowRight' });
+    // El foco quedó en la letra elegida (un botón): Enter es de la ventana.
+    const focused = document.activeElement;
+    expect(focused?.getAttribute('role')).toBe('radio');
+    if (!focused) throw new Error('sin foco');
+    fireEvent.keyDown(focused, { key: 'Enter' });
+    await waitFor(() => {
+      expect(server.writes()).toHaveLength(1);
+    });
+    expect(server.writes()[0]?.body).toEqual({ from: 'C', into: 'B' });
+  });
+
   it('«Uniendo…» mientras espera, sin mandar dos veces', async () => {
     const server = fakeServer();
     let answer: (response: Response) => void = () => undefined;

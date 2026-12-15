@@ -9,7 +9,8 @@
  * - Antes de unir pregunta en una ventana (`Modal`): con qué letra (si hay
  *   más de una; la «misma voz» va elegida) y lo que va a pasar («Los 2
  *   renglones de C pasarán a A. Cada renglón conserva su original y se puede
- *   restaurar.»). Enter une; Esc o «Cancelar» cierran.
+ *   restaurar.»). Enter une, también con el foco en la letra elegida; Esc o
+ *   «Cancelar» cierran.
  * - Al unir, un aviso abajo deja deshacer (`UndoToast`); después, la nota
  *   «Letras unidas a mano: C → A» de la leyenda lleva «Separar C».
  * - Las letras no se vuelven a nombrar: «Hablantes: A, B, D» está bien.
@@ -24,7 +25,16 @@
  * pide el servidor; `AudioView` dice «Actualizando el análisis…» con los
  * renglones que avisa `onChanged`).
  */
-import { type RefObject, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 
 import { useFocusAfterRender } from '../../hooks/useFocusAfterRender';
@@ -37,6 +47,7 @@ import {
   sameVoiceTarget,
   splitButtonId,
 } from '../../ui/corrections';
+import { isPlainEnter } from '../../ui/enterKey';
 import { MERGE_TEXTS } from '../../ui/texts';
 import { Modal } from '../Deliveries/Modal';
 import { HudButton } from '../ui/HudButton';
@@ -267,10 +278,19 @@ function MergeDialog({
   useEffect(() => {
     choices.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
   }, []);
+  // Las letras son botones, y `Modal` les deja Enter a los botones: con el
+  // foco en la elegida, Enter no hacía nada. Aquí elegir ya es con las
+  // flechas o un clic, así que Enter une (y `preventDefault` evita que el
+  // botón también se pulse y que `Modal` lo cuente otra vez).
+  const enterJoins = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!isPlainEnter(event.nativeEvent)) return;
+    event.preventDefault();
+    onConfirm();
+  };
   return (
     <Modal title={MERGE_TEXTS.title} onClose={onClose} onEnter={onConfirm}>
       {choosing && (
-        <div ref={choices}>
+        <div ref={choices} onKeyDown={enterJoins}>
           <p className="tr-campo-nota" aria-hidden="true">
             {MERGE_TEXTS.question(asking.from)}
           </p>
