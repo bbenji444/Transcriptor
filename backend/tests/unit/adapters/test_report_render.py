@@ -17,6 +17,7 @@
 import io
 import re
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 from pypdf import PdfReader
@@ -36,6 +37,7 @@ from app.adapters.reports.labels import (
     size_text,
     speaker_color,
     speaker_title,
+    stale_note,
     summary_by_ai,
 )
 from app.adapters.reports.render import ReportRenderer, csp_hash, inline_safe
@@ -402,3 +404,63 @@ def test_las_palabras_de_la_correccion() -> None:
     assert edited_note(3) == (
         "3 renglones corregidos a mano; el texto original de la máquina se conserva en el sistema."
     )
+
+
+def _changed_after_analysis() -> AudioDetail:
+    """El audio con la IA, con el primer renglón corregido después del análisis.
+
+    El análisis (hallazgos y citas de la IA) es del texto de antes: sus letras
+    ya no cuadran con el texto nuevo.
+    """
+    found = with_insight()
+    first, second = found.segments
+    later = WHEN + timedelta(minutes=5)
+    edit = ManualEdit(4, "Luis Gómez", later, first.text, first.speaker)
+    corrected = replace(
+        first, text="Oye, ¿ya llegó el pollo o no? Mañana me pagas.", edit=edit, changed_at=later
+    )
+    return replace(found, segments=(corrected, second))
+
+
+def test_la_vista_no_marca_lo_viejo_de_un_renglon_que_cambio_despues_del_analisis() -> None:
+    view = audio_view(_changed_after_analysis())
+
+    # Sin hallazgos ni citas de la IA en el renglón 0; el renglón 1 sigue igual.
+    assert [line.marked for line in view.lines] == [False, True]
+    assert all(piece.finding is None for piece in view.lines[0].pieces)
+    assert [row.line for row in view.findings] == [1]
+    assert view.level_note.endswith("1 hallazgo")
+    assert (view.ai_topics, view.suggestions) == ((), ())
+    assert [place.line for place in view.places] == [1]
+    assert view.stale_note == (
+        "1 renglón cambió después del último análisis; sus hallazgos y las citas de la IA "
+        "no se marcan hasta que el análisis se rehaga."
+    )
+
+
+def test_un_renglon_que_cambio_antes_del_analisis_se_marca_normal() -> None:
+    found = _changed_after_analysis()
+    assert found.analysis is not None
+    redone = replace(
+        found, analysis=replace(found.analysis, analyzed_at=WHEN + timedelta(minutes=6))
+    )
+
+    view = audio_view(redone)
+
+    assert view.stale_note == ""
+    assert [row.line for row in view.findings] == [0, 0, 1]
+
+
+def test_los_reportes_dicen_que_el_analisis_es_de_antes(renderer: ReportRenderer) -> None:
+    report = audio_report(_changed_after_analysis())
+
+    pdf = _body(renderer.pdf_markup(report))
+    page = _body(renderer.html(report))
+
+    assert '<p class="nota-corregidos">1 renglón cambió después del último análisis;' in pdf
+    assert '<p class="tr-corregidos">1 renglón cambió después del último análisis;' in page
+    assert "Mañana pagas la cuota." not in page
+
+
+def test_las_palabras_de_lo_que_cambio() -> None:
+    assert stale_note(3).startswith("3 renglones cambiaron después del último análisis; ")

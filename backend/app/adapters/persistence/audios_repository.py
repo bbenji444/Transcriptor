@@ -182,7 +182,7 @@ _REQUEST_ANALYSIS_ALL = text(
 # Lo que se lee de cada renglón (con su corrección, F7).
 _SEGMENT_COLUMNS = """
     speaker, start_seconds, end_seconds, text, doubts,
-    original_text, original_speaker, edited_by, edited_at
+    original_text, original_speaker, edited_by, edited_at, changed_at
 """
 
 _SEGMENTS = text(
@@ -957,6 +957,7 @@ def _segment(row: RowMapping, names: dict[int, str]) -> Segment:
         row["text"],
         doubts_from_json(row["doubts"]),
         edit,
+        row["changed_at"],
     )
 
 

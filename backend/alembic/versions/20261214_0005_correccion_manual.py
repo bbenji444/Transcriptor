@@ -12,6 +12,12 @@ política:
   evidencia: el original no se pierde). Vacíos si nunca se corrigió.
 - ``edited_by`` (persona de ``users``) y ``edited_at``: quién hizo la
   última corrección y cuándo.
+- ``changed_at``: la última vez que cambió el texto o el hablante, por
+  corregir o por restaurar (no se borra al restaurar). Lo pone el
+  disparador. Sirve para saber qué renglones cambiaron después del último
+  análisis: sus hallazgos y las citas de la IA son de un texto que ya no
+  está, así que la pantalla y los reportes no los marcan hasta que el
+  análisis se rehaga (o si el análisis rehecho falla).
 - ``text`` y ``speaker`` siguen guardando lo **vigente** (lo corregido, si
   lo hay): el análisis, los reportes y la búsqueda no cambian.
 
@@ -67,15 +73,20 @@ _EDITED_CHECK = (
     "AND (edited_at IS NULL) = (original_text IS NULL AND original_speaker IS NULL)"
 )
 
-# El disparador que cuida la evidencia (ver arriba). Sin corregir, el
-# original vale lo vigente; ``coalesce`` cubre un original que falte porque
-# no cambió (el CHECK pide al menos uno).
+# El disparador que cuida la evidencia y pone ``changed_at`` (ver arriba).
+# Sin corregir, el original vale lo vigente; ``coalesce`` cubre un original
+# que falte porque no cambió (el CHECK pide al menos uno).
 _EVIDENCE_FUNCTION = """
 CREATE FUNCTION transcript_segments_evidence() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
     ok boolean;
 BEGIN
+    IF NEW.text IS DISTINCT FROM OLD.text OR NEW.speaker IS DISTINCT FROM OLD.speaker THEN
+        NEW.changed_at := now();
+    ELSE
+        NEW.changed_at := OLD.changed_at;
+    END IF;
     IF coalesce(current_setting('app.role', true), '') IN ('', 'system') THEN
         RETURN NEW;
     END IF;
@@ -113,7 +124,8 @@ def upgrade() -> None:
         "ADD COLUMN original_text text NULL, "
         "ADD COLUMN original_speaker text NULL, "
         "ADD COLUMN edited_by bigint NULL REFERENCES users (id), "
-        "ADD COLUMN edited_at timestamptz NULL"
+        "ADD COLUMN edited_at timestamptz NULL, "
+        "ADD COLUMN changed_at timestamptz NULL"
     )
     op.execute(
         "ALTER TABLE transcript_segments ADD CONSTRAINT transcript_segments_edited "
@@ -159,6 +171,6 @@ def downgrade() -> None:
     op.execute("ALTER TABLE transcript_segments DROP CONSTRAINT transcript_segments_edited")
     op.execute(
         "ALTER TABLE transcript_segments "
-        "DROP COLUMN edited_at, DROP COLUMN edited_by, "
+        "DROP COLUMN changed_at, DROP COLUMN edited_at, DROP COLUMN edited_by, "
         "DROP COLUMN original_speaker, DROP COLUMN original_text"
     )

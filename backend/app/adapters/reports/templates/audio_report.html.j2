@@ -101,6 +101,9 @@
   {% if view.edited_note %}
   <p class="nota-corregidos">{{ view.edited_note }}</p>
   {% endif %}
+  {% if view.stale_note %}
+  <p class="nota-corregidos">{{ view.stale_note }}</p>
+  {% endif %}
 
   {% if view.has_insight %}
   <div class="keep tema t-{{ view.category_color }}">

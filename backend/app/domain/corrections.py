@@ -19,13 +19,16 @@ Aquí vive lo que no depende de la base ni de HTTP:
   espacio de ancho cero, surrogados sueltos, de uso privado o sin asignar):
   en un texto que es evidencia, lo que se ve tiene que ser lo que se guarda;
 - el hablante: uno de los que ya tiene el audio o, para una persona que la
-  máquina no separó, la letra siguiente que esté libre (una a la vez).
+  máquina no separó, la letra siguiente que esté libre (una a la vez);
+- qué renglones cambiaron después del último análisis
+  (``changed_after_analysis``): sus hallazgos ya no cuadran con el texto.
 
 No hace: no guarda ni anota en la bitácora (``CorrectTranscript``).
 """
 
 import unicodedata
 from collections.abc import Sequence
+from datetime import datetime
 
 from app.domain.access import AuthUser
 from app.domain.audios import Audio, AudioStatus
@@ -222,3 +225,28 @@ def can_edit(audio: Audio, user: AuthUser) -> bool:
         ``True`` si es suyo (o es superusuario) y el audio está listo.
     """
     return may_correct(audio, user) and not is_busy(audio)
+
+
+def changed_after_analysis(
+    segments: Sequence[Segment], analyzed_at: datetime | None
+) -> frozenset[int]:
+    """Los renglones que cambiaron después del análisis que se muestra.
+
+    Sus hallazgos y las citas de la IA son del texto de antes: sus letras ya
+    no cuadran con el texto de ahora (y la palabra tal vez ya no está). La
+    pantalla y los reportes no los marcan hasta que el análisis se rehaga;
+    si el análisis rehecho falla, siguen sin marcarse.
+
+    Args:
+        segments: Los renglones como están ahora.
+        analyzed_at: Cuándo se hizo el análisis (``None``: todavía no).
+
+    Returns:
+        Sus posiciones (desde 0).
+    """
+    return frozenset(
+        position
+        for position, segment in enumerate(segments)
+        if segment.changed_at is not None
+        and (analyzed_at is None or segment.changed_at > analyzed_at)
+    )

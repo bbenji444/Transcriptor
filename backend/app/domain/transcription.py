@@ -92,6 +92,9 @@ class Segment:
         doubts: Las palabras de ``text`` que el motor escribió con poca
             seguridad (F7); vacío si el motor no lo dice o si se corrigió.
         edit: La corrección a mano, si la hubo (F7, parte 2).
+        changed_at: La última vez que una persona cambió su texto o su
+            hablante (al corregir o al restaurar); ``None`` si nunca. Si es
+            posterior al análisis, sus hallazgos son de un texto que ya no está.
     """
 
     speaker: str
@@ -100,6 +103,7 @@ class Segment:
     text: str
     doubts: tuple[Doubt, ...] = ()
     edit: ManualEdit | None = None
+    changed_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -327,6 +327,27 @@ def edited_note(count: int) -> str:
     return f"{lines} a mano; el texto original de la máquina se conserva en el sistema."
 
 
+def stale_note(count: int) -> str:
+    """La nota de un audio con renglones que cambiaron después del último análisis.
+
+    Args:
+        count: Cuántos renglones (1 o más).
+
+    Returns:
+        «1 renglón cambió después del último análisis; sus hallazgos y las
+        citas de la IA no se marcan hasta que el análisis se rehaga.» o su
+        plural.
+    """
+    if count == 1:
+        lines = "1 renglón cambió"
+    else:
+        lines = f"{count_text(count, 'renglón', 'renglones')} cambiaron"
+    return (
+        f"{lines} después del último análisis; sus hallazgos y las citas de la IA "
+        "no se marcan hasta que el análisis se rehaga."
+    )
+
+
 def count_text(count: int, one: str, many: str) -> str:
     """«1 hallazgo», «3 hallazgos».
 

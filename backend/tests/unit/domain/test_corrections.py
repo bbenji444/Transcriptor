@@ -1,6 +1,7 @@
 """Las reglas de la corrección a mano (F7, parte 2): el texto, los hablantes y quién corrige."""
 
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 
@@ -13,6 +14,7 @@ from app.domain.corrections import (
     InvalidSpeakerError,
     allowed_speakers,
     can_edit,
+    changed_after_analysis,
     check_speaker,
     clean_segment_text,
     is_busy,
@@ -176,3 +178,18 @@ def test_el_detalle_cuenta_los_corregidos() -> None:
 
     assert detail.edited_segments == 1
     assert AudioDetail(AUDIO, SEGMENTS).edited_segments == 0
+
+
+def test_que_renglones_cambiaron_despues_del_analisis() -> None:
+    later = WHEN + timedelta(minutes=1)
+    segments = (
+        Segment("A", 0, 1, "Corregido antes", changed_at=WHEN - timedelta(minutes=1)),
+        Segment("B", 1, 2, "Corregido después", changed_at=later),
+        Segment("A", 2, 3, "Restaurado después", changed_at=later),
+        Segment("B", 3, 4, "Nunca cambió"),
+    )
+
+    assert changed_after_analysis(segments, WHEN) == {1, 2}
+    assert changed_after_analysis(segments, later) == frozenset()
+    # Sin análisis guardado, todo lo que cambió cuenta.
+    assert changed_after_analysis(segments, None) == {0, 1, 2}

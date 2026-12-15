@@ -898,6 +898,28 @@ async def test_restaurar_un_renglon(
         ).scalar_one()
     assert [row[0] for row in rows] == ["audio.segment_restored"]
     assert speakers == 2
+    # La base apunta cuándo cambió el texto o el hablante, también al
+    # restaurar: los hallazgos de antes ya no cuadran (ADR-0008).
+    assert restored.changed_at is not None
+    assert kept_doubts.changed_at is not None
+    with as_user(ana):
+        detail = await store.get(audio_id)
+    assert detail is not None
+    assert [s.changed_at is not None for s in detail.segments] == [True, True]
+
+
+async def test_un_renglon_que_no_cambio_no_tiene_hora_de_cambio(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser]
+) -> None:
+    ana, pepe, _ = people
+    store = PostgresAudioStore(engine)
+    audio_id = await _shared_with_doubts(engine, ana, pepe)
+
+    with as_user(ana):
+        detail = await store.get(audio_id)
+
+    assert detail is not None
+    assert [s.changed_at for s in detail.segments] == [None, None]
 
 
 async def test_no_se_corrige_un_audio_ocupado(

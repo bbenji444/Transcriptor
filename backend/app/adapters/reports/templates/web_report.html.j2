@@ -116,6 +116,7 @@
         {% if not is_case and data.case %}<span class="hud-chip">{{ data.case.name }}</span>{% endif %}
       </div>
       {% if view.edited_note %}<p class="tr-corregidos">{{ view.edited_note }}</p>{% endif %}
+      {% if view.stale_note %}<p class="tr-corregidos">{{ view.stale_note }}</p>{% endif %}
     </div>
     {% if view.has_insight %}
     <section class="tr-tema t-{{ view.category_color }}" aria-labelledby="{{ view.anchor }}-tema">

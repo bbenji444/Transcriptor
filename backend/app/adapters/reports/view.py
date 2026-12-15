@@ -41,12 +41,14 @@ from app.adapters.reports.labels import (
     speaker_color,
     speaker_title,
     speakers_text,
+    stale_note,
     status_name,
     summary_by_ai,
 )
 from app.domain.alignment import speaking_shares
 from app.domain.analysis import FindingView, InterestLabel, TopicResult
 from app.domain.audios import AudioDetail
+from app.domain.corrections import changed_after_analysis
 from app.domain.dictionary import DEFAULT_TOPIC_COLOR
 from app.domain.insight import AiInsight, AiTopic, Confidence, Mention, SpeakerProfile
 from app.domain.reports import Piece, transcript_pieces
@@ -295,6 +297,9 @@ class AudioView:
         discarded: Cuántos datos de la IA no estaban en el texto.
         edited_note: «2 renglones corregidos a mano; …», o vacío si ninguno
             (F7, parte 2).
+        stale_note: «1 renglón cambió después del último análisis; …», o
+            vacío si ninguno: sus hallazgos y las citas de la IA no se
+            marcan porque son del texto de antes.
     """
 
     detail: AudioDetail
@@ -329,6 +334,7 @@ class AudioView:
     insight_engine: str = ""
     discarded: int = 0
     edited_note: str = ""
+    stale_note: str = ""
 
 
 # El fondo del medidor: la línea tenue de la pantalla y un gris claro en papel.
@@ -430,6 +436,27 @@ def _mentions(items: Sequence[Mention]) -> tuple[MentionView, ...]:
     )
 
 
+def _without_lines(insight: AiInsight, stale: frozenset[int]) -> AiInsight:
+    """Lo de la IA sin las citas de renglones que cambiaron después del análisis."""
+    if not stale:
+        return insight
+    return replace(
+        insight,
+        speakers=tuple(
+            replace(profile, evidence=None)
+            if profile.evidence and profile.evidence.segment in stale
+            else profile
+            for profile in insight.speakers
+        ),
+        topics=tuple(t for t in insight.topics if t.evidence.segment not in stale),
+        code_suggestions=tuple(
+            t for t in insight.code_suggestions if t.evidence.segment not in stale
+        ),
+        places=tuple(m for m in insight.places if m.segment not in stale),
+        times=tuple(m for m in insight.times if m.segment not in stale),
+    )
+
+
 def _with_insight(
     view: AudioView, insight: AiInsight | None, engine: str, speakers: _Speakers
 ) -> AudioView:
@@ -465,9 +492,15 @@ def audio_view(detail: AudioDetail) -> AudioView:
         Lo que dibujan las plantillas.
     """
     analysis = detail.analysis
-    insight = analysis.insight if analysis else None
+    # Lo que cambió después del análisis (una corrección, una restauración)
+    # tiene hallazgos y citas del texto de antes: no se marcan, como en la
+    # pantalla. Pasa mientras el análisis se rehace o si el rehecho falló.
+    stale = (
+        changed_after_analysis(detail.segments, analysis.analyzed_at) if analysis else frozenset()
+    )
+    insight = _without_lines(analysis.insight, stale) if analysis and analysis.insight else None
     speakers = _Speakers(detail.segments, insight)
-    findings = analysis.findings if analysis else ()
+    findings = tuple(f for f in analysis.findings if f.segment not in stale) if analysis else ()
     by_line: dict[int, list[FindingView]] = {}
     for finding in findings:
         by_line.setdefault(finding.segment, []).append(finding)
@@ -514,6 +547,7 @@ def audio_view(detail: AudioDetail) -> AudioView:
         status=status_name(detail.audio.status),
         speakers=speakers.views(),
         edited_note=edited_note(detail.edited_segments) if detail.edited_segments else "",
+        stale_note=stale_note(len(stale)) if stale else "",
     )
     return _with_insight(view, insight, analysis.summary_engine if analysis else "", speakers)
 
