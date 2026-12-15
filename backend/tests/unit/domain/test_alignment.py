@@ -589,6 +589,29 @@ def test_un_renglon_que_solo_es_una_respuesta_corta_no_se_vacia() -> None:
     assert lines(reunite_sentences(split)) == [("B", "No, pues mejor lo dejamos para el lunes.")]
 
 
+def test_una_respuesta_corta_tampoco_vacia_el_renglon_de_la_otra_voz() -> None:
+    # La protección va en los dos sentidos: si el «Sí,» no se mueve porque el
+    # texto no es confiable después de él, ese mismo texto tampoco basta para
+    # quitarle a la otra voz su renglón entero (antes quedaba «Sí, buenos
+    # días. Buenos días. ¿Quién habla?» en B y A perdía su saludo).
+    greeting = [
+        Segment("A", 0.0, 0.8, "¿Bueno?"),
+        Segment("B", 1.1, 1.4, "Sí,"),
+        Segment("A", 1.6, 2.3, "buenos días."),
+        Segment("B", 2.5, 4.0, "Buenos días. ¿Quién habla?"),
+    ]
+    # El diarize puso el «Sí,» en la letra equivocada: la otra conserva su pregunta.
+    asked = [
+        Segment("A", 0.0, 0.8, "Le marco por lo del pedido."),
+        Segment("B", 1.0, 1.3, "Sí,"),
+        Segment("C", 1.4, 2.05, "¿quién habla?"),
+    ]
+
+    assert reunite_sentences(greeting) == tuple(greeting)
+    assert lines(merge_turns(reunite_sentences(greeting))) == lines(tuple(greeting))
+    assert reunite_sentences(asked) == tuple(asked)
+
+
 def test_solo_se_mueven_pedazos_de_hasta_dos_palabras() -> None:
     turns = [
         Segment("A", 0.0, 3.0, "Te dije que mañana en la tarde"),

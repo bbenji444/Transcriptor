@@ -570,7 +570,9 @@ def reunite_sentences(
     Una interjección de la otra voz («Sí.», «Bueno.») no se mueve: cierra su
     oración o el renglón siguiente empieza con mayúscula; y un renglón que
     solo es una respuesta corta («Sí,», «No, no,», «Ajá») nunca se vacía,
-    aunque el texto la una a lo que sigue. Las dudas viajan con su palabra; el
+    aunque el texto la una a lo que sigue, ni se queda con el renglón entero
+    de la otra voz que lo sigue («Sí,» / «buenos días.»: el texto no es
+    confiable después de la respuesta). Las dudas viajan con su palabra; el
     resto del renglón no cambia (ni su voz ni sus tiempos). Se revisa cada
     par de renglones una vez, de principio a fin; después conviene unir
     turnos otra vez (``merge_turns``) y nombrar las letras, porque una voz
@@ -608,9 +610,16 @@ def reunite_sentences(
             continue
         tail = max(_breaks([word for _, _, word in left]), default=0)
         head = min(_breaks([word for _, _, word in right]), default=len(right))
-        if len(left) - tail <= max_words and not (tail == 0 and _is_reply(first.text)):
+        reply_first = tail == 0 and _is_reply(first.text)
+        if len(left) - tail <= max_words and not reply_first:
             moved = _move_tail(first, second, left, tail)
-        elif head <= max_words and not (head == len(right) and _is_reply(second.text)):
+        elif head <= max_words and not (
+            # Ningún renglón se vacía por una respuesta corta, ni el suyo ni el
+            # de la otra voz: si el «Sí,» no se mueve porque el texto no es
+            # confiable después de él, tampoco basta para quitarle a la otra
+            # voz su renglón entero (21 min sintético: 0.8997 -> 0.9005).
+            head == len(right) and (_is_reply(second.text) or reply_first)
+        ):
             moved = _move_head(first, second, right, head)
         else:
             index += 1
