@@ -98,9 +98,12 @@ describe('QueuePanel', () => {
     expect(steps()[2]?.getAttribute('data-state')).toBeNull();
   });
 
-  it('con OpenAI, la ayuda dice que tarda menos de lo que dura el audio', () => {
+  it('con el servicio rápido, la ayuda dice que tarda menos, sin decir cuál es', () => {
     renderPanel();
-    expect(screen.getByText(/OpenAI tarda un poco menos/)).toBeTruthy();
+    expect(
+      screen.getByText('Tarda un poco menos de lo que dura el audio. No hace falta recargar.'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/OpenAI/)).toBeNull();
   });
 
   it('al separar hablantes lo dice con el tiempo que lleva', () => {

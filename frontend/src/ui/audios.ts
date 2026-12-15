@@ -3,8 +3,8 @@
  * (F3): el nombre y el color de cada estado, la revisión del archivo antes
  * de subirlo, el color de cada hablante, el renglón que suena, la onda del
  * reproductor, el texto para copiar, y las duraciones, tamaños y fechas
- * cortas. F7: cuánto habla cada uno, sus turnos sobre la onda y el nombre
- * del motor en pantalla.
+ * cortas. F7: cuánto habla cada uno, sus turnos sobre la onda y la ayuda
+ * de la cola (sin decir con qué se transcribe).
  *
  * Lo usan «Transcribir», «Audios» y «Casos». No hace: no pide nada al
  * servidor ni toca el DOM (medir la duración de un archivo está en
@@ -17,7 +17,6 @@ import {
   type AudioStatus,
   type Segment,
 } from '../services/audios';
-import { EXTRACTIVE_ENGINE } from './analysis';
 import { formatMexicoCity } from './dates';
 import { formatElapsed } from './elapsed';
 import { AGO_TEXTS, AUDIO_TEXTS, TRANSCRIBE_TEXTS } from './texts';
@@ -383,64 +382,22 @@ export function speakerStrips(segments: readonly Segment[], total: number): Spea
     }));
 }
 
-/** El nombre de cada motor en pantalla (lo de antes de la `/` en `engine`). */
-const ENGINE_NAMES: Readonly<Record<string, string>> = {
-  whisper: 'Whisper local',
-  assemblyai: 'AssemblyAI',
-  elevenlabs: 'ElevenLabs',
-  fixture: 'Respuesta grabada',
-  openai: 'OpenAI',
-  claude: 'Claude',
-  ollama: 'Ollama',
-};
-
-/** El motor de transcripción de la F7 (`TRANSCRIBER=openai`). */
-const OPENAI_PREFIX = 'openai/';
-
 /**
- * El motor como se lee: «OpenAI (gpt-transcribe + gpt-4o-transcribe-diarize)»
- * en lugar de `openai/gpt-transcribe+gpt-4o-transcribe-diarize`. El resumen
- * extractivo (con o sin «(sin IA…)») se lee «Sin IA».
- *
- * @param engine El motor como lo guarda el servidor (`proveedor/modelo`).
- * @returns El nombre en pantalla, o vacío si no se sabe.
+ * Cómo empieza `AudioLimits.engine` cuando el servicio de hoy tarda menos de
+ * lo que dura el audio (`TRANSCRIBER=openai`, ADR-0007). Solo elige la
+ * ayuda de la cola: el nombre no se pinta (regla de Benji, 11-12/12/2026).
  */
-export function engineLabel(engine: string): string {
-  const value = engine.trim();
-  if (value === '') return '';
-  if (value.startsWith(EXTRACTIVE_ENGINE)) return AUDIO_TEXTS.engineNoAi;
-  const slash = value.indexOf('/');
-  const name = engineProvider(value);
-  const model = slash < 0 ? '' : value.slice(slash + 1).replaceAll('+', ' + ');
-  return model === '' ? name : `${name} (${model})`;
-}
+const FAST_ENGINE_PREFIX = 'openai/';
 
 /**
- * Solo quién transcribe o analiza («OpenAI», «Whisper local»), sin el modelo:
- * lo que se lee en un aviso o una pregunta. El modelo completo va en «Datos»
- * (`engineLabel`).
+ * La ayuda de la cola: con el servicio rápido tarda un poco menos de lo que
+ * dura el audio; con los demás, casi lo mismo. Ninguna dice cuál es.
  *
- * @param engine El motor como lo guarda el servidor (`proveedor/modelo`).
- * @returns El nombre del proveedor, o vacío si no se sabe.
- */
-export function engineProvider(engine: string): string {
-  const value = engine.trim();
-  if (value === '') return '';
-  if (value.startsWith(EXTRACTIVE_ENGINE)) return AUDIO_TEXTS.engineNoAi;
-  const slash = value.indexOf('/');
-  const provider = slash < 0 ? value : value.slice(0, slash);
-  return ENGINE_NAMES[provider.toLowerCase()] ?? provider;
-}
-
-/**
- * La ayuda de la cola: con OpenAI tarda un poco menos de lo que dura el
- * audio; con los demás, casi lo mismo.
- *
- * @param engine El motor de hoy (`AudioLimits.engine`), o vacío.
+ * @param engine El servicio de hoy (`AudioLimits.engine`), o vacío.
  */
 export function queueHintFor(engine: string): string {
-  return engine.startsWith(OPENAI_PREFIX)
-    ? TRANSCRIBE_TEXTS.queueHintOpenai
+  return engine.startsWith(FAST_ENGINE_PREFIX)
+    ? TRANSCRIBE_TEXTS.queueHintFast
     : TRANSCRIBE_TEXTS.queueHint;
 }
 

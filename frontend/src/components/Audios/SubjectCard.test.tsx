@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /**
  * «Tema de la conversación» (F7): el título corto contra el largo, el aviso
- * cuando la IA no dio título, las menciones que llevan al minuto, los
- * hablantes con papel o apodo y lo descartado.
+ * cuando no hay título, las menciones que llevan al minuto, los
+ * hablantes con papel o apodo; sin decir cómo ni con qué se hizo, ni cuántos
+ * datos se descartaron (regla de Benji, 11-12/12/2026).
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -47,7 +48,7 @@ afterEach(() => {
 });
 
 function renderCard(insight: AiInsight = INSIGHT, onJump = vi.fn()) {
-  render(<SubjectCard insight={insight} engine="openai/gpt-6-luna" onJump={onJump} />);
+  render(<SubjectCard insight={insight} onJump={onJump} />);
   return onJump;
 }
 
@@ -67,11 +68,11 @@ describe('SubjectCard', () => {
     expect(screen.getByRole('heading', { name: long }).className).toContain('tr-tema-largo');
   });
 
-  it('sin título, dice que la IA no pudo decir de qué trata', () => {
+  it('sin título, dice que no se pudo decir de qué trata', () => {
     renderCard({ ...INSIGHT, subject: { title: '', description: '' } });
     expect(
       screen.getByRole('heading', {
-        name: 'La IA no pudo decir de qué trata esta conversación.',
+        name: 'No se pudo decir de qué trata esta conversación.',
       }),
     ).toBeTruthy();
   });
@@ -84,21 +85,23 @@ describe('SubjectCard', () => {
     expect(onJump).toHaveBeenLastCalledWith(1, 2.5);
   });
 
-  it('la categoría, la valoración de la IA con su motivo y el pie con el motor', () => {
+  it('la categoría, la valoración con su motivo y el pie, sin decir con qué', () => {
     renderCard();
     expect(screen.getByText('Narcotráfico')).toBeTruthy();
-    const level = screen.getByText('IA: Alto').closest('[title]');
+    const level = screen.getByText('Valoración: Alto').closest('[title]');
     expect(level?.getAttribute('title')).toBe(
       'Hablan de una entrega en clave. · Es aparte del nivel del diccionario.',
     );
-    expect(
-      screen.getByText(/Análisis por IA: OpenAI \(gpt-6-luna\) · revísalo contra el audio/),
-    ).toBeTruthy();
+    expect(screen.getByText('Revísalo contra el audio.').className).toBe('tr-tema-pie');
+    // Sin la marca «IA» ni el nombre del servicio.
+    const card = screen.getByRole('region', { name: 'Entrega del jueves' });
+    expect(card.textContent).not.toMatch(/\bIA\b|OpenAI|gpt-|\bmotor\b/i);
+    expect(card.querySelector('.tr-ia')).toBeNull();
   });
 
   it('los hablantes con papel o apodo; el apodo dudoso se marca', () => {
     renderCard();
-    const voices = screen.getByRole('list', { name: 'Hablantes según la IA' });
+    const voices = screen.getByRole('list', { name: 'Hablantes' });
     // B no tiene papel ni apodo: no se lista.
     expect(voices.children).toHaveLength(1);
     expect(screen.getByText('A · Quien llama')).toBeTruthy();
@@ -112,21 +115,18 @@ describe('SubjectCard', () => {
     expect(alias.nextElementSibling?.textContent).toBe(' (apodo dudoso)');
   });
 
-  it('una voz sin papel ni apodo se lista si la IA cree que es la misma que otra', () => {
+  it('una voz sin papel ni apodo se lista si posiblemente es la misma que otra', () => {
     const [caller, other] = INSIGHT.speakers;
     if (!caller || !other) throw new Error('faltan hablantes en INSIGHT');
     renderCard({ ...INSIGHT, speakers: [caller, { ...other, sameAs: 'A' }] });
-    const voices = screen.getByRole('list', { name: 'Hablantes según la IA' });
+    const voices = screen.getByRole('list', { name: 'Hablantes' });
     expect(voices.children).toHaveLength(2);
     expect(voices.children[1]?.textContent).toContain('Hablante B');
     expect(screen.getByText('posiblemente la misma voz que A').className).toBe('tr-voz-misma');
   });
 
-  it('dice cuántos datos se descartaron, y nada si no hubo', () => {
+  it('no dice cuántos datos se descartaron (es del método)', () => {
     renderCard();
-    expect(screen.getByText(/Se descartaron 2 datos de la IA/)).toBeTruthy();
-    cleanup();
-    renderCard({ ...INSIGHT, discarded: 0 });
-    expect(screen.queryByText(/Se descart/)).toBeNull();
+    expect(screen.queryByText(/descart/)).toBeNull();
   });
 });

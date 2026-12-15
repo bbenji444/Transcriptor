@@ -3,8 +3,13 @@
  * §6.2). Las del localizador que siguen sirviendo (créditos, el selector de
  * hora) vienen de su `ui/texts.ts`; cada fase agrega aquí las de su pantalla
  * (F3: Transcribir, Audios y Casos; F4: el análisis y el Diccionario; F5: los
- * reportes; F7: la etapa «Separando hablantes», lo que dijo la IA, «Volver a
- * transcribir» y la corrección a mano de un renglón).
+ * reportes; F7: la etapa «Separando hablantes», el tema y los temas para la
+ * fiscalía, «Volver a transcribir» y la corrección a mano de un renglón).
+ *
+ * Regla de Benji (11-12/12/2026): ninguna frase dice cómo ni con qué se hizo
+ * algo (sin «IA», proveedores, modelos, «motor» ni costos en dinero); lo
+ * técnico va solo a los logs y a la bitácora de superusuarios
+ * (`components/Access/auditText.ts`). `texts.guard.test.tsx` lo revisa.
  */
 
 /** Frases del selector de hora (`HudTimePicker`, del localizador). */
@@ -215,8 +220,8 @@ export const TRANSCRIBE_TEXTS = {
   queueActive: (count: number) => (count === 1 ? '1 activo' : `${String(count)} activos`),
   queueEmpty: 'Aquí aparecen tus audios mientras se suben, se transcriben y se analizan.',
   queueHint: 'La transcripción tarda casi lo mismo que dura el audio. No hace falta recargar.',
-  // F7: solo si el motor de hoy es OpenAI (`queueHintFor` en ui/audios.ts).
-  queueHintOpenai: 'OpenAI tarda un poco menos de lo que dura el audio. No hace falta recargar.',
+  // F7: cuando el servicio de hoy tarda menos (`queueHintFor` en ui/audios.ts).
+  queueHintFast: 'Tarda un poco menos de lo que dura el audio. No hace falta recargar.',
   steps: 'Subir · Transcribir · Separar hablantes · Analizar · Listo',
   // F7: los cinco pasos con nombre (`QUEUE_STEP_COUNT`), en el mismo orden.
   stepNames: ['Subir', 'Transcribir', 'Hablantes', 'Analizar', 'Listo'],
@@ -224,7 +229,7 @@ export const TRANSCRIBE_TEXTS = {
     'Subido al servidor',
     'Transcribiendo el audio',
     'Separando a quién habla',
-    'Analizando con el diccionario y la IA',
+    'Analizando la conversación',
     'Listo',
   ],
   waiting: 'Esperando turno para subir',
@@ -280,7 +285,7 @@ export const AUDIO_TEXTS = {
   gone: (days: number) =>
     `Audio borrado por antigüedad (se guarda ${days.toLocaleString('es-MX')} días); el texto se queda.`,
   fileError: 'No se pudo cargar el audio para escucharlo. El texto sigue aquí.',
-  noSpeech: 'El motor no encontró habla en este audio.',
+  noSpeech: 'No se encontró habla en este audio.',
   queuedNote:
     'Está en la cola. El texto aparece aquí en cuanto se transcriba; no hace falta recargar.',
   transcribingNote: 'Se está transcribiendo. El texto aparece aquí en cuanto termine.',
@@ -295,11 +300,6 @@ export const AUDIO_TEXTS = {
   dataTitle: 'Datos',
   sideLabel: 'Análisis y datos del audio',
   duration: 'Duración',
-  engine: 'Motor',
-  // F7: el motor que hizo el análisis, en «Datos».
-  analysisEngine: 'Análisis',
-  // F7: el resumen extractivo, en `engineLabel` (ui/audios.ts).
-  engineNoAi: 'Sin IA',
   language: 'Idioma',
   speakersLabel: 'Hablantes',
   folder: 'Carpeta',
@@ -338,13 +338,14 @@ export const AUDIO_TEXTS = {
   retranscribe: 'Volver a transcribir',
   retranscribeLabel: (name: string) => `Volver a transcribir «${name}»`,
   retranscribeTitle: '¿Volver a transcribir?',
-  // `speakers`: si el motor de hoy separa hablantes (`null`: no se sabe).
-  retranscribeBody: (engine: string, speakers: boolean | null) =>
+  // `speakers`: si hoy se separan hablantes (`null`: no se sabe). No dice con
+  // qué se transcribe (regla de Benji, 11-12/12/2026).
+  retranscribeBody: (speakers: boolean | null) =>
     speakers === true
-      ? `Se transcribe otra vez con ${engine}, separando hablantes, y se vuelve a analizar.`
+      ? 'Se transcribe otra vez, separando hablantes, y se vuelve a analizar.'
       : speakers === false
-        ? `Se transcribe otra vez con ${engine}, que no separa hablantes, y se vuelve a analizar.`
-        : `Se transcribe otra vez con ${engine} y se vuelve a analizar.`,
+        ? 'Se transcribe otra vez, sin separar hablantes, y se vuelve a analizar.'
+        : 'Se transcribe otra vez y se vuelve a analizar.',
   retranscribeCost: (cost: number) =>
     `Cuesta ${credits(cost)}, como un audio nuevo. Se cobra al terminar; si falla, no se cobra y se queda la transcripción de ahora.`,
   retranscribeFree: 'Lo pides como superusuario: no se le cobra a nadie.',
@@ -355,12 +356,10 @@ export const AUDIO_TEXTS = {
     count === 1
       ? 'Se perderá la corrección a mano de este audio (1 renglón).'
       : `Se perderán las ${count.toLocaleString('es-MX')} correcciones a mano de este audio.`,
-  // Si todavía no se sabe qué motor transcribe hoy (`audios/limits` sin cargar).
-  engineToday: 'el motor de hoy',
-  redoBanner: (engine: string) =>
-    `Volviendo a transcribir con ${engine}. Mientras, ves la transcripción anterior.`,
+  redoBanner: 'Volviendo a transcribir. Mientras, ves la transcripción anterior.',
+  // El motivo ya trae su punto final («… se reintenta solo.»): no se dobla.
   redoFailed: (reason: string) =>
-    `No se pudo volver a transcribir${reason ? `: ${reason}` : ''}. Se conserva la transcripción anterior y no se cobró.`,
+    `No se pudo volver a transcribir${reason ? `: ${reason.trim().replace(/\.$/, '')}` : ''}. Se conserva la transcripción anterior y no se cobró.`,
   loadingAudio: 'Cargando audio…',
 } as const;
 
@@ -394,7 +393,7 @@ export const CORRECTION_TEXTS = {
   someone: 'alguien del equipo',
   showOriginal: 'Ver original',
   hideOriginal: 'Ocultar original',
-  originalKicker: 'Lo que escribió la máquina',
+  originalKicker: 'Texto original',
   restore: 'Restaurar original',
   restoreVerb: 'restaurar',
   // Para el lector de pantalla: «Restaurar original del renglón del minuto 0:21».
@@ -546,42 +545,40 @@ export const ANALYSIS_TEXTS = {
   markTitle: (term: string, meaning: string, topic: string) =>
     meaning ? `${term} = ${meaning} · ${topic}` : `${term} · ${topic}`,
   summaryTitle: 'Resumen',
-  summaryAi: 'Resumen hecho por IA. Revísalo contra el audio.',
-  summaryExtractive: 'Resumen extractivo: las frases con más hallazgos.',
-  summaryFallback: 'La IA no respondió: es el resumen sin IA (las frases con más hallazgos).',
-  engine: (name: string) => `Motor: ${name}`,
+  // La nota del resumen no dice cómo se hizo (regla de Benji, 11-12/12/2026);
+  // el breve (las frases con más hallazgos) sí dice qué trae.
+  summaryReview: 'Revísalo contra el audio.',
+  summaryShort: 'Resumen breve: las frases con más hallazgos.',
   summaryEmpty: 'Sin resumen.',
   reanalyze: 'Volver a analizar',
   reanalyzeLabel: (name: string) => `Volver a analizar «${name}»`,
-  reanalyzeHint: 'Con el diccionario de hoy y la IA. No se vuelve a transcribir ni cobra créditos.',
+  reanalyzeHint: 'Con el diccionario de hoy. No se vuelve a transcribir ni cobra créditos.',
   analyzing: 'Analizando…',
   analyzingNote: 'Se está analizando con el diccionario de hoy. No hace falta recargar.',
   // F7, parte 2: después de corregir a mano un renglón.
   updatingNote: 'Actualizando el análisis…',
   // Lo mismo que dice el reporte (`stale_note` de reports/labels.py).
   staleNote: (count: number) =>
-    `${count === 1 ? '1 renglón cambió' : `${count.toLocaleString('es-MX')} renglones cambiaron`} después del último análisis; sus hallazgos y las citas de la IA no se marcan hasta que el análisis se rehaga.`,
+    `${count === 1 ? '1 renglón cambió' : `${count.toLocaleString('es-MX')} renglones cambiaron`} después del último análisis; sus hallazgos y sus citas no se marcan hasta que el análisis se rehaga.`,
   notAnalyzed: 'Este audio todavía no se analiza.',
   waiting: 'El análisis aparece aquí cuando termine de transcribirse.',
   failed: 'No hay análisis: la transcripción falló.',
   analyzedAt: (date: string) => `Analizado el ${date}`,
-  // F7: la etiqueta de lo que salió del diccionario, junto a lo de la IA.
+  // F7: la etiqueta del nivel, que sale del diccionario (la valoración va aparte).
   dictionaryTag: 'Diccionario',
 } as const;
 
 /**
- * Lo que dijo la IA (F7): el tema de la conversación, la categoría, la
- * valoración propia de la IA, los hablantes con su papel, los temas para la
- * fiscalía, las posibles claves y las palabras dudosas. Siempre se aclara
- * que lo hizo una IA y que hay que revisarlo contra el audio.
+ * El análisis de la conversación (F7): el tema, la categoría, la valoración
+ * (aparte del nivel del diccionario), los hablantes con su papel, los temas
+ * para la fiscalía, las posibles claves y las palabras dudosas. Se pide
+ * revisarlo contra el audio, sin decir cómo se hizo ni con qué (regla de
+ * Benji, 11-12/12/2026).
  */
 export const INSIGHT_TEXTS = {
-  aiBadge: 'IA',
-  aiBadgeTitle: 'Lo hizo una IA a partir del texto. Revísalo contra el audio.',
   subjectKicker: 'Tema de la conversación',
-  subjectMissing: 'La IA no pudo decir de qué trata esta conversación.',
-  // `engine` ya trae su modelo entre paréntesis («OpenAI (gpt-6-luna)»).
-  subjectFoot: (engine: string) => `Análisis por IA: ${engine} · revísalo contra el audio`,
+  subjectMissing: 'No se pudo decir de qué trata esta conversación.',
+  subjectFoot: 'Revísalo contra el audio.',
   categories: {
     drug_trafficking: 'Narcotráfico',
     extortion_kidnapping: 'Extorsión y secuestro',
@@ -593,8 +590,7 @@ export const INSIGHT_TEXTS = {
     other_crime: 'Otro posible delito',
     none: 'Sin relación con delitos',
   },
-  aiLevelLabel: 'Valoración de la IA',
-  aiLevelChip: (word: string) => `IA: ${word}`,
+  aiLevelChip: (word: string) => `Valoración: ${word}`,
   aiLevelHint: 'Es aparte del nivel del diccionario.',
   placesLabel: 'Lugares',
   timesLabel: 'Fechas y horas',
@@ -606,19 +602,18 @@ export const INSIGHT_TEXTS = {
   aliasDoubt: 'Apodo dudoso: puede ser un error de la transcripción.',
   // Lo mismo para el lector de pantalla (el `title` no se lee ni sale al tocar).
   aliasDoubtSr: ' (apodo dudoso)',
-  // La IA cree que esta letra y otra son la misma persona (el motor partió su voz).
+  // Esta letra y otra posiblemente son la misma persona (su voz salió partida).
   sameAs: (letter: string) => `posiblemente la misma voz que ${letter}`,
-  voicesLabel: 'Hablantes según la IA',
+  voicesLabel: 'Hablantes',
   shareTitle: (who: string, percent: number) => `${who} habla el ${String(percent)} % del tiempo`,
   topicsTitle: 'Temas para la fiscalía',
-  topicsLabel: 'Temas que detectó la IA (toca uno para ir a ese momento)',
-  topicsEmpty: 'La IA no encontró nada de interés para la fiscalía.',
+  topicsLabel: 'Temas para la fiscalía (toca uno para ir a ese momento)',
+  topicsEmpty: 'No se encontró nada de interés para la fiscalía.',
   confidence: { high: 'Confianza alta', medium: 'Confianza media', low: 'Confianza baja' },
   quote: (text: string) => `«${text}»`,
   topicGo: (term: string, time: string) => `Ir a «${term}» en ${time}`,
   suggestionsTitle: 'Posibles claves',
-  suggestionsHint:
-    'La IA cree que están en clave y no están en tu diccionario. No se agregan solas.',
+  suggestionsHint: 'Posibles claves que no están en tu diccionario. No se agregan solas.',
   addToDictionary: 'Agregar al diccionario',
   addLabel: (term: string) => `Agregar «${term}» al diccionario`,
   added: (topic: string) => `Agregada a «${topic}». Vuelve a analizar para marcarla en este audio.`,
@@ -629,10 +624,6 @@ export const INSIGHT_TEXTS = {
   addShared: 'Para todo el equipo',
   addSubmit: 'Agregar',
   cancel: 'Cancelar',
-  discarded: (count: number) =>
-    count === 1
-      ? 'Se descartó 1 dato de la IA que no estaba en el texto.'
-      : `Se descartaron ${String(count)} datos de la IA que no estaban en el texto.`,
   doubt: (percent: number) => `Palabra dudosa (${String(percent)} %): revísala en el audio`,
   // Lo mismo para el lector de pantalla, justo después de la palabra.
   doubtSr: (percent: number) => ` (palabra dudosa, ${String(percent)} %)`,

@@ -3,14 +3,13 @@
  * «¿Volver a transcribir?» (F7): a la dueña le dice cuánto cuesta; a un
  * superusuario en un audio ajeno, que no se cobra; confirmar manda la
  * petición y, mientras va, el botón se apaga. F7, parte 2: si hay renglones
- * corregidos a mano, avisa que se perderán.
+ * corregidos a mano, avisa que se perderán. Nunca dice con qué se
+ * transcribe (regla de Benji, 11-12/12/2026).
  */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { RetranscribeDialog } from './RetranscribeDialog';
-
-const ENGINE = 'openai/gpt-transcribe+gpt-4o-transcribe-diarize';
 
 afterEach(() => {
   cleanup();
@@ -18,25 +17,18 @@ afterEach(() => {
 
 interface DialogOptions {
   pending?: boolean;
-  engine?: string;
   separatesSpeakers?: boolean | null;
   editedSegments?: number;
 }
 
 function renderDialog(
   free: boolean,
-  {
-    pending = false,
-    engine = ENGINE,
-    separatesSpeakers = true,
-    editedSegments,
-  }: DialogOptions = {},
+  { pending = false, separatesSpeakers = true, editedSegments }: DialogOptions = {},
 ) {
   const onConfirm = vi.fn();
   const onClose = vi.fn();
   render(
     <RetranscribeDialog
-      engine={engine}
       separatesSpeakers={separatesSpeakers}
       cost={2}
       free={free}
@@ -50,35 +42,28 @@ function renderDialog(
 }
 
 describe('RetranscribeDialog', () => {
-  it('a la dueña le dice con qué motor y cuánto cuesta', () => {
+  it('a la dueña le dice que separa hablantes y cuánto cuesta, sin decir con qué', () => {
     renderDialog(false);
-    expect(screen.getByRole('dialog', { name: '¿Volver a transcribir?' })).toBeTruthy();
-    // Solo el proveedor: el modelo completo va en «Datos».
+    const dialog = screen.getByRole('dialog', { name: '¿Volver a transcribir?' });
     expect(
-      screen.getByText(
-        'Se transcribe otra vez con OpenAI, separando hablantes, y se vuelve a analizar.',
-      ),
+      screen.getByText('Se transcribe otra vez, separando hablantes, y se vuelve a analizar.'),
     ).toBeTruthy();
-    expect(screen.queryByText(/gpt-/)).toBeNull();
+    expect(dialog.textContent).not.toMatch(/OpenAI|gpt-|whisper|\bmotor\b|\bIA\b/i);
     expect(screen.getByText(/^Cuesta 2 créditos, como un audio nuevo/)).toBeTruthy();
     expect(screen.queryByText(/no se le cobra a nadie/)).toBeNull();
   });
 
-  it('con un motor que no separa hablantes no lo promete', () => {
-    renderDialog(false, { engine: 'whisper/large-v3-turbo', separatesSpeakers: false });
+  it('si hoy no se separan hablantes no lo promete', () => {
+    renderDialog(false, { separatesSpeakers: false });
     expect(
-      screen.getByText(
-        'Se transcribe otra vez con Whisper local, que no separa hablantes, y se vuelve a analizar.',
-      ),
+      screen.getByText('Se transcribe otra vez, sin separar hablantes, y se vuelve a analizar.'),
     ).toBeTruthy();
     expect(screen.queryByText(/separando hablantes/)).toBeNull();
   });
 
-  it('si no se sabe el motor tampoco promete hablantes', () => {
-    renderDialog(false, { engine: '', separatesSpeakers: null });
-    expect(
-      screen.getByText('Se transcribe otra vez con el motor de hoy y se vuelve a analizar.'),
-    ).toBeTruthy();
+  it('si no se sabe tampoco promete hablantes', () => {
+    renderDialog(false, { separatesSpeakers: null });
+    expect(screen.getByText('Se transcribe otra vez y se vuelve a analizar.')).toBeTruthy();
   });
 
   it('a un superusuario en un audio ajeno le dice que no se cobra', () => {
@@ -118,17 +103,13 @@ describe('RetranscribeDialog', () => {
     expect(screen.queryByRole('note')).toBeNull();
   });
 
-  it('un motor sin hablantes y correcciones a mano: se ven los dos avisos', () => {
-    renderDialog(false, {
-      engine: 'whisper/large-v3-turbo',
-      separatesSpeakers: false,
-      editedSegments: 2,
-    });
+  it('sin hablantes y con correcciones a mano: se ven los dos avisos', () => {
+    renderDialog(false, { separatesSpeakers: false, editedSegments: 2 });
     const dialog = screen.getByRole('dialog', { name: '¿Volver a transcribir?' });
     // El de la parte 1 (no promete hablantes) y su costo…
     expect(
       within(dialog).getByText(
-        'Se transcribe otra vez con Whisper local, que no separa hablantes, y se vuelve a analizar.',
+        'Se transcribe otra vez, sin separar hablantes, y se vuelve a analizar.',
       ),
     ).toBeTruthy();
     expect(within(dialog).getByText(/^Cuesta 2 créditos, como un audio nuevo/)).toBeTruthy();

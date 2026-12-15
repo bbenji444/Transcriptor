@@ -2,7 +2,7 @@
  * Reglas de presentación de los audios: revisar un archivo antes de subirlo,
  * el renglón que suena, el color de cada hablante, la onda, el texto para
  * copiar y las etapas de la cola; F7: cuánto habla cada uno, sus turnos
- * sobre la onda y el nombre del motor.
+ * sobre la onda y la ayuda de la cola (sin decir con qué se transcribe).
  */
 import { describe, expect, it } from 'vitest';
 
@@ -11,8 +11,6 @@ import {
   ago,
   checkAudioFile,
   checkDuration,
-  engineLabel,
-  engineProvider,
   extensionOf,
   formatDate,
   formatSize,
@@ -242,38 +240,10 @@ describe('hablantes (F7)', () => {
   });
 });
 
-describe('motor (F7)', () => {
-  it('OpenAI con sus dos modelos, separados por « + »', () => {
-    expect(engineLabel('openai/gpt-transcribe+gpt-4o-transcribe-diarize')).toBe(
-      'OpenAI (gpt-transcribe + gpt-4o-transcribe-diarize)',
-    );
-    expect(engineLabel('openai/gpt-6-luna')).toBe('OpenAI (gpt-6-luna)');
-  });
-
-  it('solo el proveedor, sin el modelo, para avisos y preguntas', () => {
-    expect(engineProvider('openai/gpt-transcribe+gpt-4o-transcribe-diarize')).toBe('OpenAI');
-    expect(engineProvider('whisper/large-v3-turbo')).toBe('Whisper local');
-    expect(engineProvider('nuevo/modelo')).toBe('nuevo');
-    expect(engineProvider('extractivo')).toBe('Sin IA');
-    expect(engineProvider('  ')).toBe('');
-  });
-
-  it('los demás motores con su nombre; uno que no conoce, tal cual', () => {
-    expect(engineLabel('whisper/large-v3-turbo')).toBe('Whisper local (large-v3-turbo)');
-    expect(engineLabel('fixture')).toBe('Respuesta grabada');
-    expect(engineLabel('claude/claude-haiku')).toBe('Claude (claude-haiku)');
-    expect(engineLabel('nuevo/modelo')).toBe('nuevo (modelo)');
-    expect(engineLabel('')).toBe('');
-  });
-
-  it('el resumen extractivo, con o sin respaldo, se lee «Sin IA»', () => {
-    expect(engineLabel('extractivo')).toBe('Sin IA');
-    expect(engineLabel('extractivo (sin IA: el motor no respondió)')).toBe('Sin IA');
-  });
-
-  it('la ayuda de la cola cambia solo con OpenAI', () => {
+describe('la ayuda de la cola (F7)', () => {
+  it('cambia con el servicio de hoy, sin decir cuál es', () => {
     expect(queueHintFor('openai/gpt-transcribe+gpt-4o-transcribe-diarize')).toBe(
-      TRANSCRIBE_TEXTS.queueHintOpenai,
+      'Tarda un poco menos de lo que dura el audio. No hace falta recargar.',
     );
     expect(queueHintFor('whisper/large-v3-turbo')).toBe(TRANSCRIBE_TEXTS.queueHint);
     expect(queueHintFor('')).toBe(TRANSCRIBE_TEXTS.queueHint);

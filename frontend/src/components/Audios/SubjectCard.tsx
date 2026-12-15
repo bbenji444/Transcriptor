@@ -3,16 +3,19 @@
  * entre el encabezado del audio y el texto, para que se vea sin bajar (a
  * 900 px y a 375 px). Lleva:
  *
- * - el tema que dio la IA (un título corto y de qué trata), con la marca
- *   «IA»; si el título es largo, va en letra de texto y no en Orbitron;
+ * - el tema (un título corto y de qué trata); si el título es largo, va en
+ *   letra de texto y no en Orbitron;
  * - los lugares y las fechas u horas que se mencionan: tocar uno lleva el
  *   audio y el texto a ese momento (`onJump`);
- * - a un lado, la categoría con su color, la valoración propia de la IA
+ * - a un lado, la categoría con su color, la valoración «Valoración: Alto»
  *   (aparte del nivel del diccionario, con su motivo al pasar el ratón) y
- *   los hablantes de los que se sabe su papel o su apodo, o que la IA cree
- *   que son la misma voz que otra letra;
- * - abajo, quién lo hizo («Análisis por IA: … · revísalo contra el audio»)
- *   y cuántos datos se descartaron por no estar en el texto.
+ *   los hablantes de los que se sabe su papel o su apodo, o que posiblemente
+ *   son la misma voz que otra letra;
+ * - abajo, «Revísalo contra el audio.».
+ *
+ * No dice cómo ni con qué se hizo, ni cuántos datos se descartaron por no
+ * estar en el texto (regla de Benji, 11-12/12/2026: eso es del método y va
+ * al log).
  *
  * La usa `AudioView`. No hace: no pide nada ni mueve el reproductor (avisa
  * con `onJump`).
@@ -21,11 +24,10 @@ import { type CSSProperties, useId } from 'react';
 
 import type { AiInsight, Mention } from '../../services/audios';
 import { INTEREST_TONE } from '../../ui/analysis';
-import { engineLabel, formatSeconds, speakerColor } from '../../ui/audios';
+import { formatSeconds, speakerColor } from '../../ui/audios';
 import { categoryStyle, speakerTitle } from '../../ui/insight';
 import { ANALYSIS_TEXTS, INSIGHT_TEXTS } from '../../ui/texts';
 import { HudChip } from '../ui/HudChip';
-import { AiBadge } from './AiBadge';
 
 /**
  * Desde cuántas letras el título deja Orbitron (que es ancha y en mayúsculas
@@ -71,20 +73,18 @@ function MentionLine({
 
 interface SubjectCardProps {
   insight: AiInsight;
-  /** El motor del análisis (`analysis.summaryEngine`). */
-  engine: string;
   onJump: (segment: number, seconds: number) => void;
 }
 
-export function SubjectCard({ insight, engine, onJump }: SubjectCardProps) {
+export function SubjectCard({ insight, onJump }: SubjectCardProps) {
   const id = useId();
   const { title, description } = insight.subject;
   const level = ANALYSIS_TEXTS.levels[insight.aiLevel];
   const levelTitle = [insight.aiLevelReason, INSIGHT_TEXTS.aiLevelHint]
     .filter((part) => part !== '')
     .join(' · ');
-  // Solo los hablantes de los que la IA dijo algo útil (papel, apodo o
-  // que son la misma voz que otra letra).
+  // Solo los hablantes de los que se sabe algo útil (papel, apodo o que son
+  // la misma voz que otra letra).
   const voices = insight.speakers.filter(
     (profile) => profile.role !== 'unknown' || profile.alias !== null || profile.sameAs !== null,
   );
@@ -92,9 +92,7 @@ export function SubjectCard({ insight, engine, onJump }: SubjectCardProps) {
   return (
     <section className="tr-tema" style={categoryStyle(insight.category)} aria-labelledby={id}>
       <div className="tr-tema-main">
-        <p className="hud-kicker">
-          {INSIGHT_TEXTS.subjectKicker} <AiBadge />
-        </p>
+        <p className="hud-kicker">{INSIGHT_TEXTS.subjectKicker}</p>
         {/* h4: es una sección del audio, cuyo nombre es el h3 de AudioView. */}
         <h4 id={id} className={title.length > LONG_TITLE_CHARS ? 'tr-tema-largo' : undefined}>
           {title || INSIGHT_TEXTS.subjectMissing}
@@ -159,10 +157,7 @@ export function SubjectCard({ insight, engine, onJump }: SubjectCardProps) {
           </ul>
         )}
       </div>
-      <p className="tr-tema-pie">
-        {INSIGHT_TEXTS.subjectFoot(engineLabel(engine) || engine)}
-        {insight.discarded > 0 && <> · {INSIGHT_TEXTS.discarded(insight.discarded)}</>}
-      </p>
+      <p className="tr-tema-pie">{INSIGHT_TEXTS.subjectFoot}</p>
     </section>
   );
 }

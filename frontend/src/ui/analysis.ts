@@ -259,30 +259,27 @@ export function markTitle(finding: Finding): string {
   return ANALYSIS_TEXTS.markTitle(finding.term, finding.meaning, finding.topicName);
 }
 
-/** El motor del resumen que no usa IA (`ExtractiveSummarizer.name`). */
-export const EXTRACTIVE_ENGINE = 'extractivo';
-
 /**
- * La marca que trae el motor del resumen cuando la IA no respondió y se usó
- * el extractivo de respaldo: `extractivo (sin IA: el motor no respondió)`
- * (`AnalyzeTranscript` en el servidor).
+ * Cómo empieza `summaryEngine` cuando el resumen junta las frases con más
+ * hallazgos (`ExtractiveSummarizer.name`), también el de respaldo, que trae
+ * una marca después (`AnalyzeTranscript` en el servidor).
  */
-const FALLBACK_MARK = '(sin IA';
+const EXTRACTIVE_ENGINE = 'extractivo';
 
 /**
- * La nota debajo del resumen: con IA se pide revisarlo contra el audio; sin
- * IA, se dice que son las frases con más hallazgos; y si la IA no respondió,
- * se dice que es el respaldo sin IA. Antes el respaldo se anotaba como
- * «hecho por IA», porque su motor no es exactamente `extractivo`.
+ * La nota debajo del resumen. No dice cómo ni con qué se hizo (regla de
+ * Benji, 11-12/12/2026): el breve dice que son las frases con más hallazgos
+ * (también el de respaldo); los demás, que se revisan contra el audio. El
+ * nombre técnico (`summaryEngine`) sigue en la API, pero no se pinta.
  *
- * @returns La nota, o `null` si no se sabe qué motor lo hizo.
+ * @param engine `analysis.summaryEngine`, como lo da la API.
+ * @returns La nota, o `null` si la API no lo dice.
  */
 export function summaryNote(engine: string): string | null {
   if (engine === '') return null;
-  if (!engine.startsWith(EXTRACTIVE_ENGINE)) return ANALYSIS_TEXTS.summaryAi;
-  return engine.includes(FALLBACK_MARK)
-    ? ANALYSIS_TEXTS.summaryFallback
-    : ANALYSIS_TEXTS.summaryExtractive;
+  return engine.startsWith(EXTRACTIVE_ENGINE)
+    ? ANALYSIS_TEXTS.summaryShort
+    : ANALYSIS_TEXTS.summaryReview;
 }
 
 /**

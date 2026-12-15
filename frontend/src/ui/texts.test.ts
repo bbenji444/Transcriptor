@@ -1,7 +1,8 @@
 /**
  * Las frases de la F7 que arman algo con sus datos: «Volver a transcribir»
- * (costo, motivo de la falla), los datos descartados de la IA y la
- * valoración de la IA. Las demás frases se prueban con su pantalla.
+ * (costo, motivo de la falla), la valoración y los hablantes. Las demás
+ * frases se prueban con su pantalla, y `texts.guard.test.tsx` revisa que
+ * ninguna diga cómo ni con qué se hizo algo.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -13,24 +14,31 @@ describe('volver a transcribir', () => {
     expect(AUDIO_TEXTS.retranscribeCost(3)).toMatch(/^Cuesta 3 créditos,/);
   });
 
-  it('si falla, dice el motivo solo si lo hay', () => {
+  it('si falla, dice el motivo solo si lo hay, sin doblar el punto', () => {
     expect(AUDIO_TEXTS.redoFailed('')).toBe(
       'No se pudo volver a transcribir. Se conserva la transcripción anterior y no se cobró.',
     );
-    expect(AUDIO_TEXTS.redoFailed('OpenAI no respondió')).toBe(
-      'No se pudo volver a transcribir: OpenAI no respondió. Se conserva la transcripción anterior y no se cobró.',
+    expect(AUDIO_TEXTS.redoFailed('No se pudo transcribir por ahora; se reintenta solo.')).toBe(
+      'No se pudo volver a transcribir: No se pudo transcribir por ahora; se reintenta solo. Se conserva la transcripción anterior y no se cobró.',
+    );
+  });
+
+  it('dice si se separan hablantes sin decir con qué', () => {
+    expect(AUDIO_TEXTS.retranscribeBody(true)).toBe(
+      'Se transcribe otra vez, separando hablantes, y se vuelve a analizar.',
+    );
+    expect(AUDIO_TEXTS.retranscribeBody(false)).toBe(
+      'Se transcribe otra vez, sin separar hablantes, y se vuelve a analizar.',
+    );
+    expect(AUDIO_TEXTS.retranscribeBody(null)).toBe(
+      'Se transcribe otra vez y se vuelve a analizar.',
     );
   });
 });
 
-describe('lo que dijo la IA', () => {
-  it('los datos descartados, en singular o plural', () => {
-    expect(INSIGHT_TEXTS.discarded(1)).toBe(
-      'Se descartó 1 dato de la IA que no estaba en el texto.',
-    );
-    expect(INSIGHT_TEXTS.discarded(4)).toBe(
-      'Se descartaron 4 datos de la IA que no estaban en el texto.',
-    );
+describe('el análisis de la conversación', () => {
+  it('la valoración, aparte del nivel del diccionario', () => {
+    expect(INSIGHT_TEXTS.aiLevelChip('Alto')).toBe('Valoración: Alto');
   });
 
   it('el hablante con papel o sin él, y la palabra dudosa', () => {

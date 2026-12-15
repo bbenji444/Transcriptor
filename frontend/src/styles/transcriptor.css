@@ -1772,19 +1772,6 @@ button.tr-dict-topic:focus-visible,
   }
 }
 
-/* Marca «IA»: un rótulo chico y cuadrado junto a lo que escribió la IA. */
-.tr-ia {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 5px;
-  border: 1px solid rgb(0 210 255 / 0.35);
-  border-radius: 2px;
-  color: var(--hud-cyan);
-  font: 500 10.5px/1.5 var(--font-display);
-  letter-spacing: 1px;
-  vertical-align: 1px;
-}
-
 /* 3.2 Tema de la conversación: banda a todo lo ancho con el color de su
    categoría a la izquierda. */
 .tr-tema {

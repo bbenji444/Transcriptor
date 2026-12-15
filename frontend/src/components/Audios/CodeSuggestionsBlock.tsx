@@ -27,7 +27,6 @@ import { ANALYSIS_TEXTS, INSIGHT_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { Icon } from '../ui/Icon';
 import { AddSuggestionDialog } from './AddSuggestionDialog';
-import { AiBadge } from './AiBadge';
 
 interface CodeSuggestionsBlockProps {
   suggestions: readonly AiTopic[];
@@ -58,9 +57,7 @@ export function CodeSuggestionsBlock({
   const suggestion = adding === null ? undefined : suggestions[adding];
   return (
     <div className="tr-side-block">
-      <p className="hud-kicker tr-side-kicker">
-        {INSIGHT_TEXTS.suggestionsTitle} <AiBadge />
-      </p>
+      <p className="hud-kicker tr-side-kicker">{INSIGHT_TEXTS.suggestionsTitle}</p>
       <p className="tr-summary-note">{INSIGHT_TEXTS.suggestionsHint}</p>
       <p role="status" className="sr-only">
         {announcement}

@@ -107,7 +107,7 @@ describe('en un teléfono', () => {
 });
 
 describe('los rótulos de la corrección', () => {
-  it('«Corregido a mano» y «Lo que escribió la máquina» no bajan de 10.5 px (D6)', () => {
+  it('«Corregido a mano» y «Texto original» no bajan de 10.5 px (D6)', () => {
     expect(declared('.tr-corregido', 'font-size')).toBe(MIN_LABEL);
     expect(declared('.tr-seg .tr-seg-original-kicker', 'font-size')).toBe(MIN_LABEL);
   });

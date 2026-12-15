@@ -1,7 +1,7 @@
 /**
  * Un audio abierto (maqueta aprobada el 09/12/2026, «Resultado»): su nombre
  * con su estado, duración, hablantes, fecha y carpeta; el reproductor con el
- * texto por hablante (`AudioPlayback`); a un lado sus datos (motor, idioma,
+ * texto por hablante (`AudioPlayback`); a un lado sus datos (idioma,
  * quién lo subió, costo y cuándo se borra el archivo); y lo que se le puede
  * hacer: renombrar, mover, reintentar y borrar.
  *
@@ -31,8 +31,9 @@
  * (`RetranscribeDialog`, con el costo o «no se cobra»). Mientras tanto se
  * avisa y se sigue viendo la transcripción anterior; si falla, se dice y
  * se conserva. Al cerrar la ventana el foco va a ese aviso (o regresa al
- * botón si se canceló), no al inicio de la página. En «Datos», los motores
- * con su nombre y el del análisis. Mientras carga, la silueta del audio (`AudioSkeleton`), no «Cargando…».
+ * botón si se canceló), no al inicio de la página. «Datos» no dice con qué
+ * se transcribió ni analizó (regla de Benji, 11-12/12/2026). Mientras carga,
+ * la silueta del audio (`AudioSkeleton`), no «Cargando…».
  *
  * F7, parte 2: la dueña o un superusuario corrigen a mano un renglón del
  * texto (`AudioPlayback` con `correction`); el lápiz se apaga con su razón
@@ -66,8 +67,6 @@ import { useLiveStore } from '../../store/live';
 import { INTEREST_TONE, isReanalyzing } from '../../ui/analysis';
 import { lockReason, staleSegments, withoutStaleLines } from '../../ui/corrections';
 import {
-  engineLabel,
-  engineProvider,
   formatDate,
   formatSeconds,
   formatSize,
@@ -245,8 +244,6 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
   };
   const canRetranscribe =
     status === 'done' && audio.playable && !audio.redoPending && (audio.mine || superuser);
-  // En la pregunta y el aviso, solo el proveedor; el modelo va en «Datos».
-  const engineToday = engineProvider(limits.data?.engine ?? '') || AUDIO_TEXTS.engineToday;
   const separatesToday = limits.data?.separatesSpeakers ?? null;
   const actionError = retry.error ?? remove.error ?? analyze.error ?? retranscribe.error;
 
@@ -318,7 +315,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
               variant="ghost"
               className="tr-btn"
               aria-label={AUDIO_TEXTS.retranscribeLabel(audio.name)}
-              title={AUDIO_TEXTS.retranscribeBody(engineToday, separatesToday)}
+              title={AUDIO_TEXTS.retranscribeBody(separatesToday)}
               disabled={retranscribe.isPending}
               onClick={() => {
                 setDialog('retranscribe');
@@ -412,7 +409,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
       {audio.redoPending && (
         <p id={redoBannerId} tabIndex={-1} className="tr-banner tr-banner--rehacer" role="status">
           <span aria-hidden="true" className="hud-radar tr-q-radar" />
-          <span>{AUDIO_TEXTS.redoBanner(engineToday)}</span>
+          <span>{AUDIO_TEXTS.redoBanner}</span>
         </p>
       )}
       {status === 'done' && audio.error && (
@@ -429,7 +426,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
       )}
 
       {analysis?.insight && !reanalyzing && (
-        <SubjectCard insight={analysis.insight} engine={analysis.summaryEngine} onJump={jumpTo} />
+        <SubjectCard insight={analysis.insight} onJump={jumpTo} />
       )}
 
       <div className="tr-body">
@@ -463,11 +460,6 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
             <p className="hud-kicker">{AUDIO_TEXTS.dataTitle}</p>
             <dl className="tr-datos">
               <Datum label={AUDIO_TEXTS.duration} value={formatSeconds(audio.durationSeconds)} />
-              <Datum label={AUDIO_TEXTS.engine} value={engineLabel(audio.engine) || audio.engine} />
-              <Datum
-                label={AUDIO_TEXTS.analysisEngine}
-                value={analysis ? engineLabel(analysis.summaryEngine) : ''}
-              />
               <Datum
                 label={AUDIO_TEXTS.language}
                 value={audio.language ? languageName(audio.language) : ''}
@@ -508,7 +500,6 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
       )}
       {dialog === 'retranscribe' && (
         <RetranscribeDialog
-          engine={limits.data?.engine ?? ''}
           separatesSpeakers={separatesToday}
           cost={audio.cost}
           free={superuser && !audio.mine}

@@ -73,10 +73,11 @@ describe('AiTopicsBlock', () => {
     ).toBeTruthy();
   });
 
-  it('sin temas, dice que la IA no encontró nada', () => {
+  it('sin temas, lo dice sin la marca «IA»', () => {
     render(<AiTopicsBlock topics={[]} speakersBySegment={() => ''} onJump={vi.fn()} />);
-    expect(screen.getByText('La IA no encontró nada de interés para la fiscalía.')).toBeTruthy();
+    expect(screen.getByText('No se encontró nada de interés para la fiscalía.')).toBeTruthy();
     expect(screen.queryByRole('list')).toBeNull();
-    expect(screen.getByText('IA').getAttribute('title')).toContain('Revísalo contra el audio');
+    expect(screen.queryByText('IA')).toBeNull();
+    expect(screen.getByText('Temas para la fiscalía').textContent).toBe('Temas para la fiscalía');
   });
 });

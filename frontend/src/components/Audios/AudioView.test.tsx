@@ -3,7 +3,7 @@
  * «Volver a transcribir» en el audio abierto (F7, accesibilidad): `Modal`
  * (copia del localizador) no devuelve el foco al cerrarse y el botón que la
  * abrió desaparece en cuanto se pide; el foco no se puede quedar en `<body>`.
- * F7, parte 2: la ventana junta el aviso del motor de hoy y el de las
+ * F7, parte 2: la ventana junta el aviso de los hablantes y el de las
  * correcciones a mano que se perderían; y lo del análisis de un renglón que
  * cambió después de analizarse no se muestra en ningún lado (como en el
  * reporte, ADR-0008 §6), con la misma nota que el reporte, salvo «misma voz»
@@ -146,7 +146,7 @@ describe('AudioView: volver a transcribir', () => {
     expect(
       screen.queryByRole('button', { name: 'Volver a transcribir «llamada.opus»' }),
     ).toBeNull();
-    const banner = screen.getByText(/Volviendo a transcribir con OpenAI/).closest('p');
+    const banner = screen.getByText(/^Volviendo a transcribir. Mientras/).closest('p');
     expect(banner).not.toBeNull();
     expect(document.activeElement).toBe(banner);
   });
@@ -159,7 +159,7 @@ describe('AudioView: volver a transcribir', () => {
     expect(document.activeElement).toBe(button);
   });
 
-  it('con Whisper hoy y renglones corregidos, la ventana trae los dos avisos', () => {
+  it('sin hablantes hoy y con renglones corregidos, la ventana trae los dos avisos', () => {
     api.limits = { engine: 'whisper/large-v3-turbo', separatesSpeakers: false };
     api.editedSegments = 3;
     renderView();
@@ -167,7 +167,7 @@ describe('AudioView: volver a transcribir', () => {
     const dialog = screen.getByRole('dialog', { name: '¿Volver a transcribir?' });
     expect(
       within(dialog).getByText(
-        'Se transcribe otra vez con Whisper local, que no separa hablantes, y se vuelve a analizar.',
+        'Se transcribe otra vez, sin separar hablantes, y se vuelve a analizar.',
       ),
     ).toBeTruthy();
     expect(within(dialog).getByRole('note').textContent).toBe(
@@ -262,7 +262,7 @@ describe('AudioView: un renglón corregido después del análisis', () => {
     expect(screen.getByText('1 tema · 1 hallazgo')).toBeTruthy();
   });
 
-  it('ni las citas de la IA, ni sus posibles claves, ni sus lugares', () => {
+  it('ni las citas del análisis, ni sus posibles claves, ni sus lugares', () => {
     renderView();
     expect(screen.queryByText('Ya llegó el pollo')).toBeNull();
     expect(screen.queryByText('llegó el pollo, jefe')).toBeNull();
@@ -391,7 +391,7 @@ describe('AudioView: un renglón corregido después del análisis', () => {
     renderView();
     expect(
       screen.getByText(
-        '1 renglón cambió después del último análisis; sus hallazgos y las citas de la IA no se marcan hasta que el análisis se rehaga.',
+        '1 renglón cambió después del último análisis; sus hallazgos y sus citas no se marcan hasta que el análisis se rehaga.',
       ),
     ).toBeTruthy();
   });

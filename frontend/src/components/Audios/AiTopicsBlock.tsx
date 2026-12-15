@@ -15,7 +15,6 @@ import type { AiTopic, Confidence as ConfidenceLevel } from '../../services/audi
 import { formatSeconds } from '../../ui/audios';
 import { categoryStyle } from '../../ui/insight';
 import { INSIGHT_TEXTS } from '../../ui/texts';
-import { AiBadge } from './AiBadge';
 
 /**
  * Qué tan segura está la IA: tres rayitas (una, dos o tres encendidas), con
@@ -103,9 +102,7 @@ interface AiTopicsBlockProps {
 export function AiTopicsBlock({ topics, speakersBySegment, onJump }: AiTopicsBlockProps) {
   return (
     <div className="tr-side-block tr-side-block--lista">
-      <p className="hud-kicker tr-side-kicker">
-        {INSIGHT_TEXTS.topicsTitle} <AiBadge />
-      </p>
+      <p className="hud-kicker tr-side-kicker">{INSIGHT_TEXTS.topicsTitle}</p>
       {topics.length === 0 ? (
         <p className="tr-summary-note">{INSIGHT_TEXTS.topicsEmpty}</p>
       ) : (

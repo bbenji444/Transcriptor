@@ -206,19 +206,17 @@ describe('nivel de interés', () => {
 });
 
 describe('summaryNote', () => {
-  // Error de la F4 (A14-1 de la F7): el respaldo se anotaba como hecho por IA.
-  it('el resumen de respaldo (la IA no respondió) no se anota como hecho por IA', () => {
+  // Error de la F4 (A14-1 de la F7): el respaldo se anotaba como si no lo fuera.
+  it('el resumen de respaldo se anota como el breve', () => {
     expect(summaryNote('extractivo (sin IA: el motor no respondió)')).toBe(
-      'La IA no respondió: es el resumen sin IA (las frases con más hallazgos).',
+      'Resumen breve: las frases con más hallazgos.',
     );
   });
 
-  it('la nota depende de quién lo hizo', () => {
-    expect(summaryNote('extractivo')).toBe('Resumen extractivo: las frases con más hallazgos.');
-    expect(summaryNote('claude-haiku')).toBe('Resumen hecho por IA. Revísalo contra el audio.');
-    expect(summaryNote('openai/gpt-6-luna')).toBe(
-      'Resumen hecho por IA. Revísalo contra el audio.',
-    );
+  it('la nota no dice cómo ni con qué se hizo (regla de Benji)', () => {
+    expect(summaryNote('extractivo')).toBe('Resumen breve: las frases con más hallazgos.');
+    expect(summaryNote('claude-haiku')).toBe('Revísalo contra el audio.');
+    expect(summaryNote('openai/gpt-6-luna')).toBe('Revísalo contra el audio.');
     expect(summaryNote('')).toBeNull();
   });
 });

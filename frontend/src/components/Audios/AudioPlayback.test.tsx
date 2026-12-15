@@ -167,7 +167,7 @@ describe('AudioPlayback', () => {
 
   it('si el motor no encontró habla, lo dice', () => {
     renderDone(AUDIO, []);
-    expect(screen.getByText('El motor no encontró habla en este audio.')).toBeTruthy();
+    expect(screen.getByText('No se encontró habla en este audio.')).toBeTruthy();
   });
 
   it('resalta lo hallado con el color de su tema y dice qué significa', () => {

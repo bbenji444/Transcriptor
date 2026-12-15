@@ -9,8 +9,9 @@
  * - los **hallazgos**: cada palabra del diccionario que se dijo, con lo que
  *   significa y su tiempo; al tocar uno, el audio y el texto van ahí
  *   (`onJump`);
- * - el **resumen**, con su nota (hecho por IA: revisarlo contra el audio;
- *   sin IA: las frases con más hallazgos) y el motor que lo hizo.
+ * - el **resumen**, con su nota («Revísalo contra el audio.» o, el breve,
+ *   «las frases con más hallazgos») y cuándo se analizó; sin decir cómo ni
+ *   con qué se hizo (regla de Benji, 11-12/12/2026).
  *
  * Mientras se vuelve a analizar se dice «Analizando…» encima de lo de antes;
  * si el audio está listo y todavía no tiene análisis, se dice y se ofrece
@@ -311,11 +312,11 @@ export function AnalysisPanel({
         <p className="hud-kicker tr-side-kicker">{ANALYSIS_TEXTS.summaryTitle}</p>
         <p className="tr-summary">{analysis.summary || ANALYSIS_TEXTS.summaryEmpty}</p>
         {note && <p className="tr-summary-note">{note}</p>}
-        <p className="tr-summary-note tr-summary-motor">
-          {analysis.summaryEngine && ANALYSIS_TEXTS.engine(analysis.summaryEngine)}
-          {analysis.summaryEngine && analysis.analyzedAt && ' · '}
-          {analysis.analyzedAt && ANALYSIS_TEXTS.analyzedAt(formatMexicoCity(analysis.analyzedAt))}
-        </p>
+        {analysis.analyzedAt && (
+          <p className="tr-summary-note tr-summary-motor">
+            {ANALYSIS_TEXTS.analyzedAt(formatMexicoCity(analysis.analyzedAt))}
+          </p>
+        )}
       </div>
     </>
   );

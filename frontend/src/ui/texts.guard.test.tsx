@@ -1,0 +1,432 @@
+// @vitest-environment jsdom
+/**
+ * Guarda de la regla de Benji (11-12/12/2026, «de verdad muy muy
+ * importante»): nada de lo que ve un analista dice cómo ni con qué se hizo
+ * algo. Ni «IA», ni el proveedor, ni el modelo, ni «motor», ni costos en
+ * dinero. Los reportes son de fiscalía y se entregan a terceros.
+ *
+ * Revisa:
+ *
+ * - todas las frases de `ui/texts.ts`: las cadenas y, cada función, llamada
+ *   con argumentos de ejemplo (números, palabras, listas, sí/no/nulo);
+ * - lo que dibujan las pantallas principales con datos inventados: el audio
+ *   abierto con su análisis completo (tema, valoración, hablantes, temas para
+ *   la fiscalía, posibles claves, palabras dudosas, un renglón corregido con
+ *   su original abierto) y su ventana «Volver a transcribir»; el audio con el
+ *   resumen de respaldo y volviendo a transcribirse; y la cola «En proceso»
+ *   con un audio en cada etapa. El texto, y también `title`, `aria-label`,
+ *   `placeholder` y `alt`.
+ *
+ * Queda fuera la bitácora de superusuarios (`components/Access/auditText.ts`):
+ * solo la ven ellos y ahí sí va lo técnico. Si esta prueba falla, la frase
+ * nueva tiene que decirse sin el método.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { AudioView } from '../components/Audios/AudioView';
+import { QueuePanel } from '../components/Transcribe/QueuePanel';
+import {
+  type AiInsight,
+  type Audio,
+  type AudioAnalysis,
+  type AudioLimits,
+  type AudioStatus,
+  NOT_EDITED,
+  type Segment,
+} from '../services/audios';
+import * as texts from './texts';
+
+/** Lo que no puede decir la pantalla (el mismo patrón que la guarda de los reportes). */
+const FORBIDDEN =
+  /\bIA\b|inteligencia artificial|OpenAI|gpt-|whisper|assemblyai|\bmotor\b|\bmodelo\b|USD|d[oó]lar/i;
+
+/** Los atributos que se leen o se ven al pasar el ratón. */
+const READ_ATTRIBUTES = ['title', 'aria-label', 'placeholder', 'alt', 'aria-description'];
+
+/** Argumentos de ejemplo: cada posición de una función prueba todos. */
+const SAMPLE_ARGS: readonly unknown[] = [
+  0,
+  1,
+  3,
+  'high',
+  'none',
+  'Ana',
+  ['Ana', 'Pepe'],
+  true,
+  false,
+  null,
+];
+
+/** Todas las combinaciones de `SAMPLE_ARGS` para `arity` argumentos. */
+function argumentSets(arity: number): unknown[][] {
+  let sets: unknown[][] = [[]];
+  for (let position = 0; position < arity; position += 1) {
+    sets = sets.flatMap((set) => SAMPLE_ARGS.map((arg) => [...set, arg]));
+  }
+  return sets;
+}
+
+/**
+ * Las frases de un valor de `texts.ts`, con su ruta («AUDIO_TEXTS.noSpeech»).
+ * Una función se llama con cada combinación de ejemplo; las que truenan
+ * (un tipo que no le toca) se saltan, pero cada función tiene que dar al
+ * menos una frase.
+ */
+function phrasesOf(value: unknown, path: string, out: [string, string][]): void {
+  if (typeof value === 'string') {
+    out.push([path, value]);
+  } else if (typeof value === 'function') {
+    const fn = value as (...args: unknown[]) => unknown;
+    let produced = 0;
+    for (const args of argumentSets(fn.length)) {
+      let result: unknown;
+      try {
+        result = fn(...args);
+      } catch {
+        continue;
+      }
+      const before = out.length;
+      phrasesOf(result, `${path}(${args.map((arg) => JSON.stringify(arg)).join(', ')})`, out);
+      produced += out.length - before;
+    }
+    if (produced === 0) out.push([path, '<la función no dio ninguna frase>']);
+  } else if (Array.isArray(value)) {
+    value.forEach((item, index) => {
+      phrasesOf(item, `${path}[${String(index)}]`, out);
+    });
+  } else if (value !== null && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) phrasesOf(item, `${path}.${key}`, out);
+  }
+}
+
+/** El texto y los atributos que se leen de todo lo dibujado. */
+function shownTexts(root: HTMLElement): string[] {
+  const shown = [root.textContent];
+  root.querySelectorAll('*').forEach((element) => {
+    for (const name of READ_ATTRIBUTES) {
+      const value = element.getAttribute(name);
+      if (value) shown.push(value);
+    }
+  });
+  return shown;
+}
+
+function offenders(shown: readonly string[]): string[] {
+  return shown.filter((text) => FORBIDDEN.test(text));
+}
+
+describe('la guarda misma', () => {
+  it('atrapa lo que no se puede decir y deja pasar lo neutro', () => {
+    for (const bad of [
+      'Análisis por IA: OpenAI (gpt-6-luna)',
+      'Resumen hecho por IA',
+      'IA: Alto',
+      'El motor no encontró habla',
+      'Whisper local (large-v3)',
+      'Cuesta 0.02 USD',
+      'dos dólares',
+      'según el modelo',
+    ]) {
+      expect(FORBIDDEN.test(bad), bad).toBe(true);
+    }
+    for (const good of [
+      'Revísalo contra el audio.',
+      'Valoración: Alto',
+      'Separando hablantes',
+      'Palabra dudosa (42 %): revísala en el audio',
+      'posiblemente la misma voz que A',
+      'Guía de la compañía',
+      'Cuesta 2 créditos, como un audio nuevo.',
+    ]) {
+      expect(FORBIDDEN.test(good), good).toBe(false);
+    }
+  });
+});
+
+describe('ui/texts.ts', () => {
+  it('ninguna frase dice cómo ni con qué se hizo algo', () => {
+    const phrases: [string, string][] = [];
+    for (const [name, value] of Object.entries(texts)) phrasesOf(value, name, phrases);
+
+    // Que de verdad recorrió todo (las secciones grandes y sus funciones).
+    expect(phrases.length).toBeGreaterThan(500);
+    expect(phrases.filter(([, text]) => text.startsWith('<la función'))).toEqual([]);
+    expect(phrases.filter(([, text]) => FORBIDDEN.test(text))).toEqual([]);
+  });
+});
+
+// --- Las pantallas, con la API simulada ---------------------------------------
+
+const AUDIO: Audio = {
+  id: 7,
+  userId: 1,
+  ownerName: 'Benjamin',
+  mine: true,
+  caseId: null,
+  name: 'llamada-sintetica.opus',
+  mimeType: 'audio/ogg',
+  sizeBytes: 48_000,
+  durationSeconds: 37,
+  status: 'done',
+  cost: 1,
+  // Lo técnico sigue llegando de la API; la pantalla no lo pinta.
+  engine: 'openai/gpt-transcribe+gpt-4o-transcribe-diarize',
+  language: 'es',
+  speakers: 2,
+  error: '',
+  attempts: 1,
+  createdAt: '2026-12-14T18:00:00Z',
+  finishedAt: '2026-12-14T18:00:10Z',
+  purgeAt: '2027-03-14T18:00:00Z',
+  playable: true,
+  interestLevel: 70,
+  interestLabel: 'high',
+  topics: [],
+  findingCount: 1,
+  analysisRequested: false,
+  subject: 'Entrega del jueves',
+  category: 'drug_trafficking',
+  redoPending: false,
+};
+
+const LIMITS: AudioLimits = {
+  maxMb: 25,
+  maxMinutes: 60,
+  retentionDays: 90,
+  extensions: ['mp3', 'opus'],
+  engine: 'openai/gpt-transcribe+gpt-4o-transcribe-diarize',
+  separatesSpeakers: true,
+};
+
+const SEGMENTS: Segment[] = [
+  {
+    speaker: 'A',
+    start: 0,
+    end: 3,
+    text: '¿Ya llegó el pollo a la bodega?',
+    // «pollo»: una palabra dudosa, con su porcentaje.
+    doubts: [{ start: 12, end: 17, probability: 0.42 }],
+    ...NOT_EDITED,
+  },
+  {
+    speaker: 'B',
+    start: 3,
+    end: 6,
+    text: 'Sí, el jueves en la central.',
+    doubts: [],
+    // Corregido antes del análisis: su marca y su original, sin nota de «viejo».
+    edited: true,
+    editedBy: 'Ana López',
+    editedAt: '2026-12-14T18:00:30Z',
+    originalText: 'Sí, el jueves en la centrar.',
+    originalSpeaker: 'B',
+    changedAt: '2026-12-14T18:00:30Z',
+  },
+];
+
+const INSIGHT: AiInsight = {
+  subject: { title: 'Entrega del jueves', description: 'Acuerdan una entrega en la central.' },
+  category: 'drug_trafficking',
+  aiLevel: 'high',
+  aiLevelReason: 'Hablan de una entrega en clave.',
+  speakers: [
+    {
+      label: 'A',
+      role: 'caller',
+      description: 'Pide la entrega.',
+      alias: 'Chuy',
+      aliasConfidence: 'low',
+      evidence: { segment: 0, seconds: 0, quote: 'Ya llegó el pollo' },
+      sameAs: null,
+    },
+    {
+      label: 'B',
+      role: 'unknown',
+      description: '',
+      alias: null,
+      aliasConfidence: 'high',
+      evidence: null,
+      sameAs: 'A',
+    },
+  ],
+  topics: [
+    {
+      category: 'drug_trafficking',
+      term: 'el pollo',
+      meaning: 'Cocaína',
+      confidence: 'medium',
+      evidence: { segment: 0, seconds: 0, quote: 'llegó el pollo' },
+    },
+  ],
+  codeSuggestions: [
+    {
+      category: 'drug_trafficking',
+      term: 'la central',
+      meaning: 'Punto de entrega',
+      confidence: 'low',
+      evidence: { segment: 1, seconds: 3, quote: 'el jueves en la central' },
+    },
+  ],
+  places: [{ text: 'la bodega', segment: 0, seconds: 0 }],
+  times: [{ text: 'el jueves', segment: 1, seconds: 3 }],
+  // Hubo descartados: la pantalla no lo dice (es del método).
+  discarded: 3,
+};
+
+const ANALYSIS: AudioAnalysis = {
+  level: 70,
+  label: 'high',
+  summary: 'Acuerdan una entrega para el jueves.',
+  summaryEngine: 'openai/gpt-6-luna',
+  topics: [{ topicId: 1, name: 'Narcotráfico', color: 'violet', hits: 1, distinct: 1, score: 70 }],
+  findings: [
+    {
+      segment: 0,
+      start: 12,
+      end: 17,
+      seconds: 0,
+      term: 'pollo',
+      meaning: 'Cocaína',
+      topicId: 1,
+      topicName: 'Narcotráfico',
+      color: 'violet',
+    },
+  ],
+  analyzedAt: '2026-12-14T18:01:00Z',
+  insight: INSIGHT,
+};
+
+const api = vi.hoisted(() => ({
+  audio: null as Audio | null,
+  segments: [] as Segment[],
+  analysis: null as AudioAnalysis | null,
+  queue: [] as Audio[],
+}));
+
+vi.mock('../hooks/useAudios', () => {
+  const idle = () => ({ mutate: vi.fn(), isPending: false, error: null });
+  return {
+    useAudio: () => ({
+      data: {
+        audio: api.audio,
+        segments: api.segments,
+        analysis: api.analysis,
+        editedSegments: api.segments.filter((segment) => segment.edited).length,
+        canEdit: true,
+      },
+      error: null,
+    }),
+    useAudioLimits: () => ({ data: LIMITS }),
+    useQueue: () => ({ items: api.queue, isPending: false, error: null }),
+    useRetryAudio: idle,
+    useDeleteAudio: idle,
+    useAnalyzeAudio: idle,
+    useUpdateAudio: idle,
+    useEditSegment: idle,
+    useRestoreSegment: idle,
+    useIsSuperuser: () => false,
+    useRetranscribeAudio: idle,
+  };
+});
+
+vi.mock('../hooks/useCases', () => ({
+  useCases: () => ({ data: [] }),
+}));
+
+function renderAudio() {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AudioView id={AUDIO.id} onDeleted={vi.fn()} />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  api.audio = AUDIO;
+  api.segments = SEGMENTS;
+  api.analysis = ANALYSIS;
+  api.queue = [];
+});
+
+afterEach(() => {
+  cleanup();
+});
+
+describe('las pantallas', () => {
+  it('el audio abierto con todo su análisis y su original abierto', () => {
+    renderAudio();
+    // Que sí dibujó lo que importa.
+    expect(screen.getByRole('region', { name: 'Entrega del jueves' })).toBeTruthy();
+    expect(screen.getByText('Valoración: Alto')).toBeTruthy();
+    expect(screen.getAllByText('posiblemente la misma voz que A').length).toBeGreaterThan(0);
+    expect(
+      screen.getByText('Revísalo contra el audio.', { selector: '.tr-summary-note' }),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver original' }));
+    expect(screen.getByText('Texto original', { exact: false })).toBeTruthy();
+
+    expect(offenders(shownTexts(document.body))).toEqual([]);
+    expect(document.body.textContent).not.toMatch(/descart/);
+  });
+
+  it('la ventana «Volver a transcribir»', () => {
+    renderAudio();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Volver a transcribir «llamada-sintetica.opus»' }),
+    );
+    const dialog = screen.getByRole('dialog', { name: '¿Volver a transcribir?' });
+    expect(within(dialog).getByText(/separando hablantes/)).toBeTruthy();
+
+    expect(offenders(shownTexts(dialog))).toEqual([]);
+  });
+
+  it('el resumen de respaldo y el audio que se vuelve a transcribir', () => {
+    api.audio = { ...AUDIO, redoPending: true };
+    api.analysis = {
+      ...ANALYSIS,
+      summaryEngine: 'extractivo (sin IA: el motor no respondió)',
+      insight: null,
+    };
+    renderAudio();
+    expect(screen.getByText('Resumen breve: las frases con más hallazgos.')).toBeTruthy();
+    expect(screen.getByText(/^Volviendo a transcribir\./)).toBeTruthy();
+
+    expect(offenders(shownTexts(document.body))).toEqual([]);
+  });
+
+  it('un audio sin habla y sin análisis', () => {
+    api.segments = [];
+    api.analysis = null;
+    renderAudio();
+    expect(screen.getByText('No se encontró habla en este audio.')).toBeTruthy();
+
+    expect(offenders(shownTexts(document.body))).toEqual([]);
+  });
+
+  it('la cola «En proceso», con un audio en cada etapa', () => {
+    const stages: AudioStatus[] = [
+      'queued',
+      'transcribing',
+      'diarizing',
+      'analyzing',
+      'done',
+      'failed',
+    ];
+    api.queue = stages.map((status, index) => ({
+      ...AUDIO,
+      id: 100 + index,
+      name: `audio-${status}.opus`,
+      status,
+      error: status === 'failed' ? 'No se pudo transcribir este audio.' : '',
+    }));
+    render(<QueuePanel selectedId={null} onSelect={vi.fn()} onFinished={vi.fn()} />);
+    expect(screen.getByText(/Separando hablantes/)).toBeTruthy();
+    expect(
+      screen.getByText('Tarda un poco menos de lo que dura el audio. No hace falta recargar.'),
+    ).toBeTruthy();
+
+    expect(offenders(shownTexts(document.body))).toEqual([]);
+  });
+});
