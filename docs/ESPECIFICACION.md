@@ -96,6 +96,8 @@ La F2 los compara con audios sintéticos y el resultado queda en ADR-0002.
 | `/audios/{id}/report`, `/cases/{id}/report` | Reporte PDF o HTML de un audio o de una carpeta (ADR-0006) | F5 |
 | `PATCH /audios/{id}/segments/{position}`, `POST /audios/{id}/segments/{position}/restore` | Corregir a mano el texto o el hablante de un renglón (con `baseText` y `baseSpeaker`: 409 `segment_changed` si alguien más lo cambió) y regresarlo a lo de la máquina (ADR-0008) | F7 |
 
+**Quién corrige (F7, ADR-0008):** la dueña del audio o un superusuario, con el audio listo y sin «Volver a transcribir» pendiente. Quien lo ve por una carpeta compartida solo lo lee (403); la base lo cuida con la política `transcript_segments_edit`. El detalle del audio trae, por renglón, `edited`, `editedBy`, `editedAt`, `originalText` y `originalSpeaker`, y en el audio `editedSegments` y `canEdit`. «Volver a transcribir» reemplaza los renglones y pierde las correcciones.
+
 ## 9. Frontend
 
 El diseño es el de la maqueta aprobada (`docs/maqueta/maqueta.html`): encabezado de Oráculo con el menú de secciones (HudDock), paneles con corchetes, cian `#00d2ff`, Orbitron y Roboto, esquinas de 2 a 4 px, sin píldoras y sin brillo de neón en los títulos. El fondo es el negro de Oráculo con la cuadrícula tenue: sin globo ni estrellas.
@@ -112,7 +114,7 @@ Igual que el localizador: detrás del gateway, una llave por persona (`Authoriza
 
 - Audios cifrados en disco (la misma caja de `secret_box` del localizador); se borran a los 90 días, el texto y el análisis se quedan (ADR-0004).
 - Nada del contenido (texto, nombre del archivo) va a los logs.
-- Bitácora: entrar, subir, escuchar, bajar reporte, cambiar el diccionario, créditos, personas y llaves.
+- Bitácora: entrar, subir, escuchar, bajar reporte, cambiar el diccionario, créditos, personas y llaves; corregir y restaurar un renglón (`audio.segment_edited`, `audio.segment_restored`: audio, número de renglón y qué campo, nunca el texto).
 
 ## 12. Piezas que se copian del localizador
 
