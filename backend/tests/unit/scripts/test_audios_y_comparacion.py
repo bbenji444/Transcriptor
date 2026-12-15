@@ -7,11 +7,13 @@ la nube.
 """
 
 import array
+import asyncio
+import gzip
 import io
 import json
 import math
 import wave
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -647,6 +649,81 @@ async def test_el_medidor_solo_lee_usage_de_respuestas_buenas_de_openai() -> Non
     assert spend.billed_seconds == 30
     assert spend.usd == pytest.approx(30 / 60 * 0.0045 + (10 * 0.10 + 20 * 0.50) / 1e6)
     assert meter.take().requests == 0
+
+
+DIARIZE_USAGE: dict[str, Any] = {
+    "type": "tokens",
+    "input_tokens": 30,
+    "input_token_details": {"audio_tokens": 20, "text_tokens": 10},
+    "output_tokens": 5,
+}
+
+
+@pytest.mark.anyio
+async def test_el_medidor_no_lee_el_stream_antes_que_quien_llama() -> None:
+    # El diarize va en stream: leer el cuerpo en el gancho detendría la
+    # petición hasta que OpenAI terminara. Su usage llega en el último evento.
+    segment = {"speaker": "A", "start": 0.0, "end": 1.0, "text": "Va."}
+    events: list[dict[str, Any]] = [
+        {"type": "transcript.text.segment", **segment},
+        {"type": "transcript.text.done", "usage": DIARIZE_USAGE},
+    ]
+    sent: list[str] = []
+    never = asyncio.Event()
+
+    async def body() -> AsyncIterator[bytes]:
+        for event in events:
+            sent.append(str(event["type"]))
+            yield f"data: {json.dumps(event)}\n\n".encode()
+        yield b"data: [DONE]\n\n"
+        # Quien llama corta en [DONE]: lo que sigue nunca se lee.
+        await never.wait()
+
+    meter = UsageMeter()
+    transport = httpx2.MockTransport(lambda request: httpx2.Response(200, content=body()))
+    async with (
+        asyncio.timeout(5),
+        httpx2.AsyncClient(
+            transport=transport, event_hooks={"response": [meter.on_response]}
+        ) as client,
+    ):
+        request = client.build_request("POST", "https://api.openai.test/v1/audio/transcriptions")
+        response = await client.send(request, stream=True)
+        assert sent == []
+        async for line in response.aiter_lines():
+            if line == "data: [DONE]":
+                break
+        await response.aclose()
+
+    spend = meter.take()
+    assert sent == ["transcript.text.segment", "transcript.text.done"]
+    assert spend.requests == 1
+    assert spend.usd == pytest.approx(transcription_spend(DIARIZE_USAGE).usd)
+
+
+@pytest.mark.anyio
+async def test_el_medidor_lee_cuerpos_comprimidos_que_llegan_en_pedazos() -> None:
+    packed = gzip.compress(json.dumps({"usage": {"type": "duration", "seconds": 30}}).encode())
+
+    async def body() -> AsyncIterator[bytes]:
+        yield packed[:10]
+        yield packed[10:]
+
+    meter = UsageMeter()
+    transport = httpx2.MockTransport(
+        lambda request: httpx2.Response(
+            200,
+            headers={"content-encoding": "gzip", "content-type": "application/json"},
+            content=body(),
+        )
+    )
+    async with httpx2.AsyncClient(
+        transport=transport, event_hooks={"response": [meter.on_response]}
+    ) as client:
+        reply = await client.post("https://api.openai.test/v1/audio/transcriptions")
+
+    assert reply.json()["usage"]["seconds"] == 30
+    assert meter.take().billed_seconds == 30
 
 
 # --- evaluar_ia ---------------------------------------------------------------------------

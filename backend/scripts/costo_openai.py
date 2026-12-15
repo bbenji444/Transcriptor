@@ -7,15 +7,21 @@ costó, sin tocar los adaptadores:
 - ``/v1/audio/transcriptions``: gpt-transcribe cobra por duración
   (``usage.type = "duration"``, en segundos); gpt-4o-transcribe-diarize, por
   fichas de audio y de texto (``usage.type = "tokens"``). Medido el 14/12/2026
-  (``tests/fixtures/openai/``).
+  (``tests/fixtures/openai/``). El diarize va en stream (SSE): su ``usage``
+  llega en el evento ``transcript.text.done``.
 - ``/v1/responses``: fichas de entrada (las de caché más baratas) y de salida,
   razonamiento incluido.
 
+El medidor no lee el cuerpo antes que el adaptador: con stream, leerlo en el
+gancho detendría la petición hasta que OpenAI terminara. Lo copia a su paso y
+lo mide al cerrarse la respuesta.
+
 No hace: no lee ni guarda el texto de las respuestas (solo ``usage`` y
-``model``) ni la llave; no llama a nadie.
+``model``; la copia se tira al medirla) ni la llave; no llama a nadie.
 """
 
 import json
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -23,6 +29,8 @@ import httpx2
 
 TRANSCRIPTIONS_PATH = "/v1/audio/transcriptions"
 RESPONSES_PATH = "/v1/responses"
+# Los renglones con datos de un stream (SSE) empiezan así (respuestas grabadas del 14/12/2026).
+SSE_DATA = "data:"
 SECONDS_PER_MINUTE = 60
 TOKENS_PER_MILLION = 1_000_000
 # Precios de la página de OpenAI del 14/12/2026, los mismos con que se midió
@@ -146,7 +154,7 @@ class UsageMeter:
         self._spend = Spend()
 
     async def on_response(self, response: httpx2.Response) -> None:
-        """Lee el ``usage`` de una respuesta exitosa de OpenAI.
+        """Mide el ``usage`` de una respuesta exitosa de OpenAI, sin adelantarse a leerla.
 
         Args:
             response: La respuesta (el gancho la recibe antes que el adaptador).
@@ -156,18 +164,34 @@ class UsageMeter:
             (TRANSCRIPTIONS_PATH, RESPONSES_PATH)
         ):
             return
-        await response.aread()
         try:
-            data = json.loads(response.content)
+            body = response.content
+        except httpx2.ResponseNotRead:
+            stream = response.stream
+            if isinstance(stream, httpx2.AsyncByteStream):
+                headers = response.headers
+                response.stream = _CopyingStream(
+                    stream, lambda raw: self._measure(path, _decoded(headers, raw))
+                )
+            return
+        # Ya leída: la de un transporte de prueba con el cuerpo en memoria.
+        self._measure(path, body)
+
+    def _measure(self, path: str, body: bytes) -> None:
+        """Suma el ``usage`` de un cuerpo: un JSON entero o los eventos de un stream."""
+        try:
+            replies = [json.loads(body)]
         except ValueError:
-            return
-        usage = data.get("usage") if isinstance(data, dict) else None
-        if not isinstance(usage, dict):
-            return
-        if path.endswith(RESPONSES_PATH):
-            self._spend.add(analysis_spend(str(data.get("model") or ""), usage))
-        else:
-            self._spend.add(transcription_spend(usage))
+            lines = body.decode(errors="replace").splitlines()
+            replies = [_event(line) for line in lines if line.startswith(SSE_DATA)]
+        for data in replies:
+            usage = data.get("usage") if isinstance(data, dict) else None
+            if not isinstance(usage, dict):
+                continue
+            if path.endswith(RESPONSES_PATH):
+                self._spend.add(analysis_spend(str(data.get("model") or ""), usage))
+            else:
+                self._spend.add(transcription_spend(usage))
 
     def take(self) -> Spend:
         """Lo gastado desde la última vez, y empieza de cero.
@@ -177,3 +201,44 @@ class UsageMeter:
         """
         spend, self._spend = self._spend, Spend()
         return spend
+
+
+class _CopyingStream(httpx2.AsyncByteStream):
+    """Deja pasar el cuerpo tal cual y, al cerrarse, le entrega una copia al medidor."""
+
+    def __init__(self, inner: httpx2.AsyncByteStream, on_close: Callable[[bytes], None]) -> None:
+        self._inner = inner
+        self._on_close = on_close
+        self._body = bytearray()
+        self._measured = False
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        async for chunk in self._inner:
+            self._body.extend(chunk)
+            yield chunk
+
+    async def aclose(self) -> None:
+        try:
+            await self._inner.aclose()
+        finally:
+            # Quien llama puede cerrar antes del final (en [DONE]): se mide lo que llegó.
+            if not self._measured:
+                self._measured = True
+                self._on_close(bytes(self._body))
+                self._body.clear()
+
+
+def _decoded(headers: httpx2.Headers, raw: bytes) -> bytes:
+    """El cuerpo sin la compresión con que llegó (``content-encoding``); vacío si no se puede."""
+    try:
+        return httpx2.Response(httpx2.codes.OK, headers=headers, content=raw).content
+    except httpx2.DecodingError:
+        return b""
+
+
+def _event(line: str) -> Any:
+    """El JSON de un renglón ``data:`` de un stream; ``None`` si no es JSON (``[DONE]``)."""
+    try:
+        return json.loads(line.removeprefix(SSE_DATA))
+    except ValueError:
+        return None
