@@ -22,6 +22,7 @@ const CALLER: SpeakerProfile = {
   alias: 'Chuy',
   aliasConfidence: 'low',
   evidence: null,
+  sameAs: null,
 };
 
 afterEach(() => {
@@ -68,6 +69,34 @@ describe('SpeakerLegend', () => {
     expect(alias.className).not.toContain('tr-voz-alias--duda');
     expect(alias.title).toBe('');
     expect(screen.queryByText('(apodo dudoso)', { exact: false })).toBeNull();
+  });
+
+  it('una voz que la IA cree que es la misma que otra lo dice', () => {
+    const echo: SpeakerProfile = {
+      ...CALLER,
+      label: 'B',
+      role: 'unknown',
+      alias: null,
+      sameAs: 'A',
+    };
+    render(
+      <SpeakerLegend
+        segments={SEGMENTS}
+        profiles={
+          new Map([
+            ['A', CALLER],
+            ['B', echo],
+          ])
+        }
+      />,
+    );
+    expect(items()[1]?.textContent).toContain('Hablante B');
+    const [, second] = items();
+    if (!second) throw new Error('falta la voz B');
+    const note = within(second).getByText('posiblemente la misma voz que A');
+    expect(note.className).toBe('tr-voz-misma');
+    // A no lo dice: es la voz de referencia.
+    expect(items()[0]?.textContent).not.toContain('misma voz');
   });
 
   it('la leyenda de las dudas solo aparece si algún renglón las trae', () => {

@@ -243,6 +243,7 @@ describe('AudioPlayback', () => {
                 alias: null,
                 aliasConfidence: 'high',
                 evidence: null,
+                sameAs: null,
               },
             ],
           ])

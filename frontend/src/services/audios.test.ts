@@ -207,6 +207,7 @@ const INSIGHT = {
       alias: 'Chuy',
       aliasConfidence: 'medium',
       evidence: { segment: 0, seconds: 0.54, quote: '¿qué onda, Chuy?' },
+      sameAs: null,
     },
     {
       label: 'B',
@@ -215,6 +216,7 @@ const INSIGHT = {
       alias: null,
       aliasConfidence: 'low',
       evidence: null,
+      sameAs: 'A',
     },
   ],
   topics: [
@@ -309,6 +311,21 @@ describe('parseInsight', () => {
     expect(insight?.codeSuggestions).toEqual([]);
     expect(insight?.places).toEqual(INSIGHT.places);
     expect(insight?.times).toEqual([]);
+  });
+
+  it('sameAs: otra letra; null si no viene (servidor de antes) o no es texto', () => {
+    // Un hablante como lo manda un servidor de antes del 14/12/2026: sin sameAs.
+    const old: Record<string, unknown> = { ...INSIGHT.speakers[0] };
+    delete old.sameAs;
+    const insight = parseInsight({
+      ...INSIGHT,
+      speakers: [old, { ...old, label: 'C', sameAs: 7 }, { ...old, label: 'D', sameAs: '' }],
+    });
+    expect(insight?.speakers.map((s) => [s.label, s.sameAs])).toEqual([
+      ['A', null],
+      ['C', null],
+      ['D', null],
+    ]);
   });
 
   it('una categoría que no conoce queda como «otro posible delito»', () => {

@@ -554,6 +554,8 @@ export const INSIGHT_TEXTS = {
   aliasDoubt: 'Apodo dudoso: puede ser un error de la transcripción.',
   // Lo mismo para el lector de pantalla (el `title` no se lee ni sale al tocar).
   aliasDoubtSr: ' (apodo dudoso)',
+  // La IA cree que esta letra y otra son la misma persona (el motor partió su voz).
+  sameAs: (letter: string) => `posiblemente la misma voz que ${letter}`,
   voicesLabel: 'Hablantes según la IA',
   shareTitle: (who: string, percent: number) => `${who} habla el ${String(percent)} % del tiempo`,
   topicsTitle: 'Temas para la fiscalía',

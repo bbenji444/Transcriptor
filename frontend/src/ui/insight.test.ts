@@ -26,6 +26,7 @@ function profile(label: string, more: Partial<SpeakerProfile> = {}): SpeakerProf
     alias: null,
     aliasConfidence: 'low',
     evidence: null,
+    sameAs: null,
     ...more,
   };
 }
