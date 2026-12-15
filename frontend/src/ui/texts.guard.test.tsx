@@ -17,9 +17,13 @@
  *   abierto con su análisis completo (tema, valoración, hablantes, temas para
  *   la fiscalía, posibles claves, palabras dudosas, un renglón corregido con
  *   su original abierto) y su ventana «Volver a transcribir»; el audio con el
- *   resumen de respaldo y volviendo a transcribirse; y la cola «En proceso»
- *   con un audio en cada etapa. El texto, y también `title`, `aria-label`,
- *   `placeholder` y `alt`.
+ *   resumen de respaldo y volviendo a transcribirse; el que falló y el que
+ *   no se pudo volver a transcribir, con su motivo como lo manda la API; el
+ *   análisis sin tema ni temas para la fiscalía, y analizándose otra vez; la
+ *   cola «En proceso» con un audio en cada etapa; la tabla de «Audios» con
+ *   uno en cada estado; y una carpeta abierta con su tabla y «Generar
+ *   reporte». El texto, y también `title`, `aria-label`, `placeholder`,
+ *   `alt` y `aria-description`.
  *
  * Queda fuera la bitácora de superusuarios (`components/Access/auditText.ts`):
  * solo la ven ellos y ahí sí va lo técnico. Si esta prueba falla, la frase
@@ -31,7 +35,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AudioTable } from '../components/Audios/AudioTable';
 import { AudioView } from '../components/Audios/AudioView';
+import { CaseFolder } from '../components/Cases/CaseFolder';
 import { QueuePanel } from '../components/Transcribe/QueuePanel';
 import {
   type AiInsight,
@@ -42,6 +48,7 @@ import {
   NOT_EDITED,
   type Segment,
 } from '../services/audios';
+import type { Case } from '../services/cases';
 import * as texts from './texts';
 
 /** La lista de palabras del método, la misma de los reportes y los errores del backend. */
@@ -311,16 +318,79 @@ const ANALYSIS: AudioAnalysis = {
   insight: INSIGHT,
 };
 
+const FOLDER: Case = {
+  id: 3,
+  userId: 1,
+  ownerName: 'Benjamin',
+  mine: true,
+  name: 'Carpeta de prueba',
+  notes: 'Llamadas del 8 de diciembre.',
+  status: 'open',
+  audioCount: 8,
+  sharedWith: [],
+  createdAt: '2026-12-01T18:00:00Z',
+  updatedAt: '2026-12-02T18:00:00Z',
+};
+
+// Los motivos de falla, tal como los manda la API: ya neutros
+// (`shown_error` y las frases de `backend/app/domain/transcription.py`).
+const UNTRANSCRIBED = 'No se pudo transcribir este audio.';
+const UNAVAILABLE_GAVE_UP =
+  'El servicio de transcripción no está disponible; avisa a un superusuario.';
+
+/** La lista de «Audios»: uno en cada estado, con y sin interés, analizándose y uno que falló. */
+const LISTED: Audio[] = [
+  ...(['queued', 'transcribing', 'diarizing', 'analyzing'] as const).map((status, index) => ({
+    ...AUDIO,
+    id: 200 + index,
+    name: `audio-${status}.opus`,
+    status,
+    interestLevel: null,
+    interestLabel: null,
+    subject: '',
+  })),
+  {
+    ...AUDIO,
+    id: 210,
+    caseId: FOLDER.id,
+    topics: [
+      { topicId: 1, name: 'Narcotráfico', color: 'violet', hits: 1, distinct: 1, score: 70 },
+    ],
+  },
+  { ...AUDIO, id: 211, name: 'reanalizando.opus', analysisRequested: true },
+  { ...AUDIO, id: 212, name: 'sin-interes.opus', interestLevel: null, interestLabel: null },
+  {
+    ...AUDIO,
+    id: 213,
+    name: 'fallo.opus',
+    status: 'failed',
+    error: UNTRANSCRIBED,
+    interestLevel: null,
+    interestLabel: null,
+    subject: '',
+  },
+];
+
 const api = vi.hoisted(() => ({
   audio: null as Audio | null,
   segments: [] as Segment[],
   analysis: null as AudioAnalysis | null,
   queue: [] as Audio[],
+  list: [] as Audio[],
+  folder: null as Case | null,
 }));
 
 vi.mock('../hooks/useAudios', () => {
   const idle = () => ({ mutate: vi.fn(), isPending: false, error: null });
   return {
+    useAudioList: () => ({
+      data: { pages: [{ items: api.list, nextBefore: null }] },
+      isPending: false,
+      error: null,
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      fetchNextPage: vi.fn(),
+    }),
     useAudio: () => ({
       data: {
         audio: api.audio,
@@ -345,7 +415,9 @@ vi.mock('../hooks/useAudios', () => {
 });
 
 vi.mock('../hooks/useCases', () => ({
-  useCases: () => ({ data: [] }),
+  useCases: () => ({ data: api.folder ? [api.folder] : [] }),
+  useCase: () => ({ data: api.folder, error: null, isPending: false }),
+  useDeleteCase: () => ({ mutate: vi.fn(), isPending: false, error: null }),
 }));
 
 function renderAudio() {
@@ -361,6 +433,8 @@ beforeEach(() => {
   api.segments = SEGMENTS;
   api.analysis = ANALYSIS;
   api.queue = [];
+  api.list = LISTED;
+  api.folder = FOLDER;
 });
 
 afterEach(() => {
@@ -439,6 +513,94 @@ describe('las pantallas', () => {
     expect(
       screen.getByText('Tarda un poco menos de lo que dura el audio. No hace falta recargar.'),
     ).toBeTruthy();
+
+    expect(offenders(shownTexts(document.body))).toEqual([]);
+  });
+
+  it('un audio que falló, con su motivo', () => {
+    api.audio = {
+      ...AUDIO,
+      status: 'failed',
+      error: UNTRANSCRIBED,
+      finishedAt: null,
+      interestLevel: null,
+      interestLabel: null,
+      subject: '',
+    };
+    api.segments = [];
+    api.analysis = null;
+    renderAudio();
+    const shown = document.body.textContent;
+    expect(shown).toContain(texts.AUDIO_TEXTS.failedTitle);
+    expect(shown).toContain(UNTRANSCRIBED);
+    expect(shown).toContain(texts.AUDIO_TEXTS.failedNoCharge);
+
+    expect(offenders(shownTexts(document.body))).toEqual([]);
+  });
+
+  it('«No se pudo volver a transcribir», con su motivo', () => {
+    api.audio = { ...AUDIO, error: UNAVAILABLE_GAVE_UP };
+    renderAudio();
+    expect(screen.getByText(texts.AUDIO_TEXTS.redoFailed(UNAVAILABLE_GAVE_UP))).toBeTruthy();
+
+    expect(offenders(shownTexts(document.body))).toEqual([]);
+  });
+
+  it('el análisis sin tema ni temas para la fiscalía, y analizándose otra vez', () => {
+    api.analysis = {
+      ...ANALYSIS,
+      level: 0,
+      label: 'none',
+      summary: '',
+      topics: [],
+      findings: [],
+      insight: {
+        ...INSIGHT,
+        subject: { title: '', description: '' },
+        topics: [],
+        codeSuggestions: [],
+        places: [],
+        times: [],
+      },
+    };
+    renderAudio();
+    expect(screen.getByText(texts.INSIGHT_TEXTS.subjectMissing)).toBeTruthy();
+    expect(screen.getByText(texts.INSIGHT_TEXTS.topicsEmpty)).toBeTruthy();
+    expect(offenders(shownTexts(document.body))).toEqual([]);
+    cleanup();
+
+    api.audio = { ...AUDIO, analysisRequested: true };
+    renderAudio();
+    expect(screen.getByText(texts.ANALYSIS_TEXTS.analyzingNote)).toBeTruthy();
+    expect(offenders(shownTexts(document.body))).toEqual([]);
+  });
+
+  it('la tabla de «Audios», con un audio en cada estado', () => {
+    render(
+      <AudioTable
+        filters={{ status: null, caseId: null, mine: false, q: '' }}
+        emptyText={texts.CASE_TEXTS.noAudios}
+      />,
+    );
+    // Con las columnas «Carpeta» y «Subió», un audio analizándose y el motivo del que falló.
+    expect(screen.getByText(texts.AUDIOS_PAGE_TEXTS.columns.folder)).toBeTruthy();
+    expect(screen.getByText(texts.AUDIOS_PAGE_TEXTS.columns.owner)).toBeTruthy();
+    expect(screen.getByText(texts.ANALYSIS_TEXTS.analyzing)).toBeTruthy();
+    expect(screen.getByText(UNTRANSCRIBED)).toBeTruthy();
+
+    expect(offenders(shownTexts(document.body))).toEqual([]);
+  });
+
+  it('una carpeta abierta, con su tabla y «Generar reporte»', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <CaseFolder id={FOLDER.id} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('heading', { level: 2, name: FOLDER.name })).toBeTruthy();
+    expect(screen.getByText(UNTRANSCRIBED)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(texts.REPORT_TEXTS.generate) }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
 
     expect(offenders(shownTexts(document.body))).toEqual([]);
   });
