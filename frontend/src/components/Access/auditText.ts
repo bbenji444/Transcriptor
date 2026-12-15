@@ -11,7 +11,8 @@
  * subir, escuchar, renombrar, mover, reintentar y borrar audios, el borrado
  * por antigüedad, y las carpetas; F4: el diccionario y «Volver a analizar»;
  * F5: los reportes de un audio y de una carpeta; F7: «Volver a transcribir»,
- * con o sin cobro, y la corrección a mano de un renglón y su restauración).
+ * con o sin cobro, la corrección a mano de un renglón y su restauración, y
+ * unir dos letras de hablante y separarlas otra vez).
  *
  * No hace: no pide datos al servidor ni decide qué se ve (solo superusuarios).
  */
@@ -162,6 +163,17 @@ function row(position: unknown, of = false): string {
     return `${of ? 'del' : 'el'} renglón ${String(position + 1)}`;
   }
   return of ? 'de un renglón' : 'un renglón';
+}
+
+/** Una letra de hablante («C», «A2»), o null si el registro trae otra cosa. */
+function speakerLetter(value: unknown): string | null {
+  return typeof value === 'string' && /^[A-Z][0-9]{0,2}$/.test(value) ? value : null;
+}
+
+/** «1 renglón» o «N renglones», si es una cuenta. */
+function lineCount(value: unknown): string | null {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) return null;
+  return value === 1 ? '1 renglón' : `${value.toLocaleString('es-MX')} renglones`;
 }
 
 /** Lo que se corrigió de un renglón: «texto», «hablante» o «texto y hablante». */
@@ -435,6 +447,21 @@ export function describeAudit(event: AuditEvent, people: readonly AuditPerson[])
     case 'audio.segment_restored': {
       const audio = quoted(text(d.name)) || 'sin nombre';
       return line(`${who} restauró el original ${row(d.position, true)} del audio ${audio}`);
+    }
+    // F7, parte 2: unir dos letras de hablante y separarlas otra vez
+    // (ADR-0008); las letras y cuántos renglones, nunca el texto.
+    case 'audio.speakers_merged': {
+      const audio = quoted(text(d.name)) || 'sin nombre';
+      const from = speakerLetter(d.from);
+      const into = speakerLetter(d.into);
+      const what = from && into ? `la letra ${from} con ${into}` : 'dos letras de hablante';
+      return line(`${who} unió ${what} en el audio ${audio}`, lineCount(d.lines));
+    }
+    case 'audio.speakers_split': {
+      const audio = quoted(text(d.name)) || 'sin nombre';
+      const letter = speakerLetter(d.letter);
+      const what = letter ? `la letra ${letter}` : 'una letra de hablante';
+      return line(`${who} separó otra vez ${what} en el audio ${audio}`, lineCount(d.lines));
     }
     // Diccionario (F4).
     case 'dictionary.topic_created':

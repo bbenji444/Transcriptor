@@ -3,7 +3,8 @@
  * mismas del servidor para el texto y los hablantes, por qué el lápiz se
  * apaga, lo que dice la etiqueta, qué hallazgos se apagan mientras el
  * análisis se rehace y qué se quita del análisis por eso (lo mismo que
- * quita el reporte).
+ * quita el reporte). «Unir letras»: qué letras hablan hoy, cuáles quedaron
+ * unidas a mano y con cuál conviene unir directo (como el servidor).
  */
 import { describe, expect, it } from 'vitest';
 
@@ -20,9 +21,14 @@ import {
   allowedSpeakers,
   cleanSegmentText,
   editedTooltip,
+  linesOf,
   lockReason,
+  machineSpeaker,
   MAX_SEGMENT_CHARS,
   maxSegmentChars,
+  mergedSpeakers,
+  presentSpeakers,
+  sameVoiceTarget,
   SEGMENT_GROWTH_CHARS,
   speakerLabel,
   staleSegments,
@@ -367,5 +373,47 @@ describe('el análisis sin los renglones que cambiaron', () => {
     const shown = withoutStaleLines({ ...ANALYSIS, insight: null }, new Set([0]), SPEAKING);
     expect(shown?.findings.map((item) => item.term)).toEqual(['el pollo']);
     expect(shown?.insight).toBeNull();
+  });
+});
+
+describe('unir letras', () => {
+  /** Lo que dejó la máquina: A, B, C, D, C. */
+  const MACHINE = [segment('A'), segment('B'), segment('C'), segment('D'), segment('C')];
+  /** C unida con A: sus renglones guardan la letra de la máquina. */
+  const JOINED = MACHINE.map((row) =>
+    row.speaker === 'C' ? { ...row, speaker: 'A', edited: true, originalSpeaker: 'C' } : row,
+  );
+
+  it('la letra de la máquina es la original si se corrigió', () => {
+    expect(machineSpeaker(segment('B'))).toBe('B');
+    expect(machineSpeaker(segment('A', { edited: true, originalSpeaker: 'C' }))).toBe('C');
+  });
+
+  it('las letras que hablan hoy van en orden de aparición, con cuántos renglones', () => {
+    expect(presentSpeakers(MACHINE)).toEqual(['A', 'B', 'C', 'D']);
+    expect(presentSpeakers(JOINED)).toEqual(['A', 'B', 'D']);
+    expect(linesOf(MACHINE, 'C')).toBe(2);
+    expect(linesOf(JOINED, 'C')).toBe(0);
+  });
+
+  it('una letra que ya no habla quedó unida con a la que pasaron sus renglones', () => {
+    expect(mergedSpeakers(MACHINE)).toEqual([]);
+    expect(mergedSpeakers(JOINED)).toEqual([{ letter: 'C', into: ['A'], lines: 2 }]);
+    // Repartida: un renglón después se movió con el lápiz a B.
+    const spread = JOINED.map((row, index) => (index === 4 ? { ...row, speaker: 'B' } : row));
+    expect(mergedSpeakers(spread)).toEqual([{ letter: 'C', into: ['A', 'B'], lines: 2 }]);
+    // Si a la letra todavía le queda un renglón, no se dice unida.
+    const partial = MACHINE.map((row, index) =>
+      index === 4 ? { ...row, speaker: 'A', edited: true, originalSpeaker: 'C' } : row,
+    );
+    expect(mergedSpeakers(partial)).toEqual([]);
+  });
+
+  it('el botón directo sale si la «misma voz» todavía habla', () => {
+    const present = ['A', 'B', 'C'];
+    expect(sameVoiceTarget('C', 'A', present)).toBe('A');
+    expect(sameVoiceTarget('C', null, present)).toBeNull();
+    expect(sameVoiceTarget('C', 'C', present)).toBeNull();
+    expect(sameVoiceTarget('C', 'D', present)).toBeNull();
   });
 });

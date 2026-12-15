@@ -4,14 +4,17 @@
  * texto antes de mandarlo, por qué el lápiz está apagado, lo que dice la
  * etiqueta «Corregido a mano» al pasar el ratón, qué renglones tienen sus
  * hallazgos viejos mientras el análisis se rehace y el análisis sin lo de
- * esos renglones (lo mismo que quita el reporte).
+ * esos renglones (lo mismo que quita el reporte). «Unir letras» (ADR-0008):
+ * qué letras hablan hoy, cuántos renglones tiene cada una, cuáles quedaron
+ * unidas a mano con otra y con cuál conviene unir directo.
  *
  * Las reglas del texto y de los hablantes son las mismas del servidor
  * (`app/domain/corrections.py`, `speaker_label` de
  * `app/domain/transcription.py`): aquí solo sirven para avisar antes de
  * mandar; quien decide es el servidor.
  *
- * Lo usan `AudioPlayback`, `SegmentCorrection` y `AudioView`. No hace: no
+ * Lo usan `AudioPlayback`, `SegmentCorrection`, `SpeakerLegend`,
+ * `SpeakerMerge` y `AudioView`. No hace: no
  * pide nada al servidor ni toca el DOM.
  */
 import type { Audio, AudioAnalysis, Segment } from '../services/audios';
@@ -61,10 +64,95 @@ export function speakerLabel(index: number): string {
  * @returns Las letras; la última es la nueva.
  */
 export function allowedSpeakers(segments: readonly Segment[]): string[] {
-  const present = [...new Set(segments.map((segment) => segment.speaker))];
+  const present = presentSpeakers(segments);
   let index = 0;
   while (present.includes(speakerLabel(index))) index += 1;
   return [...present, speakerLabel(index)];
+}
+
+/** Las letras que hablan hoy, en orden de aparición (`present_speakers` del servidor). */
+export function presentSpeakers(segments: readonly Pick<Segment, 'speaker'>[]): string[] {
+  return [...new Set(segments.map((segment) => segment.speaker))];
+}
+
+/** Cuántos renglones tiene hoy una letra. */
+export function linesOf(segments: readonly Pick<Segment, 'speaker'>[], speaker: string): number {
+  return segments.filter((segment) => segment.speaker === speaker).length;
+}
+
+/**
+ * La letra que le puso la máquina a un renglón: la original si una persona
+ * la cambió (`machine_speaker` del servidor).
+ */
+export function machineSpeaker(segment: Pick<Segment, 'speaker' | 'originalSpeaker'>): string {
+  return segment.originalSpeaker ?? segment.speaker;
+}
+
+/** Una letra que quedó unida a mano con otra (`MergedSpeaker` del servidor). */
+export interface MergedSpeaker {
+  /** La letra de la máquina que ya no habla («C»). */
+  letter: string;
+  /** Las letras a las que pasaron sus renglones, en orden («A»; «A», «B» si se repartió). */
+  into: string[];
+  /** Cuántos renglones eran suyos. */
+  lines: number;
+}
+
+/**
+ * Las letras unidas a mano (`merged_speakers` del servidor, la misma regla
+ * del reporte): las que usó la máquina y hoy no tienen ningún renglón,
+ * porque una persona movió todos los suyos («Unir letras» o uno a uno con
+ * el lápiz). Si a una letra todavía le queda un renglón, no se cuenta: esos
+ * cambios se ven renglón por renglón («Corregido a mano»). Las letras no se
+ * vuelven a nombrar: «A, B, D» está bien.
+ *
+ * @returns Cada letra unida, en el orden en que la usó la máquina.
+ */
+export function mergedSpeakers(
+  segments: readonly Pick<Segment, 'speaker' | 'originalSpeaker'>[],
+): MergedSpeaker[] {
+  const present = new Set(presentSpeakers(segments));
+  const moved = new Map<string, string[]>();
+  for (const segment of segments) {
+    const letter = machineSpeaker(segment);
+    if (present.has(letter)) continue;
+    moved.set(letter, [...(moved.get(letter) ?? []), segment.speaker]);
+  }
+  return [...moved].map(([letter, into]) => ({
+    letter,
+    into: [...new Set(into)],
+    lines: into.length,
+  }));
+}
+
+/**
+ * La letra con la que conviene unir `speaker` sin elegir: su «misma voz»
+ * (lo que dijo el análisis) si todavía habla y no es ella misma.
+ *
+ * @param speaker La letra de la leyenda.
+ * @param sameAs Su «misma voz» (`SpeakerProfile.sameAs`), o `null`.
+ * @param present Las letras que hablan hoy (`presentSpeakers`).
+ * @returns La letra, o `null` si no hay botón directo.
+ */
+export function sameVoiceTarget(
+  speaker: string,
+  sameAs: string | null,
+  present: readonly string[],
+): string | null {
+  return sameAs !== null && sameAs !== speaker && present.includes(sameAs) ? sameAs : null;
+}
+
+/**
+ * El `id` de «Unir con…» de una letra en la leyenda (o, con `direct`, de
+ * «Unir con A»): para regresarle el foco al cerrar la ventana o al separar.
+ */
+export function mergeButtonId(prefix: string, letter: string, direct = false): string {
+  return `${prefix}-unir${direct ? '-directo' : ''}-${letter}`;
+}
+
+/** El `id` de «Separar C». */
+export function splitButtonId(prefix: string, letter: string): string {
+  return `${prefix}-separar-${letter}`;
 }
 
 /** El texto limpio, o por qué no se puede guardar. */

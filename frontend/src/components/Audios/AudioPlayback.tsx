@@ -40,6 +40,8 @@
  *   mueve el audio, pero el reproductor sigue sirviendo para escuchar. El
  *   renglón corregido lleva «Corregido a mano», «Ver original» y «Restaurar
  *   original». Sin `correction` (solo lectura) no hay lápiz ni «Restaurar».
+ *   Con `correction`, la leyenda deja además unir dos letras de una vez
+ *   (`SpeakerMerge`, ADR-0008); mientras se corrige un renglón, no.
  *
  * Separan hablantes los motores en la nube (OpenAI, AssemblyAI y
  * ElevenLabs); Whisper local no: con él todo sale como «Hablante A».
@@ -89,6 +91,7 @@ import { HudButton } from '../ui/HudButton';
 import { Icon } from '../ui/Icon';
 import { EditButton, EditedExtras, EditedTag, SegmentEditor } from './SegmentCorrection';
 import { SpeakerLegend } from './SpeakerLegend';
+import { SpeakerMerge } from './SpeakerMerge';
 
 /** Rayitas de la onda (las de la maqueta caben en 900 px sin amontonarse). */
 const WAVE_BARS = 96;
@@ -504,6 +507,13 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     },
     [onCorrected],
   );
+  // «Unir letras» mueve varios renglones de una vez: cada uno cuenta como corregido.
+  const changedMany = useCallback(
+    (positions: readonly number[]) => {
+      for (const position of positions) onCorrected?.(position);
+    },
+    [onCorrected],
+  );
   // Al restaurar, «Restaurar original» desaparece con el foco adentro: el
   // foco regresa al lápiz del renglón (como al guardar o cancelar) y el
   // renglón lleva la marca de recién guardado.
@@ -798,7 +808,17 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
       )}
       {showText && (
         <div className="tr-transcript-bar">
-          <SpeakerLegend segments={segments} profiles={profiles} />
+          {correction ? (
+            <SpeakerMerge
+              audioId={audio.id}
+              segments={segments}
+              profiles={profiles}
+              lockedReason={editingRow !== null ? CORRECTION_TEXTS.lockedOther : lockedReason}
+              onChanged={changedMany}
+            />
+          ) : (
+            <SpeakerLegend segments={segments} profiles={profiles} />
+          )}
           <CopyButton segments={segments} />
         </div>
       )}

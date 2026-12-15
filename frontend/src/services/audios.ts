@@ -37,7 +37,16 @@
  *   `details.current_speaker`: lo que dice ahora), 422 si el texto o el
  *   hablante no sirven;
  * - `POST   audios/{id}/segments/{position}/restore` → el renglón con lo que
- *   escribió la máquina (mismas respuestas).
+ *   escribió la máquina (mismas respuestas);
+ * - `POST   audios/{id}/speakers/merge` `{from, into}` → `{lines, positions,
+ *   detail}`: todos los renglones de una letra pasan a otra, como
+ *   correcciones a mano (F7, parte 2; ADR-0008); `detail` es el audio como
+ *   quedó, igual que `GET audios/{id}`. Errores: 403, 404, 409 `audio_busy` o
+ *   `speakers_changed` (alguien más movió renglones a la vez; no cambió
+ *   nada), 422 `invalid_speaker` o `same_speaker`;
+ * - `POST   audios/{id}/speakers/split` `{letter}` → lo mismo: los renglones
+ *   que la máquina dio a esa letra y hoy hablan con otra regresan a ella
+ *   (solo el hablante; `lines` 0 si no había nada que regresar).
  *
  * F7, parte 2: cada renglón del detalle dice si se corrigió a mano (`edited`,
  * `editedBy`, `editedAt`, `originalText`, `originalSpeaker`) y el audio del
@@ -386,6 +395,16 @@ export interface CorrectedSegment {
   segment: Segment;
   /** Si el análisis quedó pedido para rehacerse con el texto nuevo. */
   analysisPending: boolean;
+}
+
+/** Lo que responde unir o separar letras (F7, parte 2; ADR-0008). */
+export interface SpeakersChanged {
+  /** Cuántos renglones cambiaron de letra (0 si no había nada que separar). */
+  lines: number;
+  /** Cuáles (desde 0). */
+  positions: number[];
+  /** El audio como quedó, igual que `getAudio`. */
+  detail: AudioDetail;
 }
 
 /** Lo que responde «Volver a analizar» todos. */
@@ -849,12 +868,12 @@ export async function listAudios(
 }
 
 /**
- * Un audio con su transcripción y su análisis.
+ * Revisa la forma de un audio con su transcripción y su análisis (`GET
+ * audios/{id}` y el `detail` de unir o separar letras).
  *
- * @throws {ApiError} `audio_not_found` si no existe o no se puede ver.
+ * @throws {ApiError} `bad_format` si falta algo.
  */
-export async function getAudio(id: number, signal?: AbortSignal): Promise<AudioDetail> {
-  const body = await requestJson(apiUrl(audioPath(id)), { signal });
+export function parseAudioDetail(body: unknown): AudioDetail {
   if (!isObject(body) || !Array.isArray(body.segments)) throw badFormat();
   // Lo de la corrección a mano viene en el audio del detalle (F7, parte 2);
   // un servidor de antes no lo manda: sin correcciones y sin lápiz.
@@ -866,6 +885,71 @@ export async function getAudio(id: number, signal?: AbortSignal): Promise<AudioD
     editedSegments: isCount(raw.editedSegments) ? raw.editedSegments : 0,
     canEdit: raw.canEdit === true,
   };
+}
+
+/**
+ * Un audio con su transcripción y su análisis.
+ *
+ * @throws {ApiError} `audio_not_found` si no existe o no se puede ver.
+ */
+export async function getAudio(id: number, signal?: AbortSignal): Promise<AudioDetail> {
+  return parseAudioDetail(await requestJson(apiUrl(audioPath(id)), { signal }));
+}
+
+/**
+ * Revisa la forma de lo que responde unir o separar letras.
+ *
+ * @throws {ApiError} `bad_format` si falta algo.
+ */
+export function parseSpeakersChanged(body: unknown): SpeakersChanged {
+  if (!isObject(body) || !isCount(body.lines) || !Array.isArray(body.positions)) {
+    throw badFormat();
+  }
+  const positions: unknown[] = body.positions;
+  if (!positions.every(isCount)) throw badFormat();
+  return { lines: body.lines, positions, detail: parseAudioDetail(body.detail) };
+}
+
+/**
+ * Une dos letras de hablante (F7, parte 2; ADR-0008): todos los renglones de
+ * `from` pasan a `into` como correcciones a mano (cada uno conserva su
+ * original) y el análisis se rehace. Las letras no se vuelven a nombrar.
+ *
+ * @param id El audio.
+ * @param from La letra que se va («C»).
+ * @param into La que se queda («A»).
+ * @returns Cuántos y cuáles renglones cambiaron, y el audio como quedó.
+ * @throws {ApiError} 409 `speakers_changed` si alguien más movió renglones a
+ *   la vez (no cambió nada) o `audio_busy`; 403 si no es tuyo; 404 si no
+ *   existe; 422 `invalid_speaker` o `same_speaker`.
+ */
+export async function mergeSpeakers(
+  id: number,
+  from: string,
+  into: string,
+): Promise<SpeakersChanged> {
+  const body = await requestJson(apiUrl(audioPath(id, '/speakers/merge')), {
+    method: 'POST',
+    body: { from, into },
+  });
+  return parseSpeakersChanged(body);
+}
+
+/**
+ * Separa otra vez una letra unida: los renglones que la máquina le dio y hoy
+ * hablan con otra regresan a ella. Solo cambia el hablante: una corrección
+ * del texto se queda.
+ *
+ * @param letter La letra de la máquina («C»).
+ * @returns Lo mismo que `mergeSpeakers` (`lines` 0 si no había nada que regresar).
+ * @throws {ApiError} Las mismas que `mergeSpeakers`, salvo `same_speaker`.
+ */
+export async function splitSpeaker(id: number, letter: string): Promise<SpeakersChanged> {
+  const body = await requestJson(apiUrl(audioPath(id, '/speakers/split')), {
+    method: 'POST',
+    body: { letter },
+  });
+  return parseSpeakersChanged(body);
 }
 
 function segmentPath(id: number, position: number, rest = ''): string {

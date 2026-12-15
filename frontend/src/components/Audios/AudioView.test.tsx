@@ -9,6 +9,8 @@
  * reporte, ADR-0008 §6), con la misma nota que el reporte, salvo «misma voz»
  * de un hablante, que no es una cita (y se quita si la otra letra ya no
  * habla o es otra persona: la letra libre que se volvió a usar).
+ * «Unir letras» (ADR-0008): al unir, el análisis dice «Actualizando el
+ * análisis…», como al corregir un renglón.
  * Los hooks de la API se simulan (sin servidor); el audio es inventado.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -71,7 +73,7 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock('../../hooks/useAudios', () => {
-  const idle = () => ({ mutate: vi.fn(), isPending: false, error: null });
+  const idle = () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null });
   return {
     useAudio: () => ({
       data: {
@@ -90,6 +92,28 @@ vi.mock('../../hooks/useAudios', () => {
     useUpdateAudio: idle,
     useEditSegment: idle,
     useRestoreSegment: idle,
+    // Como la API: C pasa a A y el análisis queda pedido.
+    useMergeSpeakers: () => ({
+      mutate: (
+        request: { from: string; into: string },
+        options: { onSuccess: (result: { lines: number; positions: number[] }) => void },
+      ) => {
+        const positions = api.segments.flatMap((segment, index) =>
+          segment.speaker === request.from ? [index] : [],
+        );
+        api.segments = api.segments.map((segment) =>
+          segment.speaker === request.from
+            ? { ...segment, speaker: request.into, edited: true, originalSpeaker: request.from }
+            : segment,
+        );
+        if (api.audio) api.audio = { ...api.audio, analysisRequested: true };
+        options.onSuccess({ lines: positions.length, positions });
+      },
+      reset: vi.fn(),
+      isPending: false,
+      error: null,
+    }),
+    useSplitSpeaker: idle,
     useIsSuperuser: () => false,
     useRetranscribeAudio: () => ({
       // Como la API: el audio queda pidiendo transcribirse otra vez.
@@ -403,5 +427,24 @@ describe('AudioView: un renglón corregido después del análisis', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     expect(screen.getByText('Ya llegó el pollo')).toBeTruthy();
     expect(screen.queryByText(/cambió después del último análisis/)).toBeNull();
+  });
+});
+
+describe('unir letras', () => {
+  it('al unir, el análisis dice «Actualizando el análisis…»', () => {
+    api.segments = [
+      { speaker: 'A', start: 0, end: 2, text: 'Bueno.', doubts: [], ...NOT_EDITED },
+      { speaker: 'B', start: 2, end: 4, text: 'Sí.', doubts: [], ...NOT_EDITED },
+      { speaker: 'C', start: 4, end: 6, text: 'Va.', doubts: [], ...NOT_EDITED },
+    ];
+    renderView();
+    fireEvent.click(screen.getByRole('button', { name: 'Unir C con otra letra' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Unir letras' })).getByRole('button', {
+        name: 'Unir',
+      }),
+    );
+    expect(screen.getByText('Actualizando el análisis…')).toBeTruthy();
+    expect(screen.getByText('Letras unidas a mano: C → A')).toBeTruthy();
   });
 });

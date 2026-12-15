@@ -17,7 +17,9 @@
  *   abierto con su análisis completo (tema, valoración, hablantes, temas para
  *   la fiscalía, posibles claves, palabras dudosas, un renglón corregido con
  *   su original abierto) y su ventana «Volver a transcribir»; el audio con el
- *   resumen de respaldo y volviendo a transcribirse; el que falló y el que
+ *   resumen de respaldo y volviendo a transcribirse; el de una letra unida a
+ *   mano con otra («Letras unidas a mano», «Separar») y la ventana «Unir
+ *   letras» con su aviso «Deshacer»; el que falló y el que
  *   no se pudo volver a transcribir, con su motivo como lo manda la API; el
  *   análisis sin tema ni temas para la fiscalía, y analizándose otra vez; la
  *   cola «En proceso» con un audio en cada etapa; la tabla de «Audios» con
@@ -381,7 +383,7 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock('../hooks/useAudios', () => {
-  const idle = () => ({ mutate: vi.fn(), isPending: false, error: null });
+  const idle = () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, error: null });
   return {
     useAudioList: () => ({
       data: { pages: [{ items: api.list, nextBefore: null }] },
@@ -409,6 +411,15 @@ vi.mock('../hooks/useAudios', () => {
     useUpdateAudio: idle,
     useEditSegment: idle,
     useRestoreSegment: idle,
+    useMergeSpeakers: () => ({
+      mutate: (_request: unknown, options: { onSuccess: (result: unknown) => void }) => {
+        options.onSuccess({ lines: 1, positions: [1] });
+      },
+      reset: vi.fn(),
+      isPending: false,
+      error: null,
+    }),
+    useSplitSpeaker: idle,
     useIsSuperuser: () => false,
     useRetranscribeAudio: idle,
   };
@@ -456,6 +467,40 @@ describe('las pantallas', () => {
 
     expect(offenders(shownTexts(document.body))).toEqual([]);
     expect(document.body.textContent).not.toMatch(/descart/);
+  });
+
+  it('una letra unida a mano, la ventana «Unir letras» y su aviso «Deshacer»', () => {
+    // A y B se ofrecen para unir; C ya se unió con A.
+    api.segments = [
+      ...SEGMENTS,
+      {
+        speaker: 'A',
+        start: 6,
+        end: 8,
+        text: 'Va.',
+        doubts: [],
+        edited: true,
+        editedBy: 'Ana López',
+        editedAt: '2026-12-14T18:00:40Z',
+        originalText: 'Va.',
+        originalSpeaker: 'C',
+        changedAt: '2026-12-14T18:00:40Z',
+      },
+    ];
+    renderAudio();
+    expect(screen.getByText('Letras unidas a mano: C → A')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Separar C: sus renglones regresan a C' }),
+    ).toBeTruthy();
+    // B es «la misma voz» que A: el botón directo.
+    fireEvent.click(screen.getByRole('button', { name: 'Unir B con A' }));
+    const dialog = screen.getByRole('dialog', { name: 'Unir letras' });
+    expect(within(dialog).getByText(/pasará a A/)).toBeTruthy();
+    expect(offenders(shownTexts(dialog))).toEqual([]);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Unir' }));
+    expect(screen.getByText('B se unió con A.')).toBeTruthy();
+    expect(offenders(shownTexts(document.body))).toEqual([]);
   });
 
   it('la ventana «Volver a transcribir»', () => {

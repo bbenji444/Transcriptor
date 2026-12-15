@@ -4,8 +4,8 @@
  * en el encabezado `X-Audio-Name`, nunca en la dirección) y, desde la F4,
  * el análisis, el filtro por interés y «Volver a analizar». F7: lo que dijo
  * la IA (leído con tolerancia), las palabras dudosas, el motor de hoy y
- * «Volver a transcribir»; y (parte 2) corregir a mano un renglón y
- * restaurar su original.
+ * «Volver a transcribir»; y (parte 2) corregir a mano un renglón,
+ * restaurar su original y unir dos letras de hablante (y separarlas).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,6 +21,7 @@ import {
   getAudioLimits,
   listAudios,
   listUrl,
+  mergeSpeakers,
   MAX_PAGE,
   NOT_EDITED,
   parseAnalysis,
@@ -32,6 +33,7 @@ import {
   restoreSegment,
   retranscribeAudio,
   retryAudio,
+  splitSpeaker,
   updateAudio,
   uploadAudio,
 } from './audios';
@@ -745,5 +747,72 @@ describe('uploadAudio', () => {
     const done = uploadAudio(new File(['abc'], 'nota.opus'), null, undefined, controller.signal);
     controller.abort();
     await expect(done).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('unir letras (F7, parte 2)', () => {
+  const MOVED = {
+    speaker: 'A',
+    start: 4,
+    end: 6,
+    text: 'Ah, ¿y qué pasó?',
+    doubts: [],
+    edited: true,
+    editedBy: 'Ana López',
+    editedAt: '2026-12-14T19:05:00Z',
+    originalText: 'Ah, ¿y qué pasó?',
+    originalSpeaker: 'C',
+    changedAt: '2026-12-14T19:05:00Z',
+  };
+  const DETAIL = {
+    audio: { ...AUDIO, analysisRequested: true, editedSegments: 1, canEdit: true },
+    segments: [MOVED],
+    analysis: null,
+  };
+
+  it('unir manda POST a …/speakers/merge y trae el audio como quedó', async () => {
+    const spy = reply({ lines: 1, positions: [2], detail: DETAIL });
+    const result = await mergeSpeakers(7, 'C', 'A');
+    expect(sent(spy)).toEqual({
+      url: apiUrl('audios/7/speakers/merge'),
+      method: 'POST',
+      body: { from: 'C', into: 'A' },
+    });
+    expect(result.lines).toBe(1);
+    expect(result.positions).toEqual([2]);
+    expect(result.detail).toMatchObject({ editedSegments: 1, canEdit: true });
+    expect(result.detail.audio.analysisRequested).toBe(true);
+    expect(result.detail.segments).toEqual([MOVED]);
+  });
+
+  it('separar manda POST a …/speakers/split con la letra', async () => {
+    const spy = reply({ lines: 0, positions: [], detail: DETAIL });
+    const result = await splitSpeaker(7, 'C');
+    expect(sent(spy)).toEqual({
+      url: apiUrl('audios/7/speakers/split'),
+      method: 'POST',
+      body: { letter: 'C' },
+    });
+    expect(result.lines).toBe(0);
+  });
+
+  it('una respuesta sin el audio o con renglones raros no se acepta', async () => {
+    reply({ lines: 1, positions: [2] });
+    await expect(mergeSpeakers(7, 'C', 'A')).rejects.toMatchObject({ code: 'bad_format' });
+    reply({ lines: 1, positions: ['2'], detail: DETAIL });
+    await expect(splitSpeaker(7, 'C')).rejects.toMatchObject({ code: 'bad_format' });
+    reply({ lines: -1, positions: [], detail: DETAIL });
+    await expect(splitSpeaker(7, 'C')).rejects.toMatchObject({ code: 'bad_format' });
+  });
+
+  it('si alguien más movió renglones a la vez, llega el error del servidor', async () => {
+    reply(
+      { error: { code: 'speakers_changed', message: 'Alguien más cambió los hablantes.' } },
+      409,
+    );
+    await expect(mergeSpeakers(7, 'C', 'A')).rejects.toMatchObject({
+      code: 'speakers_changed',
+      status: 409,
+    });
   });
 });

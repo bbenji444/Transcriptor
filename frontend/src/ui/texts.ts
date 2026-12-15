@@ -405,6 +405,44 @@ export const CORRECTION_TEXTS = {
   discardMine: 'Descartar el mío',
 } as const;
 
+/**
+ * «Unir letras» (F7, parte 2; ADR-0008): cuando una misma voz quedó en dos
+ * letras, todos sus renglones pasan a la otra de un jalón. Las letras no se
+ * vuelven a nombrar. Ni aquí ni en la nota se dice cómo se separaron.
+ */
+export const MERGE_TEXTS = {
+  // El botón directo, cuando el análisis cree que es la misma voz que otra letra.
+  mergeWith: (into: string) => `Unir con ${into}`,
+  mergeWithLabel: (from: string, into: string) => `Unir ${from} con ${into}`,
+  choose: 'Unir con…',
+  chooseLabel: (from: string) => `Unir ${from} con otra letra`,
+  hint: 'Pasa todos sus renglones a otra letra; se puede deshacer.',
+  // Mientras se une o se separa otra letra.
+  busy: 'Espera a que termine el cambio de hablantes.',
+  title: 'Unir letras',
+  question: (from: string) => `¿Con qué letra se une ${from}?`,
+  body: (count: number, from: string, into: string) =>
+    count === 1
+      ? `El renglón de ${from} pasará a ${into}. Conserva su original y se puede restaurar.`
+      : `Los ${count.toLocaleString('es-MX')} renglones de ${from} pasarán a ${into}. Cada renglón conserva su original y se puede restaurar.`,
+  confirm: 'Unir',
+  merging: 'Uniendo…',
+  cancel: 'Cancelar',
+  // El aviso de abajo, con «Deshacer».
+  merged: (from: string, into: string) => `${from} se unió con ${into}.`,
+  // La nota de la leyenda (y del reporte): «Letras unidas a mano: C → A».
+  mergedNote: (items: string) => `Letras unidas a mano: ${items}`,
+  mergedItem: (letter: string, into: readonly string[]) => `${letter} → ${joinNames(into)}`,
+  split: (letter: string) => `Separar ${letter}`,
+  splitLabel: (letter: string) => `Separar ${letter}: sus renglones regresan a ${letter}`,
+  splitHint: 'Regresa sus renglones a esta letra; las correcciones del texto se quedan.',
+  splitting: 'Separando…',
+  splitDone: (letter: string, count: number) =>
+    count === 1
+      ? `${letter} se separó otra vez: 1 renglón regresó.`
+      : `${letter} se separó otra vez: ${count.toLocaleString('es-MX')} renglones regresaron.`,
+} as const;
+
 /** «Audios»: el historial con sus filtros. */
 export const AUDIOS_PAGE_TEXTS = {
   description: (days: number) =>

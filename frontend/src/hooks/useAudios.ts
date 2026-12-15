@@ -3,7 +3,8 @@
  * páginas, la cola «En proceso», un audio con su texto, y renombrar, mover,
  * reintentar, borrar y subir. F4: su análisis y «Volver a analizar» (uno o
  * todos). F7: «Volver a transcribir»; y (parte 2) corregir a mano un
- * renglón y restaurar su original.
+ * renglón, restaurar su original y unir dos letras de hablante (y
+ * separarlas otra vez).
  *
  * Las llaves empiezan con `AUDIOS_KEY` (`liveKeys.ts`): cada aviso en vivo
  * de un audio las vuelve a pedir, así la cola avanza sola. Quien ve una
@@ -40,10 +41,13 @@ import {
   getAudioLimits,
   listAudios,
   MAX_PAGE,
+  mergeSpeakers,
   restoreSegment,
   retranscribeAudio,
   retryAudio,
   type SegmentEditInput,
+  type SpeakersChanged,
+  splitSpeaker,
   updateAudio,
 } from '../services/audios';
 import type { Me } from '../services/auth';
@@ -269,6 +273,59 @@ export function useRestoreSegment(id: number) {
     onSuccess: (result) => {
       applyCorrection(client, id, result);
       return refreshAudios(client);
+    },
+  });
+}
+
+/** Pone en lo cargado el audio como quedó al unir o separar letras (lo manda el servidor). */
+function applySpeakers(client: QueryClient, id: number, result: SpeakersChanged): void {
+  client.setQueryData<AudioDetail>([AUDIOS_KEY, 'detail', id], result.detail);
+}
+
+/** Si alguien más movió renglones mientras se unían o separaban letras. */
+function speakersChanged(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'speakers_changed';
+}
+
+/** Lo que se manda al unir dos letras. */
+export interface SpeakerMergeRequest {
+  /** La letra que se va («C»). */
+  from: string;
+  /** La que se queda («A»). */
+  into: string;
+}
+
+/**
+ * Une dos letras de hablante (F7, parte 2; ADR-0008). Al salir bien pone el
+ * audio como quedó y vuelve a pedir la lista (el análisis se rehace); si
+ * alguien más movió renglones a la vez (`speakers_changed`) también vuelve
+ * a pedirlo, para que la pantalla tenga lo de ahora.
+ */
+export function useMergeSpeakers(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ from, into }: SpeakerMergeRequest) => mergeSpeakers(id, from, into),
+    onSuccess: (result) => {
+      applySpeakers(client, id, result);
+      return refreshAudios(client);
+    },
+    onError: (error) => {
+      if (speakersChanged(error)) void refreshAudios(client);
+    },
+  });
+}
+
+/** Separa otra vez una letra unida («Deshacer» o «Separar C»; F7, parte 2). */
+export function useSplitSpeaker(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (letter: string) => splitSpeaker(id, letter),
+    onSuccess: (result) => {
+      applySpeakers(client, id, result);
+      return refreshAudios(client);
+    },
+    onError: (error) => {
+      if (speakersChanged(error)) void refreshAudios(client);
     },
   });
 }

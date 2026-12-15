@@ -2,8 +2,10 @@
  * Lo que la corrección a mano (F7, parte 2) le pide a la hoja de estilos
  * y jsdom no puede medir (no dibuja): que en un teléfono la confirmación
  * de «Restaurar original» y los botones del renglón bajen de renglón en vez
- * de salirse, y que la etiqueta «Corregido a mano» y el rótulo del original
- * no bajen de 10.5 px (la regla D6 de los rótulos).
+ * de salirse, que las letras de la ventana «Unir letras» midan 44 px y la
+ * nota «Letras unidas a mano» baje de renglón, y que la etiqueta «Corregido
+ * a mano» y el rótulo del original no bajen de 10.5 px (la regla D6 de
+ * los rótulos).
  *
  * Lee `transcriptor.css` como texto. No prueba cómo se ve: eso se revisa
  * en el navegador a 375 px.
@@ -103,6 +105,20 @@ describe('en un teléfono', () => {
     expect(
       declared('.tr-seg :is(.tr-seg-botones, .tr-seg-extras) .hud-btn', 'white-space', PHONE),
     ).toBe('normal');
+  });
+});
+
+describe('«Unir letras» en un teléfono', () => {
+  const TOUCH = '@media (max-width: 767px)';
+
+  it('las letras de la ventana miden 44 px aunque la ventana se dibuje sobre body', () => {
+    expect(
+      declared('body:has(.seccion-tactil) .mando-modal .tr-hablante', 'min-height', TOUCH),
+    ).toBe('var(--seccion-toque)');
+  });
+
+  it('la nota «Letras unidas a mano» con «Separar C» baja de renglón', () => {
+    expect(declared('.tr-voz-unidas', 'flex-wrap')).toBe('wrap');
   });
 });
 

@@ -1979,6 +1979,26 @@ button.tr-dict-topic:focus-visible,
   color: var(--hud-muted);
   font-size: 0.72rem;
 }
+/* «Unir letras» (F7, parte 2; ADR-0008): la leyenda con sus botones y, abajo,
+   el error de «Separar» si lo hubo. Los botones son de texto, chicos y mates
+   (sin píldora): en el celular miden 44 px (secciones-celular.css). */
+.tr-unir {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.tr-voz .tr-voz-unir,
+.tr-voz-unidas .tr-voz-unir {
+  padding: 3px 8px;
+}
+/* «Letras unidas a mano: C → A · Separar C»: baja de renglón en vez de salirse. */
+.tr-voz-unidas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
 .tr-turnos {
   position: absolute;
   inset: auto 0 -7px;
@@ -2690,8 +2710,9 @@ button.tr-find:hover .tr-find-time {
 /* En el celular todo lo que se toca mide 44 px (secciones-celular.css, como
    .tr-mencion): esa hoja solo alcanza a los botones del HUD, y el lápiz
    (28 px, la única entrada a la corrección; fallarlo por poco mueve el
-   audio), los hablantes del editor, «Ver original» y «Corregido a mano»
-   son botones sueltos de 19 a 28 px. */
+   audio), los hablantes del editor y de la ventana «Unir letras» (que se
+   dibuja aparte, sobre body), «Ver original» y «Corregido a mano» son
+   botones sueltos de 19 a 28 px. */
 @media (max-width: 767px) {
   .seccion-tactil .tr-seg-lapiz {
     width: var(--seccion-toque);
@@ -2702,6 +2723,13 @@ button.tr-find:hover .tr-find-time {
     padding-right: calc(var(--seccion-toque) + 12px);
   }
   .seccion-tactil :is(.tr-hablante, .tr-seg-enlace, .tr-corregido) {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--seccion-toque);
+  }
+  /* La ventana «Unir letras» se dibuja aparte, sobre body (como en
+     secciones-celular.css). */
+  body:has(.seccion-tactil) .mando-modal .tr-hablante {
     display: inline-flex;
     align-items: center;
     min-height: var(--seccion-toque);

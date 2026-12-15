@@ -239,6 +239,37 @@ describe('frases de la bitácora', () => {
     ).toBe('Benjamín restauró el original de un renglón del audio «nota.ogg»');
   });
 
+  it('unir y separar letras (F7, parte 2) dicen las letras y cuántos renglones, sin texto', () => {
+    expect(
+      describeAudit(
+        event('audio.speakers_merged', { name: 'nota.ogg', from: 'C', into: 'A', lines: 2 }),
+        PEOPLE,
+      ),
+    ).toMatchObject({
+      text: 'Benjamín unió la letra C con A en el audio «nota.ogg»',
+      extra: '2 renglones',
+      group: 'audios',
+    });
+    expect(
+      describeAudit(
+        event('audio.speakers_split', { name: 'nota.ogg', letter: 'C', lines: 1 }),
+        PEOPLE,
+      ),
+    ).toMatchObject({
+      text: 'Benjamín separó otra vez la letra C en el audio «nota.ogg»',
+      extra: '1 renglón',
+      group: 'audios',
+    });
+    // Un registro incompleto o raro no inventa letras.
+    expect(describeAudit(event('audio.speakers_merged', { from: 'x y' }), PEOPLE)).toMatchObject({
+      text: 'Benjamín unió dos letras de hablante en el audio sin nombre',
+      extra: null,
+    });
+    expect(describeAudit(event('audio.speakers_split'), PEOPLE).text).toBe(
+      'Benjamín separó otra vez una letra de hablante en el audio sin nombre',
+    );
+  });
+
   it('los créditos dicen a quién, cuántos y de cuánto a cuánto', () => {
     expect(
       describeAudit(event('credit.topped_up', { amount: 50, before: 10, after: 60 }), PEOPLE),

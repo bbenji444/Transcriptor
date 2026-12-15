@@ -16,6 +16,8 @@
  * - `EditedExtras`: «Ver original» (quién, cuándo y lo que escribió la
  *   máquina, en gris tenue; el mismo bloque que abre la etiqueta) y
  *   «Restaurar original», que pregunta antes (`ConfirmDelete`).
+ * - `SpeakerPicker`: quién habla, un botón por letra con su color; lo usa
+ *   también la ventana «Unir letras» (`SpeakerMerge`).
  *
  * La transcripción es evidencia: el original nunca se pierde en el
  * servidor, y aquí siempre se puede ver.
@@ -234,6 +236,8 @@ function RestoreControl({
 interface SpeakerPickerProps {
   /** Los que se aceptan: los del audio y, al final, la siguiente letra libre. */
   speakers: readonly string[];
+  /** El nombre del grupo para el lector de pantalla (por omisión, «Quién habla»). */
+  groupLabel?: string;
   /** Los que ya tiene el audio (los demás son «Otra persona»). */
   present: ReadonlySet<string>;
   value: string;
@@ -246,8 +250,9 @@ interface SpeakerPickerProps {
  * Quién habla: un botón por hablante con su color (como en la leyenda); las
  * flechas cambian de uno a otro (un grupo de opciones, `radiogroup`).
  */
-function SpeakerPicker({
+export function SpeakerPicker({
   speakers,
+  groupLabel = CORRECTION_TEXTS.speakerLabel,
   present,
   value,
   profiles,
@@ -270,7 +275,7 @@ function SpeakerPicker({
     <div
       ref={group}
       role="radiogroup"
-      aria-label={CORRECTION_TEXTS.speakerLabel}
+      aria-label={groupLabel}
       className="tr-hablantes"
       onKeyDown={move}
     >
