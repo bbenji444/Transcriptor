@@ -529,10 +529,13 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     };
   }, [playing]);
 
-  // La lista sigue al renglón que suena, dentro de su caja.
+  // La lista sigue al renglón que suena, dentro de su caja. Mientras se
+  // corrige un renglón no: la caja se iría al que suena y sacaría de la
+  // vista el que se está escribiendo (y el navegador lo regresaría al
+  // teclear, así que brincaría entre los dos).
   useEffect(() => {
     const box = list.current;
-    if (!playing || currentIndex < 0 || !box) return;
+    if (!playing || currentIndex < 0 || !box || editingRow !== null) return;
     if (Date.now() - movedByHand.current < FOLLOW_PAUSE_MS) return;
     const row = box.children[currentIndex];
     if (!(row instanceof HTMLElement)) return;
@@ -547,7 +550,7 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     } else {
       box.scrollTop = top;
     }
-  }, [currentIndex, playing]);
+  }, [currentIndex, playing, editingRow]);
 
   const start = useCallback(() => {
     const element = media.current;

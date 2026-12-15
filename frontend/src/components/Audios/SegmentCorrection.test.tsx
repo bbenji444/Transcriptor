@@ -336,6 +336,32 @@ describe('corregir el texto', () => {
     expect(play).toHaveBeenCalledOnce();
   });
 
+  it('con el audio sonando, la caja no se va al renglón que suena mientras se corrige', async () => {
+    fakeServer();
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    await renderHarness(options());
+    const list = screen.getByRole('list', { name: 'Transcripción por hablante' });
+    // jsdom no mide: la caja muestra 100 px y el renglón de 0:20 está más abajo.
+    const scrollTo = vi.fn();
+    Object.defineProperty(list, 'clientHeight', { configurable: true, value: 100 });
+    Object.defineProperty(list, 'scrollTo', { configurable: true, value: scrollTo });
+    Object.defineProperty(row(2), 'offsetTop', { configurable: true, value: 500 });
+    const audio = document.querySelector('audio');
+    if (!audio) throw new Error('Sin reproductor.');
+
+    fireEvent.click(pencil('0:00'));
+    fireEvent.play(audio);
+    fireEvent.click(screen.getByRole('button', { name: 'Escuchar desde 0:20' }));
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(textField());
+
+    // Sin corregir, la caja sí sigue al renglón que suena.
+    fireEvent.keyDown(textField(), { key: 'Escape' });
+    await waitFor(() => {
+      expect(scrollTo).toHaveBeenCalled();
+    });
+  });
+
   it('Ctrl+Enter (o ⌘+Enter) guarda; Enter sola no', async () => {
     const server = fakeServer();
     await renderHarness(options());
