@@ -14,6 +14,7 @@ from app.application.ports.audios import AudioFile, AudioFilter, ExpiredFile, Se
 from app.domain.analysis import AudioAnalysis
 from app.domain.audios import (
     ACTIVE_STATUSES,
+    AUDIO_FILE_UNREADABLE,
     AnalysisJob,
     Audio,
     AudioDetail,
@@ -27,6 +28,8 @@ from app.domain.cases import Case, CaseDraft, CaseStatus, Person
 from app.domain.transcription import ManualEdit, Segment, Transcript
 
 WHEN = datetime(2026, 12, 9, 18, 0, tzinfo=UTC)
+# Lo técnico de un archivo que no se descifra: solo para el log.
+UNREADABLE_DETAIL = "No se pudo descifrar (¿cambió AUDIO_KEY?)."
 
 
 class FakeAudios:
@@ -431,6 +434,8 @@ class FakeVault:
     def __init__(self) -> None:
         self.files: dict[str, bytes] = {}
         self.deleted: list[str] = []
+        # Los que ya no se descifran (cambió AUDIO_KEY o se alteraron).
+        self.unreadable: set[str] = set()
 
     async def store(self, content: bytes) -> str:
         key = f"{len(self.files) + len(self.deleted) + 1:032x}"
@@ -441,6 +446,8 @@ class FakeVault:
         if storage_key not in self.files:
             msg = "El archivo del audio ya no está."
             raise AudioFileGoneError(msg)
+        if storage_key in self.unreadable:
+            raise AudioFileGoneError(AUDIO_FILE_UNREADABLE, detail=UNREADABLE_DETAIL)
         return self.files[storage_key]
 
     async def delete(self, storage_key: str) -> None:

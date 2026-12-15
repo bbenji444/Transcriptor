@@ -160,7 +160,7 @@ class TranscribeAudios:
             await self._fail(job, error.message, error.code, error.detail)
             return True
         except AudioFileGoneError as error:
-            await self._fail(job, error.message, error.code)
+            await self._fail(job, error.message, error.code, error.detail)
             return True
         await self._jobs.finish(job.id, transcript, AudioStatus.ANALYZING)
         if job.chargeable:

@@ -87,6 +87,10 @@ MAX_ATTEMPTS = 3
 # 60 s): da tiempo a que un servicio se recupere sin dejar la cola parada.
 RETRY_BASE_SECONDS = 30
 _BYTES_PER_MB = 1024 * 1024
+# Lo que lee el analista si el archivo cifrado ya no se abre (cambió la
+# llave o se alteró): no nombra la configuración ni el cifrado (regla de
+# Benji, 11-12/12/2026); eso va en ``AudioFileGoneError.detail``.
+AUDIO_FILE_UNREADABLE = "No se pudo abrir el archivo del audio; avisa a un superusuario."
 _SECONDS_PER_MINUTE = 60
 
 
@@ -127,9 +131,24 @@ class AudioForbiddenError(ForbiddenError):
 
 
 class AudioFileGoneError(ConflictError):
-    """El archivo ya se borró (pasaron los días de guarda) o nunca se guardó."""
+    """El archivo ya se borró (pasaron los días de guarda), nunca se guardó o no se abre.
+
+    Attributes:
+        detail: Lo técnico (por qué no se abrió), solo para el log; la API
+            devuelve el mensaje y ``details``, nunca esto.
+    """
 
     code = "audio_file_gone"
+
+    def __init__(self, message: str, *, detail: str = "") -> None:
+        """Arma el error.
+
+        Args:
+            message: Lo que lee el analista, sin decir cómo se guarda.
+            detail: Lo técnico, para el log.
+        """
+        super().__init__(message)
+        self.detail = detail
 
 
 class AudioNotAnalyzableError(ConflictError):

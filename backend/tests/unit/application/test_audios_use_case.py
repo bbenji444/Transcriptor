@@ -1,5 +1,6 @@
 """Casos de uso de los audios (F3, F7): subir, ver, escuchar, mover, reintentar y borrar."""
 
+import logging
 from datetime import timedelta
 
 import pytest
@@ -19,6 +20,7 @@ from app.application.use_cases.audios import (
 from app.application.use_cases.credits import ManageCredits
 from app.domain.access import AuthUser, Role
 from app.domain.audios import (
+    AUDIO_FILE_UNREADABLE,
     AudioFileGoneError,
     AudioForbiddenError,
     AudioLimits,
@@ -34,7 +36,7 @@ from app.domain.changes import ChangeKind
 from app.domain.credits import InsufficientCreditsError
 from app.domain.errors import CaseNotFoundError
 from app.domain.transcription import Segment, Transcript
-from tests.unit.fake_audios import WHEN, FakeAudios, FakeProbe, FakeVault
+from tests.unit.fake_audios import UNREADABLE_DETAIL, WHEN, FakeAudios, FakeProbe, FakeVault
 from tests.unit.fake_changes import FakeChanges
 from tests.unit.fake_credits import FakeCredits
 
@@ -207,6 +209,27 @@ async def test_un_audio_borrado_por_antiguedad_no_se_escucha() -> None:
 
     with pytest.raises(AudioFileGoneError, match="90 días"):
         await world.manage.play(ANA, audio.id, IP)
+
+
+async def test_un_archivo_que_no_se_descifra_no_dice_la_llave(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.WARNING)
+    world = World()
+    audio = await world.as_(ANA).upload(ANA, "a.wav", b"x", None, IP)
+    world.vault.unreadable.update(world.vault.files)
+
+    with pytest.raises(AudioFileGoneError) as raised:
+        await world.manage.play(ANA, audio.id, IP)
+
+    # El analista lee el mensaje neutro; lo técnico va solo al log.
+    assert raised.value.message == AUDIO_FILE_UNREADABLE
+    logged = [
+        (getattr(r, "audio_id", None), getattr(r, "detail", None))
+        for r in caplog.records
+        if r.getMessage() == "No se pudo abrir el archivo del audio"
+    ]
+    assert logged == [(audio.id, UNREADABLE_DETAIL)]
 
 
 async def test_la_lista_filtra_y_pagina() -> None:

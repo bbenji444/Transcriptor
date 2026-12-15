@@ -279,7 +279,16 @@ class ManageAudios:
         if found.deleted:
             msg = "El audio se borró por antigüedad (se guardan 90 días); el texto se conserva."
             raise AudioFileGoneError(msg)
-        content = await self._vault.load(found.storage_key)
+        try:
+            content = await self._vault.load(found.storage_key)
+        except AudioFileGoneError as error:
+            # El analista lee el mensaje neutro (409); lo técnico, solo el log.
+            if error.detail:
+                logger.warning(
+                    "No se pudo abrir el archivo del audio",
+                    extra={"audio_id": audio_id, "code": error.code, "detail": error.detail},
+                )
+            raise
         if log:
             await self._store.log(audio_id, AuditEntry(Actor(user.username, ip), ACTION_PLAYED, {}))
         return Playback(content, found.mime_type)

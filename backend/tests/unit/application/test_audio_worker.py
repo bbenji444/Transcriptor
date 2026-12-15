@@ -30,7 +30,7 @@ from app.application.use_cases.corrections import CorrectTranscript, SegmentEdit
 from app.application.use_cases.credits import ManageCredits
 from app.domain.access import AuthUser, Role
 from app.domain.analysis import InterestLabel
-from app.domain.audios import MAX_ATTEMPTS, AudioStatus, NewAudio
+from app.domain.audios import AUDIO_FILE_UNREADABLE, MAX_ATTEMPTS, AudioStatus, NewAudio
 from app.domain.dictionary import Keyword
 from app.domain.insight import ProposedEvidence, ProposedInsight, ProposedSpeaker
 from app.domain.transcription import (
@@ -42,7 +42,7 @@ from app.domain.transcription import (
     Transcript,
     TranscriptionFailedError,
 )
-from tests.unit.fake_audios import WHEN, FakeAudios, FakeVault
+from tests.unit.fake_audios import UNREADABLE_DETAIL, WHEN, FakeAudios, FakeVault
 from tests.unit.fake_changes import FakeChanges
 from tests.unit.fake_credits import FakeCredits
 from tests.unit.fake_dictionary import FakeDictionary
@@ -220,6 +220,22 @@ async def test_sin_archivo_falla() -> None:
     await world.worker.run_once()
 
     assert world.jobs.audios[audio_id].status == AudioStatus.FAILED
+    assert world.transcriber.seen == []
+
+
+async def test_un_archivo_que_no_se_descifra_falla_neutro(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.WARNING)
+    world = World()
+    audio_id = await world.queue()
+    world.vault.unreadable.update(world.vault.files)
+
+    await world.worker.run_once()
+
+    audio = world.jobs.audios[audio_id]
+    assert (audio.status, audio.error) == (AudioStatus.FAILED, AUDIO_FILE_UNREADABLE)
+    assert _details(caplog, "El audio falló") == [UNREADABLE_DETAIL]
     assert world.transcriber.seen == []
 
 

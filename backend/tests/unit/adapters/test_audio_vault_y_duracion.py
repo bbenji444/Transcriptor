@@ -11,7 +11,9 @@ import pytest
 from app.adapters.media.pyav_probe import PyAvProbe
 from app.adapters.storage.audio_vault import EncryptedAudioVault, build_vault
 from app.core.config import Settings
-from app.domain.audios import AudioFileGoneError, UnsupportedAudioError
+from app.domain.audios import AUDIO_FILE_UNREADABLE, AudioFileGoneError, UnsupportedAudioError
+from app.domain.technical_words import TECHNICAL_WORDS
+from app.domain.transcription import shown_error
 
 pytestmark = pytest.mark.anyio
 
@@ -50,8 +52,18 @@ async def test_guarda_cifrado_y_lo_recupera(tmp_path: Path) -> None:
 async def test_con_otra_llave_no_se_descifra(tmp_path: Path) -> None:
     key = await EncryptedAudioVault(tmp_path, SECRET).store(b"audio")
 
-    with pytest.raises(AudioFileGoneError, match="AUDIO_KEY"):
+    with pytest.raises(AudioFileGoneError) as raised:
         await EncryptedAudioVault(tmp_path, b"otra-llave").load(key)
+
+    # El analista lo lee (409 al escucharlo, o el motivo de la falla): no
+    # nombra la configuración (regla de Benji, 11-12/12/2026). Lo técnico va
+    # aparte, solo al log.
+    assert raised.value.message == AUDIO_FILE_UNREADABLE
+    assert "AUDIO_KEY" not in str(raised.value)
+    assert shown_error(raised.value.message) == raised.value.message
+    assert TECHNICAL_WORDS.search(raised.value.message) is None
+    assert "AUDIO_KEY" in raised.value.detail
+    assert raised.value.details == {}
 
 
 async def test_un_archivo_copiado_encima_de_otro_no_se_descifra(tmp_path: Path) -> None:

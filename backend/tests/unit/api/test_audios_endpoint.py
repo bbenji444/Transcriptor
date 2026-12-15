@@ -21,7 +21,7 @@ from app.application.use_cases.credits import ManageCredits
 from app.core.config import Settings
 from app.domain.access import AuthUser, Role
 from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
-from app.domain.audios import AudioLimits, AudioStatus
+from app.domain.audios import AUDIO_FILE_UNREADABLE, AudioLimits, AudioStatus
 from app.domain.insight import (
     AiInsight,
     AiTopic,
@@ -245,6 +245,23 @@ async def test_escuchar_uno_borrado_por_antiguedad(
 
     assert response.status_code == 409
     assert response.json()["error"]["code"] == "audio_file_gone"
+
+
+async def test_escuchar_uno_que_no_se_descifra_no_dice_la_llave(
+    as_ana: httpx2.AsyncClient, world: World
+) -> None:
+    audio = (await _upload(as_ana)).json()
+    world.vault.unreadable.update(world.vault.files)
+
+    response = await as_ana.get(f"{BASE}/{audio['id']}/file")
+
+    assert response.status_code == 409
+    assert response.json()["error"] == {
+        "code": "audio_file_gone",
+        "message": AUDIO_FILE_UNREADABLE,
+        "details": {},
+    }
+    assert "AUDIO_KEY" not in response.text
 
 
 async def test_el_motivo_de_la_falla_no_dice_con_que_se_transcribio(
