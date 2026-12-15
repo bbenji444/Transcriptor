@@ -14,6 +14,8 @@ import css from './transcriptor.css?raw';
 
 /** Lo que dice el CSS para el teléfono (igual que el resto de la hoja). */
 const PHONE = '@media (max-width: 700px)';
+/** El tamaño mínimo de un rótulo (D6, la misma regla de .hud-kicker). */
+const MIN_LABEL = 'max(0.6rem, 10.5px)';
 
 interface Rule {
   media: string | null;
@@ -97,5 +99,12 @@ describe('en un teléfono', () => {
     expect(
       declared('.tr-seg :is(.tr-seg-botones, .tr-seg-extras) .hud-btn', 'white-space', PHONE),
     ).toBe('normal');
+  });
+});
+
+describe('los rótulos de la corrección', () => {
+  it('«Corregido a mano» y «Lo que escribió la máquina» no bajan de 10.5 px (D6)', () => {
+    expect(declared('.tr-corregido', 'font-size')).toBe(MIN_LABEL);
+    expect(declared('.tr-seg .tr-seg-original-kicker', 'font-size')).toBe(MIN_LABEL);
   });
 });

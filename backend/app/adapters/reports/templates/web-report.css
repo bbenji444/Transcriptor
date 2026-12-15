@@ -482,7 +482,11 @@ input {
   border-radius: 2px;
   background: color-mix(in srgb, var(--hud-amber) 8%, transparent);
   color: var(--hud-amber);
-  font: 400 0.58rem/1.25 var(--font-sans);
+  font-family: var(--font-sans);
+  font-weight: 400;
+  /* D6: ningún rótulo baja de 10.5 px (en 0.58rem medía menos). */
+  font-size: max(0.6rem, 10.5px);
+  line-height: 1.25;
   letter-spacing: 0.3px;
   cursor: help;
 }

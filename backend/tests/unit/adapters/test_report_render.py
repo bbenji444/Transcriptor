@@ -40,7 +40,7 @@ from app.adapters.reports.labels import (
     stale_note,
     summary_by_ai,
 )
-from app.adapters.reports.render import ReportRenderer, csp_hash, inline_safe
+from app.adapters.reports.render import WEB_STYLESHEET, ReportRenderer, csp_hash, inline_safe
 from app.adapters.reports.view import audio_view, case_topics, gauge_svg
 from app.application.use_cases.analysis import FALLBACK_SUFFIX
 from app.domain.analysis import InterestLabel
@@ -385,6 +385,16 @@ def test_el_html_marca_el_renglon_corregido_con_su_tooltip(renderer: ReportRende
     # La marca va junto al tiempo del segundo renglón, no en el primero.
     second = page.index('id="audio-1-l1"')
     assert page.index("tr-corregido", page.index('id="audio-1-l0"')) > second
+
+
+def test_la_marca_del_html_no_baja_de_10_5_px() -> None:
+    # La regla D6 de la pantalla: ningún rótulo se lee de 9 px. En 0.58rem
+    # la marca medía 9.3 px.
+    stylesheet = WEB_STYLESHEET.read_text(encoding="utf-8")
+    rule = re.search(r"^\.tr-corregido \{(.*?)^\}", stylesheet, re.M | re.S)
+
+    assert rule is not None
+    assert "max(0.6rem, 10.5px)" in rule.group(1)
 
 
 def test_sin_correcciones_no_hay_marca_ni_nota(renderer: ReportRenderer) -> None:
