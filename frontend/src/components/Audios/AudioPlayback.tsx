@@ -43,6 +43,15 @@
  *   Con `correction`, la leyenda deja además unir dos letras de una vez
  *   (`SpeakerMerge`, ADR-0008); mientras se corrige un renglón, no.
  *
+ * - Rediseño (16/12/2026, al estilo de Fireflies): arriba del texto, un
+ *   buscador y los filtros «Todo · Dudosas · Corregidas · Con hallazgo»
+ *   (los renglones que no entran se esconden, no se quitan: la lista y sus
+ *   posiciones no cambian); el reproductor va abajo, fijo, con «−10 s»,
+ *   «+10 s» y la velocidad; el renglón que suena lleva una línea que avanza
+ *   mientras se dice. Con `speakersOutside` la leyenda de los hablantes la
+ *   dibuja quien lo usa (en las notas) y se le avisa si se está corrigiendo
+ *   un renglón (`onEditingChange`), para apagar «Unir letras».
+ *
  * Separan hablantes los motores en la nube (OpenAI, AssemblyAI y
  * ElevenLabs); Whisper local no: con él todo sale como «Hablante A».
  *
@@ -86,8 +95,10 @@ import { copyText } from '../../ui/copyText';
 import { allowedSpeakers } from '../../ui/corrections';
 import { doubtPercent, speakerTitle } from '../../ui/insight';
 import { prefersReducedMotion } from '../../ui/motion';
+import { highlightSearch, plainText } from '../../ui/searchHighlight';
 import { AUDIO_TEXTS, CORRECTION_TEXTS, INSIGHT_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
+import { HudSegmented } from '../ui/HudSegmented';
 import { Icon } from '../ui/Icon';
 import { EditButton, EditedExtras, EditedTag, SegmentEditor } from './SegmentCorrection';
 import { SpeakerLegend } from './SpeakerLegend';
@@ -111,6 +122,13 @@ const FOLLOW_OFFSET = 1 / 3;
 /** Cuánto dura el aviso «Copiado». */
 const COPIED_MS = 2000;
 const PERCENT = 100;
+/** Cuánto brincan «−10 s» y «+10 s» (lo mismo que Fireflies y los reproductores de podcast). */
+const SKIP_SECONDS = 10;
+/** Las velocidades que se ofrecen, en orden; el botón pasa a la siguiente. */
+const SPEEDS = [1, 1.25, 1.5, 2] as const;
+
+/** Qué renglones se ven (rediseño del 16/12/2026). */
+type LineFilter = 'all' | 'doubts' | 'edited' | 'findings';
 
 /** Sin hallazgos en un renglón (la misma lista siempre, para que `memo` no redibuje). */
 const NO_FINDINGS: readonly Finding[] = [];
@@ -253,6 +271,10 @@ interface SegmentRowProps {
   onCorrected: (position: number) => void;
   /** Al restaurar el original: el foco regresa a su lápiz. */
   onRestored: (position: number) => void;
+  /** No entra en la búsqueda o el filtro: se esconde (sigue en la lista). */
+  hidden: boolean;
+  /** Cuánto lleva dicho del renglón que suena (0 a 1); 0 en los demás. */
+  progress: number;
 }
 
 /** Un renglón del texto. Memo: mientras suena solo se redibujan los que cambian de marca. */
@@ -276,6 +298,8 @@ const SegmentRow = memo(function SegmentRow({
   onEditDone,
   onCorrected,
   onRestored,
+  hidden,
+  progress,
 }: SegmentRowProps) {
   const time = formatSeconds(segment.start);
   // El bloque del original lo abren la etiqueta y «Ver original».
@@ -287,6 +311,7 @@ const SegmentRow = memo(function SegmentRow({
     correctable && 'tr-seg--corregible',
     editing && 'tr-seg--editando',
     justSaved && 'tr-seg--guardado',
+    hidden && 'tr-seg--fuera',
   ]
     .filter(Boolean)
     .join(' ');
@@ -314,7 +339,13 @@ const SegmentRow = memo(function SegmentRow({
   return (
     <li
       className={classes}
-      style={{ '--hab': color, '--i': Math.min(index, STAGGER_ROWS) } as CSSProperties}
+      style={
+        {
+          '--hab': color,
+          '--i': Math.min(index, STAGGER_ROWS),
+          '--avance': active ? progress : 0,
+        } as CSSProperties
+      }
       data-playable={playable || undefined}
       aria-current={active ? 'true' : undefined}
       onClick={() => {
@@ -448,6 +479,10 @@ interface AudioPlaybackProps {
    * dueña o un superusuario). Sin ella el texto es de solo lectura.
    */
   correction?: CorrectionOptions;
+  /** La leyenda de los hablantes va afuera, en las notas (rediseño del 16/12/2026). */
+  speakersOutside?: boolean;
+  /** Avisa cuando se empieza o se termina de corregir un renglón. */
+  onEditingChange?: (editing: boolean) => void;
 }
 
 export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(function AudioPlayback(
@@ -460,6 +495,8 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     profiles = NO_PROFILES,
     redoPending = false,
     correction,
+    speakersOutside = false,
+    onEditingChange,
   },
   ref,
 ) {
@@ -492,6 +529,13 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
   const lockedReason = correction?.lockedReason ?? null;
   const onCorrected = correction?.onCorrected;
   const editingRow = editing !== null && editing < segments.length ? editing : null;
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<LineFilter>('all');
+  const [speed, setSpeed] = useState<number>(SPEEDS[0]);
+
+  useEffect(() => {
+    onEditingChange?.(editingRow !== null);
+  }, [editingRow, onEditingChange]);
 
   const startEdit = useCallback((index: number) => {
     setEditing(index);
@@ -589,6 +633,11 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     }
   }, [currentIndex, playing, editingRow]);
 
+  // La velocidad se aplica al reproductor (y se queda al volver a reproducir).
+  useEffect(() => {
+    if (media.current) media.current.playbackRate = speed;
+  }, [speed]);
+
   const start = useCallback(() => {
     const element = media.current;
     if (!element) return;
@@ -666,6 +715,64 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     seek(target);
   };
 
+  // Lo que se ve: la búsqueda (sin acentos) y el filtro. El renglón que se
+  // corrige se queda a la vista aunque deje de coincidir.
+  const counts = useMemo(
+    () => ({
+      doubts: segments.filter((segment) => segment.doubts.length > 0).length,
+      edited: segments.filter((segment) => segment.edited).length,
+      findings: bySegment.size,
+    }),
+    [segments, bySegment],
+  );
+  const shown = useMemo(() => {
+    const needle = plainText(query.trim());
+    return segments.map((segment, index) => {
+      if (needle !== '' && !plainText(segment.text).includes(needle)) return false;
+      if (filter === 'doubts') return segment.doubts.length > 0;
+      if (filter === 'edited') return segment.edited;
+      if (filter === 'findings') return bySegment.has(index);
+      return true;
+    });
+  }, [segments, query, filter, bySegment]);
+  const shownCount = shown.filter(Boolean).length;
+
+  // Lo que se busca se resalta en el texto (y se quita al salir).
+  useEffect(() => {
+    highlightSearch(list.current, query);
+  }, [query, shown]);
+  useEffect(
+    () => () => {
+      highlightSearch(null, '');
+    },
+    [],
+  );
+  const filterOptions = useMemo(() => {
+    const options: { value: LineFilter; label: string; n: number }[] = [
+      { value: 'all', label: AUDIO_TEXTS.filterAll, n: segments.length },
+      { value: 'doubts', label: AUDIO_TEXTS.filterDoubts, n: counts.doubts },
+      { value: 'edited', label: AUDIO_TEXTS.filterEdited, n: counts.edited },
+      { value: 'findings', label: AUDIO_TEXTS.filterFindings, n: counts.findings },
+    ];
+    // Un filtro sin renglones no sirve: no se ofrece (salvo el elegido).
+    return options
+      .filter((option) => option.n > 0 || option.value === filter)
+      .map(({ value, label, n }) => ({
+        value,
+        label: value === 'all' ? label : `${label} ${String(n)}`,
+      }));
+  }, [segments.length, counts, filter]);
+  const activeSegment = currentIndex >= 0 ? segments[currentIndex] : undefined;
+  const lineProgress =
+    activeSegment && activeSegment.end > activeSegment.start
+      ? Math.min(
+          1,
+          Math.max(0, (current - activeSegment.start) / (activeSegment.end - activeSegment.start)),
+        )
+      : 0;
+
+  const speedLabel = `${String(speed)}×`;
+
   const progress = total > 0 ? Math.min(1, current / total) : 0;
   const reached = Math.round(progress * WAVE_BARS);
   // Mientras se analiza, el texto ya está transcrito: se muestra (sin marcas
@@ -712,88 +819,6 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
           }}
         />
       )}
-      <div className="tr-player">
-        <button
-          type="button"
-          className="hud-icon-btn tr-play"
-          aria-label={playing ? AUDIO_TEXTS.pause : AUDIO_TEXTS.play}
-          title={playing ? AUDIO_TEXTS.pause : AUDIO_TEXTS.play}
-          disabled={!playable}
-          onClick={() => {
-            if (playing) media.current?.pause();
-            else start();
-          }}
-        >
-          <Icon name={playing ? 'pause' : 'play_arrow'} />
-        </button>
-        <div
-          className="tr-wave"
-          role="slider"
-          tabIndex={playable ? 0 : -1}
-          aria-label={AUDIO_TEXTS.seekLabel}
-          aria-valuemin={0}
-          aria-valuemax={Math.round(total)}
-          aria-valuenow={Math.round(current)}
-          aria-valuetext={AUDIO_TEXTS.seekValue(formatSeconds(current), formatSeconds(total))}
-          aria-disabled={!playable || undefined}
-          onClick={onWaveClick}
-          onKeyDown={onWaveKey}
-        >
-          <div className="tr-wave-bars" aria-hidden="true">
-            {heights.map((height, index) => (
-              <i
-                // Las rayitas no cambian de lugar: su posición es su llave.
-                key={index}
-                className={index < reached ? 'on' : undefined}
-                style={
-                  {
-                    height: `${String(Math.round(height * PERCENT))}%`,
-                    '--k': index,
-                  } as CSSProperties
-                }
-              />
-            ))}
-          </div>
-          <div
-            className="tr-head-line"
-            aria-hidden="true"
-            style={{ left: `${String(progress * PERCENT)}%` }}
-          />
-          {strips.length > 0 && (
-            <div className="tr-turnos" aria-hidden="true">
-              {strips.map((strip, index) => (
-                <i
-                  // Los turnos no cambian de orden: su posición es su llave.
-                  key={index}
-                  style={
-                    {
-                      '--x': `${String(strip.x)}%`,
-                      '--w': `${String(strip.w)}%`,
-                      '--hab': speakerColor(strip.speaker),
-                    } as CSSProperties
-                  }
-                />
-              ))}
-            </div>
-          )}
-          {total > 0 &&
-            findings.map((finding, index) => (
-              <span
-                // Los hallazgos no cambian de orden: su posición es su llave.
-                key={index}
-                aria-hidden="true"
-                className="color-3d tr-pin"
-                style={{
-                  ...topicStyle(finding.color),
-                  left: `${String(Math.min(1, finding.seconds / total) * PERCENT)}%`,
-                }}
-              />
-            ))}
-        </div>
-        <div className="tr-time">
-          {formatSeconds(current)} <small>/ {formatSeconds(total)}</small>
-        </div>
-      </div>
       {!audio.playable && retentionDays !== undefined && (
         <p className="tr-banner" role="note">
           <Icon name="history" />
@@ -806,7 +831,7 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
           <span>{AUDIO_TEXTS.fileError}</span>
         </p>
       )}
-      {showText && (
+      {showText && !speakersOutside && (
         <div className="tr-transcript-bar">
           {correction ? (
             <SpeakerMerge
@@ -819,6 +844,46 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
           ) : (
             <SpeakerLegend segments={segments} profiles={profiles} />
           )}
+        </div>
+      )}
+      {showText && (
+        <div className="tr-buscador">
+          <label className="tr-busca">
+            <Icon name="search" />
+            <span className="sr-only">{AUDIO_TEXTS.searchLabel}</span>
+            <input
+              type="search"
+              value={query}
+              placeholder={AUDIO_TEXTS.searchPlaceholder}
+              onChange={(event) => {
+                setQuery(event.target.value);
+              }}
+            />
+            {query !== '' && (
+              <button
+                type="button"
+                className="tr-busca-borrar"
+                aria-label={AUDIO_TEXTS.clearSearch}
+                title={AUDIO_TEXTS.clearSearch}
+                onClick={() => {
+                  setQuery('');
+                }}
+              >
+                <Icon name="close" />
+              </button>
+            )}
+          </label>
+          {filterOptions.length > 1 && (
+            <HudSegmented
+              options={filterOptions}
+              value={filter}
+              onChange={setFilter}
+              label={AUDIO_TEXTS.filtersLabel}
+            />
+          )}
+          <span className="tr-buscador-cuenta" aria-live="polite">
+            {AUDIO_TEXTS.shownLines(shownCount, segments.length)}
+          </span>
           <CopyButton segments={segments} />
         </div>
       )}
@@ -865,14 +930,142 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
               onEditDone={endEdit}
               onCorrected={corrected}
               onRestored={restored}
+              hidden={!shown[index] && index !== editingRow}
+              progress={index === currentIndex ? lineProgress : 0}
             />
           ))}
         </ol>
+      )}
+      {showText && shownCount === 0 && (
+        <p className="tr-transcript-nota tr-sin-coincidencias">{AUDIO_TEXTS.noMatches}</p>
       )}
       {status === 'done' && segments.length === 0 && (
         <p className="tr-transcript-nota">{AUDIO_TEXTS.noSpeech}</p>
       )}
       {note && <p className="tr-transcript-nota">{note}</p>}
+      <div className="tr-dock">
+        <div className="tr-player">
+          <div className="tr-player-mandos">
+            <button
+              type="button"
+              className="hud-icon-btn tr-salto"
+              aria-label={AUDIO_TEXTS.skipBack(SKIP_SECONDS)}
+              title={AUDIO_TEXTS.skipBack(SKIP_SECONDS)}
+              disabled={!playable}
+              onClick={() => {
+                seek(current - SKIP_SECONDS);
+              }}
+            >
+              <Icon name="replay_10" />
+            </button>
+            <button
+              type="button"
+              className={playing ? 'hud-icon-btn tr-play is-sonando' : 'hud-icon-btn tr-play'}
+              aria-label={playing ? AUDIO_TEXTS.pause : AUDIO_TEXTS.play}
+              title={playing ? AUDIO_TEXTS.pause : AUDIO_TEXTS.play}
+              disabled={!playable}
+              onClick={() => {
+                if (playing) media.current?.pause();
+                else start();
+              }}
+            >
+              <Icon name={playing ? 'pause' : 'play_arrow'} />
+            </button>
+            <button
+              type="button"
+              className="hud-icon-btn tr-salto"
+              aria-label={AUDIO_TEXTS.skipForward(SKIP_SECONDS)}
+              title={AUDIO_TEXTS.skipForward(SKIP_SECONDS)}
+              disabled={!playable}
+              onClick={() => {
+                seek(current + SKIP_SECONDS);
+              }}
+            >
+              <Icon name="forward_10" />
+            </button>
+          </div>
+          <div
+            className="tr-wave"
+            role="slider"
+            tabIndex={playable ? 0 : -1}
+            aria-label={AUDIO_TEXTS.seekLabel}
+            aria-valuemin={0}
+            aria-valuemax={Math.round(total)}
+            aria-valuenow={Math.round(current)}
+            aria-valuetext={AUDIO_TEXTS.seekValue(formatSeconds(current), formatSeconds(total))}
+            aria-disabled={!playable || undefined}
+            onClick={onWaveClick}
+            onKeyDown={onWaveKey}
+          >
+            <div className="tr-wave-bars" aria-hidden="true">
+              {heights.map((height, index) => (
+                <i
+                  // Las rayitas no cambian de lugar: su posición es su llave.
+                  key={index}
+                  className={index < reached ? 'on' : undefined}
+                  style={
+                    {
+                      height: `${String(Math.round(height * PERCENT))}%`,
+                      '--k': index,
+                    } as CSSProperties
+                  }
+                />
+              ))}
+            </div>
+            <div
+              className="tr-head-line"
+              aria-hidden="true"
+              style={{ left: `${String(progress * PERCENT)}%` }}
+            />
+            {strips.length > 0 && (
+              <div className="tr-turnos" aria-hidden="true">
+                {strips.map((strip, index) => (
+                  <i
+                    // Los turnos no cambian de orden: su posición es su llave.
+                    key={index}
+                    style={
+                      {
+                        '--x': `${String(strip.x)}%`,
+                        '--w': `${String(strip.w)}%`,
+                        '--hab': speakerColor(strip.speaker),
+                      } as CSSProperties
+                    }
+                  />
+                ))}
+              </div>
+            )}
+            {total > 0 &&
+              findings.map((finding, index) => (
+                <span
+                  // Los hallazgos no cambian de orden: su posición es su llave.
+                  key={index}
+                  aria-hidden="true"
+                  className="color-3d tr-pin"
+                  style={{
+                    ...topicStyle(finding.color),
+                    left: `${String(Math.min(1, finding.seconds / total) * PERCENT)}%`,
+                  }}
+                />
+              ))}
+          </div>
+          <div className="tr-time">
+            {formatSeconds(current)} <small>/ {formatSeconds(total)}</small>
+          </div>
+          <button
+            type="button"
+            className="tr-velocidad"
+            aria-label={AUDIO_TEXTS.speed(speedLabel)}
+            title={AUDIO_TEXTS.speed(speedLabel)}
+            disabled={!playable}
+            onClick={() => {
+              const next = SPEEDS.findIndex((rate) => rate === speed) + 1;
+              setSpeed(SPEEDS[next % SPEEDS.length] ?? SPEEDS[0]);
+            }}
+          >
+            {speedLabel}
+          </button>
+        </div>
+      </div>
     </div>
   );
 });

@@ -29,6 +29,11 @@
  * del reporte: sus hallazgos y las citas de la IA no se muestran (`AudioView`
  * ya los quitó del análisis que llega aquí).
  *
+ * Rediseño (16/12/2026): con `part` dibuja solo un pedazo, para repartirlo
+ * en las pestañas de las notas: `level` (el nivel del diccionario, o que
+ * falta el análisis), `evidence` (temas de la IA, hallazgos, temas del
+ * diccionario y posibles claves) o `summary` (el resumen). Sin `part`, todo.
+ *
  * Lo usa `AudioView`. No hace: no pide nada al servidor ni mueve el
  * reproductor (avisa con `onJump` y `onJumpTo`).
  */
@@ -161,7 +166,12 @@ interface AnalysisPanelProps {
   onJumpTo: (segment: number, seconds: number) => void;
   /** Si se ofrece «Agregar al diccionario» en las posibles claves (F7). */
   canAddSuggestions: boolean;
+  /** Qué pedazo dibujar (rediseño del 16/12/2026); sin él, todo. */
+  part?: AnalysisPart;
 }
+
+/** Los pedazos del análisis que van en pestañas distintas. */
+export type AnalysisPart = 'all' | 'level' | 'evidence' | 'summary';
 
 export function AnalysisPanel({
   analysis,
@@ -176,7 +186,9 @@ export function AnalysisPanel({
   onJump,
   onJumpTo,
   canAddSuggestions,
+  part = 'all',
 }: AnalysisPanelProps) {
+  const shows = (piece: Exclude<AnalysisPart, 'all'>) => part === 'all' || part === piece;
   const insight = analysis?.insight ?? null;
   const profiles = useMemo(() => profilesBySpeaker(insight), [insight]);
   const speakersBySegment = useCallback(
@@ -194,6 +206,8 @@ export function AnalysisPanel({
   );
 
   if (!analysis) {
+    // Sin análisis, solo el pedazo del nivel dice por qué y ofrece pedirlo.
+    if (!shows('level')) return null;
     let note: string = ANALYSIS_TEXTS.notAnalyzed;
     if (isActive(status)) note = ANALYSIS_TEXTS.waiting;
     if (status === 'failed') note = ANALYSIS_TEXTS.failed;
@@ -219,33 +233,42 @@ export function AnalysisPanel({
   const findingCount = analysis.findings.length;
   return (
     <>
-      <div className="tr-side-block">
-        {analyzingNote}
-        <div className="tr-level">
-          <Gauge analysis={analysis} />
-          <div>
-            <p className="hud-kpi-label">{ANALYSIS_TEXTS.levelLabel}</p>
-            {/* F7: el nivel sale del diccionario; la valoración de la IA va aparte. */}
-            <p className="tr-level-fuente">{ANALYSIS_TEXTS.dictionaryTag}</p>
-            <p
-              className="hud-kpi-value tr-level-word"
-              data-label={analysis.label}
-              style={interestWordStyle(analysis.label)}
-            >
-              {ANALYSIS_TEXTS.levels[analysis.label]}
-            </p>
-            <p className="tr-level-counts">
-              {ANALYSIS_TEXTS.counts(analysis.topics.length, findingCount)}
-            </p>
+      {shows('level') && (
+        <div className="tr-side-block">
+          {analyzingNote}
+          <div className="tr-level">
+            <Gauge analysis={analysis} />
+            <div>
+              <p className="hud-kpi-label">{ANALYSIS_TEXTS.levelLabel}</p>
+              {/* F7: el nivel sale del diccionario; la valoración de la IA va aparte. */}
+              <p className="tr-level-fuente">{ANALYSIS_TEXTS.dictionaryTag}</p>
+              <p
+                className="hud-kpi-value tr-level-word"
+                data-label={analysis.label}
+                style={interestWordStyle(analysis.label)}
+              >
+                {ANALYSIS_TEXTS.levels[analysis.label]}
+              </p>
+              <p className="tr-level-counts">
+                {ANALYSIS_TEXTS.counts(analysis.topics.length, findingCount)}
+              </p>
+            </div>
           </div>
+          {staleLines > 0 && (
+            <p className="tr-summary-note tr-analisis-viejo">
+              {ANALYSIS_TEXTS.staleNote(staleLines)}
+            </p>
+          )}
         </div>
-        {staleLines > 0 && (
-          <p className="tr-summary-note tr-analisis-viejo">
-            {ANALYSIS_TEXTS.staleNote(staleLines)}
-          </p>
-        )}
-      </div>
-      {analysis.topics.length > 0 && (
+      )}
+      {shows('evidence') && insight && (
+        <AiTopicsBlock
+          topics={insight.topics}
+          speakersBySegment={speakersBySegment}
+          onJump={onJumpTo}
+        />
+      )}
+      {shows('evidence') && analysis.topics.length > 0 && (
         <div className="tr-side-block">
           <p className="hud-kicker tr-side-kicker">{ANALYSIS_TEXTS.topicsTitle}</p>
           <ul className="tr-topics">
@@ -276,7 +299,7 @@ export function AnalysisPanel({
           </ul>
         </div>
       )}
-      {findingCount > 0 && (
+      {shows('evidence') && findingCount > 0 && (
         <div className="tr-side-block tr-side-block--lista">
           <p className="hud-kicker tr-side-kicker">{ANALYSIS_TEXTS.findingsTitle}</p>
           <ul className="tr-finds" aria-label={ANALYSIS_TEXTS.findingsLabel}>
@@ -292,14 +315,7 @@ export function AnalysisPanel({
           </ul>
         </div>
       )}
-      {insight && (
-        <AiTopicsBlock
-          topics={insight.topics}
-          speakersBySegment={speakersBySegment}
-          onJump={onJumpTo}
-        />
-      )}
-      {insight && insight.codeSuggestions.length > 0 && (
+      {shows('evidence') && insight && insight.codeSuggestions.length > 0 && (
         <CodeSuggestionsBlock
           suggestions={insight.codeSuggestions}
           canAdd={canAddSuggestions}
@@ -308,16 +324,18 @@ export function AnalysisPanel({
           onReanalyze={onReanalyze}
         />
       )}
-      <div className="tr-side-block">
-        <p className="hud-kicker tr-side-kicker">{ANALYSIS_TEXTS.summaryTitle}</p>
-        <p className="tr-summary">{analysis.summary || ANALYSIS_TEXTS.summaryEmpty}</p>
-        {note && <p className="tr-summary-note">{note}</p>}
-        {analysis.analyzedAt && (
-          <p className="tr-summary-note tr-summary-fecha">
-            {ANALYSIS_TEXTS.analyzedAt(formatMexicoCity(analysis.analyzedAt))}
-          </p>
-        )}
-      </div>
+      {shows('summary') && (
+        <div className="tr-side-block">
+          <p className="hud-kicker tr-side-kicker">{ANALYSIS_TEXTS.summaryTitle}</p>
+          <p className="tr-summary">{analysis.summary || ANALYSIS_TEXTS.summaryEmpty}</p>
+          {note && <p className="tr-summary-note">{note}</p>}
+          {analysis.analyzedAt && (
+            <p className="tr-summary-note tr-summary-fecha">
+              {ANALYSIS_TEXTS.analyzedAt(formatMexicoCity(analysis.analyzedAt))}
+            </p>
+          )}
+        </div>
+      )}
     </>
   );
 }

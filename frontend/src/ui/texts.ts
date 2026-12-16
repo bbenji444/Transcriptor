@@ -361,6 +361,32 @@ export const AUDIO_TEXTS = {
   redoFailed: (reason: string) =>
     `No se pudo volver a transcribir${reason ? `: ${reason.trim().replace(/\.$/, '')}` : ''}. Se conserva la transcripción anterior y no se cobró.`,
   loadingAudio: 'Cargando audio…',
+  // Rediseño (16/12/2026, al estilo de Fireflies): notas en pestañas a un
+  // lado, texto con buscador y filtros, y el reproductor abajo.
+  notesLabel: 'Notas del audio',
+  tabSummary: 'Resumen',
+  tabEvidence: 'Fiscalía',
+  tabDetail: 'Detalle',
+  participantsTitle: 'Participantes',
+  mentionsTitle: 'Lugares y fechas',
+  evidenceEmpty: 'Todavía no hay nada para la fiscalía en este audio.',
+  moreActions: 'Más acciones',
+  searchLabel: 'Buscar en la transcripción',
+  searchPlaceholder: 'Buscar en el texto',
+  clearSearch: 'Borrar la búsqueda',
+  filtersLabel: 'Mostrar en el texto',
+  filterAll: 'Todo',
+  filterDoubts: 'Dudosas',
+  filterEdited: 'Corregidas',
+  filterFindings: 'Con hallazgo',
+  shownLines: (shown: number, total: number) =>
+    shown === total
+      ? `${total.toLocaleString('es-MX')} ${total === 1 ? 'renglón' : 'renglones'}`
+      : `${shown.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} renglones`,
+  noMatches: 'Ningún renglón coincide. Prueba con otra palabra o quita el filtro.',
+  skipBack: (seconds: number) => `Regresar ${String(seconds)} segundos`,
+  skipForward: (seconds: number) => `Adelantar ${String(seconds)} segundos`,
+  speed: (rate: string) => `Velocidad ${rate}`,
 } as const;
 
 /**
@@ -642,6 +668,9 @@ export const INSIGHT_TEXTS = {
   // valoración, para el `title` (el lector de pantalla la oye aparte).
   listValuation: (category: string, valuation: string) => `${category} · ${valuation}`,
   aiLevelHint: 'Es aparte del nivel del diccionario.',
+  // Rediseño (16/12/2026): la tarjeta de la valoración en «Resumen».
+  verdictKicker: 'Valoración',
+  verdictHint: 'Qué tan grave es lo que se habla en la llamada.',
   placesLabel: 'Lugares',
   timesLabel: 'Fechas y horas',
   mentionGo: (text: string, time: string) => `Ir a «${text}» en ${time}`,

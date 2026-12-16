@@ -2802,3 +2802,561 @@ button.tr-find:hover .tr-find-time {
     translate: 0 2px;
   }
 }
+
+/* ─── Rediseño del audio (16/12/2026, al estilo de Fireflies) ─────────────
+   Benji: «muy saturado, sin orden», pero con los componentes de siempre y
+   un poco más de animación. Dos columnas que llenan la pantalla: las notas
+   en pestañas a la izquierda y el texto a la derecha, con su buscador
+   arriba y el reproductor fijo abajo. Se decide por el ancho del propio
+   resultado (container query), no de la ventana: en «Transcribir» el
+   resultado es más angosto que en su página. */
+.tr-result--notas {
+  container-type: inline-size;
+}
+.tr-lienzo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.tr-notas {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+}
+.tr-texto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.tr-texto > .tr-playback {
+  display: flex;
+  flex-direction: column;
+  /* Sin «flex: 1» en una columna: la base 0 haría que la altura de abajo
+     se ignorara y la caja creciera con todo el texto. */
+  flex: none;
+  min-height: 0;
+  /* En una columna, la caja del texto mide casi la pantalla y el
+     reproductor queda siempre a la vista, abajo. */
+  height: min(78dvh, 900px);
+}
+.tr-texto .tr-transcript {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+@container (min-width: 1000px) {
+  .tr-lienzo {
+    grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
+    height: clamp(560px, calc(100dvh - 250px), 1400px);
+  }
+  .tr-notas {
+    border-right: 1px solid rgb(0 210 255 / 0.1);
+    border-bottom: 0;
+  }
+  .tr-notas-panel {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-color: rgb(0 210 255 / 0.3) transparent;
+    scrollbar-width: thin;
+  }
+  .tr-texto > .tr-playback {
+    flex: 1;
+    height: auto;
+  }
+}
+
+/* Pestañas de las notas: las mismas del encabezado (hud-tab), con una
+   cuenta chica cuadrada (sin píldora). */
+.tr-notas-tabs {
+  flex: none;
+  padding: 4px 12px 0;
+  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+}
+.tr-notas-tab {
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.tr-notas-tab[aria-selected='true'] {
+  color: var(--hud-cyan);
+  text-shadow: 0 0 5px rgb(0 210 255 / 0.7);
+}
+.tr-notas-cuenta {
+  margin-left: 6px;
+  padding: 2px 5px;
+  border-radius: 2px;
+  background: rgb(0 210 255 / 0.12);
+  color: var(--hud-cyan);
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-shadow: none;
+}
+.tr-notas-vacio {
+  margin: 0;
+  padding: 20px;
+}
+
+/* El tema, solo (la valoración, los hablantes y las menciones van aparte):
+   sin fondo de color; una rayita de su categoría arriba. */
+.tr-tema--compacto {
+  display: block;
+  margin: 0;
+  padding: 20px 20px 16px;
+  border: 0;
+  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+  border-radius: 0;
+  background: none;
+}
+.tr-tema--compacto::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 20px;
+  width: 36px;
+  height: 2px;
+  background: var(--t);
+}
+.tr-tema--compacto h4 {
+  margin-top: 8px;
+  font: 500 1.08rem/1.4 var(--font-sans);
+  letter-spacing: 0.1px;
+}
+.tr-tema--compacto .tr-tema-main > p:not(.hud-kicker) {
+  margin-top: 8px;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+/* La valoración: la palabra grande, tres barras y la categoría. */
+.tr-veredicto {
+  padding: 16px 20px;
+  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+}
+.tr-veredicto-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 8px;
+}
+.tr-veredicto-palabra {
+  margin: 0;
+  font: 500 1.5rem/1 var(--font-display);
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+.tr-veredicto-barras {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 22px;
+}
+.tr-veredicto-barras i {
+  width: 7px;
+  border-radius: 1px;
+  background: rgb(128 150 153 / 0.22);
+  transform-origin: bottom;
+}
+.tr-veredicto-barras i:nth-child(1) {
+  height: 10px;
+}
+.tr-veredicto-barras i:nth-child(2) {
+  height: 16px;
+}
+.tr-veredicto-barras i:nth-child(3) {
+  height: 22px;
+}
+.tr-veredicto-barras i.on {
+  background: currentColor;
+}
+.tr-veredicto .tr-tema-cat {
+  --t: var(--tema, var(--hud-cyan));
+  margin-left: auto;
+}
+.tr-veredicto-motivo {
+  margin: 12px 0 0;
+  color: var(--hud-muted);
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+.tr-veredicto-diccionario {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed rgb(0 210 255 / 0.14);
+}
+.tr-veredicto-diccionario .tr-side-block {
+  padding: 0;
+}
+.tr-veredicto-diccionario .tr-level-gauge {
+  width: 56px;
+  height: 56px;
+}
+
+/* Participantes: una tarjeta por voz, con su color a la izquierda y la
+   barra de cuánto habla abajo, a todo lo ancho. */
+.tr-participantes .tr-voces {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.tr-participantes .tr-voz {
+  gap: 6px 10px;
+  padding: 10px 12px;
+  border: 1px solid rgb(0 210 255 / 0.08);
+  border-left: 2px solid var(--hab);
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.015);
+  font-size: 0.84rem;
+  transition:
+    border-color 0.2s var(--hud-ease),
+    background-color 0.2s var(--hud-ease);
+}
+.tr-participantes .tr-voz:hover {
+  border-color: rgb(0 210 255 / 0.2);
+  border-left-color: var(--hab);
+  background: rgb(0 210 255 / 0.04);
+}
+.tr-participantes .tr-voz > span:nth-child(2) {
+  color: var(--hud-ink);
+}
+.tr-participantes .tr-voz-pct {
+  margin-left: auto;
+  font: 400 0.72rem/1 var(--font-display);
+  letter-spacing: 1px;
+}
+.tr-participantes .tr-voz-barra {
+  order: 10;
+  flex: 1 0 100%;
+  width: auto;
+  height: 4px;
+}
+.tr-participantes .tr-voz-misma {
+  order: 11;
+  flex-basis: 100%;
+}
+.tr-participantes .tr-voz-unir {
+  order: 12;
+}
+.tr-participantes .tr-voz-nota {
+  padding: 0 2px;
+}
+
+/* Detalle: los lugares y las fechas, cada renglón aparte. */
+.tr-menciones-bloque .tr-menciones {
+  margin: 0 0 10px;
+}
+
+/* «Más acciones»: el botón de tres puntos y su lista. */
+.tr-mas {
+  position: relative;
+}
+.tr-mas-lista {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: grid;
+  gap: 2px;
+  min-width: 260px;
+  padding: 6px;
+  border: 1px solid rgb(0 210 255 / 0.25);
+  border-radius: 4px;
+  background: rgb(3 16 24 / 0.98);
+  box-shadow: 0 16px 36px rgb(0 0 0 / 0.55);
+  transform-origin: top right;
+}
+.tr-mas-opcion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: #cbd5e1;
+  font: 400 0.7rem/1.2 var(--font-display);
+  letter-spacing: 1.5px;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tr-mas-opcion:hover,
+.tr-mas-opcion:focus-visible {
+  outline: none;
+  background: rgb(0 210 255 / 0.1);
+  color: var(--hud-cyan);
+}
+.tr-mas-opcion[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Buscador y filtros, arriba del texto. */
+.tr-buscador {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+}
+.tr-busca {
+  display: flex;
+  flex: 1 1 220px;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid rgb(0 210 255 / 0.18);
+  border-radius: 2px;
+  background: rgb(0 0 0 / 0.25);
+  color: var(--hud-muted);
+  transition:
+    border-color 0.2s var(--hud-ease),
+    box-shadow 0.2s var(--hud-ease);
+}
+.tr-busca:focus-within {
+  border-color: var(--hud-cyan);
+  box-shadow: 0 0 0 3px rgb(0 210 255 / 0.08);
+  color: var(--hud-cyan);
+}
+.tr-busca input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--hud-ink);
+  font: 400 0.88rem/1.4 var(--font-sans);
+}
+.tr-busca input::-webkit-search-cancel-button {
+  display: none;
+}
+.tr-busca-borrar {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--hud-muted);
+  cursor: pointer;
+}
+.tr-busca-borrar:hover {
+  color: var(--hud-ink);
+}
+.tr-buscador .hud-seg > button {
+  padding-inline: 0.7rem;
+  white-space: nowrap;
+}
+.tr-buscador-cuenta {
+  color: var(--hud-muted);
+  font: 400 0.68rem/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 1px;
+}
+.tr-buscador .tr-btn {
+  margin-left: auto;
+}
+.tr-seg--fuera {
+  display: none;
+}
+/* Lo que se busca, resaltado en el texto (ui/searchHighlight.ts). */
+::highlight(tr-busqueda) {
+  background-color: rgb(255 176 32 / 0.35);
+  color: var(--hud-ink);
+}
+.tr-sin-coincidencias {
+  flex: 1;
+}
+
+/* El renglón que suena: una línea de su color avanza mientras se dice. */
+.tr-texto .tr-seg {
+  position: relative;
+  grid-template-columns: 56px 168px minmax(0, 1fr);
+}
+.tr-texto .tr-seg[aria-current='true']::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  bottom: 2px;
+  left: 12px;
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, var(--hab), var(--hud-cyan));
+  opacity: 0.75;
+  transform: scaleX(var(--avance, 0));
+  transform-origin: left;
+  transition: transform 0.12s linear;
+  pointer-events: none;
+}
+.tr-texto .tr-speaker {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@container (max-width: 699px) {
+  .tr-texto .tr-seg {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+}
+
+/* El reproductor, abajo y fijo: −10 s, reproducir, +10 s, la onda, el
+   tiempo y la velocidad. */
+.tr-dock {
+  flex: none;
+  border-top: 1px solid rgb(0 210 255 / 0.14);
+  background: linear-gradient(180deg, rgb(0 14 22 / 0.4), rgb(0 8 14 / 0.92));
+}
+.tr-dock .tr-player {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 14px;
+  padding: 10px 18px 14px;
+  border-bottom: 0;
+}
+.tr-dock .tr-wave {
+  height: 52px;
+}
+.tr-player-mandos {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tr-salto {
+  width: 36px;
+  height: 36px;
+  color: var(--hud-muted);
+  font-size: 20px;
+}
+.tr-salto:hover:not(:disabled) {
+  color: var(--hud-cyan);
+}
+.tr-salto:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.tr-velocidad {
+  min-width: 46px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid rgb(0 210 255 / 0.2);
+  border-radius: 2px;
+  background: none;
+  color: var(--hud-ink);
+  font: 400 0.7rem/1 var(--font-display);
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: border-color 0.2s var(--hud-ease);
+}
+.tr-velocidad:hover:not(:disabled) {
+  border-color: var(--hud-cyan);
+}
+.tr-velocidad:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+@container (max-width: 599px) {
+  .tr-dock .tr-player {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    padding: 10px 12px 12px;
+  }
+  .tr-dock .tr-wave {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .tr-dock .tr-velocidad {
+    justify-self: end;
+  }
+}
+
+/* Animaciones del rediseño: las notas entran escalonadas al cambiar de
+   pestaña, las barras de la valoración y de los hablantes crecen, la lista
+   de «Más acciones» se despliega y el botón de reproducir late mientras
+   suena. Con «reducir movimiento», todo quieto. */
+@media (prefers-reduced-motion: no-preference) {
+  .tr-notas-panel > * {
+    animation: tr-nota-in 0.45s var(--hud-ease) both;
+  }
+  .tr-notas-panel > :nth-child(2) {
+    animation-delay: 70ms;
+  }
+  .tr-notas-panel > :nth-child(3) {
+    animation-delay: 140ms;
+  }
+  .tr-notas-panel > :nth-child(n + 4) {
+    animation-delay: 210ms;
+  }
+  .tr-veredicto-barras i.on {
+    animation: tr-barra-on 0.45s var(--hud-ease) both;
+    animation-delay: calc(0.3s + var(--i, 0) * 120ms);
+  }
+  .tr-veredicto-palabra {
+    animation: hud-rise 0.5s var(--hud-ease) 0.2s both;
+  }
+  .tr-participantes .tr-voz-barra i {
+    animation: tr-voz-crece 0.9s var(--hud-ease) 0.35s both;
+  }
+  .tr-mas-lista {
+    animation: tr-mas-abre 0.18s var(--hud-ease) both;
+  }
+  .tr-mas-opcion {
+    animation: hud-rise 0.3s var(--hud-ease) both;
+    animation-delay: calc(var(--i, 0) * 35ms);
+  }
+  .tr-play.is-sonando {
+    animation: tr-latido 2s var(--hud-ease) infinite;
+  }
+  .tr-dock {
+    animation: tr-dock-in 0.5s var(--hud-ease) 0.25s both;
+  }
+}
+@keyframes tr-nota-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes tr-barra-on {
+  from {
+    opacity: 0.3;
+    transform: scaleY(0.2);
+  }
+}
+@keyframes tr-voz-crece {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes tr-mas-abre {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+@keyframes tr-latido {
+  0% {
+    box-shadow:
+      inset 0 0 0 1px rgb(0 210 255 / 0.6),
+      0 0 0 0 rgb(0 210 255 / 0.35);
+  }
+  70%,
+  100% {
+    box-shadow:
+      inset 0 0 0 1px rgb(0 210 255 / 0.6),
+      0 0 0 12px rgb(0 210 255 / 0);
+  }
+}
+@keyframes tr-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}

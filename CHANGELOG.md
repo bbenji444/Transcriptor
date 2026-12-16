@@ -4,6 +4,12 @@ Todos los cambios importantes del transcriptor se anotan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen la regla `v0.<fase>.0` de `docs/ESPECIFICACION.md`, sección 13.
 Qué hace cada fase está en la especificación; aquí va lo que cambió para quien usa el módulo.
 
+## [Sin publicar]
+
+### Cambiado
+
+- **Rediseño del audio abierto (16/12/2026, a pedido de Benji):** menos saturado y con orden, al estilo de Fireflies pero con los mismos botones y colores. A la izquierda, las notas en pestañas: «Resumen» (el tema, la valoración con sus tres barras y su motivo, y los participantes), «Fiscalía» (temas, hallazgos y posibles claves) y «Detalle» (lugares y fechas, el resumen y los datos). A la derecha, el texto con buscador (sin distinguir acentos, resalta lo encontrado), filtros («Dudosas», «Corregidas», «Con hallazgos») y el reproductor fijo abajo con −10 s, +10 s y velocidad (1×, 1.25×, 1.5×, 2×). En el encabezado quedan «Volver a analizar» y «Generar reporte»; lo demás va en «Más acciones» y borrar es un ícono. Animaciones sobrias (las notas entran escalonadas, las barras crecen, el renglón que suena lleva una línea que avanza) que se apagan con «Reducir movimiento». En pantallas angostas va todo en una columna, con el texto en una caja del alto de la pantalla.
+
 ## [0.7.0] - 2026-12-14
 
 Todavía no se despliega: espera la aprobación de Benji. El 14/12/2026, a pedido de Benji, la app de desarrollo hizo una prueba de punta a punta con nueve llamadas reales: su audio salió a OpenAI para transcribirlo y su texto para el análisis, y el texto de una se mandó varias veces más al análisis para medir los arreglos de «Corregido». Las llamadas siguen solo en la base de desarrollo, fuera del repositorio (ADR-0007).

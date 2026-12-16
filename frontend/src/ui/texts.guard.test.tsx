@@ -465,20 +465,37 @@ afterEach(() => {
   cleanup();
 });
 
+/**
+ * Las palabras prohibidas en todas las pestañas de las notas del audio
+ * («Resumen», «Fiscalía», «Detalle»): cada una se abre y se revisa.
+ */
+function offendersInEveryTab(): string[] {
+  const found: string[] = [];
+  for (const tab of screen.queryAllByRole('tab')) {
+    fireEvent.click(tab);
+    found.push(...offenders(shownTexts(document.body)));
+  }
+  return found;
+}
+
 describe('las pantallas', () => {
   it('el audio abierto con todo su análisis y su original abierto', () => {
     renderAudio();
     // Que sí dibujó lo que importa.
     expect(screen.getByRole('region', { name: 'Entrega del jueves' })).toBeTruthy();
-    expect(screen.getByText('Valoración: Alta')).toBeTruthy();
+    expect(
+      within(screen.getByRole('region', { name: 'Valoración' })).getByText('Alta'),
+    ).toBeTruthy();
     expect(screen.getAllByText('posiblemente la misma voz que A').length).toBeGreaterThan(0);
+    // El resumen vive en la pestaña «Detalle».
+    fireEvent.click(screen.getByRole('tab', { name: /Detalle/ }));
     expect(
       screen.getByText('Revísalo contra el audio.', { selector: '.tr-summary-note' }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Ver original' }));
     expect(screen.getByText('Texto original', { exact: false })).toBeTruthy();
 
-    expect(offenders(shownTexts(document.body))).toEqual([]);
+    expect(offendersInEveryTab()).toEqual([]);
     expect(document.body.textContent).not.toMatch(/descart/);
   });
 
@@ -519,9 +536,8 @@ describe('las pantallas', () => {
 
   it('la ventana «Volver a transcribir»', () => {
     renderAudio();
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Volver a transcribir «llamada-sintetica.opus»' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Volver a transcribir' }));
     const dialog = screen.getByRole('dialog', { name: '¿Volver a transcribir?' });
     expect(within(dialog).getByText(/separando hablantes/)).toBeTruthy();
 
@@ -624,8 +640,9 @@ describe('las pantallas', () => {
     };
     renderAudio();
     expect(screen.getByText(texts.INSIGHT_TEXTS.subjectMissing)).toBeTruthy();
-    expect(screen.getByText(texts.INSIGHT_TEXTS.topicsEmpty)).toBeTruthy();
-    expect(offenders(shownTexts(document.body))).toEqual([]);
+    expect(offendersInEveryTab()).toEqual([]);
+    fireEvent.click(screen.getByRole('tab', { name: /Fiscalía/ }));
+    expect(screen.getByText(texts.AUDIO_TEXTS.evidenceEmpty)).toBeTruthy();
     cleanup();
 
     api.audio = { ...AUDIO, analysisRequested: true };
