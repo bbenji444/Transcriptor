@@ -825,3 +825,21 @@ def test_una_letra_con_su_texto_corregido_sigue_siendo_la_misma_persona() -> Non
         ("B", "Quien contesta", "", "posiblemente la misma voz que C"),
         ("C", "Participa", "el Güero", ""),
     ]
+
+
+def test_el_nombre_que_puso_la_persona_gana_sobre_el_papel(renderer: ReportRenderer) -> None:
+    detail = with_insight()
+    named = replace(
+        detail, audio=replace(detail.audio, speaker_names={"A": "Juan Pérez", "B": "El Chuy"})
+    )
+    view = audio_view(named)
+
+    # El papel se queda en su lugar; el título lleva el nombre.
+    assert [(s.title, s.role) for s in view.speakers] == [
+        ("A · Juan Pérez", "Quien llama"),
+        ("B · El Chuy", ""),
+    ]
+    assert view.findings[0].speaker == "A · Juan Pérez"
+    for markup in (renderer.pdf_markup(audio_report(named)), renderer.html(audio_report(named))):
+        assert "A · Juan Pérez" in markup
+        assert "B · El Chuy" in markup

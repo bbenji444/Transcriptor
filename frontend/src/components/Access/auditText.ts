@@ -463,6 +463,14 @@ export function describeAudit(event: AuditEvent, people: readonly AuditPerson[])
       const what = letter ? `la letra ${letter}` : 'una letra de hablante';
       return line(`${who} separó otra vez ${what} en el audio ${audio}`, lineCount(d.lines));
     }
+    // El nombre de un participante (16/12/2026): la letra, nunca el nombre.
+    case 'audio.speaker_named': {
+      const audio = quoted(text(d.name)) || 'sin nombre';
+      const letter = speakerLetter(d.letter);
+      const what = letter ? `a la letra ${letter}` : 'a un participante';
+      const verb = d.cleared === true ? 'le quitó el nombre' : 'le puso nombre';
+      return line(`${who} ${verb} ${what} en el audio ${audio}`);
+    }
     // Diccionario (F4).
     case 'dictionary.topic_created':
       return line(

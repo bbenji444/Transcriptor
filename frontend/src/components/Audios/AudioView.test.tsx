@@ -71,6 +71,7 @@ const api = vi.hoisted(() => ({
   editedSegments: 0,
   segments: [] as Segment[],
   analysis: null as AudioAnalysis | null,
+  speakerNames: new Map<string, string>(),
 }));
 
 vi.mock('../../hooks/useAudios', () => {
@@ -83,6 +84,7 @@ vi.mock('../../hooks/useAudios', () => {
         analysis: api.analysis,
         editedSegments: api.editedSegments,
         canEdit: true,
+        speakerNames: Object.fromEntries(api.speakerNames),
       },
       error: null,
     }),
@@ -115,6 +117,21 @@ vi.mock('../../hooks/useAudios', () => {
       error: null,
     }),
     useSplitSpeaker: idle,
+    // Como la API: guarda el nombre (vacío lo quita) y responde todos.
+    useNameSpeaker: () => ({
+      mutate: (
+        request: { letter: string; name: string },
+        options: { onSuccess: (names: Record<string, string>) => void },
+      ) => {
+        if (request.name) api.speakerNames.set(request.letter, request.name);
+        else api.speakerNames.delete(request.letter);
+        options.onSuccess(Object.fromEntries(api.speakerNames));
+      },
+      reset: vi.fn(),
+      isPending: false,
+      isError: false,
+      error: null,
+    }),
     useIsSuperuser: () => false,
     useRetranscribeAudio: () => ({
       // Como la API: el audio queda pidiendo transcribirse otra vez.
@@ -161,6 +178,7 @@ beforeEach(() => {
   api.editedSegments = 0;
   api.segments = [];
   api.analysis = null;
+  api.speakerNames = new Map();
 });
 
 afterEach(() => {
@@ -453,5 +471,52 @@ describe('unir letras', () => {
     );
     expect(screen.getByText('Actualizando el análisis…')).toBeTruthy();
     expect(screen.getByText('Letras unidas a mano: C → A')).toBeTruthy();
+  });
+});
+
+describe('el nombre de los participantes', () => {
+  beforeEach(() => {
+    api.segments = [
+      { speaker: 'A', start: 0, end: 2, text: 'Bueno.', doubts: [], ...NOT_EDITED },
+      { speaker: 'B', start: 2, end: 4, text: 'Sí.', doubts: [], ...NOT_EDITED },
+    ];
+  });
+
+  it('con el lápiz se le pone nombre y el lector de pantalla lo oye', () => {
+    renderView();
+    const pencil = screen.getByRole('button', { name: 'Editar el nombre de A' });
+    fireEvent.click(pencil);
+    const field = screen.getByRole('textbox', { name: 'Nombre de A' });
+    fireEvent.change(field, { target: { value: '  Juan Pérez ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    expect(Object.fromEntries(api.speakerNames)).toEqual({ A: 'Juan Pérez' });
+    expect(screen.getByText('A ahora se llama Juan Pérez.')).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Editar el nombre de A' }),
+    );
+  });
+
+  it('Esc cancela sin guardar y vacío le quita el nombre', () => {
+    api.speakerNames = new Map([['B', 'El Chuy']]);
+    renderView();
+    // La leyenda dice el nombre (la letra se queda) y el renglón de B también.
+    expect(screen.getAllByText('B · El Chuy').length).toBeGreaterThan(0);
+    const speakers = Array.from(document.querySelectorAll('.tr-speaker'), (e) => e.textContent);
+    expect(speakers.some((text) => text.includes('B · El Chuy'))).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar el nombre de B' }));
+    const field = screen.getByRole('textbox', { name: 'Nombre de B' });
+    expect((field as HTMLInputElement).value).toBe('El Chuy');
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByRole('textbox', { name: 'Nombre de B' })).toBeNull();
+    expect(Object.fromEntries(api.speakerNames)).toEqual({ B: 'El Chuy' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar el nombre de B' }));
+    const again = screen.getByRole('textbox', { name: 'Nombre de B' });
+    fireEvent.change(again, { target: { value: '   ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(api.speakerNames.size).toBe(0);
+    expect(screen.getByText('B ya no tiene nombre.')).toBeTruthy();
   });
 });

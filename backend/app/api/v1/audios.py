@@ -48,6 +48,11 @@
 - ``POST   /audios/{id}/speakers/split``: «Separar», con ``{"letter": "C"}``:
   deshace la unión. Las dos responden ``lines``, ``positions`` y el
   ``detail`` del audio como quedó.
+- ``PUT    /audios/{id}/speakers/{letter}/name``: el nombre de un
+  participante (16/12/2026), con ``{"name": "Juan Pérez"}``; vacío lo quita.
+  Mismos permisos y estados; 422 ``invalid_speaker`` si la letra no habla o
+  ``invalid_speaker_name``. Responde ``speakerNames`` como quedó; el detalle
+  del audio también los trae.
 
 Desde la F7 (parte 2), en el detalle cada renglón dice si se corrigió a mano
 (``edited``, ``editedBy``, ``editedAt``, ``originalText``,
@@ -91,7 +96,7 @@ from app.domain.audios import (
     AudioStatus,
     AudioTooLargeError,
 )
-from app.domain.corrections import SEGMENT_GROWTH_CHARS, can_edit
+from app.domain.corrections import MAX_SPEAKER_NAME_CHARS, SEGMENT_GROWTH_CHARS, can_edit
 from app.domain.insight import (
     AiInsight,
     AiTopic,
@@ -545,6 +550,7 @@ class AudioOfDetailOut(AudioOut):
 
     edited_segments: int
     can_edit: bool
+    speaker_names: dict[str, str]
 
 
 class AudioDetailOut(_CamelModel):
@@ -563,6 +569,7 @@ class AudioDetailOut(_CamelModel):
                 **audio.model_dump(),
                 edited_segments=detail.edited_segments,
                 can_edit=can_edit(detail.audio, user),
+                speaker_names=dict(detail.audio.speaker_names),
             ),
             segments=[SegmentOut.of(s) for s in detail.segments],
             analysis=AnalysisOut.of(detail.analysis) if detail.analysis else None,
@@ -580,6 +587,22 @@ class SpeakerSplitIn(_CamelModel):
     """«Separar»: los renglones que eran de ``letter`` regresan a ella."""
 
     letter: str = Field(max_length=_MAX_SPEAKER_CHARS)
+
+
+class SpeakerNameIn(_CamelModel):
+    """El nombre de un participante; vacío se lo quita.
+
+    El tope de aquí solo corta un cuerpo enorme; el de verdad
+    (``MAX_SPEAKER_NAME_CHARS``) lo revisa el dominio, con su mensaje.
+    """
+
+    name: str = Field(max_length=MAX_SPEAKER_NAME_CHARS * 4)
+
+
+class SpeakerNamesOut(_CamelModel):
+    """Los nombres de los participantes como quedaron («A» → «Juan Pérez»)."""
+
+    speaker_names: dict[str, str]
 
 
 class SpeakersChangedOut(_CamelModel):
@@ -1001,3 +1024,30 @@ async def split_speaker(
     """
     result = await correct.split(user, audio_id, body.letter, client_ip(request))
     return SpeakersChangedOut.of(result, user)
+
+
+@router.put(
+    "/{audio_id}/speakers/{letter}/name",
+    response_model=SpeakerNamesOut,
+    summary="Ponerle nombre a un participante",
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT
+    ),
+)
+async def name_speaker(  # noqa: PLR0913 - la ruta, el cuerpo y las dependencias
+    *,
+    audio_id: AudioId,
+    letter: Annotated[str, Path(max_length=_MAX_SPEAKER_CHARS)],
+    body: SpeakerNameIn,
+    request: Request,
+    user: CurrentUser,
+    correct: Correct,
+) -> SpeakerNamesOut:
+    """Le pone a una letra el nombre del participante («Juan Pérez»), o se lo quita.
+
+    No cambia renglones ni rehace el análisis. 422 ``invalid_speaker`` si la
+    letra no habla en el audio o ``invalid_speaker_name`` si el nombre es muy
+    largo o trae caracteres invisibles; 409 ``audio_busy`` si no está listo.
+    """
+    audio = await correct.name_speaker(user, audio_id, letter, body.name, client_ip(request))
+    return SpeakerNamesOut(speaker_names=dict(audio.speaker_names))

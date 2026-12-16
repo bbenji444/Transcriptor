@@ -28,6 +28,11 @@ Aquí vive lo que no depende de la base ni de HTTP:
   (``check_split``, ``split_lines``); y qué letras quedaron unidas
   (``merged_speakers``), lo que dicen la pantalla y los reportes. Las letras
   no se vuelven a nombrar: el analista compara con reportes ya entregados.
+- el nombre de un participante (16/12/2026): a una letra que habla se le
+  pone el nombre que diga la persona («Juan Pérez»), hasta
+  ``MAX_SPEAKER_NAME_CHARS`` letras y sin caracteres invisibles
+  (``clean_speaker_name``, ``check_named_letter``). La letra sigue igual:
+  el nombre va junto a ella.
 
 No hace: no guarda ni anota en la bitácora (``CorrectTranscript``).
 """
@@ -51,6 +56,10 @@ MAX_SEGMENT_CHARS = 2000
 # miden más este margen: varias palabras que la máquina se comió, sin abrir
 # la puerta a pegar otra transcripción.
 SEGMENT_GROWTH_CHARS = 500
+# El nombre de un participante («Juan Pérez», «el Chuy», «Comandante de
+# Tultitlán»): 60 letras caben en la tarjeta y en la tabla del reporte
+# (diseño del 16/12/2026).
+MAX_SPEAKER_NAME_CHARS = 60
 # Lo que se vuelve espacio: saltos de línea (también los de Unicode) y el tabulador.
 _TO_SPACE = str.maketrans(dict.fromkeys("\n\r\t\v\f\x85  ", " "))
 # Las categorías Unicode «Otro» (C): control (Cc), formato (Cf: U+202E
@@ -100,6 +109,12 @@ class EmptySegmentEditError(InvalidRequestError):
     """La corrección no trae ni el texto ni el hablante."""
 
     code = "empty_segment_edit"
+
+
+class InvalidSpeakerNameError(InvalidRequestError):
+    """El nombre del participante es muy largo o trae caracteres invisibles."""
+
+    code = "invalid_speaker_name"
 
 
 class SameSpeakerError(InvalidRequestError):
@@ -475,3 +490,53 @@ def changed_after_analysis(
         if segment.changed_at is not None
         and (analyzed_at is None or segment.changed_at > analyzed_at)
     )
+
+
+def clean_speaker_name(raw: str) -> str:
+    """El nombre de un participante como se guarda (vacío: se le quita).
+
+    Args:
+        raw: Lo que escribió la persona.
+
+    Returns:
+        El nombre sin espacios en los extremos, con los saltos de línea y los
+        espacios repetidos vueltos un espacio. Vacío si no escribió nada.
+
+    Raises:
+        InvalidSpeakerNameError: Si pasa de ``MAX_SPEAKER_NAME_CHARS`` o trae
+            un carácter invisible.
+
+    Example:
+        >>> clean_speaker_name("  Juan   Pérez ")
+        'Juan Pérez'
+    """
+    name = " ".join(raw.translate(_TO_SPACE).split())
+    if len(name) > MAX_SPEAKER_NAME_CHARS:
+        msg = f"El nombre puede tener hasta {MAX_SPEAKER_NAME_CHARS} letras."
+        raise InvalidSpeakerNameError(msg, {"field": "name", "max_chars": MAX_SPEAKER_NAME_CHARS})
+    if any(unicodedata.category(char) in _INVISIBLE for char in name):
+        msg = "El nombre trae caracteres que no se pueden guardar; vuelve a escribirlo."
+        raise InvalidSpeakerNameError(msg, {"field": "name"})
+    return name
+
+
+def check_named_letter(raw: str, segments: Sequence[Segment]) -> str:
+    """La letra a la que se le pone nombre: una que tiene renglones hoy.
+
+    Args:
+        raw: La letra («b» vale como «B»).
+        segments: Los renglones del audio.
+
+    Returns:
+        La letra en mayúsculas.
+
+    Raises:
+        InvalidSpeakerError: Si esa letra no habla en el audio
+            (``details["allowed"]`` lista las que sí).
+    """
+    letter = _letter(raw)
+    present = present_speakers(segments)
+    if letter not in present:
+        msg = "Esa letra no habla en este audio."
+        raise InvalidSpeakerError(msg, {"field": "letter", "allowed": list(present)})
+    return letter

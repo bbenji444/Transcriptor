@@ -51,6 +51,7 @@ import {
 import { formatSeconds, isActive } from '../../ui/audios';
 import { formatMexicoCity } from '../../ui/dates';
 import { profilesBySpeaker, speakerTitle } from '../../ui/insight';
+import { useSpeakerNames } from '../../ui/speakerNames';
 import { ANALYSIS_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { CountUp } from '../ui/CountUp';
@@ -191,12 +192,15 @@ export function AnalysisPanel({
   const shows = (piece: Exclude<AnalysisPart, 'all'>) => part === 'all' || part === piece;
   const insight = analysis?.insight ?? null;
   const profiles = useMemo(() => profilesBySpeaker(insight), [insight]);
+  const names = useSpeakerNames();
   const speakersBySegment = useCallback(
     (segment: number) => {
       const speaker = segments[segment]?.speaker;
-      return speaker === undefined ? '' : speakerTitle(speaker, profiles.get(speaker));
+      return speaker === undefined
+        ? ''
+        : speakerTitle(speaker, profiles.get(speaker), names[speaker]);
     },
-    [segments, profiles],
+    [segments, profiles, names],
   );
   const analyzingNote = (reanalyzing || status === 'analyzing') && (
     <p className="tr-analizando" role="status">

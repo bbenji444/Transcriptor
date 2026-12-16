@@ -42,6 +42,7 @@ import {
   listAudios,
   MAX_PAGE,
   mergeSpeakers,
+  nameSpeaker,
   restoreSegment,
   retranscribeAudio,
   retryAudio,
@@ -326,6 +327,31 @@ export function useSplitSpeaker(id: number) {
     },
     onError: (error) => {
       if (speakersChanged(error)) void refreshAudios(client);
+    },
+  });
+}
+
+/** Lo que se manda al nombrar a un participante. */
+export interface SpeakerNameRequest {
+  /** La letra («A»). */
+  letter: string;
+  /** El nombre («Juan Pérez»); vacío se lo quita. */
+  name: string;
+}
+
+/**
+ * Le pone o le quita el nombre a un participante (16/12/2026). Al salir bien
+ * pone los nombres en el audio cargado; no hace falta volver a pedirlo (el
+ * análisis no se rehace).
+ */
+export function useNameSpeaker(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ letter, name }: SpeakerNameRequest) => nameSpeaker(id, letter, name),
+    onSuccess: (speakerNames) => {
+      client.setQueryData<AudioDetail>([AUDIOS_KEY, 'detail', id], (old) =>
+        old ? { ...old, speakerNames } : old,
+      );
     },
   });
 }

@@ -3044,6 +3044,47 @@ button.tr-find:hover .tr-find-time {
   padding: 0 2px;
 }
 
+/* El nombre de un participante (16/12/2026): el lápiz junto al título
+   (siempre a la vista, no flotando como el del renglón) y, al tocarlo, el
+   campo a todo lo ancho con «Guardar» y «Cancelar». */
+.tr-voz .tr-voz-lapiz {
+  position: static;
+  width: 26px;
+  height: 26px;
+  margin: -4px 0 -4px -4px;
+  opacity: 0.55;
+}
+.tr-voz:hover .tr-voz-lapiz,
+.tr-voz .tr-voz-lapiz:focus-visible {
+  opacity: 1;
+}
+.tr-voz-nombre {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.tr-voz-nombre-campo {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 0.84rem;
+}
+.tr-voz-nombre-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+/* En el celular, el lápiz y el campo miden lo que el dedo (44 px). */
+@media (max-width: 767px) {
+  .seccion-tactil .tr-voz .tr-voz-lapiz,
+  .seccion-tactil .tr-voz-nombre-campo {
+    min-width: var(--seccion-toque);
+    min-height: var(--seccion-toque);
+  }
+}
+
 /* Detalle: los lugares y las fechas, cada renglón aparte. */
 .tr-menciones-bloque .tr-menciones {
   margin: 0 0 10px;

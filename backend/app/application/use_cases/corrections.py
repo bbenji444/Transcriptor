@@ -33,6 +33,11 @@ siendo exactamente esos (si no, 409 ``speakers_changed`` sin escribir nada).
 la máquina le puso y hoy están en otra; si no hay ninguno, no hace nada.
 Las letras no se vuelven a nombrar.
 
+``CorrectTranscript.name_speaker`` (16/12/2026) le pone a una letra que habla
+el nombre del participante («Juan Pérez»), o se lo quita con el nombre
+vacío, con las mismas reglas de quién y cuándo. No cambia renglones ni
+rehace el análisis; si el nombre ya era ese, no escribe ni anota.
+
 El análisis se rehace en el trabajador con el texto vigente: los hallazgos
 se recalculan y sus letras vuelven a cuadrar.
 
@@ -58,9 +63,11 @@ from app.domain.corrections import (
     SegmentNotFoundError,
     SpeakersChangedError,
     check_merge,
+    check_named_letter,
     check_speaker,
     check_split,
     clean_segment_text,
+    clean_speaker_name,
     is_busy,
     lines_of,
     max_segment_chars,
@@ -76,6 +83,7 @@ ACTION_SEGMENT_EDITED = "audio.segment_edited"
 ACTION_SEGMENT_RESTORED = "audio.segment_restored"
 ACTION_SPEAKERS_MERGED = "audio.speakers_merged"
 ACTION_SPEAKERS_SPLIT = "audio.speakers_split"
+ACTION_SPEAKER_NAMED = "audio.speaker_named"
 FIELD_TEXT = "text"
 FIELD_SPEAKER = "speaker"
 _NOT_FOUND = "Ese audio no existe o no lo puedes ver."
@@ -345,6 +353,51 @@ class CorrectTranscript:
             extra={"audio_id": audio_id, "letter": letter, "lines": len(positions)},
         )
         return await self._moved(audio, positions)
+
+    async def name_speaker(
+        self, user: AuthUser, audio_id: int, raw_letter: str, raw_name: str, ip: str | None
+    ) -> Audio:
+        """Le pone (o le quita) el nombre a un participante.
+
+        Args:
+            user: Quién lo nombra.
+            audio_id: El audio.
+            raw_letter: La letra («A»).
+            raw_name: El nombre («Juan Pérez»); vacío se lo quita.
+            ip: IP de la petición (bitácora).
+
+        Returns:
+            El audio como quedó (igual, si el nombre ya era ese).
+
+        Raises:
+            AudioNotFoundError: Si el audio no existe o no lo ve.
+            AudioForbiddenError: Si no es suyo y no es superusuario.
+            AudioBusyError: Si el audio no está listo o espera volver a transcribirse.
+            InvalidSpeakerError: Si esa letra no habla en el audio.
+            InvalidSpeakerNameError: Si el nombre es muy largo o trae invisibles.
+        """
+        detail = await self._editable(user, audio_id)
+        letter = check_named_letter(raw_letter, detail.segments)
+        name = clean_speaker_name(raw_name)
+        audio = detail.audio
+        if audio.speaker_names.get(letter, "") == name:
+            return audio
+        # El nombre de la persona no va en la bitácora ni en el log: solo la letra.
+        audit = AuditEntry(
+            Actor(user.username, ip),
+            ACTION_SPEAKER_NAMED,
+            {"name": audio.name, "letter": letter, "cleared": not name},
+        )
+        if not await self._store.name_speaker(audio_id, letter, name, audit):
+            # El audio dejó de estar listo a la vez: se dice por qué.
+            await self._editable(user, audio_id)
+            raise AudioBusyError(_BUSY)
+        logger.info("Participante nombrado", extra={"audio_id": audio_id, "letter": letter})
+        await self._publish(audio)
+        fresh = await self._store.get(audio_id)
+        if fresh is None:
+            raise AudioNotFoundError(_NOT_FOUND)
+        return fresh.audio
 
     async def _moved(self, audio: Audio, positions: tuple[int, ...]) -> SpeakersChanged:
         """Avisa en vivo y lee el audio como quedó."""

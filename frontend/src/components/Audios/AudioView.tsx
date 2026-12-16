@@ -77,6 +77,7 @@ import { useLiveStore } from '../../store/live';
 import { isReanalyzing } from '../../ui/analysis';
 import { lockReason, staleSegments, withoutStaleLines } from '../../ui/corrections';
 import { notesTabIds } from '../../ui/notesTabs';
+import { SpeakerNamesContext } from '../../ui/speakerNames';
 import {
   formatDate,
   formatSeconds,
@@ -373,6 +374,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
             profiles={profiles}
             lockedReason={editingLine ? CORRECTION_TEXTS.lockedOther : lockedReason}
             onChanged={onManyCorrected}
+            naming={{ audioId: audio.id, lockedReason }}
           />
         ) : (
           <SpeakerLegend segments={segments} profiles={profiles} />
@@ -381,263 +383,268 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
     ) : null;
 
   return (
-    <article
-      className="hud-panel tr-result tr-result--notas hud-reveal"
-      style={{ '--i': 3 } as CSSProperties}
-      aria-labelledby={titleId}
-    >
-      <span aria-hidden="true" className="hud-scan" />
-      <div className="tr-result-head">
-        <div className="tr-result-title">
-          <p className="hud-kicker">
-            {onClose ? TRANSCRIBE_TEXTS.resultTitle : AUDIO_TEXTS.kicker}
-          </p>
-          <h3 id={titleId} tabIndex={-1}>
-            <b>{audio.name}</b>
-          </h3>
-          <div className="tr-meta">
-            <HudChip tone={STATUS_TONE[status]} live={isActive(status)}>
-              {statusLabel(status)}
-            </HudChip>
-            <HudChip tone="slate" className="tr-chip">
-              <Icon name="schedule" />
-              {formatSeconds(audio.durationSeconds)}
-            </HudChip>
-            {status === 'done' && speakerCount > 0 && (
-              <HudChip tone="slate" className="tr-chip">
-                <Icon name="record_voice_over" />
-                {AUDIO_TEXTS.speakers(speakerCount)}
+    <SpeakerNamesContext.Provider value={detail.data.speakerNames}>
+      <article
+        className="hud-panel tr-result tr-result--notas hud-reveal"
+        style={{ '--i': 3 } as CSSProperties}
+        aria-labelledby={titleId}
+      >
+        <span aria-hidden="true" className="hud-scan" />
+        <div className="tr-result-head">
+          <div className="tr-result-title">
+            <p className="hud-kicker">
+              {onClose ? TRANSCRIBE_TEXTS.resultTitle : AUDIO_TEXTS.kicker}
+            </p>
+            <h3 id={titleId} tabIndex={-1}>
+              <b>{audio.name}</b>
+            </h3>
+            <div className="tr-meta">
+              <HudChip tone={STATUS_TONE[status]} live={isActive(status)}>
+                {statusLabel(status)}
               </HudChip>
-            )}
-            <HudChip tone="slate">{formatMexicoCity(audio.createdAt)}</HudChip>
-            {folder && (
-              <a
-                className="hud-chip hud-chip--slate tr-chip tr-chip-enlace"
-                href={caseHref(folder.id)}
+              <HudChip tone="slate" className="tr-chip">
+                <Icon name="schedule" />
+                {formatSeconds(audio.durationSeconds)}
+              </HudChip>
+              {status === 'done' && speakerCount > 0 && (
+                <HudChip tone="slate" className="tr-chip">
+                  <Icon name="record_voice_over" />
+                  {AUDIO_TEXTS.speakers(speakerCount)}
+                </HudChip>
+              )}
+              <HudChip tone="slate">{formatMexicoCity(audio.createdAt)}</HudChip>
+              {folder && (
+                <a
+                  className="hud-chip hud-chip--slate tr-chip tr-chip-enlace"
+                  href={caseHref(folder.id)}
+                >
+                  <Icon name="folder" />
+                  {folder.name}
+                </a>
+              )}
+            </div>
+          </div>
+          <div className="tr-actions caso-acciones">
+            {canReanalyze && (
+              <HudButton
+                size="sm"
+                variant="ghost"
+                className="tr-btn"
+                aria-label={reanalyzing ? undefined : ANALYSIS_TEXTS.reanalyzeLabel(audio.name)}
+                title={ANALYSIS_TEXTS.reanalyzeHint}
+                disabled={reanalyzing || analyze.isPending}
+                onClick={reanalyze}
               >
-                <Icon name="folder" />
-                {folder.name}
+                <Icon name="refresh" />
+                {reanalyzing ? ANALYSIS_TEXTS.analyzing : ANALYSIS_TEXTS.reanalyze}
+              </HudButton>
+            )}
+            <ReportButton
+              subject={{ kind: 'audio', audioId: audio.id, name: audio.name }}
+              disabledReason={reportBlocker(status)}
+              className="tr-btn"
+            />
+            {onClose && (
+              <a className="hud-btn hud-btn--sm hud-btn--ghost tr-btn" href={audioHref(audio.id)}>
+                <span>
+                  <Icon name="open_in_new" />
+                  {AUDIO_TEXTS.openPage}
+                </span>
               </a>
             )}
+            <AudioActionsMenu actions={actions} id={menuId} />
+            {audio.mine && (
+              <ConfirmDelete
+                what={AUDIO_TEXTS.deleteWhat(audio.name)}
+                label={AUDIO_TEXTS.deleteLabel}
+                verb={AUDIO_TEXTS.deleteVerb}
+                busy={remove.isPending}
+                icon={<Icon name="delete" />}
+                onConfirm={() => {
+                  remove.mutate(audio.id, { onSuccess: onDeleted });
+                }}
+              />
+            )}
+            {closeButton}
           </div>
         </div>
-        <div className="tr-actions caso-acciones">
-          {canReanalyze && (
-            <HudButton
-              size="sm"
-              variant="ghost"
-              className="tr-btn"
-              aria-label={reanalyzing ? undefined : ANALYSIS_TEXTS.reanalyzeLabel(audio.name)}
-              title={ANALYSIS_TEXTS.reanalyzeHint}
-              disabled={reanalyzing || analyze.isPending}
-              onClick={reanalyze}
-            >
-              <Icon name="refresh" />
-              {reanalyzing ? ANALYSIS_TEXTS.analyzing : ANALYSIS_TEXTS.reanalyze}
-            </HudButton>
-          )}
-          <ReportButton
-            subject={{ kind: 'audio', audioId: audio.id, name: audio.name }}
-            disabledReason={reportBlocker(status)}
-            className="tr-btn"
-          />
-          {onClose && (
-            <a className="hud-btn hud-btn--sm hud-btn--ghost tr-btn" href={audioHref(audio.id)}>
-              <span>
-                <Icon name="open_in_new" />
-                {AUDIO_TEXTS.openPage}
-              </span>
-            </a>
-          )}
-          <AudioActionsMenu actions={actions} id={menuId} />
-          {audio.mine && (
-            <ConfirmDelete
-              what={AUDIO_TEXTS.deleteWhat(audio.name)}
-              label={AUDIO_TEXTS.deleteLabel}
-              verb={AUDIO_TEXTS.deleteVerb}
-              busy={remove.isPending}
-              icon={<Icon name="delete" />}
-              onConfirm={() => {
-                remove.mutate(audio.id, { onSuccess: onDeleted });
-              }}
+
+        {!audio.mine && (
+          <p className="tr-banner">
+            <Icon name="visibility" />
+            <span>{AUDIO_TEXTS.readOnly(audio.ownerName)}</span>
+          </p>
+        )}
+        {status === 'failed' && (
+          <div className="tr-banner tr-banner--falla" role="status">
+            <Icon name="warning" />
+            <div>
+              <b>{AUDIO_TEXTS.failedTitle}</b>
+              {audio.error && <span> · {audio.error}</span>}
+              <span className="tr-banner-nota">{AUDIO_TEXTS.failedNoCharge}</span>
+            </div>
+          </div>
+        )}
+        {audio.redoPending && (
+          <p id={redoBannerId} tabIndex={-1} className="tr-banner tr-banner--rehacer" role="status">
+            <span aria-hidden="true" className="hud-radar tr-q-radar" />
+            <span>{AUDIO_TEXTS.redoBanner}</span>
+          </p>
+        )}
+        {status === 'done' && audio.error && (
+          <div className="tr-banner tr-banner--falla" role="status">
+            <Icon name="warning" />
+            <span>{AUDIO_TEXTS.redoFailed(audio.error)}</span>
+          </div>
+        )}
+        {actionError && (
+          <p role="alert" className="tr-banner tr-banner--falla">
+            <Icon name="warning" />
+            <span>{actionError.message}</span>
+          </p>
+        )}
+
+        <div className="tr-lienzo">
+          <aside className="tr-notas" aria-label={AUDIO_TEXTS.notesLabel}>
+            <NotesTabs
+              tabs={tabs}
+              active={tab}
+              onSelect={setTab}
+              idPrefix={notesId}
+              label={AUDIO_TEXTS.notesLabel}
             />
-          )}
-          {closeButton}
-        </div>
-      </div>
-
-      {!audio.mine && (
-        <p className="tr-banner">
-          <Icon name="visibility" />
-          <span>{AUDIO_TEXTS.readOnly(audio.ownerName)}</span>
-        </p>
-      )}
-      {status === 'failed' && (
-        <div className="tr-banner tr-banner--falla" role="status">
-          <Icon name="warning" />
-          <div>
-            <b>{AUDIO_TEXTS.failedTitle}</b>
-            {audio.error && <span> · {audio.error}</span>}
-            <span className="tr-banner-nota">{AUDIO_TEXTS.failedNoCharge}</span>
-          </div>
-        </div>
-      )}
-      {audio.redoPending && (
-        <p id={redoBannerId} tabIndex={-1} className="tr-banner tr-banner--rehacer" role="status">
-          <span aria-hidden="true" className="hud-radar tr-q-radar" />
-          <span>{AUDIO_TEXTS.redoBanner}</span>
-        </p>
-      )}
-      {status === 'done' && audio.error && (
-        <div className="tr-banner tr-banner--falla" role="status">
-          <Icon name="warning" />
-          <span>{AUDIO_TEXTS.redoFailed(audio.error)}</span>
-        </div>
-      )}
-      {actionError && (
-        <p role="alert" className="tr-banner tr-banner--falla">
-          <Icon name="warning" />
-          <span>{actionError.message}</span>
-        </p>
-      )}
-
-      <div className="tr-lienzo">
-        <aside className="tr-notas" aria-label={AUDIO_TEXTS.notesLabel}>
-          <NotesTabs
-            tabs={tabs}
-            active={tab}
-            onSelect={setTab}
-            idPrefix={notesId}
-            label={AUDIO_TEXTS.notesLabel}
-          />
-          <div
-            key={tab}
-            id={panelIds.panel}
-            role="tabpanel"
-            aria-labelledby={panelIds.tab}
-            className="tr-notas-panel"
-          >
-            {tab === 'summary' && (
-              <>
-                {insight && <SubjectCard insight={insight} onJump={jumpTo} compact />}
-                {insight ? (
-                  <VerdictCard insight={insight}>
+            <div
+              key={tab}
+              id={panelIds.panel}
+              role="tabpanel"
+              aria-labelledby={panelIds.tab}
+              className="tr-notas-panel"
+            >
+              {tab === 'summary' && (
+                <>
+                  {insight && <SubjectCard insight={insight} onJump={jumpTo} compact />}
+                  {insight ? (
+                    <VerdictCard insight={insight}>
+                      <AnalysisPanel {...analysisProps} part="level" />
+                    </VerdictCard>
+                  ) : (
                     <AnalysisPanel {...analysisProps} part="level" />
-                  </VerdictCard>
+                  )}
+                  {speakers}
+                  {!insight && <AnalysisPanel {...analysisProps} part="summary" />}
+                </>
+              )}
+              {tab === 'evidence' &&
+                (hasEvidence ? (
+                  <AnalysisPanel {...analysisProps} part="evidence" />
                 ) : (
-                  <AnalysisPanel {...analysisProps} part="level" />
-                )}
-                {speakers}
-                {!insight && <AnalysisPanel {...analysisProps} part="summary" />}
-              </>
-            )}
-            {tab === 'evidence' &&
-              (hasEvidence ? (
-                <AnalysisPanel {...analysisProps} part="evidence" />
-              ) : (
-                <p className="tr-summary-note tr-notas-vacio">{AUDIO_TEXTS.evidenceEmpty}</p>
-              ))}
-            {tab === 'detail' && (
-              <>
-                {insight && (insight.places.length > 0 || insight.times.length > 0) && (
+                  <p className="tr-summary-note tr-notas-vacio">{AUDIO_TEXTS.evidenceEmpty}</p>
+                ))}
+              {tab === 'detail' && (
+                <>
+                  {insight && (insight.places.length > 0 || insight.times.length > 0) && (
+                    <div className="tr-side-block">
+                      <p className="hud-kicker tr-side-kicker">{AUDIO_TEXTS.mentionsTitle}</p>
+                      <Mentions insight={insight} onJump={jumpTo} />
+                    </div>
+                  )}
+                  {insight && <AnalysisPanel {...analysisProps} part="summary" />}
                   <div className="tr-side-block">
-                    <p className="hud-kicker tr-side-kicker">{AUDIO_TEXTS.mentionsTitle}</p>
-                    <Mentions insight={insight} onJump={jumpTo} />
+                    <p className="hud-kicker">{AUDIO_TEXTS.dataTitle}</p>
+                    <dl className="tr-datos">
+                      <Datum
+                        label={AUDIO_TEXTS.duration}
+                        value={formatSeconds(audio.durationSeconds)}
+                      />
+                      <Datum
+                        label={AUDIO_TEXTS.language}
+                        value={audio.language ? languageName(audio.language) : ''}
+                      />
+                      <Datum
+                        label={AUDIO_TEXTS.folder}
+                        value={folder?.name ?? (audio.caseId === null ? AUDIO_TEXTS.noFolder : '')}
+                      />
+                      <Datum label={AUDIO_TEXTS.owner} value={audio.ownerName} />
+                      <Datum
+                        label={AUDIO_TEXTS.uploaded}
+                        value={formatMexicoCity(audio.createdAt)}
+                      />
+                      <Datum
+                        label={AUDIO_TEXTS.finished}
+                        value={audio.finishedAt ? formatMexicoCity(audio.finishedAt) : ''}
+                      />
+                      <Datum label={AUDIO_TEXTS.size} value={formatSize(audio.sizeBytes)} />
+                      <Datum label={AUDIO_TEXTS.cost} value={costText(audio, status)} />
+                      <Datum
+                        label={AUDIO_TEXTS.purge}
+                        value={
+                          audio.playable
+                            ? AUDIO_TEXTS.purgeOn(formatDate(audio.purgeAt))
+                            : AUDIO_TEXTS.purged
+                        }
+                      />
+                    </dl>
+                    {audio.mine && <p className="tr-summary-note">{AUDIO_TEXTS.deleteHint}</p>}
                   </div>
-                )}
-                {insight && <AnalysisPanel {...analysisProps} part="summary" />}
-                <div className="tr-side-block">
-                  <p className="hud-kicker">{AUDIO_TEXTS.dataTitle}</p>
-                  <dl className="tr-datos">
-                    <Datum
-                      label={AUDIO_TEXTS.duration}
-                      value={formatSeconds(audio.durationSeconds)}
-                    />
-                    <Datum
-                      label={AUDIO_TEXTS.language}
-                      value={audio.language ? languageName(audio.language) : ''}
-                    />
-                    <Datum
-                      label={AUDIO_TEXTS.folder}
-                      value={folder?.name ?? (audio.caseId === null ? AUDIO_TEXTS.noFolder : '')}
-                    />
-                    <Datum label={AUDIO_TEXTS.owner} value={audio.ownerName} />
-                    <Datum label={AUDIO_TEXTS.uploaded} value={formatMexicoCity(audio.createdAt)} />
-                    <Datum
-                      label={AUDIO_TEXTS.finished}
-                      value={audio.finishedAt ? formatMexicoCity(audio.finishedAt) : ''}
-                    />
-                    <Datum label={AUDIO_TEXTS.size} value={formatSize(audio.sizeBytes)} />
-                    <Datum label={AUDIO_TEXTS.cost} value={costText(audio, status)} />
-                    <Datum
-                      label={AUDIO_TEXTS.purge}
-                      value={
-                        audio.playable
-                          ? AUDIO_TEXTS.purgeOn(formatDate(audio.purgeAt))
-                          : AUDIO_TEXTS.purged
-                      }
-                    />
-                  </dl>
-                  {audio.mine && <p className="tr-summary-note">{AUDIO_TEXTS.deleteHint}</p>}
-                </div>
-              </>
-            )}
-          </div>
-        </aside>
-        <section className="tr-texto" aria-label={AUDIO_TEXTS.transcriptLabel}>
-          <AudioPlayback
-            ref={playback}
-            audio={audio}
-            segments={segments}
-            status={status}
-            retentionDays={limits.data?.retentionDays}
-            findings={analysis?.findings}
-            profiles={profiles}
-            redoPending={audio.redoPending}
-            correction={correction}
-            speakersOutside
-            onEditingChange={setEditingLine}
-          />
-        </section>
-      </div>
+                </>
+              )}
+            </div>
+          </aside>
+          <section className="tr-texto" aria-label={AUDIO_TEXTS.transcriptLabel}>
+            <AudioPlayback
+              ref={playback}
+              audio={audio}
+              segments={segments}
+              status={status}
+              retentionDays={limits.data?.retentionDays}
+              findings={analysis?.findings}
+              profiles={profiles}
+              redoPending={audio.redoPending}
+              correction={correction}
+              speakersOutside
+              onEditingChange={setEditingLine}
+            />
+          </section>
+        </div>
 
-      {dialog === 'rename' && (
-        <RenameDialog
-          audio={audio}
-          onClose={() => {
-            setDialog(null);
-          }}
-        />
-      )}
-      {dialog === 'retranscribe' && (
-        <RetranscribeDialog
-          separatesSpeakers={separatesToday}
-          cost={audio.cost}
-          free={superuser && !audio.mine}
-          editedSegments={detail.data.editedSegments}
-          pending={retranscribe.isPending}
-          onConfirm={() => {
-            retranscribe.mutate(audio.id, {
-              onSettled: () => {
-                setDialog(null);
-                focusAfter([redoBannerId, titleId]);
-              },
-            });
-          }}
-          onClose={() => {
-            setDialog(null);
-            focusAfter([menuId, titleId]);
-          }}
-        />
-      )}
-      {dialog === 'move' && (
-        <MoveDialog
-          audio={audio}
-          onClose={() => {
-            setDialog(null);
-          }}
-        />
-      )}
-    </article>
+        {dialog === 'rename' && (
+          <RenameDialog
+            audio={audio}
+            onClose={() => {
+              setDialog(null);
+            }}
+          />
+        )}
+        {dialog === 'retranscribe' && (
+          <RetranscribeDialog
+            separatesSpeakers={separatesToday}
+            cost={audio.cost}
+            free={superuser && !audio.mine}
+            editedSegments={detail.data.editedSegments}
+            pending={retranscribe.isPending}
+            onConfirm={() => {
+              retranscribe.mutate(audio.id, {
+                onSettled: () => {
+                  setDialog(null);
+                  focusAfter([redoBannerId, titleId]);
+                },
+              });
+            }}
+            onClose={() => {
+              setDialog(null);
+              focusAfter([menuId, titleId]);
+            }}
+          />
+        )}
+        {dialog === 'move' && (
+          <MoveDialog
+            audio={audio}
+            onClose={() => {
+              setDialog(null);
+            }}
+          />
+        )}
+      </article>
+    </SpeakerNamesContext.Provider>
   );
 }

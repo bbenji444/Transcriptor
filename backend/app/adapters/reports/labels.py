@@ -194,16 +194,19 @@ def speaker_name(letter: str) -> str:
     return f"Hablante {letter}"
 
 
-def speaker_title(letter: str, profile: SpeakerProfile | None) -> str:
-    """El hablante con su papel si la IA lo dijo: «A · Quien llama»; si no, «Hablante A».
+def speaker_title(letter: str, profile: SpeakerProfile | None, name: str = "") -> str:
+    """El hablante con su nombre o su papel: «A · Juan Pérez», «A · Quien llama» o «Hablante A».
 
     Args:
         letter: La letra del hablante.
         profile: Lo que dijo la IA de esa voz, si dijo algo.
+        name: El nombre que le puso la persona (16/12/2026); gana sobre el papel.
 
     Returns:
         El título, como ``speakerTitle`` de la pantalla.
     """
+    if name:
+        return f"{letter} · {name}"
     role = ROLE_NAMES[profile.role] if profile else ""
     return f"{letter} · {role}" if role else speaker_name(letter)
 

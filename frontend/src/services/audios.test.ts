@@ -22,6 +22,7 @@ import {
   listAudios,
   listUrl,
   mergeSpeakers,
+  nameSpeaker,
   MAX_PAGE,
   NOT_EDITED,
   parseAnalysis,
@@ -792,6 +793,25 @@ describe('unir letras (F7, parte 2)', () => {
     expect(result.detail).toMatchObject({ editedSegments: 1, canEdit: true });
     expect(result.detail.audio.analysisRequested).toBe(true);
     expect(result.detail.segments).toEqual([MOVED]);
+  });
+
+  it('nombrar manda PUT a …/speakers/{letra}/name y trae los nombres', async () => {
+    const spy = reply({ speakerNames: { A: 'Juan Pérez', B: 7 } });
+    const names = await nameSpeaker(7, 'A', 'Juan Pérez');
+    expect(sent(spy)).toEqual({
+      url: apiUrl('audios/7/speakers/A/name'),
+      method: 'PUT',
+      body: { name: 'Juan Pérez' },
+    });
+    // Lo que no es texto se ignora.
+    expect(names).toEqual({ A: 'Juan Pérez' });
+  });
+
+  it('el detalle trae los nombres; uno de antes, sin ellos', async () => {
+    reply({ ...DETAIL, audio: { ...DETAIL.audio, speakerNames: { B: 'El Chuy' } } });
+    expect((await getAudio(7)).speakerNames).toEqual({ B: 'El Chuy' });
+    reply(DETAIL);
+    expect((await getAudio(7)).speakerNames).toEqual({});
   });
 
   it('separar manda POST a …/speakers/split con la letra', async () => {

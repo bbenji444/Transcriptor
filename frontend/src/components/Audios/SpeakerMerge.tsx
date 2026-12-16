@@ -55,6 +55,7 @@ import { Icon } from '../ui/Icon';
 import { UndoToast } from '../UndoToast';
 import { SpeakerPicker } from './SegmentCorrection';
 import { type LegendControls, SpeakerLegend } from './SpeakerLegend';
+import type { LegendNaming } from './SpeakerNameEditor';
 
 interface SpeakerMergeProps {
   audioId: number;
@@ -68,6 +69,8 @@ interface SpeakerMergeProps {
   lockedReason: string | null;
   /** Esos renglones cambiaron de letra (para «Actualizando el análisis…»). */
   onChanged: (positions: readonly number[]) => void;
+  /** Ponerles nombre a los participantes (pasa a la leyenda); sin esto, no. */
+  naming?: LegendNaming;
 }
 
 /**
@@ -126,6 +129,7 @@ export function SpeakerMerge({
   profiles,
   lockedReason,
   onChanged,
+  naming,
 }: SpeakerMergeProps) {
   const merge = useMergeSpeakers(audioId);
   const split = useSplitSpeaker(audioId);
@@ -209,7 +213,7 @@ export function SpeakerMerge({
 
   return (
     <div ref={own} className="tr-unir">
-      <SpeakerLegend segments={segments} profiles={profiles} controls={controls} />
+      <SpeakerLegend segments={segments} profiles={profiles} controls={controls} naming={naming} />
       {split.error && (
         <p role="alert" className="tr-seg-error">
           <Icon name="warning" />

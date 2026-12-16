@@ -32,7 +32,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import Engine, create_engine, text
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.adapters.persistence.access_scope import as_user, create_api_engine
@@ -1164,3 +1164,73 @@ async def test_no_se_une_un_audio_ocupado(
         )
 
     assert merged is False
+
+
+def _name_audit(user: AuthUser, letter: str) -> AuditEntry:
+    return AuditEntry(
+        Actor(user.username, "198.51.100.7"),
+        "audio.speaker_named",
+        {"name": "audio-1.mp3", "letter": letter, "cleared": False},
+    )
+
+
+async def test_nombrar_participantes_con_la_seguridad_de_la_base(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana, pepe, jefa = people
+    store, jobs = PostgresAudioStore(engine), PostgresAudioJobs(engine)
+    audio_id = await _four_letters(engine, ana, pepe)
+
+    with as_user(pepe):
+        # La ve por la carpeta compartida, pero ni saltándose el caso de uso nombra.
+        by_pepe = await store.name_speaker(audio_id, "A", "Pepe dice", _name_audit(pepe, "A"))
+    with as_user(ana):
+        by_ana = await store.name_speaker(audio_id, "A", "Juan Pérez", _name_audit(ana, "A"))
+    with as_user(jefa):
+        by_jefa = await store.name_speaker(audio_id, "B", "El Chuy", _name_audit(jefa, "B"))
+    with as_user(ana):
+        detail = await store.get(audio_id)
+
+    assert (by_pepe, by_ana, by_jefa) == (False, True, True)
+    assert detail is not None
+    assert detail.audio.speaker_names == {"A": "Juan Pérez", "B": "El Chuy"}
+    # El nombre no cambia renglones ni pide volver a analizar.
+    assert detail.audio.analysis_requested is False
+    assert detail.edited_segments == 0
+    with sync_engine.connect() as conn:
+        payloads = list(
+            conn.execute(
+                text(
+                    "SELECT payload FROM audit_log WHERE entity_id = :id "
+                    "AND action = 'audio.speaker_named' ORDER BY id"
+                ),
+                {"id": str(audio_id)},
+            ).scalars()
+        )
+    assert [p["letter"] for p in payloads] == ["A", "B"]
+    assert "Juan" not in str(payloads)
+
+    with as_user(ana):
+        cleared = await store.name_speaker(audio_id, "B", "", _name_audit(ana, "B"))
+        after_clear = await store.get(audio_id)
+    assert cleared is True
+    assert after_clear is not None
+    assert after_clear.audio.speaker_names == {"A": "Juan Pérez"}
+
+    # Volver a transcribir deja letras que pueden ser otras personas: se vacía.
+    await jobs.finish(audio_id, _FOUR)
+    with as_user(ana):
+        redone = await store.get(audio_id)
+    assert redone is not None
+    assert redone.audio.speaker_names == {}
+
+
+async def test_la_base_solo_guarda_un_objeto_de_nombres(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana, pepe, _ = people
+    audio_id = await _four_letters(engine, ana, pepe)
+    with pytest.raises(IntegrityError), sync_engine.begin() as conn:
+        conn.execute(
+            text("UPDATE audios SET speaker_names = '[]'::jsonb WHERE id = :id"), {"id": audio_id}
+        )

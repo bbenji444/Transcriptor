@@ -30,6 +30,7 @@ import type { AiInsight, Mention } from '../../services/audios';
 import { INTEREST_TONE } from '../../ui/analysis';
 import { formatSeconds, speakerColor } from '../../ui/audios';
 import { categoryStyle, speakerTitle } from '../../ui/insight';
+import { useSpeakerNames } from '../../ui/speakerNames';
 import { INSIGHT_TEXTS } from '../../ui/texts';
 import { HudChip } from '../ui/HudChip';
 
@@ -100,6 +101,7 @@ interface SubjectCardProps {
 }
 
 export function SubjectCard({ insight, onJump, compact = false }: SubjectCardProps) {
+  const names = useSpeakerNames();
   const id = useId();
   const { title, description } = insight.subject;
   const level = INSIGHT_TEXTS.aiLevels[insight.aiLevel];
@@ -170,7 +172,7 @@ export function SubjectCard({ insight, onJump, compact = false }: SubjectCardPro
                   className="color-3d"
                   style={{ '--color-3d': speakerColor(profile.label) } as CSSProperties}
                 />
-                <span>{speakerTitle(profile.label, profile)}</span>
+                <span>{speakerTitle(profile.label, profile, names[profile.label])}</span>
                 {profile.alias && (
                   <span
                     className={

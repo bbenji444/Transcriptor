@@ -436,6 +436,22 @@ export const CORRECTION_TEXTS = {
  * letras, todos sus renglones pasan a la otra de un jalón. Las letras no se
  * vuelven a nombrar. Ni aquí ni en la nota se dice cómo se separaron.
  */
+/** El nombre de un participante (16/12/2026): el lápiz de «Participantes». */
+export const NAME_TEXTS = {
+  // El nombre del botón empieza con lo que dice su `title` (WCAG 2.5.3).
+  edit: (letter: string) => `Editar el nombre de ${letter}`,
+  hint: 'Ponle el nombre de la persona; la letra se queda.',
+  field: (letter: string) => `Nombre de ${letter}`,
+  placeholder: 'Nombre de la persona',
+  help: 'Enter guarda, Esc cancela. Vacío quita el nombre.',
+  save: 'Guardar',
+  cancel: 'Cancelar',
+  saving: 'Guardando…',
+  // Para el lector de pantalla, al guardar.
+  saved: (letter: string, name: string) =>
+    name ? `${letter} ahora se llama ${name}.` : `${letter} ya no tiene nombre.`,
+} as const;
+
 export const MERGE_TEXTS = {
   // El botón directo, cuando el análisis cree que es la misma voz que otra letra.
   mergeWith: (into: string) => `Unir con ${into}`,

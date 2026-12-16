@@ -6,6 +6,10 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ## [Sin publicar]
 
+### Agregado
+
+- **El nombre de los participantes (16/12/2026, a pedido de Benji):** en «Participantes», el lápiz junto a cada letra le pone el nombre de la persona («A · Juan Pérez»); Enter guarda, Esc cancela y vacío lo quita. El nombre sale en la leyenda, en cada renglón, en los hallazgos y en los reportes PDF y HTML, en lugar del papel; la letra no cambia. Lo puede cambiar la dueña o un superusuario, con el audio listo; no rehace el análisis ni cobra. Al volver a transcribir se quitan (las letras nuevas pueden ser otras personas). API: `PUT /audios/{id}/speakers/{letter}/name`; migración `0006` (`audios.speaker_names`); la bitácora (`audio.speaker_named`) dice la letra, nunca el nombre.
+
 ### Cambiado
 
 - **Rediseño del audio abierto (16/12/2026, a pedido de Benji):** menos saturado y con orden, al estilo de Fireflies pero con los mismos botones y colores. A la izquierda, las notas en pestañas: «Resumen» (el tema, la valoración con sus tres barras y su motivo, y los participantes), «Fiscalía» (temas, hallazgos y posibles claves) y «Detalle» (lugares y fechas, el resumen y los datos). A la derecha, el texto con buscador (sin distinguir acentos, resalta lo encontrado), filtros («Dudosas», «Corregidas», «Con hallazgos») y el reproductor fijo abajo con −10 s, +10 s y velocidad (1×, 1.25×, 1.5×, 2×). En el encabezado quedan «Volver a analizar» y «Generar reporte»; lo demás va en «Más acciones» y borrar es un ícono. Animaciones sobrias (las notas entran escalonadas, las barras crecen, el renglón que suena lleva una línea que avanza) que se apagan con «Reducir movimiento». En pantallas angostas va todo en una columna, con el texto en una caja del alto de la pantalla.

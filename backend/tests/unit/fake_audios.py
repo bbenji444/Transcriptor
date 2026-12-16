@@ -289,6 +289,17 @@ class FakeAudios:
         self.audits.append((audio_id, audit))
         return True
 
+    async def name_speaker(self, audio_id: int, letter: str, name: str, audit: AuditEntry) -> bool:
+        if self._writable(audio_id) is None:
+            return False
+        audio = self.audios[audio_id]
+        names = {k: v for k, v in audio.speaker_names.items() if k != letter}
+        if name:
+            names[letter] = name
+        self.audios[audio_id] = replace(audio, speaker_names=names)
+        self.audits.append((audio_id, audit))
+        return True
+
     async def edit_segment(
         self, audio_id: int, position: int, change: SegmentChange, audit: AuditEntry
     ) -> Segment | None:

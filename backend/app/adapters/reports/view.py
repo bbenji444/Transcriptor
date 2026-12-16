@@ -19,7 +19,7 @@ No hace: no lee la base ni escribe HTML fuera del SVG del medidor.
 """
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from app.adapters.reports.labels import (
@@ -381,16 +381,22 @@ def _line(index: int, segment: Segment, findings: Sequence[FindingView], title: 
 
 
 class _Speakers:
-    """El título de cada hablante y de cada renglón, con los papeles de la IA."""
+    """El título de cada hablante y de cada renglón, con su nombre o los papeles de la IA."""
 
-    def __init__(self, segments: Sequence[Segment], insight: AiInsight | None) -> None:
+    def __init__(
+        self,
+        segments: Sequence[Segment],
+        insight: AiInsight | None,
+        names: Mapping[str, str] | None = None,
+    ) -> None:
         self._segments = segments
+        self._names = dict(names or {})
         self._profiles: dict[str, SpeakerProfile] = (
             {profile.label: profile for profile in insight.speakers} if insight else {}
         )
 
     def title(self, letter: str) -> str:
-        return speaker_title(letter, self._profiles.get(letter))
+        return speaker_title(letter, self._profiles.get(letter), self._names.get(letter, ""))
 
     def of_line(self, line: int) -> str:
         if 0 <= line < len(self._segments):
@@ -558,7 +564,7 @@ def audio_view(detail: AudioDetail) -> AudioView:
     insight = (
         _without_lines(analysis.insight, stale, voices) if analysis and analysis.insight else None
     )
-    speakers = _Speakers(detail.segments, insight)
+    speakers = _Speakers(detail.segments, insight, detail.audio.speaker_names)
     findings = tuple(f for f in analysis.findings if f.segment not in stale) if analysis else ()
     by_line: dict[int, list[FindingView]] = {}
     for finding in findings:

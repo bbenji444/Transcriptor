@@ -413,6 +413,7 @@ vi.mock('../hooks/useAudios', () => {
         analysis: api.analysis,
         editedSegments: api.segments.filter((segment) => segment.edited).length,
         canEdit: true,
+        speakerNames: {},
       },
       error: null,
     }),
@@ -433,6 +434,7 @@ vi.mock('../hooks/useAudios', () => {
       error: null,
     }),
     useSplitSpeaker: idle,
+    useNameSpeaker: idle,
     useIsSuperuser: () => false,
     useRetranscribeAudio: idle,
   };

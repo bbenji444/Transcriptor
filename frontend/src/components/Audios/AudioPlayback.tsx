@@ -94,6 +94,7 @@ import {
 import { copyText } from '../../ui/copyText';
 import { allowedSpeakers } from '../../ui/corrections';
 import { doubtPercent, speakerTitle } from '../../ui/insight';
+import { useSpeakerNames } from '../../ui/speakerNames';
 import { prefersReducedMotion } from '../../ui/motion';
 import { highlightSearch, plainText } from '../../ui/searchHighlight';
 import { AUDIO_TEXTS, CORRECTION_TEXTS, INSIGHT_TEXTS } from '../../ui/texts';
@@ -500,6 +501,7 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
   },
   ref,
 ) {
+  const names = useSpeakerNames();
   const media = useRef<HTMLAudioElement>(null);
   const list = useRef<HTMLOListElement>(null);
   const movedByHand = useRef(0);
@@ -913,7 +915,11 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
               active={index === currentIndex}
               playable={playable}
               continues={segments[index - 1]?.speaker === segment.speaker}
-              title={speakerTitle(segment.speaker, profiles.get(segment.speaker))}
+              title={speakerTitle(
+                segment.speaker,
+                profiles.get(segment.speaker),
+                names[segment.speaker],
+              )}
               index={index}
               onListen={listen}
               correctable={correction !== undefined}

@@ -106,6 +106,7 @@ function fakeServer(initial: Segment[] = SEGMENTS) {
       analysisRequested: calls.some((call) => call.method === 'POST'),
       editedSegments: segments.filter((segment) => segment.edited).length,
       canEdit: true,
+      speakerNames: {},
     },
     segments,
     analysis: null,

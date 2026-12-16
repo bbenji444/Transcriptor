@@ -16,6 +16,10 @@
  * recibiendo el foco (como el lápiz). Una letra que agregó el lápiz no se
  * une: su «Deshacer» no tendría qué separar (`machineSpeakers`).
  *
+ * Con `naming` (quien puede corregir), cada título lleva un lápiz para
+ * ponerle el nombre de la persona (`SpeakerNameEditor`, 16/12/2026); el
+ * título dice ese nombre en vez del papel («A · Juan Pérez»).
+ *
  * La usan `AudioPlayback` y `SpeakerMerge`. No hace: no calcula nada que no
  * esté en `ui/audios.ts` (`speakerShares`), `ui/insight.ts`
  * (`speakerTitle`) ni `ui/corrections.ts` (las letras unidas), ni pide nada
@@ -33,8 +37,10 @@ import {
   splitButtonId,
 } from '../../ui/corrections';
 import { speakerTitle } from '../../ui/insight';
+import { useSpeakerNames } from '../../ui/speakerNames';
 import { AUDIO_TEXTS, INSIGHT_TEXTS, MERGE_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
+import { type LegendNaming, SpeakerNameEditor } from './SpeakerNameEditor';
 
 const PERCENT = 100;
 
@@ -108,9 +114,12 @@ interface SpeakerLegendProps {
   profiles: ReadonlyMap<string, SpeakerProfile>;
   /** Unir y separar letras; sin esto (solo lectura), solo la nota. */
   controls?: LegendControls;
+  /** Ponerles nombre a los participantes; sin esto, solo se ve. */
+  naming?: LegendNaming;
 }
 
-export function SpeakerLegend({ segments, profiles, controls }: SpeakerLegendProps) {
+export function SpeakerLegend({ segments, profiles, controls, naming }: SpeakerLegendProps) {
+  const names = useSpeakerNames();
   const shares = useMemo(() => speakerShares(segments), [segments]);
   const merged = useMemo(() => mergedSpeakers(segments), [segments]);
   const machine = useMemo(() => machineSpeakers(segments), [segments]);
@@ -121,7 +130,7 @@ export function SpeakerLegend({ segments, profiles, controls }: SpeakerLegendPro
     <ul className="tr-voces" aria-label={AUDIO_TEXTS.speakersLabel}>
       {shares.map(({ speaker, share }) => {
         const profile = profiles.get(speaker);
-        const title = speakerTitle(speaker, profile);
+        const title = speakerTitle(speaker, profile, names[speaker]);
         const percent = Math.round(share * PERCENT);
         const spoke = share > 0;
         const color = speakerColor(speaker);
@@ -141,7 +150,16 @@ export function SpeakerLegend({ segments, profiles, controls }: SpeakerLegendPro
               className="color-3d"
               style={{ '--color-3d': color } as CSSProperties}
             />
-            <span>{title}</span>
+            {naming ? (
+              <SpeakerNameEditor
+                letter={speaker}
+                title={title}
+                name={names[speaker] ?? ''}
+                naming={naming}
+              />
+            ) : (
+              <span>{title}</span>
+            )}
             {profile?.alias && (
               <span
                 className={doubtful ? 'tr-voz-alias tr-voz-alias--duda' : 'tr-voz-alias'}
