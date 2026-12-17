@@ -1687,47 +1687,165 @@ button.tr-dict-topic:focus-visible,
   margin-top: 6px;
 }
 
-/* 3.1 Etapas con nombre: una rayita y su nombre por paso; la que va corre.
-   Encima del área que abre el renglón (.tr-q-open::after), como
-   .tr-q-accion: si no, el puntero nunca llega a cada paso y su título
-   («Separando a quién habla»…) no aparece. Esa franja ya no abre el
-   resultado; el nombre y la línea de estado, sí. */
-.tr-steps {
+/* 3.1 Las etapas como tubería (rediseño del 16/12/2026; Benji: «mucho más
+   notorio»): cinco nodos con ícono sobre un riel que se llena. Lo hecho,
+   cian sólido con palomita; el tramo que se hace, energía que corre con un
+   cometa de luz; el nodo que va, un anillo que gira, un halo que late y su
+   nombre en cian. Arriba a la derecha, «02/05». Encima del área que abre
+   el renglón (.tr-q-open::after), como .tr-q-accion: si no, el puntero
+   nunca llega a cada paso y su título («Separando a quién habla»…) no
+   aparece. */
+.tr-pipe {
+  --nodo: 26px;
+  /* El riel va del centro del primer nodo al del último (cinco columnas). */
+  --orilla: 10%;
   position: relative;
   z-index: 1;
+  margin: 12px 0 2px;
+  padding-top: 2px;
+}
+.tr-pipe-cuenta {
+  position: absolute;
+  top: -30px;
+  right: 0;
+  color: var(--hud-cyan);
+  font: 600 0.78rem/1 var(--font-display);
+  letter-spacing: 2px;
+  opacity: 0.85;
+}
+.tr-pipe[data-status='done'] .tr-pipe-cuenta {
+  color: var(--hud-green);
+}
+.tr-pipe-riel {
+  position: absolute;
+  top: calc(var(--nodo) / 2);
+  right: var(--orilla);
+  left: var(--orilla);
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(0 210 255 / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.06);
+}
+.tr-pipe-lleno,
+.tr-pipe-carga {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+}
+.tr-pipe-lleno {
+  width: calc(var(--hecho) * 100%);
+  background: linear-gradient(90deg, rgb(0 210 255 / 0.55), var(--hud-cyan));
+  box-shadow: 0 0 10px rgb(0 210 255 / 0.45);
+  transition: width 0.8s var(--hud-ease);
+}
+.tr-pipe[data-status='done'] .tr-pipe-lleno {
+  background: linear-gradient(90deg, var(--hud-cyan), var(--hud-green));
+  box-shadow: 0 0 12px rgb(0 255 157 / 0.4);
+}
+/* El tramo que se hace: rayas de energía que corren hacia el nodo que va. */
+.tr-pipe-carga {
+  left: calc(var(--hecho) * 100%);
+  width: calc((var(--va) - var(--hecho)) * 100%);
+  background: repeating-linear-gradient(
+    -45deg,
+    rgb(0 210 255 / 0.75) 0 6px,
+    rgb(0 210 255 / 0.18) 6px 12px
+  );
+  background-size: 17px 100%;
+  box-shadow: 0 0 12px rgb(0 210 255 / 0.35);
+  transition:
+    left 0.8s var(--hud-ease),
+    width 0.8s var(--hud-ease);
+}
+/* Un cometa de luz que recorre el tramo una y otra vez. */
+.tr-pipe-carga::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  left: 0;
+  width: 36px;
+  background: radial-gradient(closest-side, #fff, rgb(0 210 255 / 0.8) 40%, transparent);
+  filter: blur(1px);
+  opacity: 0;
+}
+.tr-steps {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
-  margin: 8px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 .tr-step {
   display: grid;
-  gap: 5px;
+  justify-items: center;
+  gap: 7px;
   min-width: 0;
 }
-.tr-step::before {
-  content: '';
-  height: 3px;
-  border-radius: 1px;
-  background: rgb(0 210 255 / 0.1);
-  transition: background-color 0.45s var(--hud-ease);
+.tr-step-nodo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--nodo);
+  height: var(--nodo);
+  border: 1px solid rgb(0 210 255 / 0.22);
+  border-radius: 4px;
+  background: #061218;
+  color: rgb(0 210 255 / 0.35);
+  transition:
+    background-color 0.4s var(--hud-ease),
+    border-color 0.4s var(--hud-ease),
+    color 0.4s var(--hud-ease),
+    box-shadow 0.4s var(--hud-ease);
 }
-.tr-step[data-state='ok']::before {
+.tr-step-nodo .hud-icon {
+  font-size: 15px;
+}
+.tr-step[data-state='ok'] .tr-step-nodo {
+  border-color: var(--hud-cyan);
   background: var(--hud-cyan);
+  color: #021015;
+  box-shadow: 0 0 10px rgb(0 210 255 / 0.35);
 }
-.tr-step[data-state='now']::before {
-  background: linear-gradient(
-    90deg,
-    rgb(0 210 255 / 0.2) 0 35%,
-    var(--hud-cyan) 50%,
-    rgb(0 210 255 / 0.2) 65% 100%
-  );
-  background-size: 300% 100%;
-  animation: tr-step-run 1.8s linear infinite;
+.tr-pipe[data-status='done'] .tr-step:last-child .tr-step-nodo {
+  border-color: var(--hud-green);
+  background: var(--hud-green);
+  box-shadow: 0 0 14px rgb(0 255 157 / 0.5);
 }
-.tr-step span {
+.tr-step[data-state='now'] .tr-step-nodo {
+  border-color: var(--hud-cyan);
+  background: rgb(0 210 255 / 0.14);
+  color: var(--hud-cyan);
+  box-shadow:
+    0 0 0 3px rgb(0 210 255 / 0.12),
+    0 0 18px rgb(0 210 255 / 0.55);
+}
+/* El anillo que gira alrededor del nodo que va (un cuarto encendido). */
+.tr-step[data-state='now'] .tr-step-nodo::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  padding: 2px;
+  border-radius: 6px;
+  background: conic-gradient(var(--hud-cyan) 0 25%, transparent 25% 100%);
+  opacity: 0.9;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+/* El halo que late hacia afuera. */
+.tr-step[data-state='now'] .tr-step-nodo::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 1px solid var(--hud-cyan);
+  border-radius: 5px;
+  opacity: 0;
+}
+.tr-step-nombre {
+  max-width: 100%;
   overflow: hidden;
   color: var(--hud-muted);
   font: 400 0.6875rem/1.2 var(--font-sans);
@@ -1735,24 +1853,174 @@ button.tr-dict-topic:focus-visible,
   white-space: nowrap;
   transition: color 0.3s;
 }
-.tr-step[data-state='ok'] span {
+.tr-step[data-state='ok'] .tr-step-nombre {
   color: #9fb3b6;
 }
-.tr-step[data-state='now'] span {
-  color: var(--hud-ink);
+.tr-step[data-state='now'] .tr-step-nombre {
+  color: var(--hud-cyan);
+  font: 600 0.66rem/1.2 var(--font-display);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.tr-pipe[data-status='done'] .tr-step:last-child .tr-step-nombre {
+  color: var(--hud-green);
   font-weight: 500;
 }
-@keyframes tr-step-run {
-  from {
-    background-position: 100% 0;
+/* El renglón que se procesa: un barrido de luz lo cruza y su orilla late. */
+.tr-q-row--vivo {
+  position: relative;
+  overflow: hidden;
+  border-left: 2px solid var(--hud-cyan);
+}
+.tr-q-row--vivo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgb(0 210 255 / 0.07) 45%,
+    rgb(0 210 255 / 0.13) 50%,
+    rgb(0 210 255 / 0.07) 55%,
+    transparent 70%
+  );
+  background-position: 120% 0;
+  background-size: 250% 100%;
+  pointer-events: none;
+}
+.tr-q-row--listo {
+  border-left: 2px solid rgb(0 255 157 / 0.6);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-pipe-carga {
+    animation: tr-pipe-corre 0.7s linear infinite;
   }
+  .tr-pipe-carga::after {
+    animation: tr-pipe-cometa 1.6s var(--hud-ease) infinite;
+  }
+  .tr-step[data-state='now'] .tr-step-nodo {
+    animation: tr-nodo-late 1.6s ease-in-out infinite;
+  }
+  .tr-step[data-state='now'] .tr-step-nodo::before {
+    animation: tr-nodo-gira 1.2s linear infinite;
+  }
+  .tr-step[data-state='now'] .tr-step-nodo::after {
+    animation: tr-nodo-onda 1.6s var(--hud-ease) infinite;
+  }
+  .tr-step[data-state='now'] .tr-step-nodo .hud-icon {
+    animation: tr-nodo-icono 1.6s ease-in-out infinite;
+  }
+  /* Los nodos hechos se encienden uno tras otro al aparecer. */
+  .tr-step[data-state='ok'] .tr-step-nodo {
+    animation: tr-nodo-enciende 0.5s var(--hud-ease) both;
+    animation-delay: calc(var(--n) * 90ms);
+  }
+  .tr-q-row--vivo {
+    animation: tr-orilla 1.6s ease-in-out infinite;
+  }
+  .tr-q-row--vivo::after {
+    animation: tr-barrido 2.8s ease-in-out infinite;
+  }
+  /* Al terminar, el riel destella una vez en verde. */
+  .tr-pipe[data-status='done'] .tr-pipe-lleno {
+    animation: tr-pipe-listo 1.2s var(--hud-ease) both;
+  }
+}
+@keyframes tr-pipe-corre {
   to {
-    background-position: -200% 0;
+    background-position: 17px 0;
+  }
+}
+@keyframes tr-pipe-cometa {
+  0% {
+    left: -36px;
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    left: calc(100% + 4px);
+    opacity: 0;
+  }
+}
+@keyframes tr-nodo-late {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 3px rgb(0 210 255 / 0.12),
+      0 0 12px rgb(0 210 255 / 0.35);
+  }
+  50% {
+    box-shadow:
+      0 0 0 5px rgb(0 210 255 / 0.18),
+      0 0 26px rgb(0 210 255 / 0.75);
+  }
+}
+@keyframes tr-nodo-gira {
+  to {
+    rotate: 1turn;
+  }
+}
+@keyframes tr-nodo-onda {
+  0% {
+    opacity: 0.8;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.9;
+  }
+}
+@keyframes tr-nodo-icono {
+  0%,
+  100% {
+    scale: 1;
+  }
+  50% {
+    scale: 1.18;
+  }
+}
+@keyframes tr-nodo-enciende {
+  0% {
+    scale: 0.6;
+  }
+  60% {
+    scale: 1.15;
+    box-shadow: 0 0 22px rgb(0 210 255 / 0.8);
+  }
+  100% {
+    scale: 1;
+  }
+}
+@keyframes tr-barrido {
+  to {
+    background-position: -20% 0;
+  }
+}
+@keyframes tr-orilla {
+  0%,
+  100% {
+    border-left-color: rgb(0 210 255 / 0.45);
+  }
+  50% {
+    border-left-color: var(--hud-cyan);
+  }
+}
+@keyframes tr-pipe-listo {
+  30% {
+    filter: brightness(1.8);
+    box-shadow: 0 0 22px rgb(0 255 157 / 0.9);
   }
 }
 /* En el celular no caben cinco nombres: solo se lee el del paso que va. */
 @media (max-width: 639px) {
-  .tr-step:not([data-state='now']) span {
+  .tr-pipe {
+    --nodo: 22px;
+  }
+  .tr-step:not([data-state='now']) .tr-step-nombre {
     visibility: hidden;
   }
 }
@@ -1775,9 +2043,10 @@ button.tr-dict-topic:focus-visible,
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tr-step[data-state='now']::before {
-    animation: none;
-    background: rgb(0 210 255 / 0.55);
+  .tr-pipe-lleno,
+  .tr-pipe-carga,
+  .tr-step-nodo {
+    transition: none;
   }
   .tr-bar > span {
     transition: none;

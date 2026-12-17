@@ -89,11 +89,11 @@ describe('transcriptor.css', () => {
     expect(close?.rule.style.getPropertyValue('height')).toBe('var(--seccion-toque)');
   });
 
-  it('los pasos de la cola quedan encima del área que abre el renglón', () => {
+  it('la tubería de pasos de la cola queda encima del área que abre el renglón', () => {
     // .tr-q-open::after cubre todo el renglón con z-index 0 (como .tr-q-accion).
     const [cover] = find('.tr-q-open::after');
     expect(cover?.rule.style.getPropertyValue('z-index')).toBe('0');
-    const [steps] = find('.tr-steps');
+    const [steps] = find('.tr-pipe');
     expect(steps?.rule.style.getPropertyValue('position')).toBe('relative');
     expect(Number(steps?.rule.style.getPropertyValue('z-index'))).toBeGreaterThan(0);
   });

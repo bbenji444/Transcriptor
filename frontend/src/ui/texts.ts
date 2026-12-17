@@ -223,6 +223,9 @@ export const TRANSCRIBE_TEXTS = {
   // F7: cuando el servicio de hoy tarda menos (`queueHintFor` en ui/audios.ts).
   queueHintFast: 'Tarda un poco menos de lo que dura el audio. No hace falta recargar.',
   steps: 'Subir · Transcribir · Separar hablantes · Analizar · Listo',
+  // El paso que va, como contador: «02/05».
+  stepCount: (step: number, total: number) =>
+    `${String(step).padStart(2, '0')}/${String(total).padStart(2, '0')}`,
   // F7: los cinco pasos con nombre (`QUEUE_STEP_COUNT`), en el mismo orden.
   stepNames: ['Subir', 'Transcribir', 'Hablantes', 'Analizar', 'Listo'],
   stepTitles: [
