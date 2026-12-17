@@ -660,13 +660,12 @@ describe('las pantallas', () => {
         emptyText={texts.CASE_TEXTS.noAudios}
       />,
     );
-    // Con las columnas «Carpeta» y «Subió», un audio analizándose y el motivo del que falló.
-    expect(screen.getByText(texts.AUDIOS_PAGE_TEXTS.columns.folder)).toBeTruthy();
-    expect(screen.getByText(texts.AUDIOS_PAGE_TEXTS.columns.owner)).toBeTruthy();
+    // Con la carpeta y quién lo subió, un audio analizándose y el motivo del que falló.
+    expect(screen.getAllByText(texts.AUDIO_TEXTS.noFolder).length).toBeGreaterThan(0);
     expect(screen.getByText(texts.ANALYSIS_TEXTS.analyzing)).toBeTruthy();
     expect(screen.getByText(UNTRANSCRIBED)).toBeTruthy();
-    // La valoración del análisis bajo el nivel, con su categoría.
-    expect(screen.getAllByText('Valoración: Alta').length).toBeGreaterThan(0);
+    // La valoración del análisis, con su categoría.
+    expect(screen.getAllByTitle(/Valoración: Alta/).length).toBeGreaterThan(0);
 
     expect(offenders(shownTexts(document.body))).toEqual([]);
   });

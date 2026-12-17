@@ -21,10 +21,12 @@ describe('AudioSkeleton', () => {
     expect(container.querySelectorAll('.tr-skel--linea')).toHaveLength(6);
   });
 
-  it('la lista: cinco filas', () => {
+  it('la lista: cinco renglones', () => {
     const { container } = render(<AudioSkeleton kind="table" />);
-    expect(container.querySelectorAll('tr.tr-skel-fila')).toHaveLength(5);
-    expect(container.querySelector('table')?.getAttribute('aria-hidden')).toBe('true');
+    expect(container.querySelectorAll('.tr-skel-fila')).toHaveLength(5);
+    expect(
+      container.querySelector('.tr-skel-fila')?.parentElement?.getAttribute('aria-hidden'),
+    ).toBe('true');
   });
 
   it('la cola: dos renglones', () => {
