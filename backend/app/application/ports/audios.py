@@ -405,3 +405,15 @@ class AudioProbe(Protocol):
             UnsupportedAudioError: Si no es un audio que se pueda leer.
         """
         ...
+
+    async def playable(self, content: bytes, mime_type: str) -> tuple[bytes, str]:
+        """El audio en un formato que toca el navegador (16/12/2026).
+
+        Un WAV de telefonía (GSM), AMR o 3GP no se toca en el navegador:
+        se convierte; lo demás va tal cual. Si no se puede convertir, va
+        tal cual.
+
+        Returns:
+            Los bytes y su tipo.
+        """
+        ...

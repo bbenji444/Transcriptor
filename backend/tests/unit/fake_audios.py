@@ -525,6 +525,12 @@ class FakeProbe:
             raise UnsupportedAudioError(msg)
         return self.seconds
 
+    async def playable(self, content: bytes, mime_type: str) -> tuple[bytes, str]:
+        # «gsm» hace de un WAV que el navegador no toca.
+        if content == b"gsm":
+            return b"mp3", "audio/mpeg"
+        return content, mime_type
+
 
 class FakeCases:
     """``CaseStore`` en memoria, con la misma regla de quién ve qué."""

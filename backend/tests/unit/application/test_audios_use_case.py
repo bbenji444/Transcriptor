@@ -193,6 +193,16 @@ async def test_ver_y_escuchar_respeta_quien_ve_que() -> None:
     assert (audio.id, ACTION_PLAYED) in actions
 
 
+async def test_un_audio_que_el_navegador_no_toca_se_escucha_convertido() -> None:
+    # «gsm» hace de un WAV de telefonía (FakeProbe lo convierte a MP3).
+    world = World()
+    audio = await world.as_(ANA).upload(ANA, "llamada.wav", b"gsm", None, IP)
+
+    played = await world.manage.play(ANA, audio.id, IP)
+
+    assert (played.content, played.mime_type) == (b"mp3", "audio/mpeg")
+
+
 async def test_escuchar_por_pedazos_anota_solo_una_vez() -> None:
     world = World()
     audio = await world.as_(ANA).upload(ANA, "a.wav", b"x", None, IP)

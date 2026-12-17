@@ -21,7 +21,8 @@
   (``insight``, ``null`` sin IA);
 - ``GET    /audios/{id}/file``: el archivo para el reproductor; acepta
   ``Range`` (el reproductor salta a un segundo pidiendo un pedazo) y solo
-  el primer pedazo queda en la bitácora;
+  el primer pedazo queda en la bitácora. Un WAV de telefonía (GSM), AMR o
+  3GP llega como MP3 (16/12/2026): el navegador no los toca;
 - ``PATCH  /audios/{id}``: cambiar el nombre o la carpeta;
 - ``POST   /audios/{id}/retry``: volver a intentar uno que falló;
 - ``POST   /audios/{id}/analyze``: volver a analizarlo con el diccionario de
@@ -787,7 +788,7 @@ async def get_audio(audio_id: AudioId, user: CurrentUser, manage: Manage) -> Aud
     response_class=Response,
     responses={
         **error_responses(status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT),
-        200: {"content": {"audio/*": {}}, "description": "El archivo original"},
+        200: {"content": {"audio/*": {}}, "description": "El audio (MP3 si su códec no se toca)"},
         206: {"content": {"audio/*": {}}, "description": "Un pedazo del archivo"},
     },
 )
@@ -798,7 +799,10 @@ async def play_audio(
     manage: Manage,
     range_header: Annotated[str | None, Header(alias="Range", max_length=100)] = None,
 ) -> Response:
-    """El archivo original (409 si ya se borró por antigüedad); acepta ``Range``."""
+    """El audio para el reproductor (409 si ya se borró por antigüedad); acepta ``Range``.
+
+    Un WAV de telefonía (GSM), AMR o 3GP llega como MP3: el navegador no los toca.
+    """
     wanted = _RANGE.match(range_header.strip()) if range_header else None
     # Solo el primer pedazo («bytes=0-…») cuenta como «lo escuchó»; los saltos
     # y el final («bytes=-500») son el mismo reproductor pidiendo más.
