@@ -239,6 +239,24 @@ describe('frases de la bitácora', () => {
     ).toBe('Benjamín restauró el original de un renglón del audio «nota.ogg»');
   });
 
+  it('nombrar a un participante dice la letra, nunca el nombre', () => {
+    expect(
+      describeAudit(
+        event('audio.speaker_named', { name: 'nota.ogg', letter: 'A', cleared: false }),
+        PEOPLE,
+      ),
+    ).toMatchObject({
+      text: 'Benjamín le puso nombre a la letra A en el audio «nota.ogg»',
+      group: 'audios',
+    });
+    expect(
+      describeAudit(
+        event('audio.speaker_named', { name: 'nota.ogg', letter: 'B', cleared: true }),
+        PEOPLE,
+      ).text,
+    ).toBe('Benjamín le quitó el nombre a la letra B en el audio «nota.ogg»');
+  });
+
   it('unir y separar letras (F7, parte 2) dicen las letras y cuántos renglones, sin texto', () => {
     expect(
       describeAudit(

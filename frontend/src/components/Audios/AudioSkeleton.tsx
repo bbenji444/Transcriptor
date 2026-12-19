@@ -18,8 +18,6 @@ import { AUDIO_TEXTS, COMMON_TEXTS } from '../../ui/texts';
 const VIEW_LINES = 6;
 /** Filas de la silueta de la lista. */
 const TABLE_ROWS = 5;
-/** Columnas que se ven en la lista en cualquier pantalla (nombre, interés y estado). */
-const TABLE_COLUMNS = 3;
 /** Chips bajo el título del audio (estado, duración y fecha). */
 const VIEW_CHIPS = 3;
 /** Renglones de la silueta de la cola. */
@@ -32,22 +30,21 @@ function times(count: number): number[] {
 
 export function AudioSkeleton({ kind }: { kind: 'view' | 'table' | 'queue' }) {
   if (kind === 'table') {
+    // Un renglón de la lista: el ícono, el tema y la línea de datos.
     return (
-      <div className="tr-table-wrap" aria-busy="true">
+      <div className="tr-filas" aria-busy="true">
         <span className="sr-only">{COMMON_TEXTS.loading}</span>
-        <table className="hud-table tr-tabla" aria-hidden="true">
-          <tbody>
-            {times(TABLE_ROWS).map((row) => (
-              <tr key={row} className="tr-skel-fila">
-                {times(TABLE_COLUMNS).map((column) => (
-                  <td key={column}>
-                    <span className="tr-skel tr-skel--linea" />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div aria-hidden="true">
+          {times(TABLE_ROWS).map((row) => (
+            <div key={row} className="tr-skel-fila">
+              <span className="tr-skel tr-skel--icono" />
+              <span>
+                <span className="tr-skel tr-skel--titulo" />
+                <span className="tr-skel tr-skel--linea" />
+              </span>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }

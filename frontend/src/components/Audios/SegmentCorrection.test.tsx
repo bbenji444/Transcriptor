@@ -120,6 +120,7 @@ function fakeServer(initial: Segment[] = SEGMENTS) {
         ...AUDIO,
         editedSegments: segments.filter((segment) => segment.edited).length,
         canEdit: true,
+        speakerNames: {},
       },
       segments,
       analysis: null,

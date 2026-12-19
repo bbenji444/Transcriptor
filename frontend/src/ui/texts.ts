@@ -223,6 +223,9 @@ export const TRANSCRIBE_TEXTS = {
   // F7: cuando el servicio de hoy tarda menos (`queueHintFor` en ui/audios.ts).
   queueHintFast: 'Tarda un poco menos de lo que dura el audio. No hace falta recargar.',
   steps: 'Subir · Transcribir · Separar hablantes · Analizar · Listo',
+  // El paso que va, como contador: «02/05».
+  stepCount: (step: number, total: number) =>
+    `${String(step).padStart(2, '0')}/${String(total).padStart(2, '0')}`,
   // F7: los cinco pasos con nombre (`QUEUE_STEP_COUNT`), en el mismo orden.
   stepNames: ['Subir', 'Transcribir', 'Hablantes', 'Analizar', 'Listo'],
   stepTitles: [
@@ -361,6 +364,32 @@ export const AUDIO_TEXTS = {
   redoFailed: (reason: string) =>
     `No se pudo volver a transcribir${reason ? `: ${reason.trim().replace(/\.$/, '')}` : ''}. Se conserva la transcripción anterior y no se cobró.`,
   loadingAudio: 'Cargando audio…',
+  // Rediseño (16/12/2026, al estilo de Fireflies): notas en pestañas a un
+  // lado, texto con buscador y filtros, y el reproductor abajo.
+  notesLabel: 'Notas del audio',
+  tabSummary: 'Resumen',
+  tabEvidence: 'Fiscalía',
+  tabDetail: 'Detalle',
+  participantsTitle: 'Participantes',
+  mentionsTitle: 'Lugares y fechas',
+  evidenceEmpty: 'Todavía no hay nada para la fiscalía en este audio.',
+  moreActions: 'Más acciones',
+  searchLabel: 'Buscar en la transcripción',
+  searchPlaceholder: 'Buscar en el texto',
+  clearSearch: 'Borrar la búsqueda',
+  filtersLabel: 'Mostrar en el texto',
+  filterAll: 'Todo',
+  filterDoubts: 'Dudosas',
+  filterEdited: 'Corregidas',
+  filterFindings: 'Con hallazgo',
+  shownLines: (shown: number, total: number) =>
+    shown === total
+      ? `${total.toLocaleString('es-MX')} ${total === 1 ? 'renglón' : 'renglones'}`
+      : `${shown.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} renglones`,
+  noMatches: 'Ningún renglón coincide. Prueba con otra palabra o quita el filtro.',
+  skipBack: (seconds: number) => `Regresar ${String(seconds)} segundos`,
+  skipForward: (seconds: number) => `Adelantar ${String(seconds)} segundos`,
+  speed: (rate: string) => `Velocidad ${rate}`,
 } as const;
 
 /**
@@ -410,6 +439,22 @@ export const CORRECTION_TEXTS = {
  * letras, todos sus renglones pasan a la otra de un jalón. Las letras no se
  * vuelven a nombrar. Ni aquí ni en la nota se dice cómo se separaron.
  */
+/** El nombre de un participante (16/12/2026): el lápiz de «Participantes». */
+export const NAME_TEXTS = {
+  // El nombre del botón empieza con lo que dice su `title` (WCAG 2.5.3).
+  edit: (letter: string) => `Editar el nombre de ${letter}`,
+  hint: 'Ponle el nombre de la persona; la letra se queda.',
+  field: (letter: string) => `Nombre de ${letter}`,
+  placeholder: 'Nombre de la persona',
+  help: 'Enter guarda, Esc cancela. Vacío quita el nombre.',
+  save: 'Guardar',
+  cancel: 'Cancelar',
+  saving: 'Guardando…',
+  // Para el lector de pantalla, al guardar.
+  saved: (letter: string, name: string) =>
+    name ? `${letter} ahora se llama ${name}.` : `${letter} ya no tiene nombre.`,
+} as const;
+
 export const MERGE_TEXTS = {
   // El botón directo, cuando el análisis cree que es la misma voz que otra letra.
   mergeWith: (into: string) => `Unir con ${into}`,
@@ -461,16 +506,9 @@ export const AUDIOS_PAGE_TEXTS = {
   folderLabel: 'Carpeta',
   allFolders: 'Todas las carpetas',
   mineOnly: 'Solo míos',
-  columns: {
-    name: 'Audio',
-    date: 'Fecha',
-    duration: 'Duración',
-    folder: 'Carpeta',
-    owner: 'Subió',
-    topics: 'Temas',
-    interest: 'Interés',
-    status: 'Estado',
-  },
+  // La lista (rediseño del 16/12/2026): renglones en vez de columnas.
+  listLabel: 'Audios',
+  dictionaryLevel: 'Nivel del diccionario',
   interestLabel: 'Nivel de interés',
   interestAll: 'Todos',
   interestHigh: 'Interés alto',
@@ -642,6 +680,9 @@ export const INSIGHT_TEXTS = {
   // valoración, para el `title` (el lector de pantalla la oye aparte).
   listValuation: (category: string, valuation: string) => `${category} · ${valuation}`,
   aiLevelHint: 'Es aparte del nivel del diccionario.',
+  // Rediseño (16/12/2026): la tarjeta de la valoración en «Resumen».
+  verdictKicker: 'Valoración',
+  verdictHint: 'Qué tan grave es lo que se habla en la llamada.',
   placesLabel: 'Lugares',
   timesLabel: 'Fechas y horas',
   mentionGo: (text: string, time: string) => `Ir a «${text}» en ${time}`,

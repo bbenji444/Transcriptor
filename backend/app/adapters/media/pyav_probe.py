@@ -10,7 +10,10 @@ que dura cada paquete.
 PyAV ya venía con faster-whisper; desde la F3 es dependencia del backend
 (licencia BSD).
 
-No hace: no convierte ni guarda el audio.
+También entrega el audio en un formato que el navegador toca
+(``playable``, con ``playback.PlayableCache``).
+
+No hace: no guarda el audio.
 """
 
 import asyncio
@@ -20,6 +23,7 @@ from fractions import Fraction
 import av
 import av.error
 
+from app.adapters.media.playback import PlayableCache
 from app.domain.audios import UnsupportedAudioError
 
 # PyAV da la duración del contenedor en microsegundos (AV_TIME_BASE).
@@ -29,6 +33,21 @@ _NOT_AUDIO = "Ese archivo no se pudo leer como audio (¿está dañado o es otro 
 
 class PyAvProbe:
     """``AudioProbe`` con PyAV."""
+
+    def __init__(self) -> None:
+        self._playable = PlayableCache()
+
+    async def playable(self, content: bytes, mime_type: str) -> tuple[bytes, str]:
+        """El audio en un formato que toca el navegador (convertir es lento: va en un hilo).
+
+        Args:
+            content: Los bytes del archivo original.
+            mime_type: Su tipo.
+
+        Returns:
+            Los bytes y su tipo (MP3 si hubo que convertirlo).
+        """
+        return await asyncio.to_thread(self._playable.playable, content, mime_type)
 
     async def duration_seconds(self, content: bytes) -> float:
         """Lo que dura el audio, en segundos.

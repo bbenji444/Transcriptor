@@ -279,6 +279,24 @@ class AudioStore(Protocol):
         """
         ...
 
+    async def name_speaker(self, audio_id: int, letter: str, name: str, audit: AuditEntry) -> bool:
+        """Le pone (o le quita, con ``name`` vacío) el nombre a una letra (16/12/2026).
+
+        No cambia renglones ni pide volver a analizar: el nombre solo se
+        muestra junto a la letra. Anota en la bitácora en la misma transacción.
+
+        Args:
+            audio_id: El audio.
+            letter: La letra («A»).
+            name: El nombre ya limpio; vacío lo quita.
+            audit: El registro de la bitácora (sin el nombre).
+
+        Returns:
+            ``False`` si no se escribió: el audio ya no está listo, espera
+            volver a transcribirse o la persona no puede cambiarlo.
+        """
+        ...
+
 
 class AudioJobs(Protocol):
     """La cola de audios, para el trabajador."""
@@ -385,5 +403,17 @@ class AudioProbe(Protocol):
 
         Raises:
             UnsupportedAudioError: Si no es un audio que se pueda leer.
+        """
+        ...
+
+    async def playable(self, content: bytes, mime_type: str) -> tuple[bytes, str]:
+        """El audio en un formato que toca el navegador (16/12/2026).
+
+        Un WAV de telefonía (GSM), AMR o 3GP no se toca en el navegador:
+        se convierte; lo demás va tal cual. Si no se puede convertir, va
+        tal cual.
+
+        Returns:
+            Los bytes y su tipo.
         """
         ...

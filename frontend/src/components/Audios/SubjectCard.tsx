@@ -17,6 +17,10 @@
  * estar en el texto (regla de Benji, 11-12/12/2026: eso es del método y va
  * al log).
  *
+ * Rediseño (16/12/2026): con `compact` es solo el tema y de qué trata (en
+ * la pestaña «Resumen»); la valoración va en `VerdictCard`, los hablantes
+ * en su lista y los lugares y horas en «Detalle» (`Mentions`).
+ *
  * La usa `AudioView`. No hace: no pide nada ni mueve el reproductor (avisa
  * con `onJump`).
  */
@@ -26,6 +30,7 @@ import type { AiInsight, Mention } from '../../services/audios';
 import { INTEREST_TONE } from '../../ui/analysis';
 import { formatSeconds, speakerColor } from '../../ui/audios';
 import { categoryStyle, speakerTitle } from '../../ui/insight';
+import { useSpeakerNames } from '../../ui/speakerNames';
 import { INSIGHT_TEXTS } from '../../ui/texts';
 import { HudChip } from '../ui/HudChip';
 
@@ -71,12 +76,32 @@ function MentionLine({
   );
 }
 
+/** Los lugares y las fechas u horas que se mencionan, cada uno lleva a su momento. */
+export function Mentions({
+  insight,
+  onJump,
+}: {
+  insight: AiInsight;
+  onJump: (segment: number, seconds: number) => void;
+}) {
+  if (insight.places.length === 0 && insight.times.length === 0) return null;
+  return (
+    <div className="tr-menciones-bloque">
+      <MentionLine label={INSIGHT_TEXTS.placesLabel} items={insight.places} onJump={onJump} />
+      <MentionLine label={INSIGHT_TEXTS.timesLabel} items={insight.times} onJump={onJump} />
+    </div>
+  );
+}
+
 interface SubjectCardProps {
   insight: AiInsight;
   onJump: (segment: number, seconds: number) => void;
+  /** Solo el tema y de qué trata (rediseño del 16/12/2026). */
+  compact?: boolean;
 }
 
-export function SubjectCard({ insight, onJump }: SubjectCardProps) {
+export function SubjectCard({ insight, onJump, compact = false }: SubjectCardProps) {
+  const names = useSpeakerNames();
   const id = useId();
   const { title, description } = insight.subject;
   const level = INSIGHT_TEXTS.aiLevels[insight.aiLevel];
@@ -89,6 +114,21 @@ export function SubjectCard({ insight, onJump }: SubjectCardProps) {
     (profile) => profile.role !== 'unknown' || profile.alias !== null || profile.sameAs !== null,
   );
   const sideIndex = (index: number) => ({ '--i': index }) as CSSProperties;
+  if (compact) {
+    return (
+      <section
+        className="tr-tema tr-tema--compacto"
+        style={categoryStyle(insight.category)}
+        aria-labelledby={id}
+      >
+        <div className="tr-tema-main">
+          <p className="hud-kicker">{INSIGHT_TEXTS.subjectKicker}</p>
+          <h4 id={id}>{title || INSIGHT_TEXTS.subjectMissing}</h4>
+          {description && <p>{description}</p>}
+        </div>
+      </section>
+    );
+  }
   return (
     <section className="tr-tema" style={categoryStyle(insight.category)} aria-labelledby={id}>
       <div className="tr-tema-main">
@@ -132,7 +172,7 @@ export function SubjectCard({ insight, onJump }: SubjectCardProps) {
                   className="color-3d"
                   style={{ '--color-3d': speakerColor(profile.label) } as CSSProperties}
                 />
-                <span>{speakerTitle(profile.label, profile)}</span>
+                <span>{speakerTitle(profile.label, profile, names[profile.label])}</span>
                 {profile.alias && (
                   <span
                     className={

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 /**
- * La tabla de audios (F7): bajo el nivel del diccionario va la valoración
- * del análisis («Valoración: Alta») con la cuenta de color de su categoría;
- * la categoría en palabras va en el `title` y para el lector de pantalla.
- * Sin análisis, o mientras se vuelve a analizar, no hay valoración.
+ * La lista de audios (rediseño del 16/12/2026): el tema en grande y el
+ * archivo debajo; la valoración con sus barras y la cuenta de color de su
+ * categoría (en palabras en el `title` y para el lector de pantalla); el
+ * nivel del diccionario solo si encontró algo, y el estado solo si no está
+ * listo. Sin análisis, o mientras se vuelve a analizar, no hay valoración.
  */
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -74,37 +75,73 @@ afterEach(() => {
   cleanup();
 });
 
+describe('AudioTable: cada renglón', () => {
+  it('el tema es el enlace al audio y el archivo va debajo', () => {
+    const { container } = renderTable(AUDIO);
+    const link = screen.getByRole('link', { name: 'Cobro de la cuota' });
+    expect(link.getAttribute('href')).toBe('#/audios/7');
+    expect(container.querySelector('.tr-fila-archivo')?.textContent).toBe('llamada-sintetica.opus');
+    expect(screen.getByText('Benjamin')).toBeTruthy();
+  });
+
+  it('sin tema, el nombre del archivo es el título', () => {
+    const { container } = renderTable({ ...AUDIO, subject: '' });
+    expect(screen.getByRole('link', { name: 'llamada-sintetica.opus' })).toBeTruthy();
+    expect(container.querySelector('.tr-fila-archivo')).toBeNull();
+  });
+
+  it('el estado solo se ve si no está listo, con el motivo si falló', () => {
+    renderTable(AUDIO);
+    expect(screen.queryByText('Listo')).toBeNull();
+    cleanup();
+
+    renderTable({ ...AUDIO, status: 'failed', error: 'No se pudo leer el audio.' });
+    expect(screen.getByText('Falló')).toBeTruthy();
+    expect(screen.getByText('No se pudo leer el audio.')).toBeTruthy();
+  });
+
+  it('el nivel del diccionario solo si encontró algo', () => {
+    renderTable(AUDIO);
+    expect(screen.getByText('Medio · 45')).toBeTruthy();
+    cleanup();
+
+    const { container } = renderTable({ ...AUDIO, interestLevel: 0, interestLabel: 'none' });
+    expect(container.querySelector('.tr-fila-diccionario')).toBeNull();
+  });
+});
+
 describe('AudioTable: la valoración del análisis', () => {
-  it('va bajo el nivel, con la cuenta de color y el nombre de su categoría', () => {
+  it('tres barras, la palabra y la cuenta de color de su categoría', () => {
     const { container } = renderTable(AUDIO);
 
-    const line = container.querySelector('.tr-tabla-valoracion');
-    expect(line).not.toBeNull();
-    expect(screen.getByText('Valoración: Alta')).toBe(line);
-    expect(line?.getAttribute('title')).toBe('Extorsión y secuestro · Valoración: Alta');
+    const valuation = container.querySelector('.tr-fila-valor');
+    expect(valuation?.getAttribute('title')).toBe('Extorsión y secuestro · Valoración: Alta');
+    expect(valuation?.querySelectorAll('.tr-fila-barras i.on')).toHaveLength(3);
+    expect(valuation?.querySelector('.tr-fila-palabra')?.textContent).toBe('Alta');
     // La categoría también para el lector de pantalla (el `title` no se lee).
-    expect(line?.querySelector('.sr-only')?.textContent).toBe(' · Extorsión y secuestro');
-    expect(line?.querySelector('.color-3d')?.getAttribute('aria-hidden')).toBe('true');
-    // El nivel del diccionario sigue arriba, aparte.
-    expect(screen.getByText('Medio · 45')).toBeTruthy();
+    expect(valuation?.querySelector('.sr-only')?.textContent).toBe(
+      'Valoración: Alta · Extorsión y secuestro',
+    );
+    expect(valuation?.querySelector('.color-3d')?.getAttribute('aria-hidden')).toBe('true');
+    expect(container.querySelector('.tr-fila')?.getAttribute('data-nivel')).toBe('high');
   });
 
   it('con valoración y sin categoría, solo la valoración', () => {
     const { container } = renderTable({ ...AUDIO, category: null, aiLevel: 'low' });
 
-    const line = container.querySelector('.tr-tabla-valoracion');
-    expect(line?.textContent).toBe('Valoración: Baja');
-    expect(line?.getAttribute('title')).toBe('Valoración: Baja');
-    expect(line?.querySelector('.color-3d')).toBeNull();
+    const valuation = container.querySelector('.tr-fila-valor');
+    expect(valuation?.getAttribute('title')).toBe('Valoración: Baja');
+    expect(valuation?.querySelectorAll('.tr-fila-barras i.on')).toHaveLength(1);
+    expect(valuation?.querySelector('.color-3d')).toBeNull();
   });
 
   it('sin análisis, o mientras se vuelve a analizar, no hay valoración', () => {
     const { container } = renderTable({ ...AUDIO, category: null, aiLevel: null });
-    expect(container.querySelector('.tr-tabla-valoracion')).toBeNull();
+    expect(container.querySelector('.tr-fila-valor')).toBeNull();
     cleanup();
 
     const again = renderTable({ ...AUDIO, analysisRequested: true });
-    expect(again.container.querySelector('.tr-tabla-valoracion')).toBeNull();
+    expect(again.container.querySelector('.tr-fila-valor')).toBeNull();
     expect(screen.getByText('Analizando…')).toBeTruthy();
   });
 });

@@ -432,6 +432,7 @@ def settings(**values: Any) -> Settings:
     # Explícito: el .env de la máquina puede pedir otro motor o traer llaves.
     base: dict[str, Any] = {
         "transcriber": "fixture",
+        "summarizer": "extractive",
         "assemblyai_api_key": None,
         "elevenlabs_api_key": None,
         "openai_api_key": None,

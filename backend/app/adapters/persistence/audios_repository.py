@@ -109,7 +109,7 @@ _COLUMNS = """
     coalesce(an.insight #>> '{subject,title}', '') AS subject,
     an.insight ->> 'category' AS category,
     an.insight ->> 'ai_level' AS ai_level,
-    a.redo_requested_at
+    a.redo_requested_at, a.speaker_names
 """
 _FROM = "audios a LEFT JOIN analyses an ON an.audio_id = a.id"
 
@@ -210,6 +210,21 @@ _SEGMENTS = text(
 # Solo un audio listo y sin «volver a transcribir» pendiente; lo pide para
 # volver a analizar (sin cobro, como la F4). Bloquea el audio: el trabajador
 # revisa esta marca antes de guardar un análisis (save_analysis).
+# El nombre de un participante (16/12/2026): solo con el audio listo y sin
+# «Volver a transcribir» pendiente, como las correcciones. No pide volver a
+# analizar: el nombre no cambia el texto. Vacío quita la llave.
+_NAME_SPEAKER = text(
+    """
+    UPDATE audios
+    SET speaker_names = CASE
+        WHEN :name = '' THEN speaker_names - CAST(:letter AS text)
+        ELSE jsonb_set(speaker_names, ARRAY[CAST(:letter AS text)], to_jsonb(CAST(:name AS text)))
+    END
+    WHERE id = :id AND status = 'done' AND redo_requested_at IS NULL
+    RETURNING id
+    """
+)
+
 _EDIT_AUDIO = text(
     """
     UPDATE audios SET analysis_requested_at = now()
@@ -385,11 +400,14 @@ _CLAIM = text(
 # El texto ya llegó y solo falta separar a los hablantes (F7).
 _ADVANCE = text("UPDATE audios SET status = 'diarizing' WHERE id = :id AND status = 'transcribing'")
 
+# Al terminar de transcribir (también al volver a transcribir) los nombres de
+# los participantes se quitan: las letras nuevas pueden ser otras personas.
 _FINISH = text(
     """
     UPDATE audios
     SET status = :status, engine = :engine, language = :language, speakers = :speakers,
-        error = '', finished_at = now(), redo_requested_at = NULL, redo_charge = true
+        error = '', finished_at = now(), redo_requested_at = NULL, redo_charge = true,
+        speaker_names = '{}'::jsonb
     WHERE id = :id
     """
 )
@@ -561,7 +579,15 @@ def _audio(row: RowMapping, names: dict[int, str]) -> Audio:
         category=row["category"],
         ai_level=row["ai_level"],
         redo_pending=row["redo_requested_at"] is not None,
+        speaker_names=_names_by_letter(row["speaker_names"]),
     )
+
+
+def _names_by_letter(raw: object) -> dict[str, str]:
+    # psycopg entrega el jsonb como diccionario; el CHECK lo pide objeto.
+    if not isinstance(raw, dict):
+        return {}
+    return {str(letter): str(name) for letter, name in raw.items() if name}
 
 
 def _topics(raw: object) -> tuple[TopicResult, ...]:
@@ -876,6 +902,15 @@ class PostgresAudioStore:
         }
         leftover = (_STILL_AWAY, split.letter)
         return await self._move_speakers(_SPLIT_SPEAKER, params, split.positions, audit, leftover)
+
+    async def name_speaker(self, audio_id: int, letter: str, name: str, audit: AuditEntry) -> bool:
+        """Le pone o le quita el nombre a una letra, con su registro en la bitácora."""
+        params = {"id": audio_id, "letter": letter, "name": name}
+        async with self._engine.begin() as conn:
+            if await conn.scalar(_NAME_SPEAKER, params) is None:
+                return False
+            await _audit(conn, audit, audio_id)
+        return True
 
     async def _move_speakers(
         self,

@@ -267,7 +267,8 @@ class ManageAudios:
                 por pedazos; solo el primero se anota).
 
         Returns:
-            Los bytes y su tipo.
+            Los bytes y su tipo, en un formato que toca el navegador (el
+            original, o MP3 si su códec no se toca).
 
         Raises:
             AudioNotFoundError: Si no existe o no lo ve.
@@ -291,7 +292,9 @@ class ManageAudios:
             raise
         if log:
             await self._store.log(audio_id, AuditEntry(Actor(user.username, ip), ACTION_PLAYED, {}))
-        return Playback(content, found.mime_type)
+        # Un WAV de telefonía (GSM), AMR o 3GP no se toca en el navegador: se convierte.
+        playable, mime_type = await self._probe.playable(content, found.mime_type)
+        return Playback(playable, mime_type)
 
     async def update(
         self,

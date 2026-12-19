@@ -61,13 +61,20 @@ export function profilesBySpeaker(insight: AiInsight | null): ReadonlyMap<string
 }
 
 /**
- * El título de un hablante: «A · Quien llama» si se sabe su papel; si no,
- * «Hablante A».
+ * El título de un hablante: con el nombre que le puso la persona
+ * («A · Juan Pérez»); si no, con su papel («A · Quien llama»); si no,
+ * «Hablante A». Como `speaker_title` de los reportes.
  *
- * @param letter La letra del hablante.
- * @param profile Lo que dijo la IA de él, si lo hay.
+ * @param letter La letra.
+ * @param profile Lo que dijo el análisis de esa voz, si dijo algo.
+ * @param name El nombre que le puso la persona (16/12/2026), o nada.
  */
-export function speakerTitle(letter: string, profile: SpeakerProfile | undefined): string {
+export function speakerTitle(
+  letter: string,
+  profile: SpeakerProfile | undefined,
+  name?: string,
+): string {
+  if (name) return INSIGHT_TEXTS.speakerTitle(letter, name);
   const role = profile ? INSIGHT_TEXTS.roles[profile.role] : '';
   return INSIGHT_TEXTS.speakerTitle(letter, role);
 }

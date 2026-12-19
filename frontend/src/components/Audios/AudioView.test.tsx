@@ -71,6 +71,7 @@ const api = vi.hoisted(() => ({
   editedSegments: 0,
   segments: [] as Segment[],
   analysis: null as AudioAnalysis | null,
+  speakerNames: new Map<string, string>(),
 }));
 
 vi.mock('../../hooks/useAudios', () => {
@@ -83,6 +84,7 @@ vi.mock('../../hooks/useAudios', () => {
         analysis: api.analysis,
         editedSegments: api.editedSegments,
         canEdit: true,
+        speakerNames: Object.fromEntries(api.speakerNames),
       },
       error: null,
     }),
@@ -115,6 +117,21 @@ vi.mock('../../hooks/useAudios', () => {
       error: null,
     }),
     useSplitSpeaker: idle,
+    // Como la API: guarda el nombre (vacío lo quita) y responde todos.
+    useNameSpeaker: () => ({
+      mutate: (
+        request: { letter: string; name: string },
+        options: { onSuccess: (names: Record<string, string>) => void },
+      ) => {
+        if (request.name) api.speakerNames.set(request.letter, request.name);
+        else api.speakerNames.delete(request.letter);
+        options.onSuccess(Object.fromEntries(api.speakerNames));
+      },
+      reset: vi.fn(),
+      isPending: false,
+      isError: false,
+      error: null,
+    }),
     useIsSuperuser: () => false,
     useRetranscribeAudio: () => ({
       // Como la API: el audio queda pidiendo transcribirse otra vez.
@@ -141,11 +158,18 @@ function renderView() {
   );
 }
 
+/** Abre «Más acciones» y elige «Volver a transcribir»; devuelve el botón del menú. */
 function openDialog() {
-  const button = screen.getByRole('button', { name: 'Volver a transcribir «llamada.opus»' });
+  const button = screen.getByRole('button', { name: 'Más acciones' });
   button.focus();
   fireEvent.click(button);
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Volver a transcribir' }));
   return button;
+}
+
+/** Pasa a la pestaña «Fiscalía» (los hallazgos viven ahí). */
+function openEvidence() {
+  fireEvent.click(screen.getByRole('tab', { name: /Fiscalía/ }));
 }
 
 beforeEach(() => {
@@ -154,6 +178,7 @@ beforeEach(() => {
   api.editedSegments = 0;
   api.segments = [];
   api.analysis = null;
+  api.speakerNames = new Map();
 });
 
 afterEach(() => {
@@ -167,10 +192,7 @@ describe('AudioView: volver a transcribir', () => {
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Volver a transcribir' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    // El botón ya no está (el audio se está transcribiendo): el foco va al aviso.
-    expect(
-      screen.queryByRole('button', { name: 'Volver a transcribir «llamada.opus»' }),
-    ).toBeNull();
+    // El audio se está transcribiendo: el foco va al aviso.
     const banner = screen.getByText(/^Volviendo a transcribir. Mientras/).closest('p');
     expect(banner).not.toBeNull();
     expect(document.activeElement).toBe(banner);
@@ -278,13 +300,14 @@ describe('AudioView: un renglón corregido después del análisis', () => {
 
   it('la lista de hallazgos no muestra lo de ese renglón ni corta su texto nuevo', () => {
     renderView();
+    expect(screen.getByText('1 tema · 1 hallazgo')).toBeTruthy();
+    openEvidence();
     const list = screen.getByRole('list', { name: 'Hallazgos (toca uno para ir a ese momento)' });
     const items = within(list).getAllByRole('listitem');
     expect(items).toHaveLength(1);
     expect(items[0]?.textContent).toContain('merca');
     // «Ya llegó, jefe» cortado en 12-17 daría «fe»: no se muestra como dicho.
     expect(within(list).queryByText('fe')).toBeNull();
-    expect(screen.getByText('1 tema · 1 hallazgo')).toBeTruthy();
   });
 
   it('ni las citas del análisis, ni sus posibles claves, ni sus lugares', () => {
@@ -311,8 +334,8 @@ describe('AudioView: un renglón corregido después del análisis', () => {
       api.analysis = { ...api.analysis, insight: { ...insight, speakers: [echo] } };
     }
     renderView();
-    // En la banda del tema y en la leyenda del texto, con el renglón corregido.
-    expect(screen.getAllByText('posiblemente la misma voz que A')).toHaveLength(2);
+    // En los participantes, con el renglón corregido.
+    expect(screen.getAllByText('posiblemente la misma voz que A')).toHaveLength(1);
     expect(screen.getAllByText('Corregido a mano').length).toBeGreaterThan(0);
   });
 
@@ -424,6 +447,7 @@ describe('AudioView: un renglón corregido después del análisis', () => {
   it('con el análisis hecho después de corregir, todo se muestra y no hay nota', () => {
     if (api.analysis) api.analysis = { ...api.analysis, analyzedAt: '2026-12-14T18:10:00Z' };
     renderView();
+    openEvidence();
     const list = screen.getByRole('list', { name: 'Hallazgos (toca uno para ir a ese momento)' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     expect(screen.getByText('Ya llegó el pollo')).toBeTruthy();
@@ -447,5 +471,52 @@ describe('unir letras', () => {
     );
     expect(screen.getByText('Actualizando el análisis…')).toBeTruthy();
     expect(screen.getByText('Letras unidas a mano: C → A')).toBeTruthy();
+  });
+});
+
+describe('el nombre de los participantes', () => {
+  beforeEach(() => {
+    api.segments = [
+      { speaker: 'A', start: 0, end: 2, text: 'Bueno.', doubts: [], ...NOT_EDITED },
+      { speaker: 'B', start: 2, end: 4, text: 'Sí.', doubts: [], ...NOT_EDITED },
+    ];
+  });
+
+  it('con el lápiz se le pone nombre y el lector de pantalla lo oye', () => {
+    renderView();
+    const pencil = screen.getByRole('button', { name: 'Editar el nombre de A' });
+    fireEvent.click(pencil);
+    const field = screen.getByRole('textbox', { name: 'Nombre de A' });
+    fireEvent.change(field, { target: { value: '  Juan Pérez ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    expect(Object.fromEntries(api.speakerNames)).toEqual({ A: 'Juan Pérez' });
+    expect(screen.getByText('A ahora se llama Juan Pérez.')).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Editar el nombre de A' }),
+    );
+  });
+
+  it('Esc cancela sin guardar y vacío le quita el nombre', () => {
+    api.speakerNames = new Map([['B', 'El Chuy']]);
+    renderView();
+    // La leyenda dice el nombre (la letra se queda) y el renglón de B también.
+    expect(screen.getAllByText('B · El Chuy').length).toBeGreaterThan(0);
+    const speakers = Array.from(document.querySelectorAll('.tr-speaker'), (e) => e.textContent);
+    expect(speakers.some((text) => text.includes('B · El Chuy'))).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar el nombre de B' }));
+    const field = screen.getByRole('textbox', { name: 'Nombre de B' });
+    expect((field as HTMLInputElement).value).toBe('El Chuy');
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByRole('textbox', { name: 'Nombre de B' })).toBeNull();
+    expect(Object.fromEntries(api.speakerNames)).toEqual({ B: 'El Chuy' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar el nombre de B' }));
+    const again = screen.getByRole('textbox', { name: 'Nombre de B' });
+    fireEvent.change(again, { target: { value: '   ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(api.speakerNames.size).toBe(0);
+    expect(screen.getByText('B ya no tiene nombre.')).toBeTruthy();
   });
 });

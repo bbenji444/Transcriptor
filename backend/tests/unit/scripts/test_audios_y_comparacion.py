@@ -97,6 +97,7 @@ def build(dirs: dict[str, Path]) -> None:
 def settings(**values: Any) -> Settings:
     base: dict[str, Any] = {
         "transcriber": "fixture",
+        "summarizer": "extractive",
         "assemblyai_api_key": None,
         "elevenlabs_api_key": None,
         "openai_api_key": None,

@@ -47,6 +47,10 @@
  * - `POST   audios/{id}/speakers/split` `{letter}` → lo mismo: los renglones
  *   que la máquina dio a esa letra y hoy hablan con otra regresan a ella
  *   (solo el hablante; `lines` 0 si no había nada que regresar).
+ * - `PUT    audios/{id}/speakers/{letter}/name` `{name}` → `{speakerNames}`:
+ *   el nombre de un participante (16/12/2026); vacío se lo quita. Errores:
+ *   403, 404, 409 `audio_busy`, 422 `invalid_speaker` o `invalid_speaker_name`.
+ *   El detalle trae `speakerNames` (en `AudioDetail`).
  *
  * F7, parte 2: cada renglón del detalle dice si se corrigió a mano (`edited`,
  * `editedBy`, `editedAt`, `originalText`, `originalSpeaker`) y el audio del
@@ -374,6 +378,8 @@ export interface AudioDetail {
    * el audio está listo (sin «Volver a transcribir» pendiente).
    */
   canEdit: boolean;
+  /** El nombre que la persona le puso a cada letra («A» → «Juan Pérez»); solo las que tienen. */
+  speakerNames: Record<string, string>;
 }
 
 /** Lo que se corrige de un renglón; lo que no venga se queda igual. */
@@ -887,7 +893,39 @@ export function parseAudioDetail(body: unknown): AudioDetail {
     analysis: parseAnalysis(body.analysis),
     editedSegments: isCount(raw.editedSegments) ? raw.editedSegments : 0,
     canEdit: raw.canEdit === true,
+    speakerNames: parseSpeakerNames(raw.speakerNames),
   };
+}
+
+/** Los nombres de los participantes; lo que no sea texto se ignora (un servidor de antes no los manda). */
+function parseSpeakerNames(raw: unknown): Record<string, string> {
+  if (!isObject(raw)) return {};
+  const names: Record<string, string> = {};
+  for (const [letter, name] of Object.entries(raw)) {
+    if (typeof name === 'string' && name !== '') names[letter] = name;
+  }
+  return names;
+}
+
+/**
+ * Le pone (o le quita, con `name` vacío) el nombre a un participante.
+ *
+ * @param letter La letra («A»).
+ * @param name El nombre («Juan Pérez»); vacío se lo quita.
+ * @returns Los nombres de todas las letras, como quedaron.
+ * @throws {ApiError} 403, 404, 409 `audio_busy`, 422 `invalid_speaker` o `invalid_speaker_name`.
+ */
+export async function nameSpeaker(
+  id: number,
+  letter: string,
+  name: string,
+): Promise<Record<string, string>> {
+  const body = await requestJson(
+    apiUrl(audioPath(id, `/speakers/${encodeURIComponent(letter)}/name`)),
+    { method: 'PUT', body: { name } },
+  );
+  if (!isObject(body)) throw badFormat();
+  return parseSpeakerNames(body.speakerNames);
 }
 
 /**
