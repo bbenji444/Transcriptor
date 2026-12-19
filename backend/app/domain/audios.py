@@ -379,6 +379,11 @@ class AudioDetail:
         """Cuántos renglones se corrigieron a mano (F7; se pierden al volver a transcribir)."""
         return sum(1 for segment in self.segments if segment.edit is not None)
 
+    @property
+    def joined_segments(self) -> int:
+        """Cuántos renglones llevan una unión a mano (F8; se pierden al volver a transcribir)."""
+        return sum(1 for segment in self.segments if segment.joins)
+
 
 @dataclass(frozen=True, slots=True)
 class NewAudio:

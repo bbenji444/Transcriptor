@@ -33,6 +33,7 @@ from app.adapters.reports.labels import (
     edited_by_text,
     edited_note,
     interest_text,
+    joined_note,
     language_name,
     merged_note,
     mexico_datetime,
@@ -159,6 +160,7 @@ class LineView:
         doubtful: Si trae alguna palabra dudosa.
         edited: Si una persona lo corrigió a mano (F7, parte 2).
         edited_by: «Por Ana el 14/12/2026 13:05», o vacío si no se corrigió.
+        joined: Si lleva una unión a mano con el renglón que le seguía (F8).
     """
 
     index: int
@@ -171,6 +173,7 @@ class LineView:
     doubtful: bool
     edited: bool = False
     edited_by: str = ""
+    joined: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -308,6 +311,8 @@ class AudioView:
             marcan porque son del texto de antes.
         merged_note: «Letras unidas a mano: C → A.», o vacío si no se unió
             ninguna (ADR-0008); las letras no se vuelven a nombrar.
+        joined_note: «1 renglón unido a mano; …», o vacío si ninguno (F8,
+            ADR-0009).
     """
 
     detail: AudioDetail
@@ -341,6 +346,7 @@ class AudioView:
     edited_note: str = ""
     stale_note: str = ""
     merged_note: str = ""
+    joined_note: str = ""
 
 
 # El fondo del medidor: la línea tenue de la pantalla y un gris claro en papel.
@@ -377,6 +383,7 @@ def _line(index: int, segment: Segment, findings: Sequence[FindingView], title: 
         doubtful=any(piece.doubt for piece in pieces),
         edited=edit is not None,
         edited_by=edited_by_text(edit.editor_name, edit.edited_at) if edit else "",
+        joined=bool(segment.joins),
     )
 
 
@@ -613,6 +620,7 @@ def audio_view(detail: AudioDetail) -> AudioView:
         edited_note=edited_note(detail.edited_segments) if detail.edited_segments else "",
         stale_note=stale_note(len(stale)) if stale else "",
         merged_note=merged_note(merged_speakers(detail.segments)),
+        joined_note=joined_note(detail.joined_segments) if detail.joined_segments else "",
     )
     return _with_insight(view, insight, speakers)
 

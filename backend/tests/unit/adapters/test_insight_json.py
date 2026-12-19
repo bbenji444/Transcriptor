@@ -1,12 +1,15 @@
 """El análisis de la IA y las dudas como JSONB (F7): ida y vuelta, y lectura tolerante."""
 
 import json
+from datetime import UTC, datetime
 
 from app.adapters.persistence.insight_json import (
     doubts_from_json,
     doubts_to_json,
     insight_from_json,
     insight_to_json,
+    joins_from_json,
+    joins_to_json,
 )
 from app.domain.analysis import InterestLabel
 from app.domain.insight import (
@@ -20,7 +23,8 @@ from app.domain.insight import (
     SpeakerProfile,
     SpeakerRole,
 )
-from app.domain.transcription import Doubt
+from app.domain.joining import join_segments
+from app.domain.transcription import Doubt, Join, ManualEdit, Segment
 
 INSIGHT = AiInsight(
     version=1,
@@ -160,3 +164,45 @@ def test_analisis_viejo_sin_misma_voz_se_lee_como_ninguna() -> None:
         ("B", None),
         ("C", None),
     ]
+
+
+# --- uniones a mano (F8, ADR-0009) ---
+
+
+def test_las_uniones_de_un_renglon_van_y_vienen_completas() -> None:
+    when = datetime(2026, 12, 19, 12, 0, tzinfo=UTC)
+    head = Segment("A", 0.0, 2.0, "Te veo en", (Doubt(3, 6, 0.4),))
+    corrected = Segment(
+        "A",
+        2.0,
+        4.5,
+        "la bodega.",
+        (),
+        ManualEdit(7, "", when, "la vodega.", "B"),
+        when,
+    )
+    third = Segment("B", 4.5, 6.0, "¿A las cinco?")
+    # El segundo ya traía su propia unión: va anidada.
+    joined = join_segments(head, join_segments(corrected, third, when), when)
+
+    raw = joins_to_json(joined.joins)
+
+    assert joins_from_json(json.loads(raw)) == joined.joins
+    assert joins_from_json(raw) == joined.joins
+    # El texto con acentos se guarda tal cual, no escapado.
+    assert "¿A las cinco?" in raw
+
+
+def test_las_uniones_se_leen_con_tolerancia() -> None:
+    assert joins_to_json(()) == "[]"
+    assert joins_from_json(None) == ()
+    assert joins_from_json("no es json") == ()
+    good = {"speaker": "A", "start": 0, "end": 1, "text": "Sí."}
+    # Una unión sin su segundo renglón, o con una fecha rota, se salta.
+    assert joins_from_json(
+        [
+            {"head": good},
+            {"head": good, "absorbed": {**good, "changed_at": "ayer"}},
+            {"head": good, "absorbed": {**good, "speaker": "B"}},
+        ]
+    ) == (Join(Segment("A", 0.0, 1.0, "Sí."), Segment("B", 0.0, 1.0, "Sí.")),)

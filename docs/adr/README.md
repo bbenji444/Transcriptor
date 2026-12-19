@@ -12,3 +12,4 @@ Cada decisión que cambia cómo está armado el transcriptor queda aquí, con Co
 | [0006](0006-reportes-de-audios-y-carpetas.md) | Reportes de audios y carpetas | Aceptado en ausencia de Benji |
 | [0007](0007-motor-openai-y-analisis-con-ia.md) | Motor de OpenAI y análisis con IA | Propuesto (F7) |
 | [0008](0008-correccion-manual-de-la-transcripcion.md) | Corrección manual de la transcripción | Aceptado |
+| [0009](0009-unir-renglones-de-la-transcripcion.md) | Unir renglones de la transcripción | Aceptado |

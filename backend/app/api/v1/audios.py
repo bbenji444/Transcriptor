@@ -49,6 +49,15 @@
 - ``POST   /audios/{id}/speakers/split``: «Separar», con ``{"letter": "C"}``:
   deshace la unión. Las dos responden ``lines``, ``positions`` y el
   ``detail`` del audio como quedó.
+- ``POST   /audios/{id}/segments/{position}/join``: «Unir con el siguiente»
+  (F8, ADR-0009), con ``{"baseText", "nextBaseText"}`` (lo que la persona
+  tenía en pantalla en ese renglón y en el siguiente): los dos quedan en
+  uno, con el hablante del primero, y los de abajo suben un lugar. 422
+  ``no_next_segment`` si es el último; 409 ``segments_changed``;
+- ``POST   /audios/{id}/segments/{position}/unjoin``: «Separar», con
+  ``{"baseText"}``: deshace la última unión de ese renglón (422
+  ``segment_not_joined`` si no estaba unido). Las dos responden
+  ``position`` y el ``detail`` del audio como quedó.
 - ``PUT    /audios/{id}/speakers/{letter}/name``: el nombre de un
   participante (16/12/2026), con ``{"name": "Juan Pérez"}``; vacío lo quita.
   Mismos permisos y estados; 422 ``invalid_speaker`` si la letra no habla o
@@ -84,6 +93,7 @@ from app.application.use_cases.corrections import (
     CorrectedSegment,
     CorrectTranscript,
     SegmentEdit,
+    SegmentsJoined,
     SpeakersChanged,
 )
 from app.domain.access import AuthUser
@@ -295,6 +305,8 @@ class SegmentOut(_CamelModel):
     ``changedAt`` es la última vez que una persona cambió su texto o su
     hablante, también al restaurar (``null`` si nunca): si es posterior al
     análisis, sus hallazgos son del texto de antes y no se marcan.
+    ``joined`` (F8) dice cuántas uniones a mano lleva (0: ninguna); con una o
+    más se puede separar.
     """
 
     speaker: str
@@ -308,6 +320,7 @@ class SegmentOut(_CamelModel):
     original_text: str | None
     original_speaker: str | None
     changed_at: datetime | None
+    joined: int
 
     @classmethod
     def of(cls, segment: Segment) -> "SegmentOut":
@@ -325,6 +338,7 @@ class SegmentOut(_CamelModel):
             original_text=edit.original_text if edit else None,
             original_speaker=edit.original_speaker if edit else None,
             changed_at=segment.changed_at,
+            joined=len(segment.joins),
         )
 
 
@@ -546,10 +560,12 @@ class AudioOfDetailOut(AudioOut):
 
     ``editedSegments``: cuántos renglones se corrigieron (se pierden al volver
     a transcribir). ``canEdit``: si quien lo ve puede corregirlo ahora (es su
-    dueña o un superusuario, y el audio está listo).
+    dueña o un superusuario, y el audio está listo). ``joinedSegments`` (F8):
+    cuántos renglones llevan una unión a mano (también se pierden).
     """
 
     edited_segments: int
+    joined_segments: int
     can_edit: bool
     speaker_names: dict[str, str]
 
@@ -569,12 +585,42 @@ class AudioDetailOut(_CamelModel):
             audio=AudioOfDetailOut(
                 **audio.model_dump(),
                 edited_segments=detail.edited_segments,
+                joined_segments=detail.joined_segments,
                 can_edit=can_edit(detail.audio, user),
                 speaker_names=dict(detail.audio.speaker_names),
             ),
             segments=[SegmentOut.of(s) for s in detail.segments],
             analysis=AnalysisOut.of(detail.analysis) if detail.analysis else None,
         )
+
+
+class SegmentJoinIn(_CamelModel):
+    """«Unir con el siguiente»: lo que la persona tenía en pantalla en los dos renglones."""
+
+    base_text: str = Field(max_length=_MAX_BASE_CHARS)
+    next_base_text: str = Field(max_length=_MAX_BASE_CHARS)
+
+
+class SegmentUnjoinIn(_CamelModel):
+    """«Separar»: lo que la persona tenía en pantalla en el renglón unido."""
+
+    base_text: str = Field(max_length=_MAX_BASE_CHARS * 2)
+
+
+class SegmentsJoinedOut(_CamelModel):
+    """El audio después de unir dos renglones o de separarlos.
+
+    ``position``: el renglón que quedó unido o el primero de los dos que
+    regresaron; ``detail``: el audio como quedó, igual que ``GET /audios/{id}``.
+    """
+
+    position: int
+    detail: AudioDetailOut
+
+    @classmethod
+    def of(cls, result: SegmentsJoined, user: AuthUser) -> "SegmentsJoinedOut":
+        """Del caso de uso a la respuesta."""
+        return cls(position=result.position, detail=AudioDetailOut.of(result.detail, user))
 
 
 class SpeakerMergeIn(_CamelModel):
@@ -977,6 +1023,62 @@ async def restore_segment(
     """Regresa el texto y el hablante de la máquina (si no estaba corregido, no cambia nada)."""
     result = await correct.restore(user, audio_id, position, client_ip(request))
     return CorrectedSegmentOut.of_result(result)
+
+
+@router.post(
+    "/{audio_id}/segments/{position}/join",
+    response_model=SegmentsJoinedOut,
+    summary="Unir un renglón con el siguiente",
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT
+    ),
+)
+async def join_segments(  # noqa: PLR0913 - la ruta, el cuerpo y las dependencias
+    *,
+    audio_id: AudioId,
+    position: SegmentPosition,
+    body: SegmentJoinIn,
+    request: Request,
+    user: CurrentUser,
+    correct: Correct,
+) -> SegmentsJoinedOut:
+    """El renglón y el que le sigue quedan en uno, con el hablante del primero.
+
+    Lo de antes de unir se conserva y se puede separar; el análisis se
+    rehace. 422 ``no_next_segment`` si es el último renglón; 409
+    ``segments_changed`` si alguno ya no dice lo que había en pantalla o
+    ``audio_busy`` si no está listo.
+    """
+    base = (body.base_text, body.next_base_text)
+    result = await correct.join(user, audio_id, position, base, client_ip(request))
+    return SegmentsJoinedOut.of(result, user)
+
+
+@router.post(
+    "/{audio_id}/segments/{position}/unjoin",
+    response_model=SegmentsJoinedOut,
+    summary="Separar un renglón unido",
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT
+    ),
+)
+async def unjoin_segment(  # noqa: PLR0913 - la ruta, el cuerpo y las dependencias
+    *,
+    audio_id: AudioId,
+    position: SegmentPosition,
+    body: SegmentUnjoinIn,
+    request: Request,
+    user: CurrentUser,
+    correct: Correct,
+) -> SegmentsJoinedOut:
+    """Deshace la última unión: los dos renglones regresan como estaban.
+
+    Lo que se corrigió después en el renglón unido se pierde. 422
+    ``segment_not_joined`` si no estaba unido; 409 ``segments_changed`` o
+    ``audio_busy``.
+    """
+    result = await correct.unjoin(user, audio_id, position, body.base_text, client_ip(request))
+    return SegmentsJoinedOut.of(result, user)
 
 
 @router.post(
