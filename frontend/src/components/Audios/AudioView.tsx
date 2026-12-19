@@ -208,11 +208,23 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
       return next;
     });
   }, []);
+  // Al unir o separar, los renglones de abajo cambian de lugar: lo tocado se
+  // recorre con ellos, y los que cambiaron cuentan como corregidos.
+  const onJoined = useCallback((position: number, change: 'removed' | 'added') => {
+    const shift = change === 'removed' ? -1 : 1;
+    setTouched((before) => {
+      const next = new Set<number>();
+      for (const touched of before) next.add(touched > position ? touched + shift : touched);
+      next.add(position);
+      if (change === 'added') next.add(position + 1);
+      return next;
+    });
+  }, []);
   const mayCorrect = detail.data ? detail.data.audio.mine || superuser : false;
   const lockedReason = detail.data ? lockReason(detail.data.audio, detail.data.canEdit) : null;
   const correction = useMemo<CorrectionOptions | undefined>(
-    () => (mayCorrect ? { lockedReason, onCorrected } : undefined),
-    [mayCorrect, lockedReason, onCorrected],
+    () => (mayCorrect ? { lockedReason, onCorrected, onJoined } : undefined),
+    [mayCorrect, lockedReason, onCorrected, onJoined],
   );
   // Los renglones viejos y el análisis sin lo suyo: lo mismo para el texto,
   // la banda del tema y el panel, como en el reporte.
@@ -621,6 +633,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
             cost={audio.cost}
             free={superuser && !audio.mine}
             editedSegments={detail.data.editedSegments}
+            joinedSegments={detail.data.joinedSegments}
             pending={retranscribe.isPending}
             onConfirm={() => {
               retranscribe.mutate(audio.id, {

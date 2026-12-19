@@ -43,12 +43,16 @@
  * En el rediseño del audio (16/12/2026) se agregaron `replay_10` y
  * `forward_10` (−10 s y +10 s del reproductor) y `more_horiz` (el menú
  * «Más acciones»), revisados en el navegador con la letra autoalojada.
+ *
+ * En la F8 (19/12/2026) se agregó `call_merge` («Unir con el siguiente» de
+ * un renglón), revisado leyendo las ligaduras de la letra con fontTools.
  */
 export type IconName =
   | 'account_circle'
   | 'add'
   | 'arrow_forward'
   | 'calendar_today'
+  | 'call_merge'
   | 'check'
   | 'check_circle'
   | 'chevron_left'

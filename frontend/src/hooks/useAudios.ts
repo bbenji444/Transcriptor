@@ -41,6 +41,7 @@ import {
   getAudioLimits,
   listAudios,
   MAX_PAGE,
+  joinSegment,
   mergeSpeakers,
   nameSpeaker,
   restoreSegment,
@@ -49,6 +50,7 @@ import {
   type SegmentEditInput,
   type SpeakersChanged,
   splitSpeaker,
+  unjoinSegment,
   updateAudio,
 } from '../services/audios';
 import type { Me } from '../services/auth';
@@ -327,6 +329,56 @@ export function useSplitSpeaker(id: number) {
     },
     onError: (error) => {
       if (speakersChanged(error)) void refreshAudios(client);
+    },
+  });
+}
+
+/** Lo que se manda al unir un renglón con el siguiente. */
+export interface SegmentJoinRequest {
+  /** El primero de los dos (desde 0). */
+  position: number;
+  /** Lo que dicen en pantalla ese renglón y el siguiente. */
+  baseText: string;
+  nextBaseText: string;
+}
+
+/** Si alguno de los renglones ya decía otra cosa al unir o separar. */
+function segmentsChanged(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'segments_changed';
+}
+
+/**
+ * Une un renglón con el siguiente (F8, ADR-0009). Al salir bien pone el
+ * audio como quedó y vuelve a pedir la lista (el análisis se rehace); si
+ * alguno ya decía otra cosa (`segments_changed`) también vuelve a pedirlo.
+ */
+export function useJoinSegment(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ position, baseText, nextBaseText }: SegmentJoinRequest) =>
+      joinSegment(id, position, baseText, nextBaseText),
+    onSuccess: (result) => {
+      client.setQueryData<AudioDetail>([AUDIOS_KEY, 'detail', id], result.detail);
+      return refreshAudios(client);
+    },
+    onError: (error) => {
+      if (segmentsChanged(error)) void refreshAudios(client);
+    },
+  });
+}
+
+/** Separa un renglón unido: deshace su última unión (F8). */
+export function useUnjoinSegment(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ position, baseText }: { position: number; baseText: string }) =>
+      unjoinSegment(id, position, baseText),
+    onSuccess: (result) => {
+      client.setQueryData<AudioDetail>([AUDIOS_KEY, 'detail', id], result.detail);
+      return refreshAudios(client);
+    },
+    onError: (error) => {
+      if (segmentsChanged(error)) void refreshAudios(client);
     },
   });
 }

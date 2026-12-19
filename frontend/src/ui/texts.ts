@@ -355,6 +355,10 @@ export const AUDIO_TEXTS = {
   retranscribeConfirm: 'Volver a transcribir',
   retranscribeCancel: 'Cancelar',
   // F7, parte 2: los renglones nuevos reemplazan a los corregidos a mano.
+  retranscribeLosesJoins: (count: number) =>
+    count === 1
+      ? 'Se perderá la unión a mano de este audio (1 renglón).'
+      : `Se perderán los ${count.toLocaleString('es-MX')} renglones unidos a mano de este audio.`,
   retranscribeLosesEdits: (count: number) =>
     count === 1
       ? 'Se perderá la corrección a mano de este audio (1 renglón).'
@@ -439,6 +443,27 @@ export const CORRECTION_TEXTS = {
  * letras, todos sus renglones pasan a la otra de un jalón. Las letras no se
  * vuelven a nombrar. Ni aquí ni en la nota se dice cómo se separaron.
  */
+/**
+ * Unir un renglón con el siguiente y separarlo (F8; ADR-0009). No se dice
+ * cómo se partieron los renglones: solo lo que hace cada botón.
+ */
+export const JOIN_TEXTS = {
+  join: 'Unir con el siguiente',
+  // El nombre empieza con lo que se lee en el botón (WCAG 2.5.3).
+  joinLabel: (time: string) => `Unir con el siguiente: renglón del minuto ${time}`,
+  joinHint: 'Junta este renglón con el de abajo; queda con este hablante y se puede separar.',
+  joinedTag: 'Unido a mano',
+  joinedHint: (count: number) =>
+    count === 1
+      ? 'Este renglón se unió con el que le seguía.'
+      : `Este renglón lleva ${count.toLocaleString('es-MX')} uniones.`,
+  unjoin: 'Separar',
+  unjoinVerb: 'separar',
+  // Para el lector de pantalla: «Separar el renglón del minuto 0:21».
+  unjoinWhat: (time: string) => `el renglón del minuto ${time}`,
+  unjoinNote: 'Separar deshace la última unión; lo corregido después de unir se pierde.',
+} as const;
+
 /** El nombre de un participante (16/12/2026): el lápiz de «Participantes». */
 export const NAME_TEXTS = {
   // El nombre del botón empieza con lo que dice su `title` (WCAG 2.5.3).

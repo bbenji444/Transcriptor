@@ -19,6 +19,7 @@ import {
   editSegment,
   getAudio,
   getAudioLimits,
+  joinSegment,
   listAudios,
   listUrl,
   mergeSpeakers,
@@ -35,6 +36,7 @@ import {
   retranscribeAudio,
   retryAudio,
   splitSpeaker,
+  unjoinSegment,
   updateAudio,
   uploadAudio,
 } from './audios';
@@ -563,6 +565,7 @@ describe('corrección a mano (F7, parte 2)', () => {
     originalText: '¿Ya llegó el polo?',
     originalSpeaker: 'A',
     changedAt: '2026-12-14T19:05:00Z',
+    joined: 0,
   };
 
   it('un renglón corregido trae quién, cuándo y lo de la máquina', () => {
@@ -575,6 +578,7 @@ describe('corrección a mano (F7, parte 2)', () => {
       ...EDITED,
       ...NOT_EDITED,
       changedAt: '2026-12-14T19:05:00Z',
+      joined: 0,
     });
     expect(parseSegment({ ...EDITED, edited: false, changedAt: undefined })).toMatchObject(
       NOT_EDITED,
@@ -773,6 +777,7 @@ describe('unir letras (F7, parte 2)', () => {
     originalText: 'Ah, ¿y qué pasó?',
     originalSpeaker: 'C',
     changedAt: '2026-12-14T19:05:00Z',
+    joined: 0,
   };
   const DETAIL = {
     audio: { ...AUDIO, analysisRequested: true, editedSegments: 1, canEdit: true },
@@ -843,5 +848,68 @@ describe('unir letras (F7, parte 2)', () => {
       code: 'speakers_changed',
       status: 409,
     });
+  });
+});
+
+describe('unir un renglón con el siguiente y separarlo (F8)', () => {
+  const JOINED = {
+    speaker: 'B',
+    start: 2,
+    end: 6,
+    text: 'Te veo en la bodega.',
+    doubts: [],
+    edited: false,
+    changedAt: '2026-12-19T19:05:00Z',
+    joined: 1,
+  };
+  const DETAIL = {
+    audio: { ...AUDIO, analysisRequested: true, joinedSegments: 1, canEdit: true },
+    segments: [JOINED],
+    analysis: null,
+  };
+
+  it('unir manda POST a …/segments/{n}/join con lo que había en pantalla', async () => {
+    const spy = reply({ position: 1, detail: DETAIL });
+    const result = await joinSegment(7, 1, 'Te veo en', 'la bodega.');
+    expect(sent(spy)).toEqual({
+      url: apiUrl('audios/7/segments/1/join'),
+      method: 'POST',
+      body: { baseText: 'Te veo en', nextBaseText: 'la bodega.' },
+    });
+    expect(result.position).toBe(1);
+    expect(result.detail.joinedSegments).toBe(1);
+    expect(result.detail.segments[0]).toMatchObject({ text: 'Te veo en la bodega.', joined: 1 });
+  });
+
+  it('separar manda POST a …/segments/{n}/unjoin', async () => {
+    const spy = reply({ position: 1, detail: { ...DETAIL, segments: [] } });
+    const result = await unjoinSegment(7, 1, 'Te veo en la bodega.');
+    expect(sent(spy)).toEqual({
+      url: apiUrl('audios/7/segments/1/unjoin'),
+      method: 'POST',
+      body: { baseText: 'Te veo en la bodega.' },
+    });
+    expect(result.detail.segments).toEqual([]);
+  });
+
+  it('una respuesta sin el renglón o sin el audio es de mal formato', async () => {
+    reply({ detail: DETAIL });
+    await expect(joinSegment(7, 1, 'a', 'b')).rejects.toMatchObject({ code: 'bad_format' });
+    reply({ position: 1 });
+    await expect(unjoinSegment(7, 1, 'a')).rejects.toMatchObject({ code: 'bad_format' });
+  });
+
+  it('el error del servidor llega con su código', async () => {
+    reply({ error: { code: 'segments_changed', message: 'Cambió.' } }, 409);
+    await expect(joinSegment(7, 1, 'a', 'b')).rejects.toMatchObject({
+      code: 'segments_changed',
+      status: 409,
+    });
+  });
+
+  it('un servidor de antes no manda las uniones: quedan en cero', () => {
+    expect(parseSegment({ speaker: 'A', start: 0, end: 1, text: 'Sí.' }).joined).toBe(0);
+    expect(parseSegment({ ...JOINED, joined: -1 }).joined).toBe(0);
+    expect(parseSegment({ ...JOINED, edited: true }).joined).toBe(1);
   });
 });

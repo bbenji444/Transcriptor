@@ -2993,6 +2993,27 @@ button.tr-find:hover .tr-find-time {
   }
 }
 
+/* F8: unir un renglón con el siguiente (components/Audios/SegmentJoin.tsx).
+   El botón es otro lápiz, a su izquierda, y aparece igual que él; el texto
+   le deja su lugar. «Unido a mano» es la etiqueta ámbar de lo corregido,
+   sin abrir nada. */
+.tr-seg--corregible:not(.tr-seg--editando) {
+  padding-right: 72px;
+}
+.tr-seg-lapiz.tr-seg-unir {
+  right: 38px;
+}
+.tr-corregido.tr-unido {
+  cursor: default;
+}
+.tr-corregido.tr-unido:hover {
+  background: color-mix(in srgb, var(--hud-amber) 8%, transparent);
+}
+.tr-seg-union-nota {
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
 /* El renglón que se corrige: el editor ocupa el lugar del hablante y el texto. */
 .tr-seg.tr-seg--editando {
   padding-right: 8px;
@@ -3234,12 +3255,21 @@ button.tr-find:hover .tr-find-time {
   }
   /* El texto no queda debajo del lápiz: 6 px de cada lado, como en escritorio. */
   .seccion-tactil .tr-seg--corregible:not(.tr-seg--editando) {
-    padding-right: calc(var(--seccion-toque) + 12px);
+    padding-right: calc(var(--seccion-toque) * 2 + 18px);
+  }
+  /* F8: «Unir con el siguiente», a la izquierda del lápiz, del mismo tamaño. */
+  .seccion-tactil .tr-seg-lapiz.tr-seg-unir {
+    right: calc(var(--seccion-toque) + 12px);
   }
   .seccion-tactil :is(.tr-hablante, .tr-seg-enlace, .tr-corregido) {
     display: inline-flex;
     align-items: center;
     min-height: var(--seccion-toque);
+  }
+  /* «Unido a mano» no se toca: se queda del tamaño de una etiqueta. */
+  .seccion-tactil .tr-corregido.tr-unido {
+    display: inline-block;
+    min-height: 0;
   }
   /* La ventana «Unir letras» se dibuja aparte, sobre body (como en
      secciones-celular.css). */
