@@ -31,7 +31,10 @@ def _mulaw_wav() -> bytes:
     """El tono de ``make_wav`` en un WAV con µ-law (formato 7)."""
     source = make_wav()
     buffer = io.BytesIO()
-    with av.open(io.BytesIO(source)) as reader, av.open(buffer, mode="w", format="wav") as out:
+    with (
+        av.open(io.BytesIO(source), mode="r") as reader,
+        av.open(buffer, mode="w", format="wav") as out,
+    ):
         stream = out.add_stream("pcm_mulaw", rate=SOURCE_RATE)
         stream.layout = "mono"
         for frame in reader.decode(audio=0):
@@ -68,7 +71,7 @@ def test_convierte_a_mp3_que_dura_lo_mismo_y_lo_guarda_en_memoria() -> None:
     original = _mulaw_wav()
     content, mime_type = cache.playable(original, "audio/wav")
     assert mime_type == "audio/mpeg"
-    with av.open(io.BytesIO(content)) as mp3:
+    with av.open(io.BytesIO(content), mode="r") as mp3:
         assert mp3.streams.audio[0].codec_context.name.startswith("mp3")
         assert mp3.duration is not None
         # 11 s del tono; el MP3 suma unos milisegundos de relleno.
