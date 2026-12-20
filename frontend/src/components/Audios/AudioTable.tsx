@@ -5,7 +5,7 @@
  *
  * Cada renglón dice primero de qué trata: el tema de la conversación en
  * grande (o el nombre del archivo si no lo hay) y, debajo, en una línea
- * gris, el archivo, la fecha, la duración, la carpeta y quién lo subió, con
+ * gris, el archivo, la carpeta y quién lo subió, con
  * las cuentas de color de los temas del diccionario. A la derecha, la
  * valoración del análisis con tres barras y su palabra («Alta»), la cuenta
  * de color de su categoría (en palabras al pasar el ratón y para el lector
@@ -20,6 +20,11 @@
  * uno que se está volviendo a analizar dice «Analizando…». Mientras carga,
  * la silueta de la lista; si los filtros no dejan nada, se dice y se ofrece
  * «Quitar filtros» (`onClearFilters`).
+ *
+ * F8, rediseño «Mesa de escucha» (ADR-0011): sin el mosaico del ícono (la
+ * orilla de color ya dice el interés), los datos de la línea gris van sin
+ * íconos, separados por un punto, y la duración y la fecha pasan a dos
+ * columnas parejas a la derecha (debajo del título si no caben).
  *
  * La usan «Audios» (con filtros) y una carpeta de «Casos» (sus audios).
  *
@@ -213,9 +218,6 @@ export function AudioTable({
               data-estado={status}
               style={{ '--n': Math.min(index, STAGGERED_ROWS) } as CSSProperties}
             >
-              <span className="tr-fila-icono">
-                <Icon name={status === 'failed' ? 'warning' : 'graphic_eq'} />
-              </span>
               <div className="tr-fila-cuerpo">
                 <a className="tr-fila-titulo" href={audioHref(audio.id)} title={title}>
                   {title}
@@ -226,26 +228,10 @@ export function AudioTable({
                       {audio.name}
                     </span>
                   )}
-                  <span className="tr-fila-dato">
-                    <Icon name="calendar_today" />
-                    {formatMexicoCity(audio.createdAt)}
-                  </span>
-                  <span className="tr-fila-dato">
-                    <Icon name="schedule" />
-                    {formatSeconds(audio.durationSeconds)}
-                  </span>
                   {showFolder && (
-                    <span className="tr-fila-dato tr-fila-carpeta">
-                      <Icon name="folder" />
-                      {folderName(audio.caseId)}
-                    </span>
+                    <span className="tr-fila-dato tr-fila-carpeta">{folderName(audio.caseId)}</span>
                   )}
-                  {showOwner && (
-                    <span className="tr-fila-dato">
-                      <Icon name="person" />
-                      {audio.ownerName}
-                    </span>
-                  )}
+                  {showOwner && <span className="tr-fila-dato">{audio.ownerName}</span>}
                   <TopicBeads audio={audio} />
                 </p>
                 {status === 'failed' && audio.error && (
@@ -260,6 +246,11 @@ export function AudioTable({
                 )}
                 <Verdict audio={audio} live={stages[audio.id]} />
               </div>
+              {/* La duración y la fecha, en columnas parejas a la derecha (F8). */}
+              <p className="tr-fila-cuando">
+                <span className="tr-fila-num">{formatSeconds(audio.durationSeconds)}</span>
+                <span className="tr-fila-fecha">{formatMexicoCity(audio.createdAt)}</span>
+              </p>
               <Icon name="chevron_right" className="tr-fila-flecha" />
             </li>
           );

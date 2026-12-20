@@ -30,14 +30,13 @@ function times(count: number): number[] {
 
 export function AudioSkeleton({ kind }: { kind: 'view' | 'table' | 'queue' }) {
   if (kind === 'table') {
-    // Un renglón de la lista: el ícono, el tema y la línea de datos.
+    // Un renglón de la lista: el tema y la línea de datos.
     return (
       <div className="tr-filas" aria-busy="true">
         <span className="sr-only">{COMMON_TEXTS.loading}</span>
         <div aria-hidden="true">
           {times(TABLE_ROWS).map((row) => (
             <div key={row} className="tr-skel-fila">
-              <span className="tr-skel tr-skel--icono" />
               <span>
                 <span className="tr-skel tr-skel--titulo" />
                 <span className="tr-skel tr-skel--linea" />

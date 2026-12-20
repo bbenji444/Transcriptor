@@ -187,7 +187,15 @@ export const TRANSCRIBE_TEXTS = {
   dropHint: (maxMinutes: number, maxMb: number) =>
     `o elígelos de tu equipo · hasta ${minutes(maxMinutes)} y ${maxMb.toLocaleString('es-MX')} MB cada uno`,
   dropLoading: 'Cargando los formatos que se aceptan…',
-  formatsLabel: 'Formatos que se aceptan',
+  // F8 (rediseño): los formatos en una línea, no en once etiquetas.
+  formatsLine: (shown: readonly string[], others: number) => {
+    const names = shown.map((ext) => ext.toUpperCase());
+    if (others === 0) return new Intl.ListFormat('es', { type: 'conjunction' }).format(names);
+    const rest = others === 1 ? 'otro formato' : `otros ${others.toLocaleString('es-MX')} formatos`;
+    return `${names.join(', ')} y ${rest}`;
+  },
+  formatsAll: (extensions: readonly string[]) =>
+    `Formatos que se aceptan: ${extensions.map((ext) => ext.toUpperCase()).join(', ')}`,
   choose: 'Elegir audios',
   stagedTitle: 'Por subir',
   clearStaged: 'Quitar todos',
