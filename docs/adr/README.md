@@ -14,3 +14,4 @@ Cada decisión que cambia cómo está armado el transcriptor queda aquí, con Co
 | [0008](0008-correccion-manual-de-la-transcripcion.md) | Corrección manual de la transcripción | Aceptado |
 | [0009](0009-unir-renglones-de-la-transcripcion.md) | Unir renglones de la transcripción | Aceptado |
 | [0010](0010-lectura-sincronizada-con-avance-estimado.md) | Lectura sincronizada con avance estimado por palabra | Aceptado |
+| [0011](0011-rediseno-mesa-de-escucha.md) | Rediseño «Mesa de escucha» | Aceptado |
