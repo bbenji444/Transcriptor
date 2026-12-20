@@ -20,6 +20,10 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
   - **Corregir y unir un renglón** se ven siempre, sin tener que pasar el ratón.
   - **Entradas:** la cabecera, la caja del texto, los renglones y «Datos» aparecen y se pliegan con movimiento; las tarjetas llevan una retícula con barrido al pasar el ratón.
 
+### Agregado
+
+- **«Repetir el proceso» (demostración; ADR-0013):** en «Más acciones» de un audio listo, solo para superusuarios. Vuelve a mostrar en «Transcribir» todos los pasos de ese audio, de la subida al resultado, en unos 21 segundos. No lo procesa de nuevo ni cobra créditos.
+
 ### Corregido
 
 - Al pasar el ratón por la tarjeta «Tema de la conversación», un bloque de color la tapaba entera.

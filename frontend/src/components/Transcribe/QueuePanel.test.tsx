@@ -4,10 +4,12 @@
  * `aria-current`, «Separando hablantes · 0:12» y la palomita que salta solo
  * cuando el audio termina mientras se ve. La cola se simula (sin servidor).
  */
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Audio, AudioStatus } from '../../services/audios';
+import { useDemoStore } from '../../store/demo';
+import { DEMO_STEPS, DEMO_TOTAL_MS } from '../../ui/demo';
 import { QueuePanel } from './QueuePanel';
 
 const queue = vi.hoisted(() => ({
@@ -155,5 +157,59 @@ describe('QueuePanel', () => {
     queue.items = [audioIn('done')];
     view.rerender(<QueuePanel selectedId={null} onSelect={vi.fn()} onFinished={vi.fn()} />);
     expect(view.container.querySelector('.tr-q-icono--recien')).toBeTruthy();
+  });
+});
+
+describe('la demostración del proceso (ADR-0013)', () => {
+  /** Cuánto dura el paso de subir, el primero del guion. */
+  const UPLOAD_MS = DEMO_STEPS[0]?.ms ?? 0;
+
+  beforeEach(() => {
+    // jsdom no sabe desplazar la página.
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+  afterEach(() => {
+    useDemoStore.getState().stop();
+  });
+
+  it('empieza subiendo, con su etiqueta, y quita la fila de verdad de ese audio', () => {
+    queue.items = [audioIn('done')];
+    useDemoStore.getState().start(audioIn('done'), NOW - UPLOAD_MS / 2);
+    renderPanel();
+    expect(screen.getByText('Subiendo · 50 %')).toBeTruthy();
+    expect(screen.getByText('Demostración')).toBeTruthy();
+    expect(screen.getByText('1 activo')).toBeTruthy();
+    // Solo una fila con ese nombre: la de la demostración.
+    expect(screen.getAllByText('llamada.opus')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Ver «llamada.opus»' })).toBeNull();
+  });
+
+  it('después recorre la cola con el radar y el paso que va', () => {
+    const transcribing = UPLOAD_MS + (DEMO_STEPS[1]?.ms ?? 0) + 1000;
+    useDemoStore.getState().start(audioIn('done'), NOW - transcribing);
+    const { container } = renderPanel();
+    expect(container.querySelector('.tr-reac-nucleo')).not.toBeNull();
+    expect(container.querySelector('.tr-reac-centro span')?.textContent).toBe('Transcribiendo');
+    expect(steps()[1]?.getAttribute('aria-current')).toBe('step');
+  });
+
+  it('al acabar el guion abre el resultado y se quita', () => {
+    const onSelect = vi.fn();
+    useDemoStore.getState().start(audioIn('done'), NOW - DEMO_TOTAL_MS);
+    render(<QueuePanel selectedId={null} onSelect={onSelect} onFinished={vi.fn()} />);
+    expect(onSelect).toHaveBeenCalledWith(5);
+    expect(useDemoStore.getState().audio).toBeNull();
+  });
+
+  it('«Detener la demostración» la quita sin abrir nada', () => {
+    const onSelect = vi.fn();
+    queue.items = [audioIn('done')];
+    useDemoStore.getState().start(audioIn('done'), NOW);
+    render(<QueuePanel selectedId={null} onSelect={onSelect} onFinished={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Detener la demostración' }));
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.queryByText('Demostración')).toBeNull();
+    // Vuelve la fila de verdad.
+    expect(screen.getByRole('button', { name: 'Ver «llamada.opus»' })).toBeTruthy();
   });
 });

@@ -5602,3 +5602,12 @@ button.tr-find:hover .tr-find-time {
     opacity: 0;
   }
 }
+
+/* ── La demostración del proceso (ADR-0013) ───────────────────────────────
+   La fila que vuelve a recorrer los pasos lleva su etiqueta, discreta, para
+   que nadie la confunda con un audio que se está procesando de verdad. */
+.tr-q-row--demo .tr-demo-chip {
+  justify-self: start;
+  margin-top: 8px;
+  width: fit-content;
+}

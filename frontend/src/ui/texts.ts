@@ -250,6 +250,12 @@ export const TRANSCRIBE_TEXTS = {
     failed: 'Falló',
   },
   waiting: 'Esperando turno para subir',
+  // La demostración (ADR-0013): un audio listo vuelve a recorrer los pasos.
+  demoBadge: 'Demostración',
+  demoStop: 'Detener la demostración',
+  demoAction: 'Repetir el proceso',
+  demoHint:
+    'Demostración: vuelve a mostrar los pasos de este audio, desde la subida. No lo procesa de nuevo ni cobra créditos.',
   uploading: (percent: number) => `Subiendo · ${String(percent)} %`,
   uploadFailed: (reason: string) => `No se subió · ${reason}`,
   cancelUpload: (name: string) => `Cancelar la subida de «${name}»`,

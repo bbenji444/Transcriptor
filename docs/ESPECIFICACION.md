@@ -187,6 +187,7 @@ Cada fase cierra con el tag `v0.<N>.0`.
 | 0010 | Lectura sincronizada: avance por palabra estimado en la pantalla (sin volver a transcribir) y seguimiento que se suelta hasta «Volver a seguir» |
 | 0011 | Rediseño «Mesa de escucha»: Orbitron solo en títulos y números, el asunto como título, la ficha de corrido en orden de pregunta, una acción principal por pantalla y estados que dicen qué hacer |
 | 0012 | Rediseño «Cabina»: el texto como escenario mientras suena, tarjetas que reaccionan al ratón, radar con avance estimado en «En proceso» y lista con movimiento |
+| 0013 | Demostración del proceso: un audio listo vuelve a recorrer los pasos en pantalla, sin procesarlo ni cobrar. |
 
 ## 15. Riesgos y preguntas abiertas
 
@@ -225,3 +226,4 @@ Cada fase cierra con el tag `v0.<N>.0`.
 - 20/12/2026 (F8, rediseño): la «Mesa de escucha» en el audio abierto, la lista, «Transcribir» y los estados (§9), y el ADR-0011 (§14). Solo pantalla: sin migración ni cambios en la API ni en los reportes.
 - 20/12/2026 (F8, «Cabina»): el movimiento del audio abierto, «En proceso» y la lista (§9), y el ADR-0012 (§14). Solo pantalla.
 - 20/12/2026 (F8, «Cabina», segunda vuelta): letra de lectura Exo 2, menú de secciones animado como el localizador, anillo de la valoración, lápiz a la vista y entradas (ADR-0012). Solo pantalla.
+- 20/12/2026 (F8, demostración): «Repetir el proceso» vuelve a mostrar los pasos de un audio listo sin procesarlo (§9 y ADR-0013, §14). Solo pantalla.

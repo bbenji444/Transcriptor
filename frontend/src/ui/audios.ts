@@ -300,9 +300,21 @@ export function queuePercent(
 ): number {
   if (status === 'done') return FULL_PERCENT;
   if (status === 'failed') return 0;
-  const [from, to] = STAGE_PERCENT[status];
   const pace = Math.max(durationSeconds, MIN_PACE_SECONDS);
-  const within = 1 - Math.exp(-Math.max(elapsedSeconds, 0) / pace);
+  return stagePercentAt(status, 1 - Math.exp(-Math.max(elapsedSeconds, 0) / pace));
+}
+
+/**
+ * El porcentaje a cierta altura de una etapa: va de donde empieza la etapa
+ * a un punto antes de donde acaba (el tope es de la etapa siguiente).
+ *
+ * @param status La etapa de la cola.
+ * @param fraction Qué parte de la etapa ya pasó, de 0 a 1.
+ * @returns Un entero dentro del tramo de la etapa.
+ */
+export function stagePercentAt(status: keyof typeof STAGE_PERCENT, fraction: number): number {
+  const [from, to] = STAGE_PERCENT[status];
+  const within = Math.min(Math.max(fraction, 0), 1);
   return Math.min(to - 1, Math.floor(from + (to - from) * within));
 }
 

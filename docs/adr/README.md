@@ -16,3 +16,4 @@ Cada decisión que cambia cómo está armado el transcriptor queda aquí, con Co
 | [0010](0010-lectura-sincronizada-con-avance-estimado.md) | Lectura sincronizada con avance estimado por palabra | Aceptado |
 | [0011](0011-rediseno-mesa-de-escucha.md) | Rediseño «Mesa de escucha» | Aceptado |
 | [0012](0012-rediseno-cabina.md) | Rediseño «Cabina»: el texto como escenario y más movimiento | Aceptado |
+| [0013](0013-demostracion-del-proceso.md) | Demostración del proceso sin volver a procesar | Aceptado |

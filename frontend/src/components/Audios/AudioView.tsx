@@ -83,7 +83,9 @@ import { useCases } from '../../hooks/useCases';
 import { useFocusAfterRender } from '../../hooks/useFocusAfterRender';
 import type { Audio, AudioStatus, Finding } from '../../services/audios';
 import { ApiError } from '../../services/http';
+import { useDemoStore } from '../../store/demo';
 import { useLiveStore } from '../../store/live';
+import { useUploadsStore } from '../../store/uploads';
 import { isReanalyzing } from '../../ui/analysis';
 import { lockReason, staleSegments, withoutStaleLines } from '../../ui/corrections';
 import { SpeakerNamesContext } from '../../ui/speakerNames';
@@ -99,7 +101,7 @@ import {
 } from '../../ui/audios';
 import { formatMexicoCity } from '../../ui/dates';
 import { profilesBySpeaker } from '../../ui/insight';
-import { audioHref, caseHref } from '../../ui/route';
+import { audioHref, caseHref, goTo, sectionHref } from '../../ui/route';
 import { tiltHandlers } from '../../ui/tilt';
 import {
   ANALYSIS_TEXTS,
@@ -178,6 +180,8 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
   const analyze = useAnalyzeAudio();
   const retranscribe = useRetranscribeAudio();
   const superuser = useIsSuperuser();
+  const startDemo = useDemoStore((state) => state.start);
+  const selectResult = useUploadsStore((state) => state.select);
   const live = useLiveStore((state) => state.stages[id]);
   const [dialog, setDialog] = useState<'rename' | 'move' | 'retranscribe' | null>(null);
   const menuId = useId();
@@ -376,6 +380,21 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
         },
       },
     );
+  }
+  // La demostración (ADR-0013): solo superusuarios, con un audio ya listo.
+  if (superuser && status === 'done') {
+    actions.push({
+      id: 'demo',
+      icon: 'smart_display',
+      label: TRANSCRIBE_TEXTS.demoAction,
+      title: TRANSCRIBE_TEXTS.demoHint,
+      onSelect: () => {
+        startDemo(audio);
+        // Se ve en «Transcribir», con el resultado cerrado hasta que termine.
+        selectResult(null);
+        goTo(sectionHref('transcribir'));
+      },
+    });
   }
   if (canRetry) {
     actions.push({
