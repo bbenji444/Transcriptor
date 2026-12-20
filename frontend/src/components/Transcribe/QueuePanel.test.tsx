@@ -88,12 +88,13 @@ describe('QueuePanel', () => {
   it('dibuja los cinco pasos con nombre y marca el que va', () => {
     queue.items = [audioIn('transcribing')];
     renderPanel();
+    // En proceso van numerados, como la maqueta (Benji, 21/12/2026).
     expect(steps().map((step) => step.textContent)).toEqual([
-      'Subir',
-      'Transcribir',
-      'Hablantes',
-      'Analizar',
-      'Listo',
+      '01Subir',
+      '02Transcribir',
+      '03Hablantes',
+      '04Analizar',
+      '05Listo',
     ]);
     expect(steps()[0]?.getAttribute('data-state')).toBe('ok');
     expect(steps()[1]?.getAttribute('aria-current')).toBe('step');

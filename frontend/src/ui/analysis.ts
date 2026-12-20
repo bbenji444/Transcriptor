@@ -18,7 +18,7 @@ import { ANALYSIS_TEXTS } from './texts';
 
 /**
  * El color de pantalla de cada color del diccionario (la paleta de estados
- * de Oráculo, hud.css): narcotráfico violeta, extorsión ámbar, homicidio
+ * de Oráculo, hud.css): narcotráfico azul acero (clave `violet`), extorsión ámbar, homicidio
  * rojo, lavado verde, los temas propios cian y el gris para lo demás.
  */
 export const TOPIC_COLOR_VARS: Readonly<Record<string, string>> = {

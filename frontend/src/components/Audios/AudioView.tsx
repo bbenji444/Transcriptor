@@ -127,6 +127,9 @@ import { Mentions, SubjectCard } from './SubjectCard';
 import { VerdictCard } from './VerdictCard';
 
 /** Lo que dice el renglón «Costo» según en qué va el audio. */
+/** En cuántas tiras se parte el piso de cuadrícula para que la ola se vea continua. */
+const FLOOR_STRIPS = 28;
+
 function costText(audio: Audio, status: AudioStatus): string {
   if (status === 'failed') return AUDIO_TEXTS.costFailed;
   if (status === 'done') return AUDIO_TEXTS.costDone(audio.cost);
@@ -428,6 +431,43 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
       </div>
     ) : null;
 
+  // Los datos del archivo van en la misma ficha que la valoración, justo
+  // debajo (Benji, 21/12/2026).
+  const dataBlock = (
+    <details className="tr-side-block tr-ficha-datos" open>
+      <summary className="hud-kicker">
+        {AUDIO_TEXTS.dataTitle}
+        <Icon name="expand_more" />
+      </summary>
+      <dl className="tr-datos">
+        <Datum label={AUDIO_TEXTS.duration} value={formatSeconds(audio.durationSeconds)} />
+        <Datum
+          label={AUDIO_TEXTS.language}
+          value={audio.language ? languageName(audio.language) : ''}
+        />
+        <Datum
+          label={AUDIO_TEXTS.folder}
+          value={folder?.name ?? (audio.caseId === null ? AUDIO_TEXTS.noFolder : '')}
+        />
+        <Datum label={AUDIO_TEXTS.owner} value={audio.ownerName} />
+        <Datum label={AUDIO_TEXTS.uploaded} value={formatMexicoCity(audio.createdAt)} />
+        <Datum
+          label={AUDIO_TEXTS.finished}
+          value={audio.finishedAt ? formatMexicoCity(audio.finishedAt) : ''}
+        />
+        <Datum label={AUDIO_TEXTS.size} value={formatSize(audio.sizeBytes)} />
+        <Datum label={AUDIO_TEXTS.cost} value={costText(audio, status)} />
+        <Datum
+          label={AUDIO_TEXTS.purge}
+          value={
+            audio.playable ? AUDIO_TEXTS.purgeOn(formatDate(audio.purgeAt)) : AUDIO_TEXTS.purged
+          }
+        />
+      </dl>
+      {audio.mine && <p className="tr-summary-note">{AUDIO_TEXTS.deleteHint}</p>}
+    </details>
+  );
+
   return (
     <SpeakerNamesContext.Provider value={detail.data.speakerNames}>
       <article
@@ -532,11 +572,14 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
             <div className="tr-notas-panel" {...tilt}>
               {/* ¿Importa? */}
               {insight ? (
-                <VerdictCard insight={insight}>
+                <VerdictCard insight={insight} data={dataBlock}>
                   <AnalysisPanel {...analysisProps} part="level" />
                 </VerdictCard>
               ) : (
-                <AnalysisPanel {...analysisProps} part="level" />
+                <>
+                  <AnalysisPanel {...analysisProps} part="level" />
+                  {dataBlock}
+                </>
               )}
               {/* ¿De qué trata? */}
               {insight ? (
@@ -564,46 +607,16 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
                 </div>
               )}
               {insight && <AnalysisPanel {...analysisProps} part="summary" />}
-              <details className="tr-side-block tr-ficha-datos">
-                <summary className="hud-kicker">
-                  {AUDIO_TEXTS.dataTitle}
-                  <Icon name="expand_more" />
-                </summary>
-                <dl className="tr-datos">
-                  <Datum
-                    label={AUDIO_TEXTS.duration}
-                    value={formatSeconds(audio.durationSeconds)}
-                  />
-                  <Datum
-                    label={AUDIO_TEXTS.language}
-                    value={audio.language ? languageName(audio.language) : ''}
-                  />
-                  <Datum
-                    label={AUDIO_TEXTS.folder}
-                    value={folder?.name ?? (audio.caseId === null ? AUDIO_TEXTS.noFolder : '')}
-                  />
-                  <Datum label={AUDIO_TEXTS.owner} value={audio.ownerName} />
-                  <Datum label={AUDIO_TEXTS.uploaded} value={formatMexicoCity(audio.createdAt)} />
-                  <Datum
-                    label={AUDIO_TEXTS.finished}
-                    value={audio.finishedAt ? formatMexicoCity(audio.finishedAt) : ''}
-                  />
-                  <Datum label={AUDIO_TEXTS.size} value={formatSize(audio.sizeBytes)} />
-                  <Datum label={AUDIO_TEXTS.cost} value={costText(audio, status)} />
-                  <Datum
-                    label={AUDIO_TEXTS.purge}
-                    value={
-                      audio.playable
-                        ? AUDIO_TEXTS.purgeOn(formatDate(audio.purgeAt))
-                        : AUDIO_TEXTS.purged
-                    }
-                  />
-                </dl>
-                {audio.mine && <p className="tr-summary-note">{AUDIO_TEXTS.deleteHint}</p>}
-              </details>
             </div>
           </aside>
           <section className="tr-texto" aria-label={AUDIO_TEXTS.transcriptLabel}>
+            {/* El piso de cuadrícula en 3D: tiras que suben y bajan una tras otra,
+                como una ola que lo recorre (Benji, 21/12/2026). Solo adorno. */}
+            <div aria-hidden="true" className="tr-piso">
+              {Array.from({ length: FLOOR_STRIPS }, (_, strip) => (
+                <i key={strip} />
+              ))}
+            </div>
             <AudioPlayback
               ref={playback}
               audio={audio}
