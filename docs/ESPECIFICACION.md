@@ -226,4 +226,5 @@ Cada fase cierra con el tag `v0.<N>.0`.
 - 20/12/2026 (F8, rediseño): la «Mesa de escucha» en el audio abierto, la lista, «Transcribir» y los estados (§9), y el ADR-0011 (§14). Solo pantalla: sin migración ni cambios en la API ni en los reportes.
 - 20/12/2026 (F8, «Cabina»): el movimiento del audio abierto, «En proceso» y la lista (§9), y el ADR-0012 (§14). Solo pantalla.
 - 20/12/2026 (F8, «Cabina», segunda vuelta): letra de lectura Exo 2, menú de secciones animado como el localizador, anillo de la valoración, lápiz a la vista y entradas (ADR-0012). Solo pantalla.
+- 21/12/2026 (F8, «Cabina», tercera vuelta): la app queda igual a la maqueta: texto como escenario siempre, onda por hablante, lista de tarjetas con mini onda y letra Roboto (ADR-0012). Solo pantalla.
 - 20/12/2026 (F8, demostración): «Repetir el proceso» vuelve a mostrar los pasos de un audio listo sin procesarlo (§9 y ADR-0013, §14). Solo pantalla.
