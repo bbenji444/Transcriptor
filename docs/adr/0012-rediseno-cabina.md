@@ -51,6 +51,7 @@ Benji comparó la app con la maqueta y no eran iguales: la app se había quedado
 25. **«Transcribir» ya no tiene recuadro punteado:** es un receptor (anillos, pulsos y un núcleo mate con la onda); con un archivo encima, los pulsos van hacia adentro.
 26. **Las filas ya listas de «En proceso»** dejan la palomita verde neón y los cinco cuadritos cian: son tarjetas en colores mate con relieve, con una cuenta verde, los pasos como barra de tramos que una luz recorre, la mini onda y la flecha que entra.
 27. **El relleno del texto tiene tope** (140 px): sin él, en pantallas bajas empujaba el reproductor fuera de su caja y salía cortado.
+28. **La pantalla de un audio mide justo la ventana** (de 700 px de alto para arriba): el lienzo ocupa lo que sobra bajo la cabecera, en vez de restar 290 px a ojo. Antes la página quedaba unos 50 px más alta que la ventana, se movía y el lienzo salía recortado abajo.
 
 ## Alternativas consideradas
 

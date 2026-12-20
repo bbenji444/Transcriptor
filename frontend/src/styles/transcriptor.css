@@ -6341,3 +6341,31 @@ button.tr-find:hover .tr-find-time {
     filter: brightness(1) saturate(1);
   }
 }
+
+/* ── La pantalla de un audio cabe exacta en la ventana (Benji, 21/12/2026) ─
+   Antes el alto del lienzo se calculaba restando 290 px «a ojo», y la caja
+   que desplaza la página lleva 64 px de relleno abajo: la página quedaba un
+   poco más alta que la ventana, se movía y el lienzo salía recortado. Ahora
+   la página mide justo lo que hay y el lienzo ocupa lo que sobra bajo la
+   cabecera, sin restas. En ventanas bajas (menos de 700 px) se queda el
+   alto de antes, con la página desplazándose. */
+@media (min-width: 900px) and (min-height: 700px) {
+  .tr-page:has(> .tr-mesa) {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    height: 100%;
+  }
+  .tr-page > .tr-mesa {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .tr-page > .tr-mesa .tr-lienzo {
+    flex: 1;
+    grid-template-rows: minmax(0, 1fr);
+    height: auto;
+    min-height: 0;
+  }
+}
