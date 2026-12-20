@@ -5885,13 +5885,16 @@ button.tr-find:hover .tr-find-time {
    onda (senoidal) que recorre el piso de lado a lado. */
 .tr-piso {
   position: absolute;
-  inset: -30% -25% -8%;
+  /* Mucho más alto que la caja y poco inclinado: así la cuadrícula llena el
+     recuadro entero, no solo la parte de abajo (Benji, 21/12/2026). */
+  inset: -190% -45% -14%;
   z-index: -1;
   display: grid;
   grid-template-columns: repeat(28, minmax(0, 1fr));
-  transform: perspective(900px) rotateX(56deg) translateY(6%);
+  transform: perspective(1400px) rotateX(30deg);
   transform-origin: 50% 100%;
-  mask-image: radial-gradient(80% 80% at 50% 58%, #000 40%, transparent 88%);
+  /* Sin desvanecer: se ve en todo el recuadro. */
+  mask-image: none;
   pointer-events: none;
 }
 .tr-piso i {
@@ -6368,4 +6371,25 @@ button.tr-find:hover .tr-find-time {
     height: auto;
     min-height: 0;
   }
+}
+
+/* ── A todo el monitor, también con zoom (Benji, 21/12/2026) ──────────────
+   La pantalla de un audio ya no se queda en una columna centrada de 96rem:
+   usa todo el ancho. Al alejar el zoom la ventana «crece» y cabe más texto;
+   al acercarlo (o en una ventana baja) la página sí se desplaza, pero el
+   lienzo mide lo que cabe bajo la barra de arriba (150 px = barra, relleno
+   de la página y relleno de la caja que desplaza), así que al bajar se ve
+   entero, con el reproductor. */
+.tr-page:has(> .tr-mesa) {
+  max-width: none;
+}
+@container (min-width: 720px) {
+  .tr-mesa .tr-lienzo {
+    height: clamp(360px, calc(100dvh - 150px), 2400px);
+  }
+}
+/* Detrás del texto de una llamada la cuadrícula va más tenue: ahí lo que
+   importa es leer. */
+.tr-mesa .tr-texto > .tr-piso {
+  opacity: 0.5;
 }
