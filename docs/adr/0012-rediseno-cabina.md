@@ -49,6 +49,8 @@ Benji comparó la app con la maqueta y no eran iguales: la app se había quedado
 23. **Piso de cuadrícula con ola** detrás del texto de la llamada y de la zona de subida: tiras en perspectiva que suben y bajan una tras otra.
 24. **«En proceso» como la maqueta:** radar más grande y pasos numerados del 01 al 05.
 25. **«Transcribir» ya no tiene recuadro punteado:** es un receptor (anillos, pulsos y un núcleo mate con la onda); con un archivo encima, los pulsos van hacia adentro.
+26. **Las filas ya listas de «En proceso»** dejan la palomita verde neón y los cinco cuadritos cian: son tarjetas en colores mate con relieve, con una cuenta verde, los pasos como barra de tramos que una luz recorre, la mini onda y la flecha que entra.
+27. **El relleno del texto tiene tope** (140 px): sin él, en pantallas bajas empujaba el reproductor fuera de su caja y salía cortado.
 
 ## Alternativas consideradas
 

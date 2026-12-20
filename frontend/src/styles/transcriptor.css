@@ -5820,37 +5820,6 @@ button.tr-find:hover .tr-find-time {
   }
 }
 
-/* El interruptor del modo demostración, bajo la zona de soltar (ADR-0013). */
-.tr-demo-modo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 10px;
-  color: var(--hud-muted);
-  font-size: var(--t-s, 0.8125rem);
-}
-.tr-demo-modo small {
-  flex-basis: 100%;
-  line-height: 1.5;
-}
-
-/* ── El texto se desliza como la letra de una canción ─────────────────────
-   Sin barra de desplazamiento ni caja de lista: el renglón del frente
-   queda siempre al centro (el relleno de arriba y abajo deja centrar el
-   primero y el último) y los demás pasan deslizándose. */
-.tr-mesa .tr-transcript.is-escena {
-  padding-block: 28vh;
-  scrollbar-width: none;
-  scroll-behavior: auto;
-  mask-image: linear-gradient(transparent, #000 26%, #000 74%, transparent);
-}
-.tr-mesa .tr-transcript.is-escena::-webkit-scrollbar {
-  display: none;
-}
-.tr-mesa .tr-transcript.is-escena .tr-seg + .tr-seg {
-  margin-top: 10px;
-}
-
 /* ── Sin morado (Benji, 21/12/2026: «ese color lo odia mi jefe») ──────────
    El violeta de la paleta de Oráculo (hud.css, copia que no se toca) se
    cambia aquí por el azul acero mate de las cuentas 3D del localizador
@@ -5922,13 +5891,13 @@ button.tr-find:hover .tr-find-time {
   grid-template-columns: repeat(28, minmax(0, 1fr));
   transform: perspective(900px) rotateX(56deg) translateY(6%);
   transform-origin: 50% 100%;
-  mask-image: radial-gradient(72% 72% at 50% 58%, #000 25%, transparent 80%);
+  mask-image: radial-gradient(80% 80% at 50% 58%, #000 40%, transparent 88%);
   pointer-events: none;
 }
 .tr-piso i {
-  border-right: 1px solid rgb(0 210 255 / 0.22);
-  background: linear-gradient(rgb(0 210 255 / 0.22) 1px, transparent 1px) 0 0 / 100% 46px;
-  opacity: 0.7;
+  border-right: 1px solid rgb(0 210 255 / 0.4);
+  background: linear-gradient(rgb(0 210 255 / 0.4) 1px, transparent 1px) 0 0 / 100% 46px;
+  opacity: 0.85;
 }
 @media (prefers-reduced-motion: no-preference) {
   .tr-piso i {
@@ -5939,7 +5908,7 @@ button.tr-find:hover .tr-find-time {
 @keyframes tr-ola {
   from {
     transform: translateY(-26px);
-    opacity: 0.35;
+    opacity: 0.55;
   }
   to {
     transform: translateY(26px);
@@ -6189,5 +6158,186 @@ button.tr-find:hover .tr-find-time {
   }
   .tr-drop .tr-drop-cuerpo p {
     text-align: center;
+  }
+}
+
+/* ── «En proceso»: las filas ya listas (Benji, 21/12/2026) ────────────────
+   Antes: una palomita verde neón y cinco cuadritos cian. Ahora cada fila es
+   una tarjeta como las de «Audios», en colores mate con relieve (los de las
+   cuentas 3D del localizador): una cuenta verde mate en vez de la palomita,
+   los cinco pasos como una barra de tramos que una luz recorre, la mini onda
+   que late al pasar el ratón y la flecha que entra. */
+.tr-q-row--listo,
+.tr-q-row--falla {
+  position: relative;
+  margin: 8px 12px;
+  padding: 14px 16px 14px 18px;
+  overflow: hidden;
+  border: 1px solid rgb(0 210 255 / 0.14);
+  border-left: 3px solid #2e9e83;
+  border-radius: 3px;
+  background: linear-gradient(100deg, rgb(4 30 38 / 0.85), rgb(3 12 16 / 0.85));
+  transition:
+    border-color 0.35s var(--hud-ease),
+    transform 0.35s var(--hud-ease),
+    box-shadow 0.35s var(--hud-ease);
+}
+.tr-q-row--listo:is(:hover, :focus-within) {
+  border-color: rgb(0 210 255 / 0.45);
+  border-left-color: #3fbf9f;
+  box-shadow: 0 10px 24px rgb(0 0 0 / 0.45);
+  transform: translateX(4px);
+}
+/* La cuenta mate: luz arriba a la izquierda, sombra abajo. */
+.tr-q-icono--listo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.42), transparent 46%),
+    radial-gradient(circle at 62% 80%, rgb(0 0 0 / 0.45), transparent 62%), #2e9e83;
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 0.25),
+    0 3px 6px rgb(0 0 0 / 0.55);
+  color: #04221b;
+  font-size: 18px;
+}
+/* Los cinco pasos, como una barra de tramos mate. */
+.tr-pipe--hecho {
+  margin: 10px 0 0;
+}
+.tr-pipe--hecho .tr-steps {
+  gap: 3px;
+}
+.tr-pipe--hecho .tr-step-nodo,
+.tr-pipe--hecho .tr-step[data-state] .tr-step-nodo {
+  position: relative;
+  width: 30px;
+  height: 7px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 1px;
+  background: linear-gradient(rgb(255 255 255 / 0.28), transparent 45%, rgb(0 0 0 / 0.3)), #3f86a8;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+}
+/* (Con la fila delante: le gana al verde neón del último paso.) */
+.tr-q-row--listo .tr-pipe--hecho .tr-step:last-child[data-state] .tr-step-nodo {
+  background: linear-gradient(rgb(255 255 255 / 0.28), transparent 45%, rgb(0 0 0 / 0.3)), #2e9e83;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+}
+.tr-pipe--hecho .tr-step-nodo .hud-icon {
+  display: none;
+}
+.tr-pipe--hecho .tr-step-nodo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.75), transparent);
+  transform: translateX(-110%);
+}
+.tr-q-onda {
+  flex: none;
+  width: 130px;
+  margin-right: 6px;
+}
+.tr-q-onda i {
+  background: rgb(95 159 198 / 0.5);
+}
+.tr-q-row--listo:is(:hover, :focus-within) .tr-q-onda i {
+  background: #5f9fc6;
+}
+.tr-q-row--listo .hud-row-arrow {
+  opacity: 0.35;
+  transform: translateX(-8px);
+  transition:
+    opacity 0.35s var(--hud-ease),
+    transform 0.35s var(--hud-ease);
+}
+.tr-q-row--listo:is(:hover, :focus-within) .hud-row-arrow {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-q-row--listo {
+    animation: tr-q-entra 0.6s var(--hud-ease) backwards;
+    animation-delay: calc(sibling-index() * 90ms);
+  }
+  .tr-q-icono--listo {
+    animation: tr-flota 3.4s ease-in-out infinite alternate;
+  }
+  /* Los tramos se llenan uno tras otro al entrar… */
+  .tr-pipe--hecho .tr-step-nodo {
+    animation: tr-q-tramo 0.45s var(--hud-ease) backwards;
+    animation-delay: calc(0.25s + var(--n) * 110ms);
+    transform-origin: 0 50%;
+  }
+  /* …y luego una luz los recorre de izquierda a derecha, sin parar. */
+  .tr-pipe--hecho .tr-step-nodo::after {
+    animation: tr-q-luz 3.2s linear infinite;
+    animation-delay: calc(1s + var(--n) * 160ms);
+  }
+  .tr-q-row--listo:is(:hover, :focus-within) .tr-q-onda i {
+    animation: tr-fila-late 0.9s ease-in-out infinite;
+    animation-delay: calc(var(--k) * -60ms);
+  }
+}
+@keyframes tr-q-entra {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+}
+@keyframes tr-q-tramo {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+@keyframes tr-q-luz {
+  0% {
+    transform: translateX(-110%);
+  }
+  22%,
+  100% {
+    transform: translateX(110%);
+  }
+}
+@container (max-width: 620px) {
+  .tr-q-onda {
+    display: none;
+  }
+}
+
+/* ── El piso también mientras se procesa, y el resultado se despliega ─────
+   (Benji, 21/12/2026.) La fila que se está procesando lleva el mismo piso
+   de cuadrícula con ola. Cuando sale el resultado, se despliega de arriba
+   abajo con un destello que se apaga. */
+.tr-reac {
+  position: relative;
+  isolation: isolate;
+  padding: 18px 14px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: radial-gradient(60% 90% at 24% 50%, rgb(0 78 100 / 0.34), transparent 72%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-mesa .tr-lienzo {
+    animation: tr-despliega 0.9s var(--hud-ease) backwards;
+  }
+}
+@keyframes tr-despliega {
+  from {
+    clip-path: inset(0 0 100% 0);
+    filter: brightness(3) saturate(1.4);
+  }
+  45% {
+    filter: brightness(1.9) saturate(1.2);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    filter: brightness(1) saturate(1);
   }
 }
