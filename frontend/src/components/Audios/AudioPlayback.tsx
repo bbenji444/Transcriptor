@@ -7,8 +7,7 @@
  * - Tocar un renglón (o su tiempo) lo reproduce desde ahí. Si se está
  *   seleccionando texto para copiarlo, no brinca.
  * - El renglón que suena se marca y la lista lo sigue sola, dentro de su
- *   propia caja (la página no se mueve). Si la persona mueve la lista con la
- *   rueda o el dedo, se deja de seguir un rato (`FOLLOW_PAUSE_MS`).
+ *   propia caja (la página no se mueve).
  * - La onda es también la barra para moverse: con clic, o con las flechas
  *   del teclado (±5 s), Inicio y Fin.
  * - El archivo se pide solo al dar «Reproducir» (`preload="none"`): abrir un
@@ -52,6 +51,15 @@
  *   dibuja quien lo usa (en las notas) y se le avisa si se está corrigiendo
  *   un renglón (`onEditingChange`), para apagar «Unir letras».
  *
+ * - F8, lectura sincronizada (ADR-0010): mientras suena, el renglón por el
+ *   que va la lectura queda centrado y resaltado, con quién habla siempre a
+ *   la vista; los ya dichos se atenúan y los que vienen quedan a media luz.
+ *   Sus palabras se van encendiendo con un avance estimado
+ *   (`ui/wordTiming.ts`: solo hay tiempos por renglón). Si la persona mueve
+ *   la lista (rueda, dedo, barra o teclado), se deja de seguir hasta que
+ *   toque «Volver a seguir», salte a un renglón o vuelva a reproducir. No
+ *   hay modo lectura mientras se corrige, se busca o se filtra, ni en pausa.
+ *
  * Separan hablantes los motores en la nube (OpenAI, AssemblyAI y
  * ElevenLabs); Whisper local no: con él todo sale como «Hablante A».
  *
@@ -86,6 +94,7 @@ import { findingsBySegment, highlightParts, markTitle, topicStyle } from '../../
 import {
   formatSeconds,
   segmentAt,
+  segmentStarted,
   speakerColor,
   speakerStrips,
   transcriptText,
@@ -95,6 +104,7 @@ import { copyText } from '../../ui/copyText';
 import { allowedSpeakers } from '../../ui/corrections';
 import { doubtPercent, speakerTitle } from '../../ui/insight';
 import { useSpeakerNames } from '../../ui/speakerNames';
+import { saidLength } from '../../ui/wordTiming';
 import { prefersReducedMotion } from '../../ui/motion';
 import { highlightSearch, plainText } from '../../ui/searchHighlight';
 import { AUDIO_TEXTS, CORRECTION_TEXTS, INSIGHT_TEXTS } from '../../ui/texts';
@@ -117,10 +127,20 @@ const SEEK_PAGE_SECONDS = 30;
  * segundo: la línea avanza suave sin redibujar en cada cuadro).
  */
 const TIME_STEP_SECONDS = 0.1;
-/** Cuánto se deja de seguir el renglón que suena después de mover la lista a mano. */
-const FOLLOW_PAUSE_MS = 4000;
-/** El renglón que suena queda a un tercio de la caja (se ve lo que viene). */
-const FOLLOW_OFFSET = 1 / 3;
+/**
+ * Cuánto puede faltar para el centro sin que la lista se mueva (px): evita
+ * un desplazamiento de nada cuando el renglón ya está en su lugar.
+ */
+const FOLLOW_SLACK_PX = 2;
+/** Las teclas que mueven la lista (y sueltan el seguimiento). */
+const SCROLL_KEYS: ReadonlySet<string> = new Set([
+  'ArrowUp',
+  'ArrowDown',
+  'PageUp',
+  'PageDown',
+  'Home',
+  'End',
+]);
 /** Cuánto dura el aviso «Copiado». */
 const COPIED_MS = 2000;
 const PERCENT = 100;
@@ -137,18 +157,65 @@ const NO_FINDINGS: readonly Finding[] = [];
 /** Sin lo que dijo la IA de los hablantes (sin análisis de la IA). */
 const NO_PROFILES: ReadonlyMap<string, SpeakerProfile> = new Map();
 
+/** Dónde empieza cada pedazo de un texto partido, contando desde `from`. */
+function startsOf(pieces: readonly string[], from: number): number[] {
+  const starts: number[] = [];
+  let position = from;
+  for (const piece of pieces) {
+    starts.push(position);
+    position += piece.length;
+  }
+  return starts;
+}
+
+/**
+ * Las palabras de un pedazo del renglón por el que va la lectura (F8): cada
+ * una en su caja, encendida si ya se dijo. Los espacios quedan como texto,
+ * para que copiar dé lo mismo que sin lectura.
+ */
+function Words({ text, offset, said }: { text: string; offset: number; said: number }) {
+  const tokens = text.split(/(\s+)/);
+  const starts = startsOf(tokens, offset);
+  return (
+    <>
+      {tokens.map((token, index) => {
+        if (token === '' || /^\s+$/.test(token)) return token;
+        return (
+          // Las palabras no cambian de orden: su posición es su llave.
+          <span key={index} className={(starts[index] ?? 0) < said ? 'tr-pal is-dicha' : 'tr-pal'}>
+            {token}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
 /**
  * Un pedazo que el motor escribió con poca seguridad: subrayado con puntos.
  * El `title` no sale con el dedo ni lo lee un lector de pantalla: la duda y
  * su porcentaje van también en texto oculto, junto a la palabra.
  */
-function DoubtText({ text, doubt }: { text: string; doubt: Doubt | undefined }) {
-  if (!doubt) return <>{text}</>;
+function DoubtText({
+  text,
+  doubt,
+  offset,
+  said,
+}: {
+  text: string;
+  doubt: Doubt | undefined;
+  /** Dónde empieza este pedazo dentro del renglón. */
+  offset: number;
+  /** Hasta dónde del renglón ya se dijo, o `null` fuera de la lectura. */
+  said: number | null;
+}) {
+  const content = said === null ? text : <Words text={text} offset={offset} said={said} />;
+  if (!doubt) return <>{content}</>;
   const percent = doubtPercent(doubt);
   return (
     <>
       <span className="tr-duda" title={INSIGHT_TEXTS.doubt(percent)}>
-        {text}
+        {content}
       </span>
       <span className="sr-only">{INSIGHT_TEXTS.doubtSr(percent)}</span>
     </>
@@ -164,16 +231,27 @@ function SegmentText({
   text,
   findings,
   doubts,
+  said,
 }: {
   text: string;
   findings: readonly Finding[];
   doubts: readonly Doubt[];
+  /** Hasta dónde ya se dijo (lectura sincronizada), o `null` fuera de ella. */
+  said: number | null;
 }) {
-  if (findings.length === 0 && doubts.length === 0) return <>{text}</>;
+  if (findings.length === 0 && doubts.length === 0) {
+    return said === null ? <>{text}</> : <Words text={text} offset={0} said={said} />;
+  }
+  const parts = highlightParts(text, findings, doubts);
+  const starts = startsOf(
+    parts.map((part) => part.text),
+    0,
+  );
   return (
     <>
-      {highlightParts(text, findings, doubts).map((part, index) =>
-        part.finding ? (
+      {parts.map((part, index) => {
+        const offset = starts[index] ?? 0;
+        return part.finding ? (
           <mark
             // Los pedazos no cambian de orden: su posición es su llave.
             key={index}
@@ -181,14 +259,14 @@ function SegmentText({
             style={topicStyle(part.finding.color)}
             data-clave={markTitle(part.finding)}
           >
-            <DoubtText text={part.text} doubt={part.doubt} />
+            <DoubtText text={part.text} doubt={part.doubt} offset={offset} said={said} />
           </mark>
         ) : (
           <Fragment key={index}>
-            <DoubtText text={part.text} doubt={part.doubt} />
+            <DoubtText text={part.text} doubt={part.doubt} offset={offset} said={said} />
           </Fragment>
-        ),
-      )}
+        );
+      })}
     </>
   );
 }
@@ -282,6 +360,11 @@ interface SegmentRowProps {
   hidden: boolean;
   /** Cuánto lleva dicho del renglón que suena (0 a 1); 0 en los demás. */
   progress: number;
+  /**
+   * Hasta qué carácter ya se dijo, en el renglón por el que va la lectura
+   * sincronizada (F8); `null` en los demás y fuera de la lectura.
+   */
+  said: number | null;
 }
 
 /** Un renglón del texto. Memo: mientras suena solo se redibujan los que cambian de marca. */
@@ -309,6 +392,7 @@ const SegmentRow = memo(function SegmentRow({
   onJoined,
   hidden,
   progress,
+  said,
 }: SegmentRowProps) {
   const time = formatSeconds(segment.start);
   // El bloque del original lo abren la etiqueta y «Ver original».
@@ -340,9 +424,9 @@ const SegmentRow = memo(function SegmentRow({
   ) : (
     <span className="tr-seg-time">{time}</span>
   );
-  const said = (
+  const spoken = (
     <p>
-      <SegmentText text={segment.text} findings={findings} doubts={segment.doubts} />
+      <SegmentText text={segment.text} findings={findings} doubts={segment.doubts} said={said} />
     </p>
   );
   return (
@@ -356,6 +440,7 @@ const SegmentRow = memo(function SegmentRow({
         } as CSSProperties
       }
       data-playable={playable || undefined}
+      data-lee={said !== null || undefined}
       aria-current={active ? 'true' : undefined}
       onClick={() => {
         // Mientras se corrige, un clic en el renglón no mueve el audio.
@@ -399,7 +484,7 @@ const SegmentRow = memo(function SegmentRow({
           </span>
           {segment.edited || segment.joined > 0 || correctable ? (
             <div className="tr-seg-cuerpo">
-              {said}
+              {spoken}
               {segment.edited && (
                 <EditedExtras
                   segment={segment}
@@ -424,7 +509,7 @@ const SegmentRow = memo(function SegmentRow({
               )}
             </div>
           ) : (
-            said
+            spoken
           )}
           {correctable && (
             <EditButton
@@ -526,7 +611,9 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
   const names = useSpeakerNames();
   const media = useRef<HTMLAudioElement>(null);
   const list = useRef<HTMLOListElement>(null);
-  const movedByHand = useRef(0);
+  const playButton = useRef<HTMLButtonElement>(null);
+  // F8: la lista sigue a la lectura hasta que la persona la mueve a mano.
+  const [following, setFollowing] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
   const [fileError, setFileError] = useState(false);
@@ -556,6 +643,15 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<LineFilter>('all');
   const [speed, setSpeed] = useState<number>(SPEEDS[0]);
+  // F8, lectura sincronizada: por qué renglón va (se queda en el último dicho
+  // durante un silencio) y si hay modo lectura. Mientras se corrige, se busca
+  // o se filtra no: ahí la persona está trabajando el texto, no leyéndolo.
+  const readIndex = useMemo(() => segmentStarted(segments, current), [segments, current]);
+  const reading =
+    playing && readIndex >= 0 && editingRow === null && query.trim() === '' && filter === 'all';
+  const release = useCallback(() => {
+    setFollowing(false);
+  }, []);
 
   useEffect(() => {
     onEditingChange?.(editingRow !== null);
@@ -649,28 +745,25 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     };
   }, [playing]);
 
-  // La lista sigue al renglón que suena, dentro de su caja. Mientras se
-  // corrige un renglón no: la caja se iría al que suena y sacaría de la
-  // vista el que se está escribiendo (y el navegador lo regresaría al
-  // teclear, así que brincaría entre los dos).
+  // La lista sigue a la lectura, con su renglón al centro de la caja.
+  // Mientras se corrige un renglón no: la caja se iría al que suena y sacaría
+  // de la vista el que se está escribiendo (y el navegador lo regresaría al
+  // teclear, así que brincaría entre los dos). Tampoco si la persona movió
+  // la lista: se espera a «Volver a seguir».
   useEffect(() => {
     const box = list.current;
-    if (!playing || currentIndex < 0 || !box || editingRow !== null) return;
-    if (Date.now() - movedByHand.current < FOLLOW_PAUSE_MS) return;
-    const row = box.children[currentIndex];
+    if (!playing || !following || readIndex < 0 || !box || editingRow !== null) return;
+    const row = box.children[readIndex];
     if (!(row instanceof HTMLElement)) return;
-    const visible =
-      row.offsetTop >= box.scrollTop &&
-      row.offsetTop + row.offsetHeight <= box.scrollTop + box.clientHeight;
-    if (visible && row.offsetTop - box.scrollTop <= box.clientHeight * (1 - FOLLOW_OFFSET)) return;
-    const top = Math.max(0, row.offsetTop - box.clientHeight * FOLLOW_OFFSET);
+    const top = Math.max(0, row.offsetTop - (box.clientHeight - row.offsetHeight) / 2);
+    if (Math.abs(top - box.scrollTop) <= FOLLOW_SLACK_PX) return;
     // jsdom (las pruebas) no tiene `scrollTo` en los elementos.
     if (typeof box.scrollTo === 'function') {
       box.scrollTo({ top, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
     } else {
       box.scrollTop = top;
     }
-  }, [currentIndex, playing, editingRow]);
+  }, [readIndex, playing, following, editingRow, reading]);
 
   // La velocidad se aplica al reproductor (y se queda al volver a reproducir).
   useEffect(() => {
@@ -701,6 +794,8 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
 
   const listen = useCallback(
     (seconds: number) => {
+      // Saltar a un renglón es pedir que la lectura siga desde ahí.
+      setFollowing(true);
       seek(seconds);
       start();
     },
@@ -810,6 +905,13 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
         )
       : 0;
 
+  // Qué parte del renglón de la lectura ya pasó (1 si ya terminó de decirse).
+  const readSegment = readIndex >= 0 ? segments[readIndex] : undefined;
+  const readProgress =
+    readSegment && readSegment.end > readSegment.start
+      ? (current - readSegment.start) / (readSegment.end - readSegment.start)
+      : 1;
+
   const speedLabel = `${String(speed)}×`;
 
   const progress = total > 0 ? Math.min(1, current / total) : 0;
@@ -841,6 +943,8 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
           src={audioFileUrl(audio.id)}
           onPlay={() => {
             setPlaying(true);
+            // Volver a reproducir retoma el seguimiento.
+            setFollowing(true);
           }}
           onPause={() => {
             setPlaying(false);
@@ -929,17 +1033,31 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
       {showText && (
         <ol
           ref={list}
-          className={entering ? 'tr-transcript is-entering' : 'tr-transcript'}
+          className={['tr-transcript', entering && 'is-entering', reading && 'is-leyendo']
+            .filter(Boolean)
+            .join(' ')}
           aria-label={AUDIO_TEXTS.transcriptLabel}
           onAnimationEnd={(event) => {
             // Terminó de entrar el último renglón: ya no hace falta la clase.
             if (event.target === event.currentTarget.lastElementChild) setEntering(false);
           }}
-          onWheel={() => {
-            movedByHand.current = Date.now();
+          onWheel={release}
+          onTouchMove={release}
+          onKeyDown={(event) => {
+            // En un campo, las flechas mueven el cursor, no la lista.
+            if (event.target instanceof HTMLTextAreaElement) return;
+            if (event.target instanceof HTMLInputElement) return;
+            if (SCROLL_KEYS.has(event.key)) release();
           }}
-          onTouchMove={() => {
-            movedByHand.current = Date.now();
+          onMouseDown={(event) => {
+            // Un clic en la barra de desplazamiento cae sobre la lista misma,
+            // a la derecha de su contenido.
+            if (
+              event.target === event.currentTarget &&
+              event.nativeEvent.offsetX >= event.currentTarget.clientWidth
+            ) {
+              release();
+            }
           }}
         >
           {segments.map((segment, index) => (
@@ -977,9 +1095,26 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
               onJoined={joined}
               hidden={!shown[index] && index !== editingRow}
               progress={index === currentIndex ? lineProgress : 0}
+              said={reading && index === readIndex ? saidLength(segment.text, readProgress) : null}
             />
           ))}
         </ol>
+      )}
+      {showText && playing && !following && readIndex >= 0 && editingRow === null && (
+        <div className="tr-seguir">
+          <button
+            type="button"
+            className="tr-seguir-btn"
+            onClick={() => {
+              setFollowing(true);
+              // El botón desaparece con el foco adentro: pasa a «Pausar».
+              playButton.current?.focus();
+            }}
+          >
+            <Icon name="my_location" />
+            {AUDIO_TEXTS.followAgain}
+          </button>
+        </div>
       )}
       {showText && shownCount === 0 && (
         <p className="tr-transcript-nota tr-sin-coincidencias">{AUDIO_TEXTS.noMatches}</p>
@@ -1005,6 +1140,7 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
             </button>
             <button
               type="button"
+              ref={playButton}
               className={playing ? 'hud-icon-btn tr-play is-sonando' : 'hud-icon-btn tr-play'}
               aria-label={playing ? AUDIO_TEXTS.pause : AUDIO_TEXTS.play}
               title={playing ? AUDIO_TEXTS.pause : AUDIO_TEXTS.play}

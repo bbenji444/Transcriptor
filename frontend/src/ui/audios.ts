@@ -216,6 +216,28 @@ export function segmentAt(segments: readonly Segment[], seconds: number): number
 }
 
 /**
+ * El renglón por el que va la lectura en ese segundo (F8, ADR-0010): el
+ * último que ya empezó, aunque ya haya terminado. A diferencia de
+ * `segmentAt`, en un silencio largo no se apaga: la lectura se queda en lo
+ * último que se dijo hasta que empieza lo siguiente.
+ *
+ * @param segments En orden de inicio (como los da la API).
+ * @param seconds Dónde va el reproductor.
+ * @returns Su posición, o -1 si todavía no empieza el primero.
+ */
+export function segmentStarted(segments: readonly Segment[], seconds: number): number {
+  const sounding = segmentAt(segments, seconds);
+  if (sounding >= 0) return sounding;
+  let found = -1;
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index];
+    if (!segment || segment.start > seconds) break;
+    found = index;
+  }
+  return found;
+}
+
+/**
  * Los pasos de la cola: subir, transcribir, separar hablantes, analizar y
  * listo (F7; `TRANSCRIBE_TEXTS.stepNames`).
  */

@@ -361,3 +361,135 @@ describe('AudioPlayback', () => {
     expect(screen.getByText(/se está separando a quién habla/)).toBeTruthy();
   });
 });
+
+describe('AudioPlayback · lectura sincronizada (F8)', () => {
+  const list = () => screen.getByRole('list', { name: 'Transcripción por hablante' });
+
+  /** Pone el audio a sonar en ese segundo (jsdom no reproduce: se avisa a mano). */
+  function playAt(container: HTMLElement, seconds: number) {
+    const element = mediaElement(container);
+    element.currentTime = seconds;
+    fireEvent.seeked(element);
+    fireEvent.play(element);
+  }
+
+  const LONG: Segment[] = [
+    { speaker: 'A', start: 0, end: 2, text: 'Bueno.', doubts: [], ...NOT_EDITED },
+    { speaker: 'A', start: 2, end: 12, text: 'Nos vemos el jueves', doubts: [], ...NOT_EDITED },
+    { speaker: 'B', start: 20, end: 25, text: 'Sale.', doubts: [], ...NOT_EDITED },
+  ];
+
+  it('en pausa no hay modo lectura ni palabras sueltas', () => {
+    const { container } = renderDone(AUDIO, LONG);
+    expect(list().classList.contains('is-leyendo')).toBe(false);
+    expect(container.querySelector('.tr-pal')).toBeNull();
+  });
+
+  it('mientras suena, las palabras del renglón se encienden conforme avanza', () => {
+    const { container } = renderDone(AUDIO, LONG);
+    playAt(container, 2);
+
+    expect(list().classList.contains('is-leyendo')).toBe(true);
+    expect(rows()[1]?.hasAttribute('data-lee')).toBe(true);
+    expect(rows()[0]?.hasAttribute('data-lee')).toBe(false);
+    const said = () =>
+      Array.from(container.querySelectorAll('.tr-pal.is-dicha'), (word) => word.textContent);
+    expect(said()).toEqual(['Nos']);
+
+    const element = mediaElement(container);
+    element.currentTime = 11.9;
+    fireEvent.seeked(element);
+    expect(said()).toEqual(['Nos', 'vemos', 'el', 'jueves']);
+    // El texto se lee igual, con sus espacios.
+    expect(rows()[1]?.querySelector('p')?.textContent).toBe('Nos vemos el jueves');
+  });
+
+  it('en un silencio largo la lectura se queda en lo último que se dijo', () => {
+    const { container } = renderDone(AUDIO, LONG);
+    playAt(container, 16);
+
+    expect(rows()[1]?.hasAttribute('data-lee')).toBe(true);
+    expect(rows()[1]?.getAttribute('aria-current')).toBeNull();
+    expect(container.querySelectorAll('.tr-pal:not(.is-dicha)')).toHaveLength(0);
+  });
+
+  it('las palabras halladas y las dudosas conservan su marca', () => {
+    const segments: Segment[] = [
+      {
+        speaker: 'A',
+        start: 0,
+        end: 10,
+        text: 'Ya llegó el pollo',
+        doubts: [{ start: 3, end: 8, probability: 0.4 }],
+        ...NOT_EDITED,
+      },
+    ];
+    const finding: Finding = { ...FINDING, segment: 0, start: 9, end: 17, seconds: 5 };
+    const { container } = render(
+      <AudioPlayback
+        audio={AUDIO}
+        segments={segments}
+        status="done"
+        retentionDays={90}
+        findings={[finding]}
+      />,
+    );
+    playAt(container, 0);
+
+    expect(container.querySelector('mark.tr-mark')?.textContent).toBe('el pollo');
+    expect(container.querySelector('.tr-duda')?.textContent).toBe('llegó');
+    expect(container.querySelectorAll('mark.tr-mark .tr-pal')).toHaveLength(2);
+    expect(container.querySelectorAll('.tr-pal')).toHaveLength(4);
+  });
+
+  it('al buscar no hay modo lectura', () => {
+    const { container } = renderDone(AUDIO, LONG);
+    playAt(container, 2);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'jueves' } });
+
+    expect(list().classList.contains('is-leyendo')).toBe(false);
+    expect(container.querySelector('.tr-pal')).toBeNull();
+  });
+
+  it('mover la lista suelta el seguimiento hasta «Volver a seguir»', () => {
+    const { container } = renderDone(AUDIO, LONG);
+    playAt(container, 2);
+    expect(screen.queryByRole('button', { name: 'Volver a seguir' })).toBeNull();
+
+    fireEvent.wheel(list());
+    const again = screen.getByRole('button', { name: 'Volver a seguir' });
+    // Ya no regresa sola: al cambiar de renglón la lista se queda donde está.
+    list().scrollTop = 0;
+    Object.defineProperty(rows()[2], 'offsetTop', { configurable: true, value: 900 });
+    const element = mediaElement(container);
+    element.currentTime = 21;
+    fireEvent.seeked(element);
+    expect(list().scrollTop).toBe(0);
+
+    fireEvent.click(again);
+    expect(list().scrollTop).toBe(900);
+    expect(screen.queryByRole('button', { name: 'Volver a seguir' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Pausar' }));
+  });
+
+  it('las teclas de desplazamiento también lo sueltan; en pausa no sale el botón', () => {
+    const { container } = renderDone(AUDIO, LONG);
+    playAt(container, 2);
+    fireEvent.keyDown(list(), { key: 'PageDown' });
+    expect(screen.getByRole('button', { name: 'Volver a seguir' })).toBeTruthy();
+
+    fireEvent.pause(mediaElement(container));
+    expect(screen.queryByRole('button', { name: 'Volver a seguir' })).toBeNull();
+  });
+
+  it('saltar a un renglón retoma el seguimiento', () => {
+    stubPlay();
+    const { container } = renderDone(AUDIO, LONG);
+    playAt(container, 2);
+    fireEvent.wheel(list());
+    expect(screen.getByRole('button', { name: 'Volver a seguir' })).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Sale.'));
+    expect(screen.queryByRole('button', { name: 'Volver a seguir' })).toBeNull();
+  });
+});
