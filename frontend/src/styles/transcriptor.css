@@ -3373,59 +3373,6 @@ button.tr-find:hover .tr-find-time {
   min-height: 0;
   max-height: none;
 }
-@container (min-width: 1000px) {
-  .tr-lienzo {
-    grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
-    height: clamp(560px, calc(100dvh - 250px), 1400px);
-  }
-  .tr-notas {
-    border-right: 1px solid rgb(0 210 255 / 0.1);
-    border-bottom: 0;
-  }
-  .tr-notas-panel {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    scrollbar-color: rgb(0 210 255 / 0.3) transparent;
-    scrollbar-width: thin;
-  }
-  .tr-texto > .tr-playback {
-    flex: 1;
-    height: auto;
-  }
-}
-
-/* Pestañas de las notas: las mismas del encabezado (hud-tab), con una
-   cuenta chica cuadrada (sin píldora). */
-.tr-notas-tabs {
-  flex: none;
-  padding: 4px 12px 0;
-  border-bottom: 1px solid rgb(0 210 255 / 0.1);
-}
-.tr-notas-tab {
-  border: 0;
-  background: none;
-  cursor: pointer;
-}
-.tr-notas-tab[aria-selected='true'] {
-  color: var(--hud-cyan);
-  text-shadow: 0 0 5px rgb(0 210 255 / 0.7);
-}
-.tr-notas-cuenta {
-  margin-left: 6px;
-  padding: 2px 5px;
-  border-radius: 2px;
-  background: rgb(0 210 255 / 0.12);
-  color: var(--hud-cyan);
-  font-size: 9px;
-  letter-spacing: 1px;
-  text-shadow: none;
-}
-.tr-notas-vacio {
-  margin: 0;
-  padding: 20px;
-}
-
 /* El tema, solo (la valoración, los hablantes y las menciones van aparte):
    sin fondo de color; una rayita de su categoría arriba. */
 .tr-tema--compacto {
@@ -3953,9 +3900,6 @@ button.tr-find:hover .tr-find-time {
   background: linear-gradient(90deg, rgb(0 210 255 / 0.09), rgb(0 210 255 / 0.015) 70%);
   box-shadow: inset 3px 0 0 var(--hab);
 }
-.tr-transcript.is-leyendo .tr-seg[data-lee] p {
-  font-size: 1.06rem;
-}
 /* Quién habla se ve siempre en el renglón de la lectura, aunque siga el mismo. */
 .tr-transcript.is-leyendo .tr-seg--sigue[data-lee] .tr-speaker {
   visibility: visible;
@@ -4026,4 +3970,348 @@ button.tr-find:hover .tr-find-time {
   .tr-pal {
     transition: none;
   }
+}
+
+/* ─── F8, rediseño «Mesa de escucha» (ADR-0011, maqueta aprobada el 20/12/2026:
+   docs/maqueta/rediseno-f8.html) ─────────────────────────────────────────────
+   Misma paleta, mismas letras y mismas piezas; cambia cuánto pesa cada cosa.
+   Va al final para ganarle a lo de antes sin tocar las hojas copiadas del
+   localizador (hud.css, mando.css). */
+
+/* Base: la escala de letra, las tres superficies (fondo, panel y dock) y las
+   dos líneas. Los tamaños son los de la maqueta: rótulo 11 px, dato 13 px,
+   texto 15 px, lo dicho 17 px y título 22 px. */
+:root {
+  --t-xs: 0.75rem;
+  --t-s: 0.8125rem;
+  --t-m: 0.9375rem;
+  --t-l: 1.0625rem;
+  --t-xl: 1.375rem;
+  --t-rotulo: 0.6875rem;
+  --sup-1: #07131a;
+  --sup-2: #0b1c26;
+  --linea: rgb(0 210 255 / 0.12);
+  --linea-fuerte: rgb(0 210 255 / 0.28);
+}
+
+/* Orbitron queda para títulos, números y rótulos chicos. Lo que se lee
+   (etiquetas de estado y filtros) pasa a Roboto, sin mayúsculas forzadas. */
+.hud-chip {
+  font: 400 var(--t-xs) / 1.5 var(--font-sans);
+  letter-spacing: 0.2px;
+  text-transform: none;
+}
+.hud-seg > button {
+  font: 400 var(--t-s) / 1 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.hud-kicker {
+  font-size: var(--t-rotulo);
+}
+
+/* ── Audio abierto: cabecera, ficha y texto ───────────────────────────────
+   La cabecera va sobre el fondo, sin caja: el asunto como título, sus datos
+   en una línea y una sola acción a la vista. Debajo, la ficha (un panel por
+   pregunta) y el texto con su reproductor, cada uno en su panel. */
+.tr-mesa {
+  margin-top: 16px;
+}
+.tr-mesa .tr-cab {
+  align-items: flex-end;
+  gap: 12px 24px;
+  padding: 0 0 16px;
+  border-bottom: 1px solid var(--linea);
+}
+.tr-mesa .tr-result-title h3 {
+  margin-top: 6px;
+}
+.tr-mesa .tr-result-title b {
+  font: 700 var(--t-xl) / 1.25 var(--font-display);
+  letter-spacing: 0.5px;
+  text-wrap: balance;
+}
+.tr-cab-meta {
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 10px;
+  color: var(--hud-muted);
+  font-size: var(--t-s);
+}
+/* Un punto entre dato y dato (no después de la etiqueta del estado). */
+.tr-cab-meta > :not(.hud-chip) + :not(.hud-chip)::before {
+  content: '·';
+  margin-right: 14px;
+  opacity: 0.5;
+}
+.tr-cab-archivo {
+  overflow-wrap: anywhere;
+}
+.tr-cab-carpeta {
+  color: inherit;
+  text-decoration: none;
+}
+.tr-cab-carpeta .hud-icon {
+  margin-right: 4px;
+  font-size: 1.1em;
+  vertical-align: -0.15em;
+}
+.tr-cab-carpeta:hover {
+  color: var(--hud-cyan);
+}
+.tr-cab-acciones {
+  align-items: center;
+}
+@media (max-width: 639px) {
+  .tr-mesa .tr-result-title b {
+    font-size: 1.125rem;
+  }
+  /* Una acción principal y los íconos a su lado, no la rejilla de antes. */
+  .tr-cab-acciones {
+    display: flex;
+    width: 100%;
+  }
+  .tr-cab-acciones > .hud-btn:first-child {
+    flex: 1;
+  }
+}
+.tr-mesa > .tr-banner {
+  margin: 12px 0 0;
+}
+
+.tr-mesa .tr-lienzo {
+  gap: 20px;
+  margin-top: 20px;
+}
+.tr-mesa .tr-notas {
+  border: 0;
+}
+/* La ficha: un panel por pregunta. */
+.tr-mesa .tr-notas-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tr-mesa .tr-notas-panel > * {
+  flex: none;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--linea);
+  border-radius: 4px;
+  background: var(--sup-1);
+}
+.tr-mesa .tr-notas-panel .hud-kicker {
+  margin: 0 0 10px;
+}
+.tr-mesa .tr-texto {
+  overflow: hidden;
+  border: 1px solid var(--linea);
+  border-radius: 4px;
+  background: var(--sup-1);
+}
+@container (min-width: 720px) {
+  .tr-mesa .tr-lienzo {
+    grid-template-columns: clamp(300px, 36cqi, 380px) minmax(0, 1fr);
+    /* Lo que queda de la pantalla bajo la cabecera, para que el reproductor
+       se vea sin bajar. */
+    height: clamp(480px, calc(100dvh - 290px), 1400px);
+  }
+  .tr-mesa .tr-notas-panel {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 4px;
+    scrollbar-color: rgb(0 210 255 / 0.3) transparent;
+    scrollbar-width: thin;
+  }
+  .tr-mesa .tr-texto > .tr-playback {
+    flex: 1;
+    height: auto;
+  }
+}
+
+/* La valoración y el nivel, juntos: «¿importa?». */
+.tr-mesa .tr-veredicto-diccionario .tr-side-block {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.tr-mesa .tr-tema-main > p.hud-kicker {
+  margin: 0 0 10px;
+  font-size: var(--t-rotulo);
+}
+.tr-mesa .tr-tema--compacto::before {
+  content: none;
+}
+.tr-mesa .tr-tema--compacto .tr-tema-main > p:not(.hud-kicker) {
+  margin: 0;
+  color: #c9e4e8;
+  font-size: var(--t-m);
+  line-height: 1.6;
+}
+.tr-mesa .tr-summary {
+  color: #c9e4e8;
+  font-size: var(--t-m);
+  line-height: 1.6;
+}
+.tr-mesa .tr-veredicto-palabra {
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+/* Hallazgos y temas: la hora primero, lo que se dijo en el color de su
+   tema y debajo lo que significa. Sin caja con barra propia: la ficha ya
+   se desplaza entera. */
+.tr-mesa .tr-notas-panel .tr-side-kicker {
+  margin-inline: 0;
+}
+.tr-mesa .tr-finds {
+  max-height: none;
+  overflow: visible;
+}
+.tr-mesa .tr-find {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 8px 6px;
+  border-radius: 2px;
+}
+.tr-mesa .tr-finds > li + li > .tr-find {
+  border-top: 1px solid var(--linea);
+}
+.tr-mesa .tr-find > .color-3d {
+  display: none;
+}
+.tr-mesa .tr-find-time {
+  grid-row: 1;
+  grid-column: 1;
+  min-width: 2.6em;
+  color: var(--hud-muted);
+  font-size: var(--t-xs);
+  text-align: left;
+}
+.tr-mesa .tr-find-text {
+  grid-row: 1;
+  grid-column: 2;
+}
+.tr-mesa .tr-find-text b {
+  color: color-mix(in srgb, var(--tema, var(--hud-violet)) 72%, var(--hud-ink));
+  font-size: var(--t-m);
+}
+.tr-mesa .tr-find-text small {
+  font-size: var(--t-xs);
+  line-height: 1.45;
+}
+
+/* Los datos del archivo, plegados al final de la ficha. */
+.tr-ficha-datos > summary {
+  justify-content: space-between;
+  margin: 0;
+  cursor: pointer;
+  list-style: none;
+}
+.tr-ficha-datos > summary::-webkit-details-marker {
+  display: none;
+}
+.tr-ficha-datos > summary .hud-icon {
+  font-size: 18px;
+  transition: transform 0.2s var(--hud-ease);
+}
+.tr-ficha-datos[open] > summary {
+  margin-bottom: 10px;
+}
+.tr-ficha-datos[open] > summary .hud-icon {
+  transform: rotate(180deg);
+}
+.tr-ficha-datos > summary:hover {
+  color: var(--hud-ink);
+}
+
+/* El texto, por turnos: la hora a la izquierda y, a su lado, quién habla
+   (en su color, sin mayúsculas) arriba de lo que dice, en letra de 17 px. */
+.tr-mesa .tr-buscador {
+  padding: 10px 14px;
+  border-bottom-color: var(--linea);
+}
+.tr-mesa .tr-transcript {
+  padding: 8px 14px 20px;
+}
+.tr-mesa .tr-seg {
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 0 14px;
+  align-items: start;
+  padding: 12px 8px 10px 12px;
+  border-radius: 0 4px 4px 0;
+}
+.tr-mesa .tr-seg + .tr-seg {
+  margin-top: 4px;
+}
+.tr-mesa .tr-seg > .tr-seg-time {
+  grid-row: 1 / span 2;
+  padding-top: 3px;
+  font-size: var(--t-xs);
+}
+.tr-mesa .tr-seg > :not(.tr-seg-time, .tr-seg-lapiz) {
+  grid-column: 2;
+}
+.tr-mesa .tr-seg-cabeza {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.tr-mesa .tr-seg-cabeza:not(:empty) {
+  margin-bottom: 4px;
+}
+.tr-mesa .tr-speaker {
+  overflow: visible;
+  color: color-mix(in srgb, var(--hab, var(--hud-muted)) 70%, var(--hud-ink));
+  font: 500 var(--t-s) / 1.3 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+}
+/* Si sigue el mismo, su nombre no se repite ni ocupa lugar. */
+.tr-mesa .tr-seg--sigue {
+  padding-top: 2px;
+}
+.tr-mesa .tr-seg--sigue .tr-speaker {
+  display: none;
+}
+.tr-mesa .tr-seg--sigue .tr-seg-cabeza:not(:has(.tr-corregido)) {
+  margin-bottom: 0;
+}
+.tr-mesa .tr-transcript.is-leyendo .tr-seg--sigue[data-lee] .tr-speaker {
+  display: inline-flex;
+}
+.tr-mesa .tr-transcript.is-leyendo .tr-seg--sigue[data-lee] .tr-seg-cabeza {
+  margin-bottom: 4px;
+}
+.tr-mesa .tr-seg > p,
+.tr-mesa .tr-seg-cuerpo > p:first-child {
+  max-width: 68ch;
+  font-size: var(--t-l);
+  line-height: 1.65;
+}
+@container (max-width: 519px) {
+  .tr-mesa .tr-seg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tr-mesa .tr-seg > .tr-seg-time {
+    grid-row: auto;
+    padding: 0 0 4px;
+  }
+  .tr-mesa .tr-seg > :not(.tr-seg-time, .tr-seg-lapiz) {
+    grid-column: 1;
+  }
+}
+
+/* El reproductor, abajo: la tercera superficie. */
+.tr-mesa .tr-dock {
+  border-top-color: var(--linea);
+  background: var(--sup-2);
+}
+.tr-mesa .tr-play {
+  border-radius: 3px;
 }

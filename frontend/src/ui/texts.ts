@@ -371,9 +371,6 @@ export const AUDIO_TEXTS = {
   // Rediseño (16/12/2026, al estilo de Fireflies): notas en pestañas a un
   // lado, texto con buscador y filtros, y el reproductor abajo.
   notesLabel: 'Notas del audio',
-  tabSummary: 'Resumen',
-  tabEvidence: 'Fiscalía',
-  tabDetail: 'Detalle',
   participantsTitle: 'Participantes',
   mentionsTitle: 'Lugares y fechas',
   evidenceEmpty: 'Todavía no hay nada para la fiscalía en este audio.',

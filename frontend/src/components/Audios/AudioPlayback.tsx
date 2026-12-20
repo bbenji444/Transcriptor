@@ -450,15 +450,23 @@ const SegmentRow = memo(function SegmentRow({
         onListen(segment.start);
       }}
     >
-      {segment.edited || segment.joined > 0 ? (
-        <span className="tr-seg-cabeza">
-          {timeCell}
-          {segment.edited && <EditedTag segment={segment} panel={original} />}
-          {segment.joined > 0 && <JoinedTag segment={segment} />}
-        </span>
-      ) : (
-        timeCell
-      )}
+      {timeCell}
+      {/* F8 (rediseño): quién habla va arriba de lo que dice, con las
+          etiquetas «Corregido a mano» y «Unido a mano» a su lado. */}
+      <span className="tr-seg-cabeza">
+        {!editing && (
+          <span className="tr-speaker">
+            <span
+              aria-hidden="true"
+              className="color-3d"
+              style={{ '--color-3d': color } as CSSProperties}
+            />
+            {title}
+          </span>
+        )}
+        {segment.edited && <EditedTag segment={segment} panel={original} />}
+        {segment.joined > 0 && <JoinedTag segment={segment} />}
+      </span>
       {editing ? (
         <SegmentEditor
           audioId={audioId}
@@ -474,14 +482,6 @@ const SegmentRow = memo(function SegmentRow({
         />
       ) : (
         <>
-          <span className="tr-speaker">
-            <span
-              aria-hidden="true"
-              className="color-3d"
-              style={{ '--color-3d': color } as CSSProperties}
-            />
-            {title}
-          </span>
           {segment.edited || segment.joined > 0 || correctable ? (
             <div className="tr-seg-cuerpo">
               {spoken}

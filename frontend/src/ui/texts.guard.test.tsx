@@ -471,36 +471,39 @@ afterEach(() => {
 });
 
 /**
- * Las palabras prohibidas en todas las pestañas de las notas del audio
- * («Resumen», «Fiscalía», «Detalle»): cada una se abre y se revisa.
+ * Las palabras prohibidas en toda la ficha del audio. Desde la F8 va de
+ * corrido, sin pestañas: se abren los datos del archivo (plegados) y se
+ * revisa todo de una vez.
  */
-function offendersInEveryTab(): string[] {
-  const found: string[] = [];
-  for (const tab of screen.queryAllByRole('tab')) {
-    fireEvent.click(tab);
-    found.push(...offenders(shownTexts(document.body)));
-  }
-  return found;
+function offendersInWholeSheet(): string[] {
+  for (const fold of document.querySelectorAll('details')) fold.open = true;
+  expect(document.querySelectorAll('.tr-notas-panel > *').length).toBeGreaterThan(0);
+  return offenders(shownTexts(document.body));
 }
 
 describe('las pantallas', () => {
   it('el audio abierto con todo su análisis y su original abierto', () => {
     renderAudio();
     // Que sí dibujó lo que importa.
-    expect(screen.getByRole('region', { name: 'Entrega del jueves' })).toBeTruthy();
+    // El tema es el título del audio y, en la ficha, de qué trata.
+    expect(screen.getByRole('heading', { level: 3, name: 'Entrega del jueves' })).toBeTruthy();
+    expect(
+      within(screen.getByRole('region', { name: 'Tema de la conversación' })).getByText(
+        'Acuerdan una entrega en la central.',
+      ),
+    ).toBeTruthy();
     expect(
       within(screen.getByRole('region', { name: 'Valoración' })).getByText('Alta'),
     ).toBeTruthy();
     expect(screen.getAllByText('posiblemente la misma voz que A').length).toBeGreaterThan(0);
-    // El resumen vive en la pestaña «Detalle».
-    fireEvent.click(screen.getByRole('tab', { name: /Detalle/ }));
+    // El resumen va al final de la ficha, antes de los datos del archivo.
     expect(
       screen.getByText('Revísalo contra el audio.', { selector: '.tr-summary-note' }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Ver original' }));
     expect(screen.getByText('Texto original', { exact: false })).toBeTruthy();
 
-    expect(offendersInEveryTab()).toEqual([]);
+    expect(offendersInWholeSheet()).toEqual([]);
     expect(document.body.textContent).not.toMatch(/descart/);
   });
 
@@ -646,8 +649,7 @@ describe('las pantallas', () => {
     };
     renderAudio();
     expect(screen.getByText(texts.INSIGHT_TEXTS.subjectMissing)).toBeTruthy();
-    expect(offendersInEveryTab()).toEqual([]);
-    fireEvent.click(screen.getByRole('tab', { name: /Fiscalía/ }));
+    expect(offendersInWholeSheet()).toEqual([]);
     expect(screen.getByText(texts.AUDIO_TEXTS.evidenceEmpty)).toBeTruthy();
     cleanup();
 

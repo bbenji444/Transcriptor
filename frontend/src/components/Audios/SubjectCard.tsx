@@ -21,6 +21,9 @@
  * la pestaña «Resumen»); la valoración va en `VerdictCard`, los hablantes
  * en su lista y los lugares y horas en «Detalle» (`Mentions`).
  *
+ * F8 (rediseño «Mesa de escucha»): el tema es el título del audio, así que
+ * `AudioView` pide la tarjeta sin él (`titled={false}`): solo de qué trata.
+ *
  * La usa `AudioView`. No hace: no pide nada ni mueve el reproductor (avisa
  * con `onJump`).
  */
@@ -98,9 +101,14 @@ interface SubjectCardProps {
   onJump: (segment: number, seconds: number) => void;
   /** Solo el tema y de qué trata (rediseño del 16/12/2026). */
   compact?: boolean;
+  /**
+   * Con `compact`: si lleva el título del tema. `AudioView` lo apaga porque
+   * el tema ya es el título del audio (F8); queda solo de qué trata.
+   */
+  titled?: boolean;
 }
 
-export function SubjectCard({ insight, onJump, compact = false }: SubjectCardProps) {
+export function SubjectCard({ insight, onJump, compact = false, titled = true }: SubjectCardProps) {
   const names = useSpeakerNames();
   const id = useId();
   const { title, description } = insight.subject;
@@ -114,6 +122,24 @@ export function SubjectCard({ insight, onJump, compact = false }: SubjectCardPro
     (profile) => profile.role !== 'unknown' || profile.alias !== null || profile.sameAs !== null,
   );
   const sideIndex = (index: number) => ({ '--i': index }) as CSSProperties;
+  if (compact && !titled) {
+    // Sin título ni descripción no queda nada que decir.
+    if (!description) return null;
+    return (
+      <section
+        className="tr-tema tr-tema--compacto"
+        style={categoryStyle(insight.category)}
+        aria-labelledby={id}
+      >
+        <div className="tr-tema-main">
+          <p id={id} className="hud-kicker">
+            {INSIGHT_TEXTS.subjectKicker}
+          </p>
+          <p>{description}</p>
+        </div>
+      </section>
+    );
+  }
   if (compact) {
     return (
       <section
