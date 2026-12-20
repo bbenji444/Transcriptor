@@ -5040,3 +5040,565 @@ button.tr-find:hover .tr-find-time {
     display: none;
   }
 }
+
+/* ─── «Cabina», segunda vuelta (20/12/2026, Benji tras verla correr) ───────
+   Corrige el bloque de color que tapaba una tarjeta, pone la letra de
+   lectura de la consola (Exo 2), anima el menú como el localizador, deja el
+   lápiz a la vista y suma entradas y fondo vivo a las tarjetas. */
+
+/* ── Letra ────────────────────────────────────────────────────────────────
+   Nada en letra genérica (regla de Benji): lo que se lee de corrido va en
+   Exo 2, «la otra letra de la consola» (así la usa el localizador en
+   Automáticas); títulos, botones y cifras siguen en Orbitron. Exo 2 solo
+   trae pesos 500 a 700: lo que pide 300 o 400 toma el 500. */
+:root {
+  --font-sans: 'Exo 2', 'Roboto', system-ui, sans-serif;
+}
+
+/* ── El bloque de color que tapaba la tarjeta ─────────────────────────────
+   La tarjeta del tema ya usaba su `::before` para una raya del color de la
+   categoría; el marco de «Cabina» lo reutilizaba y al crecer lo pintaba
+   entero. Las escuadras nunca llevan fondo. */
+.tr-mesa .tr-notas-panel > *::before,
+.tr-mesa .tr-notas-panel > *::after {
+  z-index: 1;
+  border-radius: 0;
+  background: none;
+}
+
+/* ── Tarjetas de la ficha: fondo vivo ─────────────────────────────────────
+   Bajo la luz que sigue al ratón, una retícula fina y una línea de barrido
+   que recorre la tarjeta mientras el ratón está encima. */
+.tr-mesa .tr-notas-panel > * {
+  background:
+    radial-gradient(
+      240px 170px at var(--mx, 50%) var(--my, -40%),
+      rgb(0 210 255 / 0.16),
+      transparent 70%
+    ),
+    linear-gradient(180deg, transparent 46%, rgb(0 210 255 / 0.1) 50%, transparent 54%) 0
+      var(--barrido, -120%) / 100% 300% no-repeat,
+    linear-gradient(rgb(0 210 255 / 0.035) 1px, transparent 1px) 0 0 / 18px 18px,
+    linear-gradient(90deg, rgb(0 210 255 / 0.035) 1px, transparent 1px) 0 0 / 18px 18px,
+    linear-gradient(160deg, rgb(8 28 38 / 0.94), rgb(4 14 20 / 0.94));
+}
+@property --barrido {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: -120%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-mesa .tr-notas-panel > *:hover {
+    animation: tr-cab-barrido 2.6s linear infinite;
+  }
+}
+@keyframes tr-cab-barrido {
+  from {
+    --barrido: 0%;
+  }
+  to {
+    --barrido: 100%;
+  }
+}
+
+/* ── El lápiz, a la vista ─────────────────────────────────────────────────
+   Corregir y unir se ven siempre (a media luz) y se encienden en el renglón
+   bajo el ratón y en el que se está diciendo. */
+.tr-mesa .tr-seg-lapiz {
+  border-color: rgb(0 210 255 / 0.16);
+  color: var(--hud-cyan);
+  opacity: 0.45;
+}
+.tr-mesa .tr-seg:is(:hover, :focus-within) .tr-seg-lapiz,
+.tr-mesa .tr-transcript.is-leyendo .tr-seg[data-lee] .tr-seg-lapiz {
+  border-color: rgb(0 210 255 / 0.45);
+  background: rgb(0 210 255 / 0.08);
+  opacity: 1;
+}
+.tr-mesa .tr-seg-lapiz:hover:not([aria-disabled='true']) {
+  box-shadow: 0 0 14px rgb(0 210 255 / 0.45);
+  scale: 1.1;
+}
+
+/* ── La valoración: anillo de tres tramos que se encienden contando ────── */
+.tr-veredicto-anillo {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  color: inherit;
+}
+.tr-veredicto-anillo svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  /* El resplandor va en el dibujo entero: puesto en cada tramo, el filtro
+     lo recortaba en un cuadro. */
+  filter: drop-shadow(0 0 3px color-mix(in srgb, currentColor 45%, transparent));
+  rotate: -90deg;
+}
+.tr-veredicto-anillo circle {
+  fill: none;
+  stroke: rgb(128 150 153 / 0.2);
+  stroke-width: 3.2;
+}
+.tr-veredicto-anillo circle.on {
+  stroke: currentColor;
+}
+.tr-veredicto-anillo .giro {
+  stroke: currentColor;
+  stroke-width: 0.8;
+  stroke-dasharray: 1 5;
+  opacity: 0.5;
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+}
+.tr-veredicto-anillo b {
+  position: relative;
+  font: 700 1.25rem/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.tr-veredicto-anillo b small {
+  color: var(--hud-muted);
+  font-size: 0.55em;
+  font-weight: 400;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-veredicto-anillo circle.on {
+    animation: tr-anillo-on 0.5s var(--hud-ease) both;
+    animation-delay: calc(0.35s + var(--i, 0) * 260ms);
+  }
+  .tr-veredicto-anillo .giro {
+    animation: hud-spin 14s linear infinite;
+  }
+}
+@keyframes tr-anillo-on {
+  from {
+    stroke: rgb(128 150 153 / 0.2);
+    stroke-width: 1;
+  }
+}
+
+/* ── Entradas ─────────────────────────────────────────────────────────────
+   Al abrir un audio: los datos de la cabecera entran uno tras otro, la caja
+   del texto se abre desde su línea central y los renglones suben
+   escalonados. «Datos» se abre y se cierra deslizándose. */
+@media (prefers-reduced-motion: no-preference) {
+  .tr-mesa .tr-cab-meta > * {
+    animation: tr-cab-dato 0.5s var(--hud-ease) backwards;
+    animation-delay: calc(0.15s + sibling-index() * 60ms);
+  }
+  .tr-mesa .tr-cab-acciones > * {
+    animation: tr-cab-dato 0.5s var(--hud-ease) 0.35s backwards;
+  }
+  .tr-mesa .tr-texto {
+    animation: tr-cab-abre 0.7s var(--hud-ease) 0.1s backwards;
+  }
+  .tr-mesa .tr-transcript:not(.is-leyendo) .tr-seg {
+    animation: tr-cab-renglon 0.5s var(--hud-ease) backwards;
+    animation-delay: calc(0.3s + min(sibling-index(), 12) * 45ms);
+  }
+  .tr-mesa .tr-ficha-datos {
+    interpolate-size: allow-keywords;
+  }
+  .tr-mesa .tr-ficha-datos::details-content {
+    height: 0;
+    overflow: clip;
+    opacity: 0;
+    transition:
+      height 0.4s var(--hud-ease),
+      opacity 0.4s var(--hud-ease),
+      content-visibility 0.4s allow-discrete;
+  }
+  .tr-mesa .tr-ficha-datos[open]::details-content {
+    height: auto;
+    opacity: 1;
+  }
+  .tr-mesa .tr-ficha-datos > summary .hud-icon {
+    transition: rotate 0.35s var(--hud-ease);
+  }
+  .tr-mesa .tr-ficha-datos[open] > summary .hud-icon {
+    rotate: 180deg;
+  }
+  /* Filtros y buscador de las listas: entran en fila. */
+  .tr-filtros > *,
+  .tr-estado > * {
+    animation: tr-cab-dato 0.45s var(--hud-ease) backwards;
+    animation-delay: calc(sibling-index() * 55ms);
+  }
+}
+@keyframes tr-cab-dato {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+    filter: blur(3px);
+  }
+}
+@keyframes tr-cab-abre {
+  from {
+    clip-path: inset(48% 0 48% 0);
+    opacity: 0;
+  }
+  to {
+    clip-path: inset(0);
+    opacity: 1;
+  }
+}
+@keyframes tr-cab-renglon {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+/* ── El menú de secciones, como el localizador ────────────────────────────
+   Mismo armado que `localizador.css` («que haga cada ícono realmente»):
+   cada sección cuenta lo que hace. Transcribir: la onda late y suelta un
+   pulso. Audios: el disco gira con su manecilla de luz. Casos: el
+   expediente se abre y un punto recorre su borde. Diccionario: el libro
+   pasa sus hojas. Accesos: el gafete se voltea y una línea lo escanea.
+   La elegida repite su animación con calma; con ratón, al pasar encima se
+   anima a su velocidad y sale hacia quien mira; al hacer clic se hunde. En
+   la barra vertical además flotan en ola. Las animaciones de Casos y
+   Accesos son las del localizador (localizador@aef139d,
+   frontend/src/styles/localizador.css), sin cambios. */
+@media (prefers-reduced-motion: no-preference) {
+  .hud-dock {
+    perspective: 520px;
+  }
+  .hud-dock-link,
+  .hud-dock-icon,
+  .hud-dock-icon .hud-icon {
+    transform-style: preserve-3d;
+  }
+  .hud-dock-link {
+    --dock-pulso: 1.25;
+    --dock-accion: none;
+    --dock-capa: none;
+    --dock-duracion: 1.6s;
+    transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .hud-dock-link:active {
+    transform: scale(0.88);
+    transition-duration: 0.08s;
+  }
+  .hud-dock-icon {
+    position: relative;
+  }
+  .hud-dock-icon .hud-icon {
+    position: relative;
+    z-index: 1;
+  }
+  .hud-dock-link[href='#/transcribir'] {
+    --dock-accion: dock-onda;
+    --dock-capa: dock-pulso;
+    --dock-duracion: 1.4s;
+  }
+  .hud-dock-link[href='#/audios'] {
+    --dock-accion: dock-disco;
+    --dock-capa: dock-barrido;
+    --dock-duracion: 2.4s;
+  }
+  .hud-dock-link[href='#/casos'] {
+    --dock-accion: dock-expediente;
+    --dock-capa: dock-ruta;
+    --dock-duracion: 2.2s;
+  }
+  .hud-dock-link[href='#/diccionario'] {
+    --dock-accion: dock-hojas;
+    --dock-capa: dock-pulso;
+    --dock-duracion: 1.8s;
+  }
+  .hud-dock-link[href='#/accesos'] {
+    --dock-accion: dock-gafete;
+    --dock-capa: dock-escaneo;
+    --dock-duracion: 2s;
+  }
+  .hud-dock-link .hud-dock-icon::after {
+    position: absolute;
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+    content: '';
+  }
+  /* Transcribir y Diccionario: un aro que se abre y se desvanece. */
+  .hud-dock-link:is([href='#/transcribir'], [href='#/diccionario']) .hud-dock-icon::after {
+    inset: 0;
+    border: 1.5px solid rgb(0 210 255 / 0.85);
+  }
+  /* Audios: una manecilla de luz con su estela, como la aguja del disco. */
+  .hud-dock-link[href='#/audios'] .hud-dock-icon::after {
+    inset: 2px;
+    background: conic-gradient(from 0deg, rgb(0 210 255 / 0.55), transparent 28%);
+  }
+  /* Accesos: una línea de luz que recorre el círculo de arriba abajo. */
+  .hud-dock-link[href='#/accesos'] .hud-dock-icon::after {
+    inset: 2px;
+    background: linear-gradient(
+      180deg,
+      transparent 44%,
+      rgb(0 210 255 / 0.15) 47%,
+      rgb(0 210 255 / 0.85) 50%,
+      rgb(0 210 255 / 0.15) 53%,
+      transparent 56%
+    );
+    background-size: 100% 300%;
+  }
+  /* Casos: un punto de luz que recorre el borde con su estela. */
+  .hud-dock-link[href='#/casos'] .hud-dock-icon::after {
+    inset: -3px;
+    background:
+      radial-gradient(circle at 50% 3px, #e6fbff 0 2px, rgb(0 210 255 / 0.9) 3px, transparent 5px),
+      conic-gradient(from -70deg, transparent 0 60%, rgb(0 210 255 / 0.6) 100%);
+    mask: radial-gradient(circle, transparent 58%, #000 61%);
+  }
+  /* La elegida: su animación con calma, encendida y con pulso de luz. */
+  .hud-dock-link[aria-current='page'] .hud-icon {
+    animation: var(--dock-accion) calc(var(--dock-duracion) * 2.5) ease-in-out infinite;
+    filter: drop-shadow(0 0 6px rgb(0 210 255 / 0.9));
+  }
+  .hud-dock-link[aria-current='page'] .hud-dock-icon {
+    animation: dock-brillo 2.4s ease-in-out infinite;
+  }
+  .hud-dock-link[aria-current='page'] .hud-dock-icon::after {
+    animation: var(--dock-capa) calc(var(--dock-duracion) * 2.5) ease-in-out infinite;
+  }
+  .hud-dock-link[href='#/audios'][aria-current='page'] .hud-dock-icon::after {
+    animation-timing-function: linear;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .hud-dock-link:is(:hover, :focus-visible) .hud-dock-icon {
+    background: rgb(0 210 255 / 0.16);
+    box-shadow: 0 0 14px rgb(0 210 255 / 0.4);
+  }
+  .hud-dock-link:is(:hover, :focus-visible) .hud-icon {
+    animation: var(--dock-accion) var(--dock-duracion) ease-in-out infinite;
+  }
+  .hud-dock-link:is(:hover, :focus-visible) .hud-dock-icon::after {
+    animation: var(--dock-capa) var(--dock-duracion) ease-in-out infinite;
+  }
+  .hud-dock-link[href='#/audios']:hover .hud-dock-icon::after {
+    animation-timing-function: linear;
+  }
+}
+@media (min-width: 640px) and (prefers-reduced-motion: no-preference) {
+  .hud-dock-link {
+    --dock-pulso: 1.6;
+  }
+  .hud-dock-icon {
+    animation: dock-flota 6s ease-in-out infinite alternate;
+    animation-delay: calc(sibling-index() * -0.8s);
+  }
+  .hud-dock > :nth-child(2) .hud-dock-icon {
+    animation-delay: -0.8s;
+  }
+  .hud-dock > :nth-child(3) .hud-dock-icon {
+    animation-delay: -1.6s;
+  }
+  .hud-dock > :nth-child(4) .hud-dock-icon {
+    animation-delay: -2.4s;
+  }
+  .hud-dock > :nth-child(5) .hud-dock-icon {
+    animation-delay: -3.2s;
+  }
+  .hud-dock-link[aria-current='page'] .hud-dock-icon {
+    animation:
+      dock-flota 6s ease-in-out infinite alternate,
+      dock-brillo 2.4s ease-in-out infinite;
+  }
+}
+@media (min-width: 640px) and (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .hud-dock-link:is(:hover, :focus-visible) {
+    transform: translateZ(22px);
+  }
+  .hud-dock-link:hover:active {
+    transform: translateZ(8px) scale(0.92);
+  }
+}
+@keyframes dock-flota {
+  from {
+    transform: translateZ(0) rotateX(8deg) rotateY(-16deg);
+  }
+  to {
+    transform: translateZ(8px) rotateX(-8deg) rotateY(16deg);
+  }
+}
+@keyframes dock-brillo {
+  50% {
+    box-shadow:
+      inset 0 0 0 1px rgb(0 210 255 / 0.9),
+      0 0 26px rgb(0 210 255 / 0.7);
+  }
+}
+/* Transcribir: la onda se estira y se encoge como una voz, y al final crece. */
+@keyframes dock-onda {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  15% {
+    transform: scaleY(1.45);
+  }
+  30% {
+    transform: scaleY(0.6);
+  }
+  45% {
+    transform: scaleY(1.3);
+  }
+  60% {
+    transform: scaleY(0.75);
+  }
+  78% {
+    transform: scaleY(1) scale(1.15);
+  }
+}
+/* Audios: el disco se recuesta y da una vuelta. */
+@keyframes dock-disco {
+  0% {
+    transform: rotateX(0) rotateZ(0);
+  }
+  20% {
+    transform: rotateX(38deg) rotateZ(0);
+  }
+  80% {
+    transform: rotateX(38deg) rotateZ(360deg);
+  }
+  100% {
+    transform: rotateX(0) rotateZ(360deg);
+  }
+}
+@keyframes dock-barrido {
+  from {
+    transform: rotate(0);
+    opacity: 0.9;
+  }
+  to {
+    transform: rotate(360deg);
+    opacity: 0.9;
+  }
+}
+/* Diccionario: pasan dos hojas (la nueva llega del otro lado) y el libro
+   queda abierto con un pequeño golpe. */
+@keyframes dock-hojas {
+  0% {
+    transform: rotateY(0);
+  }
+  18% {
+    transform: rotateY(-90deg);
+  }
+  18.01% {
+    transform: rotateY(90deg);
+  }
+  36% {
+    transform: rotateY(0);
+  }
+  52% {
+    transform: rotateY(-90deg);
+  }
+  52.01% {
+    transform: rotateY(90deg);
+  }
+  68% {
+    transform: rotateY(0) scale(1.15);
+  }
+  80%,
+  100% {
+    transform: rotateY(0) scale(1);
+  }
+}
+@keyframes dock-pulso {
+  0%,
+  52% {
+    transform: scale(1);
+    opacity: 0;
+  }
+  56% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(var(--dock-pulso));
+    opacity: 0;
+  }
+}
+@keyframes dock-gafete {
+  0% {
+    transform: rotateY(0);
+  }
+  25% {
+    transform: rotateY(-35deg) rotateX(8deg);
+  }
+  55% {
+    transform: rotateY(35deg) rotateX(8deg);
+  }
+  75% {
+    transform: rotateY(0) translateZ(8px) scale(1.15);
+  }
+  100% {
+    transform: rotateY(0);
+  }
+}
+@keyframes dock-escaneo {
+  0% {
+    background-position: 0 100%;
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  40% {
+    background-position: 0 0;
+  }
+  70% {
+    background-position: 0 100%;
+    opacity: 1;
+  }
+  80%,
+  100% {
+    background-position: 0 100%;
+    opacity: 0;
+  }
+}
+@keyframes dock-expediente {
+  0% {
+    transform: rotateX(0);
+  }
+  25% {
+    transform: rotateX(42deg) translateY(-2px);
+  }
+  38% {
+    transform: rotateX(42deg) translateY(-2px) rotateZ(-8deg);
+  }
+  51% {
+    transform: rotateX(42deg) translateY(-2px) rotateZ(8deg);
+  }
+  64% {
+    transform: rotateX(42deg) translateY(-2px) rotateZ(0);
+  }
+  80% {
+    transform: rotateX(0) scale(1.12);
+  }
+  100% {
+    transform: rotateX(0) scale(1);
+  }
+}
+@keyframes dock-ruta {
+  0% {
+    transform: rotate(0);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(360deg);
+    opacity: 0;
+  }
+}

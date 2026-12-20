@@ -224,3 +224,4 @@ Cada fase cierra con el tag `v0.<N>.0`.
 - 19/12/2026 (F8, lectura sincronizada): el modo lectura mientras suena, las palabras con avance estimado y «Volver a seguir» (§9), y el ADR-0010 (§14). Solo pantalla: sin migración ni cambios en la API.
 - 20/12/2026 (F8, rediseño): la «Mesa de escucha» en el audio abierto, la lista, «Transcribir» y los estados (§9), y el ADR-0011 (§14). Solo pantalla: sin migración ni cambios en la API ni en los reportes.
 - 20/12/2026 (F8, «Cabina»): el movimiento del audio abierto, «En proceso» y la lista (§9), y el ADR-0012 (§14). Solo pantalla.
+- 20/12/2026 (F8, «Cabina», segunda vuelta): letra de lectura Exo 2, menú de secciones animado como el localizador, anillo de la valoración, lápiz a la vista y entradas (ADR-0012). Solo pantalla.

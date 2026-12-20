@@ -13,6 +13,16 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
   - **En proceso:** lo que se procesa lleva un radar con un porcentaje estimado y los cinco pasos en vertical; el que va brilla y dice qué hace. Lo ya listo queda en un renglón chico.
   - **Audios:** al pasar el ratón, el renglón se recorre, lo cruza un barrido de luz y su orilla de color brilla.
   - Con «Reducir movimiento», todo queda quieto.
+- **«Cabina», segunda vuelta (20/12/2026, tras verla Benji):**
+  - **Letra:** lo que se lee va en Exo 2 (antes Roboto); títulos, botones y cifras siguen en Orbitron.
+  - **Menú de secciones:** cada ícono se anima según lo que hace, como en el localizador; la sección elegida lo repite con calma.
+  - **Valoración:** un anillo de tres tramos que se encienden mientras la cifra sube contando.
+  - **Corregir y unir un renglón** se ven siempre, sin tener que pasar el ratón.
+  - **Entradas:** la cabecera, la caja del texto, los renglones y «Datos» aparecen y se pliegan con movimiento; las tarjetas llevan una retícula con barrido al pasar el ratón.
+
+### Corregido
+
+- Al pasar el ratón por la tarjeta «Tema de la conversación», un bloque de color la tapaba entera.
 
 ## [0.8.0] - 2026-12-20
 

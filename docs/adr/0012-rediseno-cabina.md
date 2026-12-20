@@ -19,11 +19,24 @@ Se conserva el orden del ADR-0011 y encima se agrega:
 6. **La lista se mueve al pasar el ratón:** el renglón se recorre, lo cruza un barrido de luz y la orilla de color engrosa y brilla.
 7. **Todo se apaga con «reducir movimiento».**
 
+### Segunda vuelta (20/12/2026, tras verla correr)
+
+Benji la vio en la app y pidió ajustes: un bloque de color tapaba una tarjeta, la letra se veía «genérica, de Word», el menú de secciones no se movía, faltaban entradas y el lápiz de corregir no se notaba.
+
+8. **Letra de lectura: Exo 2.** Lo que se lee de corrido deja Roboto y pasa a Exo 2, «la otra letra de la consola» (así la usa el localizador en «Automáticas»). Títulos, botones y cifras siguen en Orbitron. Es una sola línea (`--font-sans` al final de `transcriptor.css`): se regresa borrándola. Exo 2 solo trae pesos 500 a 700; lo que pedía 300 o 400 toma el 500.
+9. **Las escuadras nunca llevan fondo.** La tarjeta del tema usaba su `::before` para una raya del color de la categoría; el marco que crece lo reutilizaba y la pintaba entera. Corregido en la hoja.
+10. **El menú de secciones se anima como el del localizador** (`localizador@aef139d`): cada ícono cuenta lo que hace (la onda late, el disco gira, el expediente se abre, el libro pasa hojas, el gafete se escanea), la sección elegida lo repite con calma y en la barra vertical flotan en ola. Las animaciones de Casos y Accesos son las mismas de allá.
+11. **La valoración es un anillo** de tres tramos que se encienden uno tras otro mientras la cifra del centro sube contando (antes, tres barras).
+12. **Corregir y unir se ven siempre**, a media luz, y se encienden en el renglón bajo el ratón y en el que se está diciendo.
+13. **Entradas:** los datos de la cabecera entran uno tras otro, la caja del texto se abre desde su línea central, los renglones suben escalonados, «Datos» se desliza al abrir y cerrar, y las tarjetas llevan una retícula fina con una línea de barrido mientras el ratón está encima. Las entradas no dejan nada puesto al terminar (`backwards`), para no tapar los menús.
+
 ## Alternativas consideradas
 
 - **Una librería de animación** (Framer Motion, GSAP). Todo lo pedido sale con CSS y unas líneas propias; una dependencia más pediría aprobación y pesaría en la carga. Descartada.
 - **Medir el sonido real para el espectro** (Web Audio). El audio se sirve cifrado y a veces convertido; conectarlo a un analizador complica el reproductor por un adorno. Queda como mejora posible.
 - **Avance real por etapa desde el servidor.** Sería exacto, pero pide cambios en el trabajador y en los avisos en vivo. Queda como mejora posible; por ahora, estimado.
+- **Pausar las animaciones tras 10 s sin uso**, como el localizador (`store/rest.ts`). Aquí detendría el radar y la letra justo cuando alguien solo mira o escucha. No se trajo; si el equipo lo nota pesado, se trae con excepciones para «sonando» y «en proceso».
+- **Orbitron también para el texto.** Es letra de títulos: en párrafos largos cansa y ocupa mucho. Descartada.
 - **Una mini onda por audio en la lista** (como en la maqueta). La lista no trae la onda de cada audio y dibujar una inventada diría algo falso. Se dejó fuera.
 
 ## Consecuencias
