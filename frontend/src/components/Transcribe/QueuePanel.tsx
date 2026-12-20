@@ -23,24 +23,28 @@
  *
  * No hace: no sube ni transcribe (`hooks/uploadQueue.ts` y el servidor).
  */
-import { type CSSProperties, useEffect, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
 
 import { useAudioLimits, useQueue, useRetryAudio } from '../../hooks/useAudios';
 import { useNow } from '../../hooks/useNow';
 import { uploadQueue } from '../../hooks/uploadQueue';
 import type { Audio, AudioStatus } from '../../services/audios';
+import { useDemoStore } from '../../store/demo';
 import { useLiveStore } from '../../store/live';
 import { type UploadItem, useUploadsStore } from '../../store/uploads';
 import {
-  QUEUE_STEP_COUNT,
   ago,
   formatSeconds,
   isActive,
   queueHintFor,
+  queuePercent,
   queueSteps,
   shownStatus,
+  stagePercentAt,
 } from '../../ui/audios';
+import { demoMomentAt } from '../../ui/demo';
 import { formatElapsed } from '../../ui/elapsed';
+import { prefersReducedMotion } from '../../ui/motion';
 import { sectionHref } from '../../ui/route';
 import { TRANSCRIBE_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
@@ -52,6 +56,7 @@ import { Icon, type IconName } from '../ui/Icon';
 /** Cada cuánto avanza el cronómetro de lo que está en la cola. */
 const ELAPSED_TICK_MS = 1000;
 const PERCENT = 100;
+const MS_PER_SECOND = 1000;
 
 function UploadRow({ item }: { item: UploadItem }) {
   const percent = Math.round(item.progress * PERCENT);
@@ -137,8 +142,57 @@ function Indicator({ status }: { status: AudioStatus }) {
     );
   }
   if (status === 'failed') return <Icon name="warning" className="tr-q-icono tr-q-icono--falla" />;
-  if (status === 'queued') return <span aria-hidden="true" className="hud-dot tr-q-dot" />;
-  return <span aria-hidden="true" className="hud-radar tr-q-radar" />;
+  // Mientras se procesa, el radar grande (`Reactor`) ocupa su lugar. Sigue
+  // montado para saber si el audio termina mientras se ve (`useJustDone`).
+  return null;
+}
+
+/** Radio del arco de avance dentro del dibujo de 200 × 200. */
+const ARC_RADIUS = 62;
+const ARC_LENGTH = 2 * Math.PI * ARC_RADIUS;
+/** Rayitas de la onda que late al centro del radar. */
+const REACTOR_WAVE_BARS = 13;
+
+/**
+ * El radar de lo que se está procesando (F8, «Cabina», ADR-0012): anillos
+ * que giran, un barrido, el arco con el avance **estimado** (`queuePercent`)
+ * y, al centro, el porcentaje, la etapa y una onda que late. Es adorno: lo
+ * que dice ya lo dicen el renglón y la lista de pasos, así que va oculto al
+ * lector de pantalla.
+ */
+function Reactor({ percent, label }: { percent: number; label: string }) {
+  return (
+    <div className="tr-reac-nucleo" aria-hidden="true">
+      <svg viewBox="0 0 200 200" fill="none">
+        <circle className="tr-reac-borde" cx="100" cy="100" r="96" />
+        <circle className="tr-reac-puntos" cx="100" cy="100" r="96" />
+        <circle className="tr-reac-tramos" cx="100" cy="100" r="84" />
+        <circle className="tr-reac-rayas" cx="100" cy="100" r="72" />
+        <path className="tr-reac-barrido" d="M100 100 L100 4 A96 96 0 0 1 150 18 Z" />
+        <circle className="tr-reac-pista" cx="100" cy="100" r={ARC_RADIUS} />
+        <circle
+          className="tr-reac-arco"
+          cx="100"
+          cy="100"
+          r={ARC_RADIUS}
+          strokeDasharray={ARC_LENGTH}
+          strokeDashoffset={ARC_LENGTH * (1 - percent / PERCENT)}
+        />
+      </svg>
+      <div className="tr-reac-centro">
+        <b>
+          {percent}
+          <small>%</small>
+        </b>
+        <span>{label}</span>
+        <div className="tr-reac-onda">
+          {Array.from({ length: REACTOR_WAVE_BARS }, (_, bar) => (
+            <i key={bar} style={{ '--n': bar } as CSSProperties} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /** El ícono de cada paso, en el orden de `TRANSCRIBE_TEXTS.stepNames`. */
@@ -149,32 +203,20 @@ const STEP_ICONS: readonly IconName[] = [
   'radar',
   'check',
 ];
-/** Los cuatro tramos del riel entre los cinco nodos. */
-const STEP_GAPS = QUEUE_STEP_COUNT - 1;
 
 /**
- * Los cinco pasos como una tubería (rediseño del 16/12/2026, Benji pidió
- * «mucho más notorio»): un nodo con su ícono por paso sobre un riel que se
- * llena; el tramo que se está haciendo lleva energía que corre y el nodo
- * que va, un anillo que gira y late. Arriba a la derecha, «02/05».
- * `--hecho` es lo lleno del riel (0 a 1) y `--va`, hasta dónde llega el
- * tramo que se hace.
+ * Los cinco pasos (F8, «Cabina», ADR-0012). Mientras el audio se procesa
+ * van en vertical junto al radar (`Reactor`): los hechos con su palomita, el
+ * que va encendido y diciendo qué hace (su `title`, que la hoja de estilos
+ * escribe debajo) y los que faltan apagados. Ya listo, quedan en una línea
+ * chica de cinco palomitas.
  */
-function Steps({ status }: { status: AudioStatus }) {
+function Steps({ status, percent }: { status: AudioStatus; percent: number }) {
   const { done, current } = queueSteps(status);
-  const filled = Math.max(done - 1, 0) / STEP_GAPS;
-  const reach = current >= 0 ? current / STEP_GAPS : filled;
-  const shown = current >= 0 ? current + 1 : done;
-  const style = { '--hecho': filled, '--va': reach } as CSSProperties;
+  const live = isActive(status);
   return (
-    <div className="tr-pipe" data-status={status} style={style}>
-      <span aria-hidden="true" className="tr-pipe-cuenta">
-        {TRANSCRIBE_TEXTS.stepCount(shown, QUEUE_STEP_COUNT)}
-      </span>
-      <span aria-hidden="true" className="tr-pipe-riel">
-        <i className="tr-pipe-lleno" />
-        {current >= 0 && <i className="tr-pipe-carga" />}
-      </span>
+    <div className={live ? 'tr-pipe tr-reac' : 'tr-pipe tr-pipe--hecho'} data-status={status}>
+      {live && <Reactor percent={percent} label={TRANSCRIBE_TEXTS.stageNames[status]} />}
       <ol className="tr-steps" aria-label={TRANSCRIBE_TEXTS.steps}>
         {TRANSCRIBE_TEXTS.stepNames.map((name, step) => (
           <li
@@ -232,7 +274,16 @@ function AudioRow({
         </button>
         <small className={failed ? 'tr-error' : undefined}>{statusLine(audio, status, now)}</small>
         {retry.error && <small className="tr-error">{retry.error.message}</small>}
-        {!failed && <Steps status={status} />}
+        {!failed && (
+          <Steps
+            status={status}
+            percent={queuePercent(
+              status,
+              (now - Date.parse(audio.createdAt)) / MS_PER_SECOND,
+              audio.durationSeconds,
+            )}
+          />
+        )}
       </div>
       {failed && audio.mine && audio.playable && (
         <HudButton
@@ -249,6 +300,104 @@ function AudioRow({
         </HudButton>
       )}
       {status === 'done' && <Icon name="chevron_right" className="hud-row-arrow" />}
+    </li>
+  );
+}
+
+/** Cada cuánto avanza la fila de la demostración: más seguido que la cola de
+ *  verdad (un segundo), para que el porcentaje suba parejo. */
+const DEMO_TICK_MS = 100;
+
+/**
+ * La fila de la demostración (ADR-0013): un audio ya listo vuelve a recorrer
+ * los pasos, de la subida a «listo», con el reloj de `ui/demo.ts`. Usa las
+ * mismas piezas que una fila de verdad y no pide nada al servidor. Al
+ * terminar avisa con `onFinished`; el botón la detiene.
+ */
+function DemoRow({
+  audio,
+  startedAt,
+  onStop,
+  onFinished,
+}: {
+  audio: Audio;
+  startedAt: number;
+  onStop: () => void;
+  onFinished: (id: number) => void;
+}) {
+  const now = useNow(DEMO_TICK_MS);
+  const row = useRef<HTMLLIElement>(null);
+  const moment = demoMomentAt(now - startedAt);
+  const { stage, finished } = moment;
+
+  // Quien la lanzó desde un audio abierto la ve empezar: la fila sube a la vista.
+  useEffect(() => {
+    row.current?.scrollIntoView({
+      block: 'center',
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    });
+  }, []);
+  useEffect(() => {
+    if (finished) onFinished(audio.id);
+  }, [finished, audio.id, onFinished]);
+
+  const stop = (
+    <button
+      type="button"
+      className="hud-icon-btn tr-q-accion"
+      aria-label={TRANSCRIBE_TEXTS.demoStop}
+      title={TRANSCRIBE_TEXTS.demoStop}
+      onClick={onStop}
+    >
+      <Icon name="close" />
+    </button>
+  );
+  const badge = (
+    <HudChip tone="slate" className="tr-chip tr-demo-chip">
+      {TRANSCRIBE_TEXTS.demoBadge}
+    </HudChip>
+  );
+
+  if (stage === 'uploading') {
+    return (
+      <li ref={row} className="hud-row tr-q-row tr-q-row--fija tr-q-row--demo">
+        <Icon name="upload_file" className="tr-q-icono" />
+        <div className="tr-q-name">
+          <b title={audio.name}>{audio.name}</b>
+          <small>{TRANSCRIBE_TEXTS.uploading(Math.round(moment.fraction * PERCENT))}</small>
+          <div className="tr-bar">
+            <span style={{ '--p': moment.fraction } as CSSProperties} />
+          </div>
+          {badge}
+        </div>
+        {stop}
+      </li>
+    );
+  }
+  // El cronómetro de la fila cuenta desde que «se subió»; «listo» dice hace
+  // cuánto terminó.
+  const startedIso = new Date(startedAt).toISOString();
+  const shown: Audio = {
+    ...audio,
+    createdAt: startedIso,
+    finishedAt: stage === 'done' ? new Date(startedAt + moment.stageStartMs).toISOString() : null,
+  };
+  return (
+    <li
+      ref={row}
+      className={`hud-row tr-q-row tr-q-row--demo${stage === 'done' ? ' tr-q-row--listo' : ' tr-q-row--vivo'}`}
+    >
+      <Indicator status={stage} />
+      <div className="tr-q-name">
+        <b title={audio.name}>{audio.name}</b>
+        <small>{statusLine(shown, stage, now)}</small>
+        <Steps
+          status={stage}
+          percent={stage === 'done' ? PERCENT : stagePercentAt(stage, moment.fraction)}
+        />
+        {badge}
+      </div>
+      {stop}
     </li>
   );
 }
@@ -270,13 +419,29 @@ export function QueuePanel({ selectedId, onSelect, onFinished }: QueuePanelProps
   const shownIds = useUploadsStore((state) => state.shownIds);
   const markShown = useUploadsStore((state) => state.markShown);
   const stages = useLiveStore((state) => state.stages);
-  const rows = queue.items.map((audio) => ({
-    audio,
-    status: shownStatus(audio.status, stages[audio.id]),
-  }));
+  const demoAudio = useDemoStore((state) => state.audio);
+  const demoStartedAt = useDemoStore((state) => state.startedAt);
+  const stopDemo = useDemoStore((state) => state.stop);
+  // Mientras dura la demostración, la fila de verdad de ese audio se quita:
+  // su lugar lo toma la que vuelve a recorrer los pasos.
+  const rows = queue.items
+    .filter((audio) => audio.id !== demoAudio?.id)
+    .map((audio) => ({
+      audio,
+      status: shownStatus(audio.status, stages[audio.id]),
+    }));
   const activeCount =
     uploads.filter((item) => item.state !== 'failed').length +
-    rows.filter((row) => isActive(row.status)).length;
+    rows.filter((row) => isActive(row.status)).length +
+    (demoAudio ? 1 : 0);
+  // Al terminar la demostración se abre el resultado, bajando hasta él.
+  const finishDemo = useCallback(
+    (id: number) => {
+      stopDemo();
+      onSelect(id);
+    },
+    [stopDemo, onSelect],
+  );
 
   // Lo que subió esta pestaña y ya terminó: se abre solo, una vez.
   const finished = rows
@@ -297,7 +462,7 @@ export function QueuePanel({ selectedId, onSelect, onFinished }: QueuePanelProps
     if (newest !== undefined) onFinished(newest);
   }, [finishedKey, markShown, onFinished]);
 
-  const empty = uploads.length === 0 && rows.length === 0;
+  const empty = uploads.length === 0 && rows.length === 0 && demoAudio === null;
   return (
     <HudPanel className="tr-queue hud-reveal" style={{ '--i': 2 } as CSSProperties} scan>
       <div className="hud-section-head">
@@ -313,6 +478,15 @@ export function QueuePanel({ selectedId, onSelect, onFinished }: QueuePanelProps
       {!queue.isPending && empty && <p className="tr-queue-nota">{TRANSCRIBE_TEXTS.queueEmpty}</p>}
       {!empty && (
         <ul>
+          {demoAudio && (
+            <DemoRow
+              key={`demo-${String(demoAudio.id)}-${String(demoStartedAt)}`}
+              audio={demoAudio}
+              startedAt={demoStartedAt}
+              onStop={stopDemo}
+              onFinished={finishDemo}
+            />
+          )}
           {uploads.map((item) => (
             <UploadRow key={`subida-${String(item.key)}`} item={item} />
           ))}

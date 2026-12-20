@@ -267,6 +267,57 @@ export function queueSteps(status: AudioStatus): { done: number; current: number
   }
 }
 
+/** De dónde a dónde llega el porcentaje en cada etapa (repartido a ojo según
+ *  lo que tarda cada una con una llamada corta: transcribir es lo más largo). */
+const STAGE_PERCENT: Record<
+  'queued' | 'transcribing' | 'diarizing' | 'analyzing',
+  [number, number]
+> = {
+  queued: [2, 8],
+  transcribing: [8, 55],
+  diarizing: [55, 78],
+  analyzing: [78, 96],
+};
+/** Con audios muy cortos el avance no debe llenarse de golpe. */
+const MIN_PACE_SECONDS = 15;
+const FULL_PERCENT = 100;
+
+/**
+ * Un porcentaje **estimado** para lo que está en la cola: el servidor solo
+ * avisa en qué etapa va, así que dentro de la etapa el número se acerca a su
+ * tope conforme pasa el tiempo, sin alcanzarlo. Nunca retrocede: cada etapa
+ * empieza donde acaba la anterior.
+ *
+ * @param status La etapa que se muestra.
+ * @param elapsedSeconds Segundos desde que se subió.
+ * @param durationSeconds Lo que dura el audio (marca el ritmo).
+ * @returns Un entero de 0 a 100; 100 solo si está listo y 0 si falló.
+ */
+export function queuePercent(
+  status: AudioStatus,
+  elapsedSeconds: number,
+  durationSeconds: number,
+): number {
+  if (status === 'done') return FULL_PERCENT;
+  if (status === 'failed') return 0;
+  const pace = Math.max(durationSeconds, MIN_PACE_SECONDS);
+  return stagePercentAt(status, 1 - Math.exp(-Math.max(elapsedSeconds, 0) / pace));
+}
+
+/**
+ * El porcentaje a cierta altura de una etapa: va de donde empieza la etapa
+ * a un punto antes de donde acaba (el tope es de la etapa siguiente).
+ *
+ * @param status La etapa de la cola.
+ * @param fraction Qué parte de la etapa ya pasó, de 0 a 1.
+ * @returns Un entero dentro del tramo de la etapa.
+ */
+export function stagePercentAt(status: keyof typeof STAGE_PERCENT, fraction: number): number {
+  const [from, to] = STAGE_PERCENT[status];
+  const within = Math.min(Math.max(fraction, 0), 1);
+  return Math.min(to - 1, Math.floor(from + (to - from) * within));
+}
+
 /**
  * La etapa que se muestra: la del servidor, salvo que un aviso en vivo ya
  * dijo que avanzó dentro de la cola (de «en cola» a «transcribiendo», por

@@ -136,6 +136,8 @@ Color por tema (paleta de estados de Oráculo, mate): narcotráfico violeta, ext
 
 **Rediseño «Mesa de escucha» (F8; ADR-0011; maqueta en `docs/maqueta/rediseno-f8.html`):** Orbitron queda para títulos, números y rótulos; lo que se lee (etiquetas de estado y filtros) va en Roboto. En el audio abierto, el título es el asunto de la conversación (sin él, el nombre del archivo) con sus datos en una línea, y a la vista queda una sola acción, «Generar reporte» («Volver a analizar» va en «Más acciones»). La ficha de la izquierda va de corrido, sin pestañas, en el orden en que se pregunta: si importa (valoración y nivel), de qué trata, quién habla y dónde está lo importante (temas, hallazgos, posibles claves, lugares y fechas); los datos del archivo quedan plegados al final. En el texto, quién habla va arriba de lo que dice, en su color, con letra de 17 px. En la lista, un renglón por audio con el asunto primero y la duración y la fecha en columnas a la derecha. En «Transcribir», la zona para soltar a todo lo ancho con los formatos en una línea y la cola debajo. Vacío, sin resultados y error dicen qué pasa, qué hacer y ofrecen la acción.
 
+**Rediseño «Cabina» (F8; ADR-0012; maqueta en `docs/maqueta/rediseno-f8-v2.html`):** sobre lo anterior, más movimiento. Mientras suena, el texto se lee como la letra de una canción: letra grande, el renglón que se dice nítido y los demás más chicos y fuera de foco, con la palabra que se dice resaltada. Las tarjetas de la ficha se inclinan hacia el ratón y su marco se cierra. Las rayitas del reproductor laten donde va el audio. Lo que se procesa en «Transcribir» lleva un radar con un porcentaje **estimado** y los cinco pasos en vertical, el que va diciendo qué hace. Los renglones de la lista se recorren y brillan al pasar el ratón. Todo se apaga con «reducir movimiento».
+
 ## 10. Integración con Oráculo
 
 Igual que el localizador: detrás del gateway, una llave por persona (`Authorization: Bearer …`), `X-Oraculo-*` solo desde las IP del gateway. Slug `transcriptor`. La entrega para el programador del core va en `docs/gateway-oraculo.md` (F6).
@@ -184,6 +186,8 @@ Cada fase cierra con el tag `v0.<N>.0`.
 | 0009 | Unir renglones: unión física con lo de antes guardado en el renglón, todo en una transacción, y «Separar» deshace la última |
 | 0010 | Lectura sincronizada: avance por palabra estimado en la pantalla (sin volver a transcribir) y seguimiento que se suelta hasta «Volver a seguir» |
 | 0011 | Rediseño «Mesa de escucha»: Orbitron solo en títulos y números, el asunto como título, la ficha de corrido en orden de pregunta, una acción principal por pantalla y estados que dicen qué hacer |
+| 0012 | Rediseño «Cabina»: el texto como escenario mientras suena, tarjetas que reaccionan al ratón, radar con avance estimado en «En proceso» y lista con movimiento |
+| 0013 | Demostración del proceso: un audio listo vuelve a recorrer los pasos en pantalla, sin procesarlo ni cobrar. |
 
 ## 15. Riesgos y preguntas abiertas
 
@@ -220,3 +224,6 @@ Cada fase cierra con el tag `v0.<N>.0`.
 - 19/12/2026 (F8, unir renglones): `joined_parts` (§6), las rutas para unir y separar un renglón (§8), la pantalla (§9), su bitácora (§11) y el ADR-0009 (§14). Migración 0007.
 - 19/12/2026 (F8, lectura sincronizada): el modo lectura mientras suena, las palabras con avance estimado y «Volver a seguir» (§9), y el ADR-0010 (§14). Solo pantalla: sin migración ni cambios en la API.
 - 20/12/2026 (F8, rediseño): la «Mesa de escucha» en el audio abierto, la lista, «Transcribir» y los estados (§9), y el ADR-0011 (§14). Solo pantalla: sin migración ni cambios en la API ni en los reportes.
+- 20/12/2026 (F8, «Cabina»): el movimiento del audio abierto, «En proceso» y la lista (§9), y el ADR-0012 (§14). Solo pantalla.
+- 20/12/2026 (F8, «Cabina», segunda vuelta): letra de lectura Exo 2, menú de secciones animado como el localizador, anillo de la valoración, lápiz a la vista y entradas (ADR-0012). Solo pantalla.
+- 20/12/2026 (F8, demostración): «Repetir el proceso» vuelve a mostrar los pasos de un audio listo sin procesarlo (§9 y ADR-0013, §14). Solo pantalla.

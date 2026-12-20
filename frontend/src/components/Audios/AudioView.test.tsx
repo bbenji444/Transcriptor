@@ -24,6 +24,7 @@ import {
   NOT_EDITED,
   type Segment,
 } from '../../services/audios';
+import { useDemoStore } from '../../store/demo';
 import { AudioView } from './AudioView';
 
 const AUDIO: Audio = {
@@ -74,6 +75,8 @@ const api = vi.hoisted(() => ({
   speakerNames: new Map<string, string>(),
   /** Los audios para los que se pidió «Volver a analizar». */
   analyzed: [] as number[],
+  /** Si quien mira es superusuario. */
+  superuser: false,
 }));
 
 vi.mock('../../hooks/useAudios', () => {
@@ -141,7 +144,7 @@ vi.mock('../../hooks/useAudios', () => {
       isError: false,
       error: null,
     }),
-    useIsSuperuser: () => false,
+    useIsSuperuser: () => api.superuser,
     useRetranscribeAudio: () => ({
       // Como la API: el audio queda pidiendo transcribirse otra vez.
       mutate: (_id: number, options: { onSettled: () => void }) => {
@@ -184,6 +187,7 @@ beforeEach(() => {
   api.analysis = null;
   api.speakerNames = new Map();
   api.analyzed = [];
+  api.superuser = false;
 });
 
 afterEach(() => {
@@ -596,6 +600,25 @@ describe('la mesa de escucha (F8, rediseño)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Volver a analizar' }));
     expect(api.analyzed).toEqual([AUDIO.id]);
+  });
+
+  it('«Repetir el proceso» (la demostración) solo le sale al superusuario', () => {
+    renderView();
+    fireEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
+    expect(screen.queryByRole('menuitem', { name: 'Repetir el proceso' })).toBeNull();
+  });
+
+  it('«Repetir el proceso» arranca la demostración en «Transcribir», sin pedir nada', () => {
+    api.superuser = true;
+    renderView();
+    fireEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Repetir el proceso' }));
+    expect(useDemoStore.getState().audio?.id).toBe(AUDIO.id);
+    expect(window.location.hash).toBe('#/transcribir');
+    // No se volvió a analizar ni a transcribir nada.
+    expect(api.analyzed).toEqual([]);
+    useDemoStore.getState().stop();
+    window.location.hash = '';
   });
 
   it('mientras se analiza, «Volver a analizar» está apagado y no vuelve a pedirlo', () => {
