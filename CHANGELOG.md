@@ -26,6 +26,7 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 - **La pantalla de un audio cabe exacta en la ventana:** ya no se desplaza ni sale recortada abajo (21/12/2026).
 - **Pantalla de un audio a todo el monitor** y bien con zoom; **cuadrícula en todo el recuadro**; y el nginx local ya no contesta «400 Request Header Or Cookie Too Large» cuando el navegador trae muchas cookies de `localhost` (21/12/2026).
 - **Audio abierto:** la ficha de la izquierda ya no se corta; **la cuadrícula ondula como una sola curva**; y el reproductor quedó derecho, con barras nuevas (21/12/2026).
+- **Oleaje más natural** en la cuadrícula, **menos inclinación** de la ficha con el ratón y **más renglones a la vista** al bajar en un audio (21/12/2026).
 
 ### Agregado
 

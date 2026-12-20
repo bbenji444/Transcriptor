@@ -57,6 +57,9 @@ Benji comparó la app con la maqueta y no eran iguales: la app se había quedado
 31. **La ficha de la izquierda va entera** (corrige el 29): ya no vive en una caja con barra propia que la cortaba a la altura del reproductor; se desliza la página y el texto con su reproductor se queda pegado arriba.
 32. **La cuadrícula es una ola de verdad** (`WaveFloor`, corrige el 30): cada línea horizontal es una curva senoidal entera que avanza, no tiras que suben y bajan; se desvanece hacia el fondo y los lados, y lleva puntos de luz en algunas crestas. Se probó un barrido de luz y Benji lo quitó.
 33. **El reproductor, derecho:** la onda se salía de su caja; ahora van en tres pisos (puntos de hallazgos, onda, franja de quién habla), centrados con los mandos, y las barras son delgadas con el centro encendido.
+34. **Oleaje:** cada fila de la cuadrícula avanza a su paso y además se hincha y se aplana con desfase; un solo recorrido de lado a lado se veía «medio normal».
+35. **Menos inclinación** de la ficha al pasar el ratón: de 3.5° a 1.2°.
+36. **Más texto a la vista:** al bajar la página, el espacio del título se le da al texto, que crece hasta el pie de la ventana y baja el reproductor (animación ligada al desplazamiento; donde no existe, el alto se queda fijo).
 
 ## Alternativas consideradas
 

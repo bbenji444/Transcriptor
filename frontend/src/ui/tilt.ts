@@ -12,8 +12,9 @@
 import type { PointerEvent } from 'react';
 
 /** Grados que gira la tarjeta con el puntero en una orilla (medido a ojo en
- *  la maqueta: más se siente mareo, menos no se nota). */
-export const TILT_MAX_DEGREES = 3.5;
+ *  la maqueta: más se siente mareo, menos no se nota). Eran 3.5; Benji
+ *  pidió menos inclinación el 21/12/2026: «se ve medio raro»). */
+export const TILT_MAX_DEGREES = 1.2;
 
 const PERCENT = 100;
 const HALF = 0.5;

@@ -5913,9 +5913,16 @@ button.tr-find:hover .tr-find-time {
   filter: drop-shadow(0 0 3px rgb(0 210 255 / 0.9));
 }
 @media (prefers-reduced-motion: no-preference) {
+  /* Cada fila avanza a su propio paso (las de más al fondo, más lento) y
+     además se hincha y se aplana con un desfase: el oleaje recorre el piso
+     de cerca a lejos y nunca se repite igual. */
   .tr-piso-onda {
-    animation: tr-ola 3.2s linear infinite;
-    animation-delay: calc(var(--n) * -0.2s);
+    animation: tr-ola calc(5s + var(--n) * 0.45s) linear infinite;
+    animation-delay: calc(var(--n) * -1.3s);
+  }
+  .tr-piso-oleaje {
+    animation: tr-oleaje 6.5s ease-in-out infinite alternate;
+    animation-delay: calc(var(--n) * -0.55s);
   }
   .tr-piso-chispa {
     animation: tr-chispa 2.4s ease-in-out infinite;
@@ -5924,6 +5931,14 @@ button.tr-find:hover .tr-find-time {
 @keyframes tr-ola {
   to {
     transform: translateX(-300px);
+  }
+}
+@keyframes tr-oleaje {
+  from {
+    transform: scaleY(0.2);
+  }
+  to {
+    transform: scaleY(1.9);
   }
 }
 @keyframes tr-chispa {
@@ -6367,7 +6382,7 @@ button.tr-find:hover .tr-find-time {
    su propia barra, que la cortaba a la altura del reproductor: va entera,
    hacia abajo, y lo que se desliza es la página. El texto con su
    reproductor se queda pegado arriba mientras tanto, para no perderlo de
-   vista. Su alto es lo que cabe en la ventana bajo la cabecera (300 px =
+   vista. Su alto es lo que cabe en la ventana bajo la cabecera (272 px =
    barra de arriba, título y datos del audio, y un margen).
    Además la pantalla usa todo el ancho del monitor, no una columna de
    96rem: al alejar el zoom cabe más texto. */
@@ -6390,7 +6405,30 @@ button.tr-find:hover .tr-find-time {
   .tr-mesa .tr-texto {
     position: sticky;
     top: 12px;
-    height: clamp(360px, calc(100dvh - 300px), 2400px);
+    height: clamp(360px, calc(100dvh - 272px), 2400px);
+  }
+}
+/* Al bajar la página, el título queda arriba, fuera de la vista, y ese
+   espacio se le da al texto: crece hasta el pie de la ventana, así el
+   reproductor baja y se ven más renglones (Benji, 21/12/2026). 220 px es
+   lo que mide la cabecera del audio que se va; 90 px, la barra de arriba
+   más un margen. Donde el navegador no sabe animar con el desplazamiento,
+   se queda con el alto de arriba. */
+@supports (animation-timeline: scroll()) {
+  :has(> .tr-page > .tr-mesa) {
+    scroll-timeline: --tr-pagina block;
+  }
+  @container (min-width: 720px) {
+    .tr-mesa .tr-texto {
+      animation: tr-texto-crece linear both;
+      animation-timeline: --tr-pagina;
+      animation-range: 0 220px;
+    }
+  }
+}
+@keyframes tr-texto-crece {
+  to {
+    height: clamp(360px, calc(100dvh - 90px), 2400px);
   }
 }
 /* Detrás del texto de una llamada la cuadrícula va más tenue: ahí lo que
