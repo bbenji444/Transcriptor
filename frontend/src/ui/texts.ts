@@ -231,9 +231,6 @@ export const TRANSCRIBE_TEXTS = {
   // F7: cuando el servicio de hoy tarda menos (`queueHintFor` en ui/audios.ts).
   queueHintFast: 'Tarda un poco menos de lo que dura el audio. No hace falta recargar.',
   steps: 'Subir · Transcribir · Separar hablantes · Analizar · Listo',
-  // El paso que va, como contador: «02/05».
-  stepCount: (step: number, total: number) =>
-    `${String(step).padStart(2, '0')}/${String(total).padStart(2, '0')}`,
   // F7: los cinco pasos con nombre (`QUEUE_STEP_COUNT`), en el mismo orden.
   stepNames: ['Subir', 'Transcribir', 'Hablantes', 'Analizar', 'Listo'],
   stepTitles: [
@@ -243,7 +240,22 @@ export const TRANSCRIBE_TEXTS = {
     'Analizando la conversación',
     'Listo',
   ],
+  // F8 («Cabina»): la etapa, en una palabra, al centro del radar.
+  stageNames: {
+    queued: 'En cola',
+    transcribing: 'Transcribiendo',
+    diarizing: 'Separando voces',
+    analyzing: 'Analizando',
+    done: 'Listo',
+    failed: 'Falló',
+  },
   waiting: 'Esperando turno para subir',
+  // La demostración (ADR-0013): un audio listo vuelve a recorrer los pasos.
+  demoBadge: 'Demostración',
+  demoStop: 'Detener la demostración',
+  demoAction: 'Repetir el proceso',
+  demoHint:
+    'Demostración: vuelve a mostrar los pasos de este audio, desde la subida. No lo procesa de nuevo ni cobra créditos.',
   uploading: (percent: number) => `Subiendo · ${String(percent)} %`,
   uploadFailed: (reason: string) => `No se subió · ${reason}`,
   cancelUpload: (name: string) => `Cancelar la subida de «${name}»`,
