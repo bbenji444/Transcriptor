@@ -102,6 +102,7 @@ import { HudButton } from '../ui/HudButton';
 import { HudSegmented } from '../ui/HudSegmented';
 import { Icon } from '../ui/Icon';
 import { EditButton, EditedExtras, EditedTag, SegmentEditor } from './SegmentCorrection';
+import { JoinControls, JoinedTag } from './SegmentJoin';
 import { SpeakerLegend } from './SpeakerLegend';
 import { SpeakerMerge } from './SpeakerMerge';
 
@@ -241,6 +242,8 @@ export interface CorrectionOptions {
   lockedReason: string | null;
   /** Se guardó una corrección o se restauró un original en ese renglón. */
   onCorrected: (position: number) => void;
+  /** Se unió un renglón con el siguiente (`removed`) o se separó (`added`); F8. */
+  onJoined?: (position: number, change: 'removed' | 'added') => void;
 }
 
 interface SegmentRowProps {
@@ -272,6 +275,9 @@ interface SegmentRowProps {
   onCorrected: (position: number) => void;
   /** Al restaurar el original: el foco regresa a su lápiz. */
   onRestored: (position: number) => void;
+  /** El renglón que le sigue (para «Unir con el siguiente»), o `undefined` en el último. */
+  next: Segment | undefined;
+  onJoined: (position: number, change: 'removed' | 'added') => void;
   /** No entra en la búsqueda o el filtro: se esconde (sigue en la lista). */
   hidden: boolean;
   /** Cuánto lleva dicho del renglón que suena (0 a 1); 0 en los demás. */
@@ -299,6 +305,8 @@ const SegmentRow = memo(function SegmentRow({
   onEditDone,
   onCorrected,
   onRestored,
+  next,
+  onJoined,
   hidden,
   progress,
 }: SegmentRowProps) {
@@ -357,10 +365,11 @@ const SegmentRow = memo(function SegmentRow({
         onListen(segment.start);
       }}
     >
-      {segment.edited ? (
+      {segment.edited || segment.joined > 0 ? (
         <span className="tr-seg-cabeza">
           {timeCell}
-          <EditedTag segment={segment} panel={original} />
+          {segment.edited && <EditedTag segment={segment} panel={original} />}
+          {segment.joined > 0 && <JoinedTag segment={segment} />}
         </span>
       ) : (
         timeCell
@@ -388,18 +397,31 @@ const SegmentRow = memo(function SegmentRow({
             />
             {title}
           </span>
-          {segment.edited ? (
+          {segment.edited || segment.joined > 0 || correctable ? (
             <div className="tr-seg-cuerpo">
               {said}
-              <EditedExtras
-                segment={segment}
-                time={time}
-                profiles={profiles}
-                panel={original}
-                restore={
-                  correctable ? { audioId, position: index, lockedReason, onRestored } : null
-                }
-              />
+              {segment.edited && (
+                <EditedExtras
+                  segment={segment}
+                  time={time}
+                  profiles={profiles}
+                  panel={original}
+                  restore={
+                    correctable ? { audioId, position: index, lockedReason, onRestored } : null
+                  }
+                />
+              )}
+              {correctable && (
+                <JoinControls
+                  audioId={audioId}
+                  position={index}
+                  segment={segment}
+                  next={next}
+                  time={time}
+                  lockedReason={lockedReason}
+                  onJoined={onJoined}
+                />
+              )}
             </div>
           ) : (
             said
@@ -560,6 +582,19 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     },
     [onCorrected],
   );
+  // Al unir o separar renglones, el foco regresa al lápiz del renglón que
+  // quedó (los botones cambian con el foco adentro) y lleva la marca de
+  // recién guardado.
+  const onJoined = correction?.onJoined;
+  const joined = useCallback(
+    (position: number, change: 'removed' | 'added') => {
+      onJoined?.(position, change);
+      returnFocus.current = position;
+      setJustSaved(position);
+      setFocusTick((tick) => tick + 1);
+    },
+    [onJoined],
+  );
   // Al restaurar, «Restaurar original» desaparece con el foco adentro: el
   // foco regresa al lápiz del renglón (como al guardar o cancelar) y el
   // renglón lleva la marca de recién guardado.
@@ -578,7 +613,9 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     if (editing !== null || returnFocus.current === null) return;
     const row = list.current?.children[returnFocus.current];
     returnFocus.current = null;
-    if (row instanceof HTMLElement) row.querySelector<HTMLElement>('.tr-seg-lapiz')?.focus();
+    if (row instanceof HTMLElement) {
+      row.querySelector<HTMLElement>('.tr-seg-lapiz:not(.tr-seg-unir)')?.focus();
+    }
   }, [editing, focusTick]);
 
   // La marca de «recién guardado» se quita sola.
@@ -936,6 +973,8 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
               onEditDone={endEdit}
               onCorrected={corrected}
               onRestored={restored}
+              next={segments[index + 1]}
+              onJoined={joined}
               hidden={!shown[index] && index !== editingRow}
               progress={index === currentIndex ? lineProgress : 0}
             />

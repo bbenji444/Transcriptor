@@ -338,6 +338,20 @@ def edited_note(count: int) -> str:
     return f"{lines} a mano; el texto original se conserva en el sistema."
 
 
+def joined_note(count: int) -> str:
+    """La nota del encabezado de un audio con renglones unidos a mano (F8, ADR-0009).
+
+    Args:
+        count: Cuántos renglones llevan una unión (1 o más).
+
+    Returns:
+        «2 renglones unidos a mano; los renglones originales se conservan en
+        el sistema.» o su singular.
+    """
+    lines = count_text(count, "renglón unido", "renglones unidos")
+    return f"{lines} a mano; los renglones originales se conservan en el sistema."
+
+
 def merged_note(merged: Sequence[MergedSpeaker]) -> str:
     """La nota del encabezado de un audio con letras unidas a mano (ADR-0008).
 

@@ -33,6 +33,15 @@ from app.domain.audios import (
 )
 from app.domain.cases import Case, CaseDraft, CaseStatus, Person
 from app.domain.corrections import lines_of, reassign, split_lines
+from app.domain.joining import (
+    JOINER,
+    findings_after_join,
+    findings_after_unjoin,
+    insight_after_join,
+    insight_after_unjoin,
+    join_segments,
+    unjoin_segment,
+)
 from app.domain.transcription import ManualEdit, Segment, Transcript
 
 WHEN = datetime(2026, 12, 9, 18, 0, tzinfo=UTC)
@@ -286,6 +295,58 @@ class FakeAudios:
         if segments is None or split_lines(segments, split.letter) != split.positions:
             return False
         self._reassign_all(audio_id, split.positions, split.letter, split.editor_id)
+        self.audits.append((audio_id, audit))
+        return True
+
+    def _replace_segments(self, audio_id: int, segments: Sequence[Segment]) -> None:
+        self.segments[audio_id] = tuple(segments)
+        self.audios[audio_id] = replace(
+            self.audios[audio_id],
+            analysis_requested=True,
+            speakers=len({s.speaker for s in segments}),
+        )
+
+    async def join_segments(
+        self, audio_id: int, position: int, expected: tuple[Segment, Segment], audit: AuditEntry
+    ) -> bool:
+        segments = self._writable(audio_id)
+        if segments is None or tuple(segments[position : position + 2]) != expected:
+            return False
+        head, absorbed = expected
+        joined = join_segments(head, absorbed, WHEN)
+        self._replace_segments(audio_id, [*segments[:position], joined, *segments[position + 2 :]])
+        analysis = self.analyses.get(audio_id)
+        if analysis is not None:
+            offset = len(head.text) + len(JOINER)
+            self.analyses[audio_id] = replace(
+                analysis,
+                findings=findings_after_join(analysis.findings, position, offset),
+                insight=insight_after_join(analysis.insight, position)
+                if analysis.insight
+                else None,
+            )
+        self.audits.append((audio_id, audit))
+        return True
+
+    async def unjoin_segment(
+        self, audio_id: int, position: int, expected: Segment, audit: AuditEntry
+    ) -> bool:
+        segments = self._writable(audio_id)
+        if segments is None or position >= len(segments) or segments[position] != expected:
+            return False
+        head, absorbed = unjoin_segment(expected, WHEN)
+        self._replace_segments(
+            audio_id, [*segments[:position], head, absorbed, *segments[position + 1 :]]
+        )
+        analysis = self.analyses.get(audio_id)
+        if analysis is not None:
+            self.analyses[audio_id] = replace(
+                analysis,
+                findings=findings_after_unjoin(analysis.findings, position),
+                insight=insight_after_unjoin(analysis.insight, position)
+                if analysis.insight
+                else None,
+            )
         self.audits.append((audio_id, audit))
         return True
 

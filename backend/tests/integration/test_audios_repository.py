@@ -43,8 +43,19 @@ from app.application.ports.audios import AudioFilter, SegmentChange, SpeakerMerg
 from app.core.config import Settings
 from app.domain.access import AuthUser, Role
 from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
-from app.domain.audios import AudioJob, AudioStatus, NewAudio
+from app.domain.audios import AudioDetail, AudioJob, AudioStatus, NewAudio
 from app.domain.cases import CaseDraft, CaseStatus
+from app.domain.insight import (
+    AiInsight,
+    AiTopic,
+    Confidence,
+    ConversationSubject,
+    CrimeCategory,
+    Evidence,
+    Mention,
+    SpeakerProfile,
+    SpeakerRole,
+)
 from app.domain.transcription import Doubt, Segment, Transcript
 
 pytestmark = [pytest.mark.integration, pytest.mark.anyio]
@@ -1234,3 +1245,311 @@ async def test_la_base_solo_guarda_un_objeto_de_nombres(
         conn.execute(
             text("UPDATE audios SET speaker_names = '[]'::jsonb WHERE id = :id"), {"id": audio_id}
         )
+
+
+# --- «Unir con el siguiente» y «Separar» renglones (F8, migración 0007; ADR-0009) -----
+
+# Lo que mide «Soy yo, el de la tienda.» más el espacio: lo que se recorren
+# las letras del renglón absorbido.
+_JOIN_OFFSET = len("Soy yo, el de la tienda.") + 1
+_JOIN_ANALYSIS = AudioAnalysis(
+    level=10,
+    label=InterestLabel.LOW,
+    summary="Preguntan qué pasó.",
+    summary_engine="extractivo",
+    topics=(TopicResult(None, "Tema", "violet", 3, 3, 10),),
+    findings=(
+        FindingView(1, 8, 10, 2.0, "el", "Clave", None, "Tema", "violet"),
+        FindingView(2, 4, 7, 4.0, "y", "Clave", None, "Tema", "violet"),
+        FindingView(3, 0, 4, 6.0, "nada", "Clave", None, "Tema", "violet"),
+        FindingView(4, 0, 2, 8.0, "va", "Clave", None, "Tema", "violet"),
+    ),
+    insight=AiInsight(
+        version=1,
+        subject=ConversationSubject("Una llamada corta", "Preguntan qué pasó."),
+        category=CrimeCategory.OTHER_CRIME,
+        ai_level=InterestLabel.LOW,
+        ai_level_reason="Sin señales.",
+        speakers=(
+            SpeakerProfile(
+                "C", SpeakerRole.UNKNOWN, "Pregunta.", None, Confidence.LOW, Evidence(2, 4.0, "Ah")
+            ),
+        ),
+        topics=(
+            AiTopic(
+                CrimeCategory.OTHER_CRIME, "nada", "Clave", Confidence.LOW, Evidence(3, 6.0, "Nada")
+            ),
+        ),
+        code_suggestions=(),
+        places=(Mention("la tienda", 1, 2.0),),
+        times=(Mention("ya", 4, 8.0),),
+        discarded=0,
+    ),
+)
+
+
+def _join_audit(user: AuthUser, action: str = "audio.segments_joined") -> AuditEntry:
+    return AuditEntry(
+        Actor(user.username, "198.51.100.7"), action, {"name": "audio-1.mp3", "position": 1}
+    )
+
+
+def _lines(sync_engine: Engine, audio_id: int) -> list[tuple[object, ...]]:
+    with sync_engine.connect() as conn:
+        return [
+            tuple(row)
+            for row in conn.execute(
+                text(
+                    "SELECT position, speaker, start_seconds, end_seconds, text, doubts, "
+                    "jsonb_array_length(joined_parts), changed_at IS NOT NULL "
+                    "FROM transcript_segments WHERE audio_id = :a ORDER BY position"
+                ),
+                {"a": audio_id},
+            )
+        ]
+
+
+def _cites(detail: AudioDetail) -> list[int]:
+    assert detail.analysis is not None
+    insight = detail.analysis.insight
+    assert insight is not None
+    return [
+        *(s.evidence.segment for s in insight.speakers if s.evidence),
+        *(t.evidence.segment for t in insight.topics),
+        *(m.segment for m in insight.places),
+        *(m.segment for m in insight.times),
+    ]
+
+
+async def _analyzed_four(engine: AsyncEngine, ana: AuthUser, pepe: AuthUser) -> int:
+    audio_id = await _four_letters(engine, ana, pepe)
+    assert await PostgresAudioJobs(engine).save_analysis(audio_id, _JOIN_ANALYSIS)
+    return audio_id
+
+
+async def test_unir_renglones_con_la_seguridad_de_la_base(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana, pepe, _ = people
+    store = PostgresAudioStore(engine)
+    audio_id = await _analyzed_four(engine, ana, pepe)
+    before = _lines(sync_engine, audio_id)
+    with as_user(ana):
+        seen = await store.get(audio_id)
+    assert seen is not None
+    pair = (seen.segments[1], seen.segments[2])
+
+    with as_user(pepe):
+        # La ve por la carpeta compartida, pero ni saltándose el caso de uso une.
+        by_pepe = await store.join_segments(audio_id, 1, pair, _join_audit(pepe))
+    untouched = _lines(sync_engine, audio_id)
+    with as_user(ana):
+        joined = await store.join_segments(audio_id, 1, pair, _join_audit(ana))
+        detail = await store.get(audio_id)
+
+    assert by_pepe is False
+    assert untouched == before
+    assert joined is True
+    # Cuatro renglones seguidos, sin huecos; el unido va de 2 a 6 con las
+    # dudas del absorbido recorridas, y es el único que cambió.
+    assert _lines(sync_engine, audio_id) == [
+        (0, "A", 0.0, 2.0, "Bueno, ¿quién habla?", [], 0, False),
+        (
+            1,
+            "B",
+            2.0,
+            6.0,
+            "Soy yo, el de la tienda. Ah, ¿y qué pasó?",
+            [{"start": 4 + _JOIN_OFFSET, "end": 7 + _JOIN_OFFSET, "probability": 0.4}],
+            1,
+            True,
+        ),
+        (2, "D", 6.0, 8.0, "Nada, ya quedó.", [], 0, False),
+        (3, "C", 8.0, 9.0, "Va.", [], 0, False),
+    ]
+    assert detail is not None
+    assert detail.analysis is not None
+    # Los hallazgos y las citas siguen apuntando a su renglón.
+    assert [(f.segment, f.start, f.end) for f in detail.analysis.findings] == [
+        (1, 8, 10),
+        (1, 4 + _JOIN_OFFSET, 7 + _JOIN_OFFSET),
+        (2, 0, 4),
+        (3, 0, 2),
+    ]
+    assert _cites(detail) == [1, 2, 1, 3]
+    assert (detail.audio.speakers, detail.audio.analysis_requested) == (4, True)
+    assert (detail.joined_segments, detail.edited_segments) == (1, 0)
+    # Lo de antes de unir se conserva completo.
+    last = detail.segments[1].joins[-1]
+    assert (last.head.text, last.absorbed.text, last.absorbed.speaker) == (
+        "Soy yo, el de la tienda.",
+        "Ah, ¿y qué pasó?",
+        "C",
+    )
+    with sync_engine.connect() as conn:
+        payloads = conn.execute(
+            text(
+                "SELECT payload FROM audit_log WHERE entity_id = :id "
+                "AND action = 'audio.segments_joined'"
+            ),
+            {"id": str(audio_id)},
+        ).scalars()
+        assert list(payloads) == [{"name": "audio-1.mp3", "position": 1}]
+
+
+async def test_separar_regresa_los_renglones_como_estaban(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana, pepe, jefa = people
+    store = PostgresAudioStore(engine)
+    audio_id = await _analyzed_four(engine, ana, pepe)
+    before = _lines(sync_engine, audio_id)
+    with as_user(ana):
+        seen = await store.get(audio_id)
+        assert seen is not None
+        await store.join_segments(
+            audio_id, 1, (seen.segments[1], seen.segments[2]), _join_audit(ana)
+        )
+        joined = await store.get(audio_id)
+    assert joined is not None
+
+    with as_user(pepe):
+        by_pepe = await store.unjoin_segment(
+            audio_id, 1, joined.segments[1], _join_audit(pepe, "audio.segments_unjoined")
+        )
+    with as_user(jefa):
+        # Un superusuario separa en un audio ajeno.
+        undone = await store.unjoin_segment(
+            audio_id, 1, joined.segments[1], _join_audit(jefa, "audio.segments_unjoined")
+        )
+        detail = await store.get(audio_id)
+        again = await store.unjoin_segment(
+            audio_id, 1, joined.segments[1], _join_audit(jefa, "audio.segments_unjoined")
+        )
+
+    assert (by_pepe, undone, again) == (False, True, False)
+    # Todo igual que antes de unir; los dos renglones quedan marcados como
+    # cambiados (sus hallazgos esperan al análisis rehecho).
+    assert [row[:7] for row in _lines(sync_engine, audio_id)] == [row[:7] for row in before]
+    assert [row[7] for row in _lines(sync_engine, audio_id)] == [False, True, True, False, False]
+    assert detail is not None
+    assert detail.analysis is not None
+    assert [f.segment for f in detail.analysis.findings] == [1, 1, 3, 4]
+    assert _cites(detail) == [1, 3, 1, 4]
+    assert (detail.audio.speakers, detail.joined_segments) == (4, 0)
+
+
+async def test_unir_es_todo_o_nada_si_el_renglon_cambio(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana, pepe, _ = people
+    store = PostgresAudioStore(engine)
+    audio_id = await _analyzed_four(engine, ana, pepe)
+    with as_user(ana):
+        seen = await store.get(audio_id)
+        assert seen is not None
+        # Alguien corrige el segundo renglón antes de que llegue la unión.
+        await store.edit_segment(
+            audio_id,
+            2,
+            _change("Ah, ¿y qué pasó ayer?", None, "Ah, ¿y qué pasó?", ana, "C"),
+            _audit(ana, "audio.segment_edited"),
+        )
+    before = _lines(sync_engine, audio_id)
+
+    with as_user(ana):
+        stale = await store.join_segments(
+            audio_id, 1, (seen.segments[1], seen.segments[2]), _join_audit(ana)
+        )
+        last = await store.join_segments(
+            audio_id, 4, (seen.segments[4], seen.segments[4]), _join_audit(ana)
+        )
+
+    assert (stale, last) == (False, False)
+    assert _lines(sync_engine, audio_id) == before
+    with sync_engine.connect() as conn:
+        logged = conn.execute(
+            text(
+                "SELECT count(*) FROM audit_log WHERE entity_id = :id "
+                "AND action = 'audio.segments_joined'"
+            ),
+            {"id": str(audio_id)},
+        ).scalar_one()
+    assert logged == 0
+
+
+async def test_unir_conserva_la_correccion_y_el_original_de_cada_parte(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana, pepe, _ = people
+    store = PostgresAudioStore(engine)
+    audio_id = await _four_letters(engine, ana, pepe)
+    with as_user(ana):
+        await store.edit_segment(
+            audio_id,
+            2,
+            _change("Ah, ¿y qué pasó ayer?", None, "Ah, ¿y qué pasó?", ana, "C"),
+            _audit(ana, "audio.segment_edited"),
+        )
+        seen = await store.get(audio_id)
+        assert seen is not None
+        await store.join_segments(
+            audio_id, 1, (seen.segments[1], seen.segments[2]), _join_audit(ana)
+        )
+        joined = await store.get(audio_id)
+        assert joined is not None
+        row = joined.segments[1]
+        # El unido sale corregido, con el original de la máquina de los dos.
+        assert row.text == "Soy yo, el de la tienda. Ah, ¿y qué pasó ayer?"
+        assert row.edit is not None
+        assert (row.edit.original_text, row.edit.original_speaker, row.edit.editor_id) == (
+            "Soy yo, el de la tienda. Ah, ¿y qué pasó?",
+            "B",
+            ana.user_id,
+        )
+        await store.unjoin_segment(audio_id, 1, row, _join_audit(ana, "audio.segments_unjoined"))
+        back = await store.get(audio_id)
+
+    assert back is not None
+    # Al separar, el segundo regresa con su corrección y su original.
+    assert back.segments[1].edit is None
+    assert back.segments[2].text == "Ah, ¿y qué pasó ayer?"
+    assert back.segments[2].edit is not None
+    assert back.segments[2].edit.original_text == "Ah, ¿y qué pasó?"
+    assert [row[0] for row in _lines(sync_engine, audio_id)] == [0, 1, 2, 3, 4]
+
+
+async def test_la_base_no_deja_tocar_las_uniones_fuera_del_sistema(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser]
+) -> None:
+    ana, pepe, _ = people
+    audio_id = await _four_letters(engine, ana, pepe)
+
+    # Una consulta con un error (borra lo de antes de unir) la rechaza el disparador.
+    with as_user(ana), pytest.raises(DBAPIError, match="no se pisa"):
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "UPDATE transcript_segments SET joined_parts = '[{}]'::jsonb "
+                    "WHERE audio_id = :id AND position = 1"
+                ),
+                {"id": audio_id},
+            )
+
+
+async def test_no_se_unen_renglones_de_un_audio_ocupado(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser]
+) -> None:
+    ana, pepe, _ = people
+    store = PostgresAudioStore(engine)
+    audio_id = await _four_letters(engine, ana, pepe)
+
+    with as_user(ana):
+        seen = await store.get(audio_id)
+        assert seen is not None
+        await store.request_redo(audio_id, True, _audit(ana, "audio.retranscribe_requested"))
+        joined = await store.join_segments(
+            audio_id, 1, (seen.segments[1], seen.segments[2]), _join_audit(ana)
+        )
+
+    assert joined is False

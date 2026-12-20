@@ -38,6 +38,15 @@ el nombre del participante («Juan Pérez»), o se lo quita con el nombre
 vacío, con las mismas reglas de quién y cuándo. No cambia renglones ni
 rehace el análisis; si el nombre ya era ese, no escribe ni anota.
 
+``CorrectTranscript.join`` («Unir con el siguiente», F8, ADR-0009) deja un
+renglón y el que le sigue en uno solo, con las mismas reglas de quién y
+cuándo: 422 ``no_next_segment`` si es el último, 409 ``segments_changed``
+si alguno ya no dice lo que la persona tenía en pantalla. El repositorio lo
+hace en una transacción: recorre los renglones de abajo y reacomoda los
+hallazgos y las citas del análisis. ``CorrectTranscript.unjoin``
+(«Separar») deshace la última unión de un renglón: los dos regresan como
+estaban (422 ``segment_not_joined`` si no estaba unido).
+
 El análisis se rehace en el trabajador con el texto vigente: los hallazgos
 se recalculan y sus letras vuelven a cuadrar.
 
@@ -75,6 +84,7 @@ from app.domain.corrections import (
     split_lines,
 )
 from app.domain.errors import DomainError
+from app.domain.joining import NoNextSegmentError, NotJoinedError, SegmentsChangedError
 from app.domain.transcription import Segment
 
 logger = logging.getLogger(__name__)
@@ -84,6 +94,8 @@ ACTION_SEGMENT_RESTORED = "audio.segment_restored"
 ACTION_SPEAKERS_MERGED = "audio.speakers_merged"
 ACTION_SPEAKERS_SPLIT = "audio.speakers_split"
 ACTION_SPEAKER_NAMED = "audio.speaker_named"
+ACTION_SEGMENTS_JOINED = "audio.segments_joined"
+ACTION_SEGMENTS_UNJOINED = "audio.segments_unjoined"
 FIELD_TEXT = "text"
 FIELD_SPEAKER = "speaker"
 _NOT_FOUND = "Ese audio no existe o no lo puedes ver."
@@ -94,6 +106,11 @@ _CHANGED = "Alguien más cambió este renglón mientras lo editabas."
 _EMPTY = "Manda el texto o el hablante del renglón."
 _SPEAKERS_CHANGED = (
     "Alguien más cambió los hablantes de este audio mientras tanto; revisa y vuelve a intentarlo."
+)
+_NO_NEXT = "Ese es el último renglón: no hay siguiente con cuál unirlo."
+_NOT_JOINED = "Ese renglón no está unido."
+_SEGMENTS_CHANGED = (
+    "Alguien más cambió esos renglones mientras tanto; revisa y vuelve a intentarlo."
 )
 
 
@@ -141,6 +158,20 @@ class SpeakersChanged:
 
     lines: int
     positions: tuple[int, ...]
+    detail: AudioDetail
+
+
+@dataclass(frozen=True, slots=True)
+class SegmentsJoined:
+    """El audio después de unir dos renglones o de separarlos.
+
+    Attributes:
+        position: El renglón que quedó unido, o el primero de los dos que
+            regresaron (desde 0).
+        detail: El audio como quedó, con su transcripción y su análisis.
+    """
+
+    position: int
     detail: AudioDetail
 
 
@@ -398,6 +429,117 @@ class CorrectTranscript:
         if fresh is None:
             raise AudioNotFoundError(_NOT_FOUND)
         return fresh.audio
+
+    async def join(
+        self,
+        user: AuthUser,
+        audio_id: int,
+        position: int,
+        base: tuple[str, str],
+        ip: str | None,
+    ) -> SegmentsJoined:
+        """«Unir con el siguiente»: el renglón y el que le sigue quedan en uno.
+
+        El unido lleva el hablante del primero y guarda cómo estaban los dos.
+
+        Args:
+            user: Quién une.
+            audio_id: El audio.
+            position: El renglón que se queda (desde 0).
+            base: El texto que la persona tenía en pantalla en ese renglón y
+                en el siguiente.
+            ip: IP de la petición (bitácora).
+
+        Returns:
+            El número del renglón unido y el audio como quedó.
+
+        Raises:
+            AudioNotFoundError: Si el audio no existe o no lo ve.
+            AudioForbiddenError: Si no es suyo y no es superusuario.
+            AudioBusyError: Si el audio no está listo o espera volver a transcribirse.
+            SegmentNotFoundError: Si el renglón no existe.
+            NoNextSegmentError: Si es el último renglón.
+            SegmentsChangedError: Si alguien más cambió alguno de los dos.
+        """
+        detail = await self._editable(user, audio_id)
+        head = _segment_at(detail, position)
+        if position + 1 >= len(detail.segments):
+            raise NoNextSegmentError(_NO_NEXT, {"position": position})
+        absorbed = detail.segments[position + 1]
+        if (head.text, absorbed.text) != base:
+            raise SegmentsChangedError(_SEGMENTS_CHANGED)
+        audio = detail.audio
+        audit = AuditEntry(
+            Actor(user.username, ip),
+            ACTION_SEGMENTS_JOINED,
+            {"name": audio.name, "position": position},
+        )
+        if not await self._store.join_segments(audio_id, position, (head, absorbed), audit):
+            raise await self._why_not_joined(user, audio_id)
+        logger.info("Renglones unidos a mano", extra={"audio_id": audio_id, "position": position})
+        return await self._joined(audio, position)
+
+    async def unjoin(
+        self, user: AuthUser, audio_id: int, position: int, base_text: str, ip: str | None
+    ) -> SegmentsJoined:
+        """«Separar»: deshace la última unión de un renglón.
+
+        Los dos renglones regresan como estaban antes de unirlos; lo que se
+        corrigió después en el renglón unido se pierde.
+
+        Args:
+            user: Quién separa.
+            audio_id: El audio.
+            position: El renglón unido (desde 0).
+            base_text: El texto que la persona tenía en pantalla en ese renglón.
+            ip: IP de la petición (bitácora).
+
+        Returns:
+            El número del primero de los dos renglones y el audio como quedó.
+
+        Raises:
+            AudioNotFoundError: Si el audio no existe o no lo ve.
+            AudioForbiddenError: Si no es suyo y no es superusuario.
+            AudioBusyError: Si el audio no está listo o espera volver a transcribirse.
+            SegmentNotFoundError: Si el renglón no existe.
+            NotJoinedError: Si el renglón no está unido.
+            SegmentsChangedError: Si alguien más lo cambió.
+        """
+        detail = await self._editable(user, audio_id)
+        joined = _segment_at(detail, position)
+        if not joined.joins:
+            raise NotJoinedError(_NOT_JOINED, {"position": position})
+        if joined.text != base_text:
+            raise SegmentsChangedError(_SEGMENTS_CHANGED)
+        audio = detail.audio
+        audit = AuditEntry(
+            Actor(user.username, ip),
+            ACTION_SEGMENTS_UNJOINED,
+            {"name": audio.name, "position": position},
+        )
+        if not await self._store.unjoin_segment(audio_id, position, joined, audit):
+            raise await self._why_not_joined(user, audio_id)
+        logger.info(
+            "Renglones separados a mano", extra={"audio_id": audio_id, "position": position}
+        )
+        return await self._joined(audio, position)
+
+    async def _joined(self, audio: Audio, position: int) -> SegmentsJoined:
+        """Avisa en vivo y lee el audio como quedó."""
+        await self._publish(audio)
+        fresh = await self._store.get(audio.id)
+        if fresh is None:
+            # Lo borraron justo después de unir: ya no hay nada que mostrar.
+            raise AudioNotFoundError(_NOT_FOUND)
+        return SegmentsJoined(position, fresh)
+
+    async def _why_not_joined(self, user: AuthUser, audio_id: int) -> DomainError:
+        """Por qué la base no unió ni separó: el audio cambió o alguien movió renglones."""
+        try:
+            await self._editable(user, audio_id)
+        except DomainError as error:
+            return error
+        return SegmentsChangedError(_SEGMENTS_CHANGED)
 
     async def _moved(self, audio: Audio, positions: tuple[int, ...]) -> SpeakersChanged:
         """Avisa en vivo y lee el audio como quedó."""

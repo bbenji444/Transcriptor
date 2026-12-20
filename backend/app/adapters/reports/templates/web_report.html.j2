@@ -117,6 +117,7 @@
       </div>
       {% if view.edited_note %}<p class="tr-corregidos">{{ view.edited_note }}</p>{% endif %}
       {% if view.merged_note %}<p class="tr-corregidos">{{ view.merged_note }}</p>{% endif %}
+      {% if view.joined_note %}<p class="tr-corregidos">{{ view.joined_note }}</p>{% endif %}
       {% if view.stale_note %}<p class="tr-corregidos">{{ view.stale_note }}</p>{% endif %}
     </div>
     {% if view.has_insight %}
@@ -173,7 +174,7 @@
         <div class="tr-transcript">
         {% for line in view.lines %}
           <div class="tr-seg{% if line.marked %} marked{% endif %}" id="{{ view.anchor }}-l{{ line.index }}" style="--hab: {{ line.color }}" data-line>
-            <span class="tr-seg-time">{{ line.time }}{% if line.edited %}<span class="tr-corregido" tabindex="0" title="{{ line.edited_by }}">corregido a mano<span class="tr-corregido-por">. {{ line.edited_by }}</span></span>{% endif %}</span>
+            <span class="tr-seg-time">{{ line.time }}{% if line.edited %}<span class="tr-corregido" tabindex="0" title="{{ line.edited_by }}">corregido a mano<span class="tr-corregido-por">. {{ line.edited_by }}</span></span>{% endif %}{% if line.joined %}<span class="tr-corregido tr-unido">unido a mano</span>{% endif %}</span>
             <span class="tr-speaker">{{ line.speaker }}</span>
             <p>{% for piece in line.pieces %}{% if piece.doubt %}<span class="tr-duda" title="Palabra dudosa">{% endif %}{% if piece.finding %}<span class="tr-mark t-{{ piece.finding.color | topic_color }}" data-topic="{{ piece.finding.topic_name }}" data-clave="{{ piece.finding.term }}{% if piece.finding.meaning %} = {{ piece.finding.meaning }}{% endif %} · {{ piece.finding.topic_name }}">{{ piece.text }}</span>{% else %}{{ piece.text }}{% endif %}{% if piece.doubt %}</span>{% endif %}{% endfor %}</p>
           </div>

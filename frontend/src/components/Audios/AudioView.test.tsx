@@ -117,6 +117,8 @@ vi.mock('../../hooks/useAudios', () => {
       error: null,
     }),
     useSplitSpeaker: idle,
+    useJoinSegment: idle,
+    useUnjoinSegment: idle,
     // Como la API: guarda el nombre (vacío lo quita) y responde todos.
     useNameSpeaker: () => ({
       mutate: (
@@ -255,6 +257,7 @@ describe('AudioView: un renglón corregido después del análisis', () => {
         originalText: 'Ya llegó el pollo, jefe',
         originalSpeaker: 'B',
         changedAt: '2026-12-14T18:05:00Z',
+        joined: 0,
       },
     ];
     api.analysis = {
@@ -365,6 +368,7 @@ describe('AudioView: un renglón corregido después del análisis', () => {
       ...segment,
       speaker: 'B',
       changedAt: '2026-12-14T18:05:00Z',
+      joined: 0,
     }));
     renderView();
     expect(screen.queryByText('posiblemente la misma voz que A')).toBeNull();
@@ -403,6 +407,7 @@ describe('AudioView: un renglón corregido después del análisis', () => {
       editedBy: 'Ana López',
       editedAt: '2026-12-14T18:06:00Z',
       changedAt: '2026-12-14T18:06:00Z',
+      joined: 0,
     };
     api.segments = [
       ...api.segments,

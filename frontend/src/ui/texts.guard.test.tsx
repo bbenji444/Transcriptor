@@ -246,6 +246,7 @@ const SEGMENTS: Segment[] = [
     originalText: 'Sí, el jueves en la centrar.',
     originalSpeaker: 'B',
     changedAt: '2026-12-14T18:00:30Z',
+    joined: 0,
   },
 ];
 
@@ -434,6 +435,8 @@ vi.mock('../hooks/useAudios', () => {
       error: null,
     }),
     useSplitSpeaker: idle,
+    useJoinSegment: idle,
+    useUnjoinSegment: idle,
     useNameSpeaker: idle,
     useIsSuperuser: () => false,
     useRetranscribeAudio: idle,
@@ -517,6 +520,7 @@ describe('las pantallas', () => {
         originalText: 'Va.',
         originalSpeaker: 'C',
         changedAt: '2026-12-14T18:00:40Z',
+        joined: 0,
       },
     ];
     renderAudio();

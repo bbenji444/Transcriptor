@@ -177,8 +177,11 @@ class Segment:
             seguridad (F7); vacío si el motor no lo dice o si se corrigió.
         edit: La corrección a mano, si la hubo (F7, parte 2).
         changed_at: La última vez que una persona cambió su texto o su
-            hablante (al corregir o al restaurar); ``None`` si nunca. Si es
-            posterior al análisis, sus hallazgos son de un texto que ya no está.
+            hablante (al corregir, restaurar, unir o separar); ``None`` si
+            nunca. Si es posterior al análisis, sus hallazgos son de un texto
+            que ya no está.
+        joins: Las uniones a mano que lleva (F8, ADR-0009), de la primera a
+            la última; vacío si es un renglón como lo dejó la máquina.
     """
 
     speaker: str
@@ -188,6 +191,24 @@ class Segment:
     doubts: tuple[Doubt, ...] = ()
     edit: ManualEdit | None = None
     changed_at: datetime | None = None
+    joins: tuple["Join", ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Join:
+    """Una unión a mano de dos renglones seguidos (F8, ADR-0009).
+
+    Guarda cómo estaban los dos antes de unirlos: la transcripción es
+    evidencia y «Separar» los regresa de aquí.
+
+    Attributes:
+        head: El primero, como estaba (sin sus uniones anteriores: esas
+            siguen en ``Segment.joins`` del renglón unido).
+        absorbed: El segundo, como estaba, con sus propias uniones si las tenía.
+    """
+
+    head: Segment
+    absorbed: Segment
 
 
 @dataclass(frozen=True, slots=True)

@@ -44,9 +44,9 @@ No hace: no decide quién puede qué ni toca los archivos (casos de uso y
 
 import json
 import logging
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import RowMapping, TextClause, bindparam, text
@@ -58,6 +58,8 @@ from app.adapters.persistence.insight_json import (
     doubts_to_json,
     insight_from_json,
     insight_to_json,
+    joins_from_json,
+    joins_to_json,
 )
 from app.application.audit import AuditEntry
 from app.application.ports.audios import (
@@ -77,6 +79,14 @@ from app.domain.audios import (
     AudioJob,
     AudioStatus,
     NewAudio,
+)
+from app.domain.insight import AiInsight
+from app.domain.joining import (
+    JOINER,
+    insight_after_join,
+    insight_after_unjoin,
+    join_segments,
+    unjoin_segment,
 )
 from app.domain.transcription import ManualEdit, Segment, Transcript
 
@@ -193,7 +203,7 @@ _REQUEST_ANALYSIS_ALL = text(
 # Lo que se lee de cada renglón (con su corrección, F7).
 _SEGMENT_COLUMNS = """
     speaker, start_seconds, end_seconds, text, doubts,
-    original_text, original_speaker, edited_by, edited_at, changed_at
+    original_text, original_speaker, edited_by, edited_at, changed_at, joined_parts
 """
 
 _SEGMENTS = text(
@@ -324,6 +334,76 @@ _STILL_AWAY = text(
     "SELECT EXISTS (SELECT 1 FROM transcript_segments WHERE audio_id = :id "
     "AND edited_at IS NOT NULL AND original_speaker = :letter AND speaker <> :letter)"
 )
+
+# --- «Unir con el siguiente» y «Separar» renglones (F8; ADR-0009) -----------------------
+
+# Unir y separar borran e insertan renglones, recorren posiciones y
+# reacomodan los hallazgos y el análisis: solo lo puede el sistema (políticas
+# de la 0002 y la 0003, disparador de la 0005). La transacción empieza a
+# nombre de la persona (``_EDIT_AUDIO`` bloquea el audio y solo pasa si es su
+# dueña o un superusuario) y después sigue como sistema, solo hasta que termina.
+_AS_SYSTEM = text("SELECT set_config('app.role', 'system', true)")
+
+_LOCK_SEGMENTS = text(
+    f"""
+    SELECT id, position, {_SEGMENT_COLUMNS}
+    FROM transcript_segments
+    WHERE audio_id = :id AND position = ANY(CAST(:positions AS integer[]))
+    ORDER BY position
+    FOR UPDATE
+    """  # noqa: S608 — _SEGMENT_COLUMNS es texto fijo de este módulo
+)
+
+# El renglón que se queda, con su estado completo (el inicio no cambia).
+_PUT_SEGMENT = text(
+    """
+    UPDATE transcript_segments
+    SET speaker = :speaker, end_seconds = :end, text = :text, doubts = CAST(:doubts AS jsonb),
+        original_text = :original_text, original_speaker = :original_speaker,
+        edited_by = :edited_by, edited_at = :edited_at, joined_parts = CAST(:joins AS jsonb)
+    WHERE id = :segment_id
+    """
+)
+
+_DROP_SEGMENT = text("DELETE FROM transcript_segments WHERE id = :segment_id")
+
+# El renglón que regresa al separar: cambió ahora (sus hallazgos no se marcan
+# hasta rehacer el análisis).
+_ADD_BACK_SEGMENT = text(
+    """
+    INSERT INTO transcript_segments (audio_id, position, speaker, start_seconds, end_seconds,
+                                     text, doubts, original_text, original_speaker, edited_by,
+                                     edited_at, changed_at, joined_parts)
+    VALUES (:id, :position, :speaker, :start, :end, :text, CAST(:doubts AS jsonb),
+            :original_text, :original_speaker, :edited_by, :edited_at, now(),
+            CAST(:joins AS jsonb))
+    """
+)
+
+# Recorrer los renglones de abajo en dos pasos: el índice único de
+# (audio, posición) se revisa renglón por renglón, así que primero salen a
+# números negativos (que nadie usa) y luego regresan ya recorridos.
+_LIFT_BELOW = text(
+    "UPDATE transcript_segments SET position = -position WHERE audio_id = :id AND position > :after"
+)
+_DROP_BELOW = text(
+    "UPDATE transcript_segments SET position = -position + :shift "
+    "WHERE audio_id = :id AND position < 0"
+)
+
+# Los hallazgos del renglón absorbido pasan al unido, con sus letras recorridas.
+_FINDINGS_INTO_JOINED = text(
+    """
+    UPDATE findings
+    SET segment = :position, start_char = start_char + :offset, end_char = end_char + :offset
+    WHERE audio_id = :id AND segment = :position + 1
+    """
+)
+_FINDINGS_SHIFT = text(
+    "UPDATE findings SET segment = segment + :shift WHERE audio_id = :id AND segment > :after"
+)
+_INSIGHT_FOR_UPDATE = text("SELECT insight FROM analyses WHERE audio_id = :id FOR UPDATE")
+_PUT_INSIGHT = text("UPDATE analyses SET insight = CAST(:insight AS jsonb) WHERE audio_id = :id")
 
 # Un hablante nuevo («C») o uno que ya no dice nada cambian la cuenta.
 _COUNT_SPEAKERS = text(
@@ -903,6 +983,64 @@ class PostgresAudioStore:
         leftover = (_STILL_AWAY, split.letter)
         return await self._move_speakers(_SPLIT_SPEAKER, params, split.positions, audit, leftover)
 
+    async def join_segments(
+        self, audio_id: int, position: int, expected: tuple[Segment, Segment], audit: AuditEntry
+    ) -> bool:
+        """Une un renglón con el siguiente, todo o nada (F8, «Unir con el siguiente»)."""
+        try:
+            async with self._engine.begin() as conn:
+                rows = await _locked_segments(conn, audio_id, [position, position + 1])
+                if len(rows) != 2 or not all(  # noqa: PLR2004 - el renglón y el siguiente
+                    _same(_segment(row, {}), seen) for row, seen in zip(rows, expected, strict=True)
+                ):
+                    raise _NotWrittenError
+                head, absorbed = (_segment(row, {}) for row in rows)
+                joined = join_segments(head, absorbed, datetime.now(UTC))
+                await conn.execute(_DROP_SEGMENT, {"segment_id": rows[1]["id"]})
+                await conn.execute(_PUT_SEGMENT, _state(joined) | {"segment_id": rows[0]["id"]})
+                await _shift_below(conn, audio_id, after=position + 1, shift=-1)
+                offset = len(head.text) + len(JOINER)
+                await conn.execute(
+                    _FINDINGS_INTO_JOINED, {"id": audio_id, "position": position, "offset": offset}
+                )
+                await conn.execute(
+                    _FINDINGS_SHIFT, {"id": audio_id, "after": position + 1, "shift": -1}
+                )
+                await _move_insight(conn, audio_id, lambda i: insight_after_join(i, position))
+                await conn.execute(_COUNT_SPEAKERS, {"id": audio_id})
+                await _audit(conn, audit, audio_id)
+        except _NotWrittenError:
+            return False
+        return True
+
+    async def unjoin_segment(
+        self, audio_id: int, position: int, expected: Segment, audit: AuditEntry
+    ) -> bool:
+        """Deshace la última unión de un renglón, todo o nada (F8, «Separar»)."""
+        try:
+            async with self._engine.begin() as conn:
+                rows = await _locked_segments(conn, audio_id, [position])
+                if len(rows) != 1 or not _same(_segment(rows[0], {}), expected):
+                    raise _NotWrittenError
+                current = _segment(rows[0], {})
+                if not current.joins:
+                    raise _NotWrittenError
+                head, absorbed = unjoin_segment(current, datetime.now(UTC))
+                await _shift_below(conn, audio_id, after=position, shift=1)
+                await conn.execute(_PUT_SEGMENT, _state(head) | {"segment_id": rows[0]["id"]})
+                await conn.execute(
+                    _ADD_BACK_SEGMENT,
+                    _state(absorbed)
+                    | {"id": audio_id, "position": position + 1, "start": absorbed.start},
+                )
+                await conn.execute(_FINDINGS_SHIFT, {"id": audio_id, "after": position, "shift": 1})
+                await _move_insight(conn, audio_id, lambda i: insight_after_unjoin(i, position))
+                await conn.execute(_COUNT_SPEAKERS, {"id": audio_id})
+                await _audit(conn, audit, audio_id)
+        except _NotWrittenError:
+            return False
+        return True
+
     async def name_speaker(self, audio_id: int, letter: str, name: str, audit: AuditEntry) -> bool:
         """Le pone o le quita el nombre a una letra, con su registro en la bitácora."""
         params = {"id": audio_id, "letter": letter, "name": name}
@@ -1123,7 +1261,65 @@ def _segment(row: RowMapping, names: dict[int, str]) -> Segment:
         doubts_from_json(row["doubts"]),
         edit,
         row["changed_at"],
+        joins_from_json(row["joined_parts"]),
     )
+
+
+async def _locked_segments(
+    conn: AsyncConnection, audio_id: int, positions: Sequence[int]
+) -> list[RowMapping]:
+    """Bloquea el audio y esos renglones para unir o separar (F8).
+
+    Primero, a nombre de la persona, bloquea el audio y lo pide para volver
+    a analizar (si no está listo o no es suyo, no pasa); desde ahí la
+    transacción sigue como sistema (``_AS_SYSTEM``).
+
+    Raises:
+        _NotWrittenError: Si el audio no deja corregir.
+    """
+    if await conn.scalar(_EDIT_AUDIO, {"id": audio_id}) is None:
+        raise _NotWrittenError
+    await conn.execute(_AS_SYSTEM)
+    result = await conn.execute(_LOCK_SEGMENTS, {"id": audio_id, "positions": list(positions)})
+    return list(result.mappings())
+
+
+def _same(now: Segment, seen: Segment) -> bool:
+    """Si el renglón de la base sigue como lo leyó el caso de uso."""
+    return (now.text, now.speaker, len(now.joins)) == (seen.text, seen.speaker, len(seen.joins))
+
+
+def _state(segment: Segment) -> dict[str, Any]:
+    """Un renglón completo como parámetros de ``_PUT_SEGMENT`` y ``_ADD_BACK_SEGMENT``."""
+    edit = segment.edit
+    return {
+        "speaker": segment.speaker,
+        "end": max(segment.end, segment.start),
+        "text": segment.text,
+        "doubts": doubts_to_json(segment.doubts),
+        "original_text": edit.original_text if edit else None,
+        "original_speaker": edit.original_speaker if edit else None,
+        "edited_by": edit.editor_id if edit else None,
+        "edited_at": edit.edited_at if edit else None,
+        "joins": joins_to_json(segment.joins),
+    }
+
+
+async def _shift_below(conn: AsyncConnection, audio_id: int, *, after: int, shift: int) -> None:
+    """Recorre ``shift`` lugares los renglones que están después de ``after``."""
+    await conn.execute(_LIFT_BELOW, {"id": audio_id, "after": after})
+    await conn.execute(_DROP_BELOW, {"id": audio_id, "shift": shift})
+
+
+async def _move_insight(
+    conn: AsyncConnection, audio_id: int, moved: Callable[[AiInsight], AiInsight]
+) -> None:
+    """Reacomoda las citas del análisis guardado, si lo hay y se puede leer."""
+    raw = await conn.scalar(_INSIGHT_FOR_UPDATE, {"id": audio_id})
+    insight = insight_from_json(raw)
+    if insight is None:
+        return
+    await conn.execute(_PUT_INSIGHT, {"id": audio_id, "insight": insight_to_json(moved(insight))})
 
 
 def _with_names(segments: tuple[Segment, ...], names: dict[int, str]) -> tuple[Segment, ...]:

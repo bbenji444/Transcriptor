@@ -66,11 +66,14 @@ describe('transcriptor.css', () => {
     const [pencil] = find('.seccion-tactil .tr-seg-lapiz', PHONE);
     expect(pencil?.rule.style.getPropertyValue('width')).toBe('var(--seccion-toque)');
     expect(pencil?.rule.style.getPropertyValue('height')).toBe('var(--seccion-toque)');
-    // El renglón deja lugar al lápiz (6 px de cada lado), salvo mientras se edita.
+    // El renglón deja lugar al lápiz y a «Unir con el siguiente» (F8), con 6 px
+    // de cada lado, salvo mientras se edita.
     const [row] = find('.seccion-tactil .tr-seg--corregible:not(.tr-seg--editando)', PHONE);
     expect(row?.rule.style.getPropertyValue('padding-right')).toBe(
-      'calc(var(--seccion-toque) + 12px)',
+      'calc(var(--seccion-toque) * 2 + 18px)',
     );
+    const [join] = find('.seccion-tactil .tr-seg-lapiz.tr-seg-unir', PHONE);
+    expect(join?.rule.style.getPropertyValue('right')).toBe('calc(var(--seccion-toque) + 12px)');
   });
 
   it('en el celular, los hablantes, «Ver original» y «Corregido a mano» miden 44 px', () => {
