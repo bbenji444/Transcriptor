@@ -36,6 +36,7 @@ import {
   ago,
   formatSeconds,
   isActive,
+  miniWave,
   queueHintFor,
   queuePercent,
   queueSteps,
@@ -195,6 +196,9 @@ function Reactor({ percent, label }: { percent: number; label: string }) {
   );
 }
 
+/** Rayitas de la mini onda de una fila lista (las de la lista de audios). */
+const MINI_WAVE_BARS = 26;
+
 /** Con cuántas cifras se numera un paso («01»). */
 const STEP_DIGITS = 2;
 
@@ -306,6 +310,17 @@ function AudioRow({
           <Icon name="refresh" />
           {TRANSCRIBE_TEXTS.retry}
         </HudButton>
+      )}
+      {status === 'done' && (
+        // La mini onda de la lista de audios: adorno, sale del id.
+        <span aria-hidden="true" className="tr-fila-onda tr-q-onda">
+          {miniWave(audio.id, MINI_WAVE_BARS).map((height, bar) => (
+            <i
+              key={bar}
+              style={{ '--h': Math.round(height * PERCENT), '--k': bar } as CSSProperties}
+            />
+          ))}
+        </span>
       )}
       {status === 'done' && <Icon name="chevron_right" className="hud-row-arrow" />}
     </li>
