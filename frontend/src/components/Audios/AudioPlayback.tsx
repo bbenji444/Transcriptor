@@ -145,6 +145,8 @@ const SCROLL_KEYS: ReadonlySet<string> = new Set([
 /** Cuánto dura el aviso «Copiado». */
 const COPIED_MS = 2000;
 const PERCENT = 100;
+/** El centro de una rayita de la onda, medido en rayitas. */
+const HALF = 0.5;
 /** Cuánto brincan «−10 s» y «+10 s» (lo mismo que Fireflies y los reproductores de podcast). */
 const SKIP_SECONDS = 10;
 /** Las velocidades que se ofrecen, en orden; el botón pasa a la siguiente. */
@@ -366,6 +368,8 @@ interface SegmentRowProps {
    * sincronizada (F8); `null` en los demás y fuera de la lectura.
    */
   said: number | null;
+  /** «Cabina»: si es el renglón que va al frente del escenario. */
+  focus?: boolean;
 }
 
 /** Un renglón del texto. Memo: mientras suena solo se redibujan los que cambian de marca. */
@@ -394,6 +398,7 @@ const SegmentRow = memo(function SegmentRow({
   hidden,
   progress,
   said,
+  focus = false,
 }: SegmentRowProps) {
   const time = formatSeconds(segment.start);
   // El bloque del original lo abren la etiqueta y «Ver original».
@@ -442,6 +447,7 @@ const SegmentRow = memo(function SegmentRow({
       }
       data-playable={playable || undefined}
       data-lee={said !== null || undefined}
+      data-foco={focus || undefined}
       aria-current={active ? 'true' : undefined}
       onClick={() => {
         // Mientras se corrige, un clic en el renglón no mueve el audio.
@@ -650,6 +656,20 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
   const readIndex = useMemo(() => segmentStarted(segments, current), [segments, current]);
   const reading =
     playing && readIndex >= 0 && editingRow === null && query.trim() === '' && filter === 'all';
+  // «Cabina»: el texto es un escenario siempre que no se esté trabajando
+  // (corrigiendo, buscando o filtrando), suene o no: un renglón al frente y
+  // los demás fuera de foco. En pausa, al frente va el último que se dijo
+  // (el primero si aún no empieza).
+  const staged = editingRow === null && query.trim() === '' && filter === 'all';
+  const focusIndex = Math.max(readIndex, 0);
+  // De quién es cada rayita de la onda, para pintarla de su color.
+  const barSpeakers = useMemo(() => {
+    if (!(total > 0)) return [];
+    return heights.map((_, bar) => {
+      const at = ((bar + HALF) / heights.length) * PERCENT;
+      return strips.find((strip) => at >= strip.x && at < strip.x + strip.w)?.speaker ?? null;
+    });
+  }, [heights, strips, total]);
   const release = useCallback(() => {
     setFollowing(false);
   }, []);
@@ -1034,7 +1054,13 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
       {showText && (
         <ol
           ref={list}
-          className={['tr-transcript', entering && 'is-entering', reading && 'is-leyendo']
+          className={[
+            'tr-transcript',
+            entering && 'is-entering',
+            reading && 'is-leyendo',
+            staged && 'is-escena',
+            staged && !following && 'is-suelto',
+          ]
             .filter(Boolean)
             .join(' ')}
           aria-label={AUDIO_TEXTS.transcriptLabel}
@@ -1097,6 +1123,7 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
               hidden={!shown[index] && index !== editingRow}
               progress={index === currentIndex ? lineProgress : 0}
               said={reading && index === readIndex ? saidLength(segment.text, readProgress) : null}
+              focus={staged && index === focusIndex}
             />
           ))}
         </ol>
@@ -1203,6 +1230,7 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
                     {
                       height: `${String(Math.round(height * PERCENT))}%`,
                       '--k': index,
+                      '--hab': barSpeakers[index] ? speakerColor(barSpeakers[index]) : undefined,
                     } as CSSProperties
                   }
                 />

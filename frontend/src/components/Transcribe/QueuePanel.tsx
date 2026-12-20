@@ -330,13 +330,15 @@ function DemoRow({
   const moment = demoMomentAt(now - startedAt);
   const { stage, finished } = moment;
 
-  // Quien la lanzó desde un audio abierto la ve empezar: la fila sube a la vista.
+  // Quien la lanzó desde un audio abierto la ve empezar: la fila sube a la
+  // vista, y otra vez cuando crece para mostrar el radar.
+  const uploading = stage === 'uploading';
   useEffect(() => {
     row.current?.scrollIntoView({
       block: 'center',
       behavior: prefersReducedMotion() ? 'auto' : 'smooth',
     });
-  }, []);
+  }, [uploading]);
   useEffect(() => {
     if (finished) onFinished(audio.id);
   }, [finished, audio.id, onFinished]);
@@ -358,7 +360,7 @@ function DemoRow({
     </HudChip>
   );
 
-  if (stage === 'uploading') {
+  if (uploading) {
     return (
       <li ref={row} className="hud-row tr-q-row tr-q-row--fija tr-q-row--demo">
         <Icon name="upload_file" className="tr-q-icono" />

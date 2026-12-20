@@ -15,6 +15,7 @@ import {
   formatDate,
   formatSize,
   isActive,
+  miniWave,
   languageName,
   QUEUE_STEP_COUNT,
   queueHintFor,
@@ -295,5 +296,18 @@ describe('queuePercent (F8, «Cabina»)', () => {
 
   it('un audio muy corto o un reloj atrasado no rompen el cálculo', () => {
     expect(queuePercent('queued', -5, 0)).toBe(2);
+  });
+});
+
+describe('miniWave', () => {
+  it('da las rayitas pedidas, entre 0.2 y 1', () => {
+    const wave = miniWave(20, 26);
+    expect(wave).toHaveLength(26);
+    expect(wave.every((height) => height >= 0.2 && height <= 1)).toBe(true);
+  });
+
+  it('el mismo audio siempre sale igual y otro sale distinto', () => {
+    expect(miniWave(20, 26)).toEqual(miniWave(20, 26));
+    expect(miniWave(20, 26)).not.toEqual(miniWave(21, 26));
   });
 });

@@ -30,6 +30,15 @@ Benji la vio en la app y pidió ajustes: un bloque de color tapaba una tarjeta, 
 12. **Corregir y unir se ven siempre**, a media luz, y se encienden en el renglón bajo el ratón y en el que se está diciendo.
 13. **Entradas:** los datos de la cabecera entran uno tras otro, la caja del texto se abre desde su línea central, los renglones suben escalonados, «Datos» se desliza al abrir y cerrar, y las tarjetas llevan una retícula fina con una línea de barrido mientras el ratón está encima. Las entradas no dejan nada puesto al terminar (`backwards`), para no tapar los menús.
 
+### Tercera vuelta: igual a la maqueta (21/12/2026)
+
+Benji comparó la app con la maqueta y no eran iguales: la app se había quedado a medio camino. Pidió dejarla igual.
+
+14. **El texto es escenario siempre**, no solo mientras suena (`is-escena`): un renglón al frente, grande (26 px) y nítido, y los demás chicos y fuera de foco. En pausa, al frente va el último que se dijo. Si se corrige, se busca o se filtra, el escenario se quita; si la persona mueve la lista a mano, todo se aclara para leer.
+15. **La letra de lectura vuelve a ser Roboto**, la de la maqueta. El punto 8 (Exo 2) queda sin efecto.
+16. **La onda del reproductor va pintada por hablante** en lo ya escuchado, y gris en lo que falta.
+17. **La lista de audios es de tarjetas**, con título grande, una mini onda, la palabra del nivel con su color y la flecha que entra al pasar el ratón. La mini onda es adorno: sale del id del audio, no de su sonido (antes se había descartado por eso; Benji la pidió igual a la maqueta).
+
 ## Alternativas consideradas
 
 - **Una librería de animación** (Framer Motion, GSAP). Todo lo pedido sale con CSS y unas líneas propias; una dependencia más pediría aprobación y pesaría en la carga. Descartada.

@@ -5042,18 +5042,8 @@ button.tr-find:hover .tr-find-time {
 }
 
 /* ─── «Cabina», segunda vuelta (20/12/2026, Benji tras verla correr) ───────
-   Corrige el bloque de color que tapaba una tarjeta, pone la letra de
-   lectura de la consola (Exo 2), anima el menú como el localizador, deja el
+   Corrige el bloque de color que tapaba una tarjeta, anima el menú como el localizador, deja el
    lápiz a la vista y suma entradas y fondo vivo a las tarjetas. */
-
-/* ── Letra ────────────────────────────────────────────────────────────────
-   Nada en letra genérica (regla de Benji): lo que se lee de corrido va en
-   Exo 2, «la otra letra de la consola» (así la usa el localizador en
-   Automáticas); títulos, botones y cifras siguen en Orbitron. Exo 2 solo
-   trae pesos 500 a 700: lo que pide 300 o 400 toma el 500. */
-:root {
-  --font-sans: 'Exo 2', 'Roboto', system-ui, sans-serif;
-}
 
 /* ── El bloque de color que tapaba la tarjeta ─────────────────────────────
    La tarjeta del tema ya usaba su `::before` para una raya del color de la
@@ -5610,4 +5600,201 @@ button.tr-find:hover .tr-find-time {
   justify-self: start;
   margin-top: 8px;
   width: fit-content;
+}
+
+/* ─── «Cabina», igual a la maqueta (21/12/2026) ────────────────────────────
+   Benji comparó la app con `docs/maqueta/rediseno-f8-v2.html` y pidió
+   dejarla igual. Lo que faltaba: el texto como escenario también en pausa
+   (`is-escena`), la onda pintada por hablante, la lista con mini onda y la
+   palabra del nivel, y el radar grande. La letra de lectura vuelve a ser
+   Roboto, la de la maqueta. */
+
+/* ── El escenario ─────────────────────────────────────────────────────────
+   Un renglón al frente (`data-foco`), grande y nítido; los demás, más
+   chicos, fuera de foco y a media luz, y la caja se desvanece arriba y
+   abajo. Si la persona mueve la lista a mano (`is-suelto`) todo se aclara
+   para leer, hasta «Volver a seguir». */
+.tr-mesa .tr-texto {
+  background: radial-gradient(90% 70% at 50% 50%, rgb(0 60 80 / 0.25), transparent 75%);
+}
+.tr-mesa .tr-transcript.is-escena {
+  padding-inline: clamp(12px, 5%, 56px);
+  mask-image: linear-gradient(transparent, #000 14%, #000 82%, transparent);
+}
+.tr-mesa .tr-transcript.is-escena .tr-seg {
+  padding-block: 16px;
+  border-left: 2px solid transparent;
+  transform-origin: left center;
+  transition:
+    opacity 0.6s var(--hud-ease),
+    filter 0.6s var(--hud-ease),
+    transform 0.7s var(--hud-ease),
+    border-color 0.6s var(--hud-ease),
+    background 0.4s var(--hud-ease);
+}
+.tr-mesa .tr-transcript.is-escena .tr-seg > p,
+.tr-mesa .tr-transcript.is-escena .tr-seg-cuerpo > p:first-child {
+  max-width: 46ch;
+  font-size: 1.625rem;
+  font-weight: 300;
+  line-height: 1.35;
+}
+.tr-mesa .tr-transcript.is-escena .tr-seg:not([data-foco]) {
+  filter: blur(1.2px);
+  opacity: 0.28;
+  transform: scale(0.93);
+}
+/* Lo ya dicho, un poco más claro que lo que falta. */
+.tr-mesa .tr-transcript.is-escena .tr-seg:not([data-foco]):has(~ .tr-seg[data-foco]) {
+  filter: none;
+  opacity: 0.42;
+}
+.tr-mesa .tr-transcript.is-escena .tr-seg:not([data-foco]):is(:hover, :focus-within) {
+  filter: none;
+  opacity: 0.8;
+}
+.tr-mesa .tr-transcript.is-escena .tr-seg[data-foco] {
+  border-left-color: var(--hab, var(--hud-cyan));
+  background: linear-gradient(90deg, rgb(0 210 255 / 0.08), transparent 70%);
+}
+.tr-mesa .tr-transcript.is-escena .tr-seg[data-foco] > p,
+.tr-mesa .tr-transcript.is-escena .tr-seg[data-foco] .tr-seg-cuerpo > p:first-child {
+  font-weight: 400;
+}
+/* En pausa el renglón del frente se lee entero (las palabras solo se
+   atenúan mientras suena). */
+.tr-mesa .tr-transcript.is-escena.is-suelto .tr-seg:not([data-foco]) {
+  filter: none;
+  opacity: 0.78;
+  transform: none;
+}
+.tr-mesa .tr-transcript.is-escena.is-suelto {
+  mask-image: none;
+}
+@container (max-width: 640px) {
+  .tr-mesa .tr-transcript.is-escena .tr-seg > p,
+  .tr-mesa .tr-transcript.is-escena .tr-seg-cuerpo > p:first-child {
+    font-size: 1.3125rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tr-mesa .tr-transcript.is-escena .tr-seg:not([data-foco]) {
+    filter: none;
+    transform: none;
+  }
+}
+
+/* ── El reproductor: la onda por hablante ─────────────────────────────────
+   Lo ya escuchado, del color de quien habla; lo que falta, gris. */
+.tr-mesa .tr-wave-bars {
+  height: 56px;
+}
+.tr-mesa .tr-wave-bars i {
+  background: rgb(127 152 157 / 0.35);
+}
+.tr-mesa .tr-wave-bars i.on {
+  background: var(--hab, var(--hud-cyan));
+}
+.tr-mesa .tr-head-line {
+  background: #fff;
+}
+
+/* ── La valoración, del tamaño de la maqueta ──────────────────────────── */
+.tr-veredicto-anillo {
+  width: 74px;
+  height: 74px;
+}
+.tr-veredicto-anillo circle {
+  stroke-width: 4.4;
+}
+.tr-veredicto-anillo b {
+  font-size: 1.25rem;
+}
+
+/* ── La lista, como la maqueta ────────────────────────────────────────────
+   Cada audio es una tarjeta suelta: título grande, mini onda (adorno, sale
+   del id), la palabra del nivel con su color, y la flecha que entra al
+   pasar el ratón, cuando la mini onda late. */
+.tr-filas {
+  display: grid;
+  gap: 10px;
+}
+@container (min-width: 780px) {
+  .tr-fila {
+    grid-template-columns: minmax(0, 1fr) 150px auto auto 18px;
+    gap: 18px;
+    padding: 16px 20px 16px 24px;
+  }
+}
+.tr-fila,
+.tr-fila:last-child {
+  border: 1px solid rgb(0 210 255 / 0.16);
+  border-radius: 3px;
+  background: rgb(6 19 26 / 0.85);
+}
+.tr-fila:is(:hover, :focus-within) {
+  border-color: rgb(0 210 255 / 0.5);
+  background: rgb(8 30 40 / 0.95);
+}
+.tr-fila-titulo {
+  font-size: 1.0625rem;
+  font-weight: 500;
+}
+.tr-fila-onda {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+}
+.tr-fila-onda i {
+  flex: 1;
+  height: calc(var(--h) * 1%);
+  border-radius: 1px;
+  background: rgb(0 210 255 / 0.35);
+  transition: background-color 0.3s var(--hud-ease);
+}
+.tr-fila:is(:hover, :focus-within) .tr-fila-onda i {
+  background: var(--hud-cyan);
+}
+.tr-fila .tr-fila-valor {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.tr-fila .tr-fila-barras {
+  display: none;
+}
+.tr-fila .tr-fila-palabra {
+  color: var(--nivel);
+  font: 700 0.8125rem/1 var(--font-display);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.tr-fila .tr-fila-flecha {
+  color: var(--hud-cyan);
+  opacity: 0;
+  translate: -10px 0;
+  transition:
+    opacity 0.35s var(--hud-ease),
+    translate 0.35s var(--hud-ease);
+}
+.tr-fila:is(:hover, :focus-within) .tr-fila-flecha {
+  opacity: 1;
+  translate: 0 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-fila:is(:hover, :focus-within) .tr-fila-onda i {
+    animation: tr-fila-late 0.9s ease-in-out infinite;
+    animation-delay: calc(var(--k) * -60ms);
+  }
+}
+@keyframes tr-fila-late {
+  50% {
+    height: calc(var(--h) * 0.35%);
+  }
+}
+@container (max-width: 779px) {
+  .tr-fila-onda {
+    display: none;
+  }
 }

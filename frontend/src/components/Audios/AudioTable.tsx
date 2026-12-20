@@ -48,7 +48,14 @@ import {
   interestLabelFor,
   isReanalyzing,
 } from '../../ui/analysis';
-import { formatSeconds, isActive, shownStatus, STATUS_TONE, statusLabel } from '../../ui/audios';
+import {
+  formatSeconds,
+  isActive,
+  miniWave,
+  shownStatus,
+  STATUS_TONE,
+  statusLabel,
+} from '../../ui/audios';
 import { formatMexicoCity } from '../../ui/dates';
 import { CATEGORY_COLOR } from '../../ui/insight';
 import { audioHref } from '../../ui/route';
@@ -70,6 +77,9 @@ const LIT_BARS: Readonly<Record<InterestLabel, number>> = { none: 0, low: 1, med
 const BARS = [0, 1, 2] as const;
 /** Los renglones entran uno tras otro solo en la primera página (luego sería esperar de más). */
 const STAGGERED_ROWS = 12;
+/** Rayitas de la mini onda de cada renglón (las de la maqueta). */
+const MINI_WAVE_BARS = 26;
+const PERCENT = 100;
 
 /** Los temas del audio: una cuenta de color por tema, con sus nombres para el lector de pantalla. */
 function TopicBeads({ audio }: { audio: Audio }) {
@@ -271,6 +281,15 @@ export function AudioTable({
                   <small className="tr-tabla-motivo">{audio.error}</small>
                 )}
               </div>
+              <span aria-hidden="true" className="tr-fila-onda">
+                {miniWave(audio.id, MINI_WAVE_BARS).map((height, bar) => (
+                  <i
+                    // Las rayitas no cambian de lugar: su posición es su llave.
+                    key={bar}
+                    style={{ '--h': Math.round(height * PERCENT), '--k': bar } as CSSProperties}
+                  />
+                ))}
+              </span>
               <div className="tr-fila-lado">
                 {status !== 'done' && (
                   <HudChip tone={STATUS_TONE[status]} live={isActive(status)}>

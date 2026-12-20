@@ -486,3 +486,23 @@ export function transcriptText(segments: readonly Segment[]): string {
     )
     .join('\n');
 }
+
+/** Alto mínimo de una rayita de la mini onda (fracción del alto). */
+const MINI_WAVE_MIN = 0.2;
+
+/**
+ * La mini onda de un renglón de la lista («Cabina», como la maqueta). Es
+ * adorno: la lista no trae el sonido de cada audio, así que el dibujo sale
+ * de su id y siempre es el mismo para el mismo audio. No dice nada del
+ * contenido.
+ *
+ * @param seed El id del audio.
+ * @param bars Cuántas rayitas.
+ * @returns Alturas de 0.2 a 1.
+ */
+export function miniWave(seed: number, bars: number): number[] {
+  return Array.from(
+    { length: bars },
+    (_, bar) => MINI_WAVE_MIN + (1 - MINI_WAVE_MIN) * noise(seed * bars + bar + 1),
+  );
+}

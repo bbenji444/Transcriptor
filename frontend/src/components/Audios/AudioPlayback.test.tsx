@@ -332,12 +332,12 @@ describe('AudioPlayback', () => {
     try {
       renderDone();
       const list = screen.getByRole('list', { name: 'Transcripción por hablante' });
-      expect(list.className).toBe('tr-transcript is-entering');
+      expect(list.className).toBe('tr-transcript is-entering is-escena');
       expect(rows()[2]?.getAttribute('style')).toContain('--i: 2');
       act(() => {
         vi.advanceTimersByTime(1000);
       });
-      expect(list.className).toBe('tr-transcript');
+      expect(list.className).toBe('tr-transcript is-escena');
     } finally {
       vi.useRealTimers();
     }
@@ -491,5 +491,22 @@ describe('AudioPlayback · lectura sincronizada (F8)', () => {
 
     fireEvent.click(screen.getByText('Sale.'));
     expect(screen.queryByRole('button', { name: 'Volver a seguir' })).toBeNull();
+  });
+});
+
+describe('AudioPlayback · el escenario («Cabina», igual a la maqueta)', () => {
+  it('en pausa ya hay un renglón al frente: el primero', () => {
+    const { container } = renderDone();
+    const list = container.querySelector('.tr-transcript');
+    expect(list?.classList.contains('is-escena')).toBe(true);
+    const front = container.querySelectorAll('.tr-seg[data-foco]');
+    expect(front).toHaveLength(1);
+    expect(front[0]).toBe(container.querySelector('.tr-seg'));
+  });
+
+  it('las rayitas de la onda llevan el color de quien habla', () => {
+    const { container } = renderDone();
+    const bars = Array.from(container.querySelectorAll<HTMLElement>('.tr-wave-bars i'));
+    expect(bars.some((bar) => bar.style.getPropertyValue('--hab') !== '')).toBe(true);
   });
 });
