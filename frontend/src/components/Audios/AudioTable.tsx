@@ -26,11 +26,15 @@
  * íconos, separados por un punto, y la duración y la fecha pasan a dos
  * columnas parejas a la derecha (debajo del título si no caben).
  *
+ * Los estados dicen qué pasa y qué hacer (`StateNotice`): sin audios (con
+ * lo que le pase quien la usa: en «Audios», ir a «Transcribir»), sin
+ * resultados («Quitar filtros») y error al cargar («Reintentar»).
+ *
  * La usan «Audios» (con filtros) y una carpeta de «Casos» (sus audios).
  *
  * No hace: no decide los filtros (los recibe).
  */
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 import { useAudioList } from '../../hooks/useAudios';
 import { useCases } from '../../hooks/useCases';
@@ -55,6 +59,7 @@ import {
   COMMON_TEXTS,
   INSIGHT_TEXTS,
 } from '../../ui/texts';
+import { StateNotice } from '../StateNotice';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { Icon } from '../ui/Icon';
@@ -164,6 +169,9 @@ interface AudioTableProps {
   emptyText: string;
   /** Si hay filtros puestos: quitarlos (sin filtros que quitar, no se ofrece). */
   onClearFilters?: () => void;
+  /** Sin audios y sin filtros: qué hacer (F8) y con qué (un botón o enlace). */
+  emptyHint?: string;
+  emptyAction?: ReactNode;
 }
 
 export function AudioTable({
@@ -171,6 +179,8 @@ export function AudioTable({
   showFolder = true,
   emptyText,
   onClearFilters,
+  emptyHint,
+  emptyAction,
 }: AudioTableProps) {
   const list = useAudioList(filters);
   const folders = useCases();
@@ -186,23 +196,46 @@ export function AudioTable({
   if (list.isPending) return <AudioSkeleton kind="table" />;
   if (list.error) {
     return (
-      <p role="alert" className="tr-tabla-nota tr-error">
-        {list.error.message}
-      </p>
+      <StateNotice
+        icon="warning"
+        tone="error"
+        title={AUDIOS_PAGE_TEXTS.loadFailed}
+        body={`${list.error.message} ${AUDIOS_PAGE_TEXTS.loadFailedHint}`}
+        action={
+          <HudButton
+            size="sm"
+            variant="ghost"
+            className="tr-btn"
+            onClick={() => {
+              void list.refetch();
+            }}
+          >
+            <Icon name="refresh" />
+            {AUDIOS_PAGE_TEXTS.retryLoad}
+          </HudButton>
+        }
+      />
     );
   }
   if (audios.length === 0 && onClearFilters) {
     return (
-      <div className="tr-tabla-nota tr-sin-resultados">
-        <Icon name="search_off" />
-        <p>{emptyText}</p>
-        <HudButton size="sm" variant="ghost" className="tr-btn" onClick={onClearFilters}>
-          {AUDIOS_PAGE_TEXTS.clearFilters}
-        </HudButton>
-      </div>
+      <StateNotice
+        icon="search_off"
+        title={emptyText}
+        body={AUDIOS_PAGE_TEXTS.emptyHint}
+        action={
+          <HudButton size="sm" variant="ghost" className="tr-btn" onClick={onClearFilters}>
+            {AUDIOS_PAGE_TEXTS.clearFilters}
+          </HudButton>
+        }
+      />
     );
   }
-  if (audios.length === 0) return <p className="tr-tabla-nota">{emptyText}</p>;
+  if (audios.length === 0) {
+    return (
+      <StateNotice icon="library_music" title={emptyText} body={emptyHint} action={emptyAction} />
+    );
+  }
 
   return (
     <>

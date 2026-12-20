@@ -152,6 +152,15 @@ function AudioHistory() {
           filters={filters}
           emptyText={filtered ? AUDIOS_PAGE_TEXTS.empty : AUDIOS_PAGE_TEXTS.none}
           onClearFilters={filtered ? clearFilters : undefined}
+          emptyHint={AUDIOS_PAGE_TEXTS.noneHint}
+          emptyAction={
+            <a className="hud-btn hud-btn--sm tr-btn" href={sectionHref('transcribir')}>
+              <span>
+                <Icon name="upload_file" />
+                {AUDIOS_PAGE_TEXTS.goTranscribe}
+              </span>
+            </a>
+          }
         />
       </HudPanel>
     </div>

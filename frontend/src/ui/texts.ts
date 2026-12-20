@@ -297,6 +297,8 @@ export const AUDIO_TEXTS = {
     `Audio borrado por antigüedad (se guarda ${days.toLocaleString('es-MX')} días); el texto se queda.`,
   fileError: 'No se pudo cargar el audio para escucharlo. El texto sigue aquí.',
   noSpeech: 'No se encontró habla en este audio.',
+  // F8 (rediseño): qué pasó y qué se puede hacer.
+  noSpeechHint: 'Se procesó, pero no hay voz que pasar a texto. Puedes escucharlo abajo.',
   queuedNote:
     'Está en la cola. El texto aparece aquí en cuanto se transcriba; no hace falta recargar.',
   transcribingNote: 'Se está transcribiendo. El texto aparece aquí en cuanto termine.',
@@ -343,6 +345,9 @@ export const AUDIO_TEXTS = {
   openPage: 'Abrir en «Audios»',
   back: 'Audios',
   notFound: 'Ese audio ya no existe o no tienes acceso.',
+  // F8 (rediseño): qué hacer cuando el audio no se pudo abrir.
+  notFoundHint: 'Puede que lo hayan borrado o que ya no te compartan su carpeta.',
+  loadFailed: 'No se pudo abrir el audio',
   readOnly: (owner: string) => `Lo subió ${owner}: solo esa persona lo cambia o lo borra.`,
   // F7: «Volver a transcribir» (la dueña paga como un audio nuevo; un
   // superusuario en un audio ajeno, no) y la carga del audio abierto.
@@ -551,6 +556,13 @@ export const AUDIOS_PAGE_TEXTS = {
   // F7 (3.9): cuando los filtros no dejan nada.
   clearFilters: 'Quitar filtros',
   none: 'Todavía no hay audios. Súbelos en «Transcribir».',
+  // F8 (rediseño): los estados dicen qué pasa y qué hacer.
+  noneHint: 'Sube una llamada o nota de voz y aquí aparece con su texto y su nivel de interés.',
+  goTranscribe: 'Transcribir un audio',
+  emptyHint: 'Prueba con menos palabras o quita un filtro.',
+  loadFailed: 'No se pudieron cargar los audios',
+  loadFailedHint: 'Lo que ya subiste no se pierde.',
+  retryLoad: 'Reintentar',
 } as const;
 
 /** «Casos»: las carpetas de audios, compartidas con quien elija su dueña. */

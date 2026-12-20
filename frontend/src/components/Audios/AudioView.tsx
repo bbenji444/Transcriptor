@@ -109,6 +109,7 @@ import {
 } from '../../ui/texts';
 import { ConfirmDelete } from '../ConfirmDelete';
 import { ReportButton } from '../Reports/ReportButton';
+import { StateNotice } from '../StateNotice';
 import { HudChip } from '../ui/HudChip';
 import { Icon } from '../ui/Icon';
 import { AnalysisPanel } from './AnalysisPanel';
@@ -274,9 +275,12 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
       (detail.error.status === 404 || detail.error.status === 403);
     return (
       <section className="hud-panel tr-result tr-result--aviso">
-        <p role="alert" className="tr-error">
-          {missing ? AUDIO_TEXTS.notFound : detail.error.message}
-        </p>
+        <StateNotice
+          icon={missing ? 'history' : 'warning'}
+          tone="error"
+          title={missing ? AUDIO_TEXTS.notFound : AUDIO_TEXTS.loadFailed}
+          body={missing ? AUDIO_TEXTS.notFoundHint : detail.error.message}
+        />
         {closeButton}
       </section>
     );

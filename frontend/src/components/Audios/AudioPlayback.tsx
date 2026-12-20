@@ -108,6 +108,7 @@ import { saidLength } from '../../ui/wordTiming';
 import { prefersReducedMotion } from '../../ui/motion';
 import { highlightSearch, plainText } from '../../ui/searchHighlight';
 import { AUDIO_TEXTS, CORRECTION_TEXTS, INSIGHT_TEXTS } from '../../ui/texts';
+import { StateNotice } from '../StateNotice';
 import { HudButton } from '../ui/HudButton';
 import { HudSegmented } from '../ui/HudSegmented';
 import { Icon } from '../ui/Icon';
@@ -1117,10 +1118,19 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
         </div>
       )}
       {showText && shownCount === 0 && (
-        <p className="tr-transcript-nota tr-sin-coincidencias">{AUDIO_TEXTS.noMatches}</p>
+        <StateNotice
+          icon="search_off"
+          title={AUDIO_TEXTS.noMatches}
+          className="tr-sin-coincidencias"
+        />
       )}
       {status === 'done' && segments.length === 0 && (
-        <p className="tr-transcript-nota">{AUDIO_TEXTS.noSpeech}</p>
+        <StateNotice
+          icon="graphic_eq"
+          title={AUDIO_TEXTS.noSpeech}
+          body={AUDIO_TEXTS.noSpeechHint}
+          className="tr-sin-coincidencias"
+        />
       )}
       {note && <p className="tr-transcript-nota">{note}</p>}
       <div className="tr-dock">
