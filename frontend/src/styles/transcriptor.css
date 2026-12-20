@@ -5880,41 +5880,58 @@ button.tr-find:hover .tr-find-time {
   isolation: isolate;
   background: radial-gradient(80% 60% at 42% 38%, rgb(0 78 100 / 0.34), transparent 72%);
 }
-/* El piso: tiras verticales de cuadrícula, acostadas en perspectiva. Cada
-   una sube y baja con un retraso según su lugar, así que juntas dibujan una
-   onda (senoidal) que recorre el piso de lado a lado. */
+/* El piso (`WaveFloor`): una cuadrícula acostada en perspectiva. Las líneas
+   verticales son rectas; las horizontales son curvas senoidales enteras que
+   avanzan un largo de onda (300, el de `WaveFloor`), cada fila un poco
+   desfasada, así que la ola recorre el piso sin cortes. En algunas crestas
+   viajan puntos de luz que titilan. */
 .tr-piso {
   position: absolute;
-  /* Mucho más alto que la caja y poco inclinado: así la cuadrícula llena el
-     recuadro entero, no solo la parte de abajo (Benji, 21/12/2026). */
-  inset: -190% -45% -14%;
+  /* Un dibujo (svg) no se estira solo con «inset»: lleva su medida. Sobra
+     por arriba y por los lados para que, acostado, llene la caja. */
+  top: -110%;
+  left: -35%;
   z-index: -1;
-  display: grid;
-  grid-template-columns: repeat(28, minmax(0, 1fr));
-  transform: perspective(1400px) rotateX(30deg);
+  width: 170%;
+  height: 222%;
+  overflow: visible;
+  transform: perspective(1000px) rotateX(50deg);
   transform-origin: 50% 100%;
-  /* Sin desvanecer: se ve en todo el recuadro. */
-  mask-image: none;
+  /* Se desvanece hacia el fondo y hacia los lados (Benji la vio completa y
+     no le gustó: «degrádala un poco»). */
+  mask-image: radial-gradient(62% 46% at 50% 82%, #000 18%, transparent 100%);
   pointer-events: none;
 }
-.tr-piso i {
-  border-right: 1px solid rgb(0 210 255 / 0.4);
-  background: linear-gradient(rgb(0 210 255 / 0.4) 1px, transparent 1px) 0 0 / 100% 46px;
-  opacity: 0.85;
+.tr-piso line,
+.tr-piso path {
+  stroke: rgb(0 210 255 / 0.42);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.tr-piso-chispa {
+  fill: #c9f6ff;
+  filter: drop-shadow(0 0 3px rgb(0 210 255 / 0.9));
 }
 @media (prefers-reduced-motion: no-preference) {
-  .tr-piso i {
-    animation: tr-ola 2.8s ease-in-out infinite alternate;
-    animation-delay: calc(sibling-index() * -0.2s);
+  .tr-piso-onda {
+    animation: tr-ola 3.2s linear infinite;
+    animation-delay: calc(var(--n) * -0.2s);
+  }
+  .tr-piso-chispa {
+    animation: tr-chispa 2.4s ease-in-out infinite;
   }
 }
 @keyframes tr-ola {
-  from {
-    transform: translateY(-26px);
-    opacity: 0.55;
-  }
   to {
-    transform: translateY(26px);
+    transform: translateX(-300px);
+  }
+}
+@keyframes tr-chispa {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  50% {
     opacity: 1;
   }
 }
@@ -6345,51 +6362,96 @@ button.tr-find:hover .tr-find-time {
   }
 }
 
-/* ── La pantalla de un audio cabe exacta en la ventana (Benji, 21/12/2026) ─
-   Antes el alto del lienzo se calculaba restando 290 px «a ojo», y la caja
-   que desplaza la página lleva 64 px de relleno abajo: la página quedaba un
-   poco más alta que la ventana, se movía y el lienzo salía recortado. Ahora
-   la página mide justo lo que hay y el lienzo ocupa lo que sobra bajo la
-   cabecera, sin restas. En ventanas bajas (menos de 700 px) se queda el
-   alto de antes, con la página desplazándose. */
-@media (min-width: 900px) and (min-height: 700px) {
-  .tr-page:has(> .tr-mesa) {
-    display: flex;
-    flex-direction: column;
-    box-sizing: border-box;
-    height: 100%;
-  }
-  .tr-page > .tr-mesa {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-  }
-  .tr-page > .tr-mesa .tr-lienzo {
-    flex: 1;
-    grid-template-rows: minmax(0, 1fr);
-    height: auto;
-    min-height: 0;
-  }
-}
-
-/* ── A todo el monitor, también con zoom (Benji, 21/12/2026) ──────────────
-   La pantalla de un audio ya no se queda en una columna centrada de 96rem:
-   usa todo el ancho. Al alejar el zoom la ventana «crece» y cabe más texto;
-   al acercarlo (o en una ventana baja) la página sí se desplaza, pero el
-   lienzo mide lo que cabe bajo la barra de arriba (150 px = barra, relleno
-   de la página y relleno de la caja que desplaza), así que al bajar se ve
-   entero, con el reproductor. */
+/* ── La pantalla de un audio: ficha completa y texto que acompaña ─────────
+   (Benji, 21/12/2026.) La ficha de la izquierda ya no vive en una caja con
+   su propia barra, que la cortaba a la altura del reproductor: va entera,
+   hacia abajo, y lo que se desliza es la página. El texto con su
+   reproductor se queda pegado arriba mientras tanto, para no perderlo de
+   vista. Su alto es lo que cabe en la ventana bajo la cabecera (300 px =
+   barra de arriba, título y datos del audio, y un margen).
+   Además la pantalla usa todo el ancho del monitor, no una columna de
+   96rem: al alejar el zoom cabe más texto. */
 .tr-page:has(> .tr-mesa) {
   max-width: none;
 }
 @container (min-width: 720px) {
   .tr-mesa .tr-lienzo {
-    height: clamp(360px, calc(100dvh - 150px), 2400px);
+    align-items: start;
+    height: auto;
+  }
+  .tr-mesa .tr-notas {
+    height: auto;
+  }
+  .tr-mesa .tr-notas-panel {
+    flex: none;
+    padding-right: 0;
+    overflow: visible;
+  }
+  .tr-mesa .tr-texto {
+    position: sticky;
+    top: 12px;
+    height: clamp(360px, calc(100dvh - 300px), 2400px);
   }
 }
 /* Detrás del texto de una llamada la cuadrícula va más tenue: ahí lo que
    importa es leer. */
 .tr-mesa .tr-texto > .tr-piso {
   opacity: 0.5;
+}
+
+/* ── El reproductor, derecho y con otra onda (Benji, 21/12/2026) ──────────
+   La onda medía 56 px dentro de una caja de 52, así que se salía por abajo
+   y todo se veía chueco. Ahora la caja tiene tres pisos fijos: los puntos
+   de los hallazgos arriba (10 px), la onda al centro y la franja de quién
+   habla abajo (10 px); mandos, onda, tiempo y velocidad van centrados.
+   Las barras son delgadas y parejas, encendidas al centro y apagándose
+   hacia las puntas, sobre una línea de base. */
+.tr-mesa .tr-dock .tr-player {
+  align-items: center;
+  padding-block: 12px;
+}
+.tr-mesa .tr-dock .tr-wave {
+  height: 68px;
+}
+.tr-mesa .tr-dock .tr-wave::before {
+  content: '';
+  position: absolute;
+  inset: 50% 0 auto;
+  height: 1px;
+  background: rgb(0 210 255 / 0.18);
+}
+.tr-mesa .tr-dock .tr-wave-bars {
+  inset: 12px 0;
+  height: auto;
+  gap: 3px;
+}
+.tr-mesa .tr-dock .tr-wave-bars i {
+  min-height: 3px;
+  border-radius: 2px;
+  background: linear-gradient(
+    transparent,
+    rgb(127 152 157 / 0.55) 35%,
+    rgb(127 152 157 / 0.55) 65%,
+    transparent
+  );
+}
+.tr-mesa .tr-dock .tr-wave-bars i.on {
+  background: linear-gradient(
+    color-mix(in srgb, var(--hab, var(--hud-cyan)) 25%, transparent),
+    var(--hab, var(--hud-cyan)) 30%,
+    #e8fbff 50%,
+    var(--hab, var(--hud-cyan)) 70%,
+    color-mix(in srgb, var(--hab, var(--hud-cyan)) 25%, transparent)
+  );
+}
+.tr-mesa .tr-dock .tr-head-line {
+  top: 8px;
+  bottom: 8px;
+}
+.tr-mesa .tr-dock .tr-turnos {
+  top: auto;
+  bottom: 0;
+}
+.tr-mesa .tr-dock .tr-wave:focus-visible {
+  outline-offset: 4px;
 }
