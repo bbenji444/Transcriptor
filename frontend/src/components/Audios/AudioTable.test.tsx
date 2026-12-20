@@ -84,6 +84,18 @@ describe('AudioTable: cada renglón', () => {
     expect(screen.getByText('Benjamin')).toBeTruthy();
   });
 
+  it('la duración y la fecha van aparte, a la derecha, y los datos sin íconos (F8)', () => {
+    const { container } = renderTable(AUDIO);
+    const when = container.querySelector('.tr-fila-cuando');
+    expect(when?.querySelector('.tr-fila-num')?.textContent).toMatch(/^\d+:\d{2}$/);
+    expect(when?.querySelector('.tr-fila-fecha')?.textContent).toMatch(/\d{2}\/\d{2}\/\d{4}/);
+    // La línea gris ya no lleva la fecha ni íconos, y el mosaico se fue.
+    const meta = container.querySelector('.tr-fila-meta');
+    expect(meta?.querySelector('.hud-icon')).toBeNull();
+    expect(meta?.textContent).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
+    expect(container.querySelector('.tr-fila-icono')).toBeNull();
+  });
+
   it('sin tema, el nombre del archivo es el título', () => {
     const { container } = renderTable({ ...AUDIO, subject: '' });
     expect(screen.getByRole('link', { name: 'llamada-sintetica.opus' })).toBeTruthy();

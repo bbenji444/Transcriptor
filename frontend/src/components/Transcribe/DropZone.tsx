@@ -3,6 +3,11 @@
  * punteado de la HUD, más grande, con una onda que respira y los formatos
  * que se aceptan. Al arrastrar encima se enciende como un campo enfocado.
  *
+ * F8 (rediseño «Mesa de escucha», ADR-0011): los formatos van en una línea
+ * («MP3, WAV, OPUS, M4A, AMR y otros 6 formatos») y no en una etiqueta por
+ * formato; la lista completa queda al pasar el ratón y para el lector de
+ * pantalla.
+ *
  * Acepta uno o varios archivos, soltados o elegidos con «Elegir audios»
  * (el botón es lo que se alcanza con el teclado; tocar cualquier parte de la
  * zona también abre el selector).
@@ -14,8 +19,8 @@ import { type CSSProperties, type DragEvent, useRef, useState } from 'react';
 import type { AudioLimits } from '../../services/audios';
 import { TRANSCRIBE_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
-import { HudChip } from '../ui/HudChip';
 import { Icon } from '../ui/Icon';
+import { namedFormats } from '../../ui/formats';
 
 /** Rayitas de la onda que respira (las de la maqueta). */
 const WAVE_BARS = 15;
@@ -36,6 +41,7 @@ export function DropZone({ limits, onFiles }: DropZoneProps) {
   const accept = limits
     ? [...limits.extensions.map((ext) => `.${ext}`), 'audio/*'].join(',')
     : 'audio/*';
+  const formats = namedFormats(limits?.extensions ?? []);
   const choose = () => {
     if (limits) input.current?.click();
   };
@@ -80,13 +86,12 @@ export function DropZone({ limits, onFiles }: DropZoneProps) {
       {limits ? (
         <>
           <p>{TRANSCRIBE_TEXTS.dropHint(limits.maxMinutes, limits.maxMb)}</p>
-          <ul className="tr-formats" aria-label={TRANSCRIBE_TEXTS.formatsLabel}>
-            {limits.extensions.map((ext) => (
-              <li key={ext}>
-                <HudChip tone="slate">.{ext}</HudChip>
-              </li>
-            ))}
-          </ul>
+          <p className="tr-drop-formatos" title={TRANSCRIBE_TEXTS.formatsAll(limits.extensions)}>
+            <span aria-hidden="true">
+              {TRANSCRIBE_TEXTS.formatsLine(formats.shown, formats.others)}
+            </span>
+            <span className="sr-only">{TRANSCRIBE_TEXTS.formatsAll(limits.extensions)}</span>
+          </p>
         </>
       ) : (
         <p>{TRANSCRIBE_TEXTS.dropLoading}</p>
