@@ -391,6 +391,8 @@ export const AUDIO_TEXTS = {
       ? `${total.toLocaleString('es-MX')} ${total === 1 ? 'renglón' : 'renglones'}`
       : `${shown.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} renglones`,
   noMatches: 'Ningún renglón coincide. Prueba con otra palabra o quita el filtro.',
+  /** F8: retoma el seguimiento de la lectura tras mover la lista a mano. */
+  followAgain: 'Volver a seguir',
   skipBack: (seconds: number) => `Regresar ${String(seconds)} segundos`,
   skipForward: (seconds: number) => `Adelantar ${String(seconds)} segundos`,
   speed: (rate: string) => `Velocidad ${rate}`,
