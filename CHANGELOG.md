@@ -20,6 +20,8 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
   - **Corregir y unir un renglón** se ven siempre, sin tener que pasar el ratón.
   - **Entradas:** la cabecera, la caja del texto, los renglones y «Datos» aparecen y se pliegan con movimiento; las tarjetas llevan una retícula con barrido al pasar el ratón.
 - **«Cabina», igual a la maqueta (21/12/2026):** el texto de un audio se ve siempre como escenario (un renglón grande al frente y los demás fuera de foco), no solo mientras suena; la onda del reproductor se pinta del color de quien habla; la lista de audios es de tarjetas con mini onda y el nivel en palabra. Todo el texto va en Orbitron.
+- **Ajustes de Benji al verla (21/12/2026):** el texto se desliza con el renglón siempre al centro; sin morado (azul acero mate, también en los reportes); valoración y datos en una sola ficha, sin «3/3»; piso de cuadrícula con ola; pasos numerados y radar grande en «En proceso»; y un receptor animado en vez del recuadro para subir audios.
+- **Modo demostración en «Transcribir»** (superusuarios): con el interruptor encendido, soltar un audio que ya está listo muestra todo el proceso sin subirlo ni cobrar.
 
 ### Agregado
 

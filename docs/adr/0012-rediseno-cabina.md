@@ -40,6 +40,16 @@ Benji comparó la app con la maqueta y no eran iguales: la app se había quedado
 17. **La lista de audios es de tarjetas**, con título grande, una mini onda, la palabra del nivel con su color y la flecha que entra al pasar el ratón. La mini onda es adorno: sale del id del audio, no de su sonido (antes se había descartado por eso; Benji la pidió igual a la maqueta).
 18. **Orbitron en todo el texto** (Benji, 21/12/2026: «ocupa Orbitron en todo el texto»). Lo que se lee deja Roboto; los puntos 8 y 15 quedan sin efecto. Como Orbitron es más ancha, el texto del escenario baja a 22 px. Es un bloque al final de `transcriptor.css`: se regresa borrándolo.
 
+### Cuarta vuelta: lo que Benji marcó al verla (21/12/2026)
+
+19. **El texto se desliza como la letra de una canción.** El renglón del frente queda siempre al centro, sin barra de desplazamiento; el avance es un deslizamiento propio de 0.9 s con freno, no el brinco del navegador.
+20. **Sin morado.** El violeta de la paleta se ve azul acero mate (el de las cuentas 3D del localizador), en pantalla y en los reportes PDF y HTML. La clave sigue siendo `violet` en la base.
+21. **Valoración y datos en una sola ficha:** la valoración arriba y los datos del archivo debajo, a la vista. La palabra del nivel y el anillo llevan relieve y se mecen.
+22. **El anillo ya no lleva «3/3»:** no se entendía. Quedan los tres tramos y la palabra.
+23. **Piso de cuadrícula con ola** detrás del texto de la llamada y de la zona de subida: tiras en perspectiva que suben y bajan una tras otra.
+24. **«En proceso» como la maqueta:** radar más grande y pasos numerados del 01 al 05.
+25. **«Transcribir» ya no tiene recuadro punteado:** es un receptor (anillos, pulsos y un núcleo mate con la onda); con un archivo encima, los pulsos van hacia adentro.
+
 ## Alternativas consideradas
 
 - **Una librería de animación** (Framer Motion, GSAP). Todo lo pedido sale con CSS y unas líneas propias; una dependencia más pediría aprobación y pesaría en la carga. Descartada.

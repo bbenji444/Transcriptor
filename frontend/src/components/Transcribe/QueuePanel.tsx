@@ -195,6 +195,9 @@ function Reactor({ percent, label }: { percent: number; label: string }) {
   );
 }
 
+/** Con cuántas cifras se numera un paso («01»). */
+const STEP_DIGITS = 2;
+
 /** El ícono de cada paso, en el orden de `TRANSCRIBE_TEXTS.stepNames`. */
 const STEP_ICONS: readonly IconName[] = [
   'upload_file',
@@ -228,9 +231,14 @@ function Steps({ status, percent }: { status: AudioStatus; percent: number }) {
             style={{ '--n': step } as CSSProperties}
           >
             <span aria-hidden="true" className="tr-step-nodo">
-              <Icon
-                name={step < done && step !== current ? 'check' : (STEP_ICONS[step] ?? 'check')}
-              />
+              {live ? (
+                // En proceso, los pasos van numerados (01 a 05), como la maqueta.
+                <b>{String(step + 1).padStart(STEP_DIGITS, '0')}</b>
+              ) : (
+                <Icon
+                  name={step < done && step !== current ? 'check' : (STEP_ICONS[step] ?? 'check')}
+                />
+              )}
             </span>
             <span className="tr-step-nombre">{name}</span>
           </li>

@@ -377,9 +377,8 @@ describe('corregir el texto', () => {
     await renderHarness(options());
     const list = screen.getByRole('list', { name: 'Transcripción por hablante' });
     // jsdom no mide: la caja muestra 100 px y el renglón de 0:20 está más abajo.
-    const scrollTo = vi.fn();
+    // (La caja se desliza moviendo `scrollTop`, ya no con `scrollTo`.)
     Object.defineProperty(list, 'clientHeight', { configurable: true, value: 100 });
-    Object.defineProperty(list, 'scrollTo', { configurable: true, value: scrollTo });
     Object.defineProperty(row(2), 'offsetTop', { configurable: true, value: 500 });
     const audio = document.querySelector('audio');
     if (!audio) throw new Error('Sin reproductor.');
@@ -387,13 +386,13 @@ describe('corregir el texto', () => {
     fireEvent.click(pencil('0:00'));
     fireEvent.play(audio);
     fireEvent.click(screen.getByRole('button', { name: 'Escuchar desde 0:20' }));
-    expect(scrollTo).not.toHaveBeenCalled();
+    expect(list.scrollTop).toBe(0);
     expect(document.activeElement).toBe(textField());
 
     // Sin corregir, la caja sí sigue al renglón que suena.
     fireEvent.keyDown(textField(), { key: 'Escape' });
     await waitFor(() => {
-      expect(scrollTo).toHaveBeenCalled();
+      expect(list.scrollTop).toBeGreaterThan(0);
     });
   });
 

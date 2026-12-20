@@ -79,7 +79,7 @@
 
 /* Los colores de los temas en papel (view.PALETTE, columna «paper») y su
    tinte para el fondo de la palabra (el mismo tono al 14 % sobre blanco). */
-.t-violet { --tema: #5b4bc4; --tema-soft: #ecebf8; }
+.t-violet { --tema: #2f6f96; --tema-soft: #e6f0f6; }
 .t-amber { --tema: #a05f00; --tema-soft: #fbefd9; }
 .t-red { --tema: #c62828; --tema-soft: #fbe5e5; }
 .t-green { --tema: #00754e; --tema-soft: #dcf3ea; }
