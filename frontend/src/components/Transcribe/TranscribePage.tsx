@@ -14,15 +14,12 @@
  */
 import { useCallback, useEffect, useRef } from 'react';
 
-import { demoFromFiles } from '../../hooks/demoDrop';
-import { useAudioLimits, useIsSuperuser } from '../../hooks/useAudios';
+import { useAudioLimits } from '../../hooks/useAudios';
 import { stageAudios } from '../../hooks/uploadQueue';
-import { useDemoStore } from '../../store/demo';
 import { useUploadsStore } from '../../store/uploads';
 import { prefersReducedMotion } from '../../ui/motion';
 import { COMMON_TEXTS, SECTION_TEXTS, TRANSCRIBE_TEXTS } from '../../ui/texts';
 import { AudioView } from '../Audios/AudioView';
-import { HudSwitch } from '../ui/HudSwitch';
 import { SectionHeading } from '../ui/SectionHeading';
 import { DropZone } from './DropZone';
 import { QueuePanel } from './QueuePanel';
@@ -39,12 +36,6 @@ export function TranscribePage() {
   const selectedId = useUploadsStore((state) => state.selectedId);
   const select = useUploadsStore((state) => state.select);
   const result = useRef<HTMLElement>(null);
-  // La demostración (ADR-0013): solo superusuarios, y solo si la encienden.
-  const superuser = useIsSuperuser();
-  const demoArmed = useDemoStore((state) => state.armed);
-  const setDemoArmed = useDemoStore((state) => state.setArmed);
-  const demoNotice = useDemoStore((state) => state.notice);
-  const demoOn = superuser && demoArmed;
 
   // Soltar un archivo fuera de la zona no lo abre en la pestaña.
   useEffect(() => {
@@ -96,27 +87,9 @@ export function TranscribePage() {
           <DropZone
             limits={limits.data}
             onFiles={(files) => {
-              // En modo demostración nada se sube: se muestran los pasos.
-              if (demoOn) void demoFromFiles(files);
-              else if (limits.data) void stageAudios(files, limits.data);
+              if (limits.data) void stageAudios(files, limits.data);
             }}
           />
-          {superuser && (
-            <div className="tr-demo-modo">
-              <HudSwitch
-                checked={demoArmed}
-                onChange={setDemoArmed}
-                label={TRANSCRIBE_TEXTS.demoMode}
-              />
-              <span aria-hidden="true">{TRANSCRIBE_TEXTS.demoMode}</span>
-              {demoArmed && <small>{TRANSCRIBE_TEXTS.demoModeHint}</small>}
-            </div>
-          )}
-          {demoOn && demoNotice && (
-            <p role="alert" className="tr-banner">
-              {demoNotice}
-            </p>
-          )}
           {staged.length > 0 && <StagedFiles />}
         </div>
         <QueuePanel selectedId={selectedId} onSelect={open} onFinished={select} />
