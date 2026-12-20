@@ -6,6 +6,10 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ## [Sin publicar]
 
+## [0.8.0] - 2026-12-20
+
+F8 «Trabajar el texto»: unir renglones, lectura sincronizada y el rediseño «Mesa de escucha». Solo local: no se despliega.
+
 ### Corregido
 
 - **Escuchar llamadas de telefonía (16/12/2026):** un WAV con GSM 6.10 (o µ-law y otros códecs que no son PCM), AMR y 3GP no se podían escuchar («No se pudo cargar el audio para escucharlo»): los navegadores no los tocan. Ahora el servidor los entrega como MP3 al escucharlos (el original no cambia) y guarda lo convertido en memoria, para que adelantar y regresar sea inmediato.
