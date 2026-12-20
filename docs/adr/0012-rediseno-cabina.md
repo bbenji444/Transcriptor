@@ -38,6 +38,7 @@ Benji comparó la app con la maqueta y no eran iguales: la app se había quedado
 15. **La letra de lectura vuelve a ser Roboto**, la de la maqueta. El punto 8 (Exo 2) queda sin efecto.
 16. **La onda del reproductor va pintada por hablante** en lo ya escuchado, y gris en lo que falta.
 17. **La lista de audios es de tarjetas**, con título grande, una mini onda, la palabra del nivel con su color y la flecha que entra al pasar el ratón. La mini onda es adorno: sale del id del audio, no de su sonido (antes se había descartado por eso; Benji la pidió igual a la maqueta).
+18. **Orbitron en todo el texto** (Benji, 21/12/2026: «ocupa Orbitron en todo el texto»). Lo que se lee deja Roboto; los puntos 8 y 15 quedan sin efecto. Como Orbitron es más ancha, el texto del escenario baja a 22 px. Es un bloque al final de `transcriptor.css`: se regresa borrándolo.
 
 ## Alternativas consideradas
 
@@ -45,7 +46,6 @@ Benji comparó la app con la maqueta y no eran iguales: la app se había quedado
 - **Medir el sonido real para el espectro** (Web Audio). El audio se sirve cifrado y a veces convertido; conectarlo a un analizador complica el reproductor por un adorno. Queda como mejora posible.
 - **Avance real por etapa desde el servidor.** Sería exacto, pero pide cambios en el trabajador y en los avisos en vivo. Queda como mejora posible; por ahora, estimado.
 - **Pausar las animaciones tras 10 s sin uso**, como el localizador (`store/rest.ts`). Aquí detendría el radar y la letra justo cuando alguien solo mira o escucha. No se trajo; si el equipo lo nota pesado, se trae con excepciones para «sonando» y «en proceso».
-- **Orbitron también para el texto.** Es letra de títulos: en párrafos largos cansa y ocupa mucho. Descartada.
 - **Una mini onda por audio en la lista** (como en la maqueta). La lista no trae la onda de cada audio y dibujar una inventada diría algo falso. Se dejó fuera.
 
 ## Consecuencias

@@ -5798,3 +5798,24 @@ button.tr-find:hover .tr-find-time {
     display: none;
   }
 }
+
+/* ── Letra: Orbitron en todo (Benji, 21/12/2026) ──────────────────────────
+   «Ocupa Orbitron en todo el texto»: lo que se lee deja Roboto. Orbitron
+   solo trae pesos 400 y 700 (lo que pide 300 o 500 toma el 400) y es más
+   ancha, así que el texto del escenario baja un poco de tamaño. Se regresa
+   borrando este bloque. */
+:root {
+  --font-sans: 'Orbitron', 'Roboto', system-ui, sans-serif;
+}
+.tr-mesa .tr-transcript.is-escena .tr-seg > p,
+.tr-mesa .tr-transcript.is-escena .tr-seg-cuerpo > p:first-child {
+  font-size: 1.375rem;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
+}
+@container (max-width: 640px) {
+  .tr-mesa .tr-transcript.is-escena .tr-seg > p,
+  .tr-mesa .tr-transcript.is-escena .tr-seg-cuerpo > p:first-child {
+    font-size: 1.125rem;
+  }
+}
