@@ -4009,10 +4009,11 @@ button.tr-find:hover .tr-find-time {
   color: var(--hud-muted);
   font-size: var(--t-s);
 }
-/* Un punto entre dato y dato (no después de la etiqueta del estado). */
-.tr-cab-meta > :not(.hud-chip) + :not(.hud-chip)::before {
+/* Un punto entre dato y dato. Va después de cada dato (no antes), para
+   que un renglón que se parte no empiece con el punto. */
+.tr-cab-meta > :not(.hud-chip):not(:last-child)::after {
   content: '·';
-  margin-right: 14px;
+  margin-left: 14px;
   opacity: 0.5;
 }
 .tr-cab-archivo {
@@ -4460,4 +4461,11 @@ button.tr-find:hover .tr-find-time {
   .tr-estado {
     animation: tr-nota-in 0.25s var(--hud-ease) both;
   }
+}
+/* Sin coincidencias, la lista (vacía) no aparta su lugar: el aviso sube. */
+.tr-playback:has(> .tr-sin-coincidencias) > .tr-transcript {
+  display: none;
+}
+.tr-estado.tr-sin-coincidencias {
+  align-content: start;
 }
