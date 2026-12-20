@@ -18,6 +18,7 @@ import {
   languageName,
   QUEUE_STEP_COUNT,
   queueHintFor,
+  queuePercent,
   queueSteps,
   SEGMENT_TAIL_SECONDS,
   segmentAt,
@@ -266,5 +267,33 @@ describe('la ayuda de la cola (F7)', () => {
     );
     expect(queueHintFor('whisper/large-v3-turbo')).toBe(TRANSCRIBE_TEXTS.queueHint);
     expect(queueHintFor('')).toBe(TRANSCRIBE_TEXTS.queueHint);
+  });
+});
+
+describe('queuePercent (F8, «Cabina»)', () => {
+  it('listo es 100 y fallido es 0', () => {
+    expect(queuePercent('done', 5, 30)).toBe(100);
+    expect(queuePercent('failed', 5, 30)).toBe(0);
+  });
+
+  it('dentro de una etapa sube con el tiempo sin llegar a su tope', () => {
+    const early = queuePercent('transcribing', 2, 36);
+    const late = queuePercent('transcribing', 30, 36);
+    expect(early).toBeGreaterThanOrEqual(8);
+    expect(late).toBeGreaterThan(early);
+    expect(queuePercent('transcribing', 100000, 36)).toBeLessThan(55);
+  });
+
+  it('nunca retrocede al cambiar de etapa', () => {
+    const stuck = queuePercent('transcribing', 100000, 36);
+    expect(queuePercent('diarizing', 0, 36)).toBeGreaterThanOrEqual(stuck);
+    expect(queuePercent('analyzing', 0, 36)).toBeGreaterThanOrEqual(
+      queuePercent('diarizing', 100000, 36),
+    );
+    expect(queuePercent('analyzing', 100000, 36)).toBeLessThan(100);
+  });
+
+  it('un audio muy corto o un reloj atrasado no rompen el cálculo', () => {
+    expect(queuePercent('queued', -5, 0)).toBe(2);
   });
 });

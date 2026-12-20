@@ -15,3 +15,4 @@ Cada decisión que cambia cómo está armado el transcriptor queda aquí, con Co
 | [0009](0009-unir-renglones-de-la-transcripcion.md) | Unir renglones de la transcripción | Aceptado |
 | [0010](0010-lectura-sincronizada-con-avance-estimado.md) | Lectura sincronizada con avance estimado por palabra | Aceptado |
 | [0011](0011-rediseno-mesa-de-escucha.md) | Rediseño «Mesa de escucha» | Aceptado |
+| [0012](0012-rediseno-cabina.md) | Rediseño «Cabina»: el texto como escenario y más movimiento | Aceptado |

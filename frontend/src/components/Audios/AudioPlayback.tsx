@@ -1188,7 +1188,12 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
             onClick={onWaveClick}
             onKeyDown={onWaveKey}
           >
-            <div className="tr-wave-bars" aria-hidden="true">
+            <div
+              className="tr-wave-bars"
+              aria-hidden="true"
+              // Dónde va el audio, para que las rayitas de alrededor laten (CSS).
+              style={{ '--head': reached } as CSSProperties}
+            >
               {heights.map((height, index) => (
                 <i
                   // Las rayitas no cambian de lugar: su posición es su llave.

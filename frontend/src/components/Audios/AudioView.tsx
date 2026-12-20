@@ -100,6 +100,7 @@ import {
 import { formatMexicoCity } from '../../ui/dates';
 import { profilesBySpeaker } from '../../ui/insight';
 import { audioHref, caseHref } from '../../ui/route';
+import { tiltHandlers } from '../../ui/tilt';
 import {
   ANALYSIS_TEXTS,
   AUDIO_TEXTS,
@@ -168,6 +169,8 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
   // desaparece en cuanto se pide: el foco va al aviso, o al título.
   const focusAfter = useFocusAfterRender();
   const detail = useAudio(id);
+  // «Cabina»: la tarjeta de la ficha bajo el ratón se inclina hacia él.
+  const tilt = useMemo(() => tiltHandlers(), []);
   const limits = useAudioLimits();
   const folders = useCases();
   const retry = useRetryAudio();
@@ -507,7 +510,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
 
         <div className="tr-lienzo">
           <aside className="tr-notas" aria-label={AUDIO_TEXTS.notesLabel}>
-            <div className="tr-notas-panel">
+            <div className="tr-notas-panel" {...tilt}>
               {/* ¿Importa? */}
               {insight ? (
                 <VerdictCard insight={insight}>

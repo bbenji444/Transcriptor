@@ -6,6 +6,14 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ## [Sin publicar]
 
+### Cambiado
+
+- **Rediseño «Cabina» (20/12/2026, a pedido de Benji; ADR-0012):** más movimiento y el texto al frente.
+  - **Audio abierto:** letra más grande. Mientras suena, el renglón que se dice queda nítido y grande, los demás se achican y salen de foco, y la palabra que se dice se resalta. Las tarjetas de la izquierda se inclinan hacia el ratón y su marco se cierra. Las rayitas del reproductor laten donde va el audio.
+  - **En proceso:** lo que se procesa lleva un radar con un porcentaje estimado y los cinco pasos en vertical; el que va brilla y dice qué hace. Lo ya listo queda en un renglón chico.
+  - **Audios:** al pasar el ratón, el renglón se recorre, lo cruza un barrido de luz y su orilla de color brilla.
+  - Con «Reducir movimiento», todo queda quieto.
+
 ## [0.8.0] - 2026-12-20
 
 F8 «Trabajar el texto»: unir renglones, lectura sincronizada y el rediseño «Mesa de escucha». Solo local: no se despliega.

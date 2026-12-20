@@ -116,6 +116,25 @@ describe('QueuePanel', () => {
     expect(steps().filter((step) => step.getAttribute('data-state') === 'ok')).toHaveLength(2);
   });
 
+  it('mientras se procesa lleva el radar con el avance estimado y la etapa (F8)', () => {
+    queue.items = [audioIn('diarizing')];
+    const { container } = renderPanel();
+    const radar = container.querySelector('.tr-reac-nucleo');
+    // Es adorno: lo mismo lo dicen el renglón y los pasos.
+    expect(radar?.getAttribute('aria-hidden')).toBe('true');
+    expect(radar?.querySelector('.tr-reac-centro span')?.textContent).toBe('Separando voces');
+    const percent = Number.parseInt(radar?.querySelector('b')?.textContent ?? '', 10);
+    expect(percent).toBeGreaterThanOrEqual(55);
+    expect(percent).toBeLessThan(78);
+  });
+
+  it('ya listo no lleva radar', () => {
+    queue.items = [audioIn('done')];
+    const { container } = renderPanel();
+    expect(container.querySelector('.tr-reac-nucleo')).toBeNull();
+    expect(container.querySelector('.tr-pipe--hecho')).toBeTruthy();
+  });
+
   it('listo: los cinco pasos hechos y ninguno marcado', () => {
     queue.items = [audioIn('done')];
     renderPanel();

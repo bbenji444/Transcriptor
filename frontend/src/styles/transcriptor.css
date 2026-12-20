@@ -4469,3 +4469,574 @@ button.tr-find:hover .tr-find-time {
 .tr-estado.tr-sin-coincidencias {
   align-content: start;
 }
+
+/* ─── F8, rediseño «Cabina» (ADR-0012, maqueta aprobada el 20/12/2026:
+   docs/maqueta/rediseno-f8-v2.html) ─────────────────────────────────────────
+   Sobre la «Mesa de escucha»: el texto es el escenario (letra grande, el
+   renglón que se dice enfocado y los demás fuera de foco), la ficha reacciona
+   al ratón y el reproductor late donde va el audio. Todo el movimiento se
+   apaga con «reducir movimiento» (al final de la sección). */
+
+/* ── Audio abierto: la ficha ──────────────────────────────────────────────
+   Cada tarjeta tiene dos escuadras (arriba a la izquierda y abajo a la
+   derecha) que al pasar el ratón crecen hasta cerrar el marco; una luz sigue
+   al puntero y la tarjeta se inclina hacia él (`ui/tilt.ts` deja --mx, --my,
+   --rx y --ry). */
+.tr-mesa .tr-notas-panel {
+  perspective: 900px;
+}
+.tr-mesa .tr-notas-panel > * {
+  position: relative;
+  background:
+    radial-gradient(
+      220px 160px at var(--mx, 50%) var(--my, -40%),
+      rgb(0 210 255 / 0.13),
+      transparent 70%
+    ),
+    linear-gradient(160deg, rgb(8 28 38 / 0.92), rgb(4 14 20 / 0.92));
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition:
+    transform 0.35s var(--hud-ease),
+    border-color 0.3s var(--hud-ease),
+    box-shadow 0.35s var(--hud-ease);
+}
+.tr-mesa .tr-notas-panel > *::before,
+.tr-mesa .tr-notas-panel > *::after {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: 0 solid var(--hud-cyan);
+  opacity: 0.55;
+  pointer-events: none;
+  transition:
+    width 0.4s var(--hud-ease),
+    height 0.4s var(--hud-ease),
+    opacity 0.3s var(--hud-ease);
+  content: '';
+}
+.tr-mesa .tr-notas-panel > *::before {
+  top: -1px;
+  left: -1px;
+  border-width: 2px 0 0 2px;
+}
+.tr-mesa .tr-notas-panel > *::after {
+  right: -1px;
+  bottom: -1px;
+  border-width: 0 2px 2px 0;
+}
+.tr-mesa .tr-notas-panel > *:is(:hover, :focus-within) {
+  border-color: rgb(0 210 255 / 0.5);
+  box-shadow: 0 14px 40px -18px rgb(0 210 255 / 0.55);
+}
+.tr-mesa .tr-notas-panel > *:is(:hover, :focus-within)::before,
+.tr-mesa .tr-notas-panel > *:is(:hover, :focus-within)::after {
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  opacity: 1;
+}
+/* Los hallazgos de la ficha: al pasar el ratón se recorren y se marcan. */
+.tr-mesa button.tr-find {
+  border-left: 2px solid transparent;
+  transition:
+    padding-left 0.25s var(--hud-ease),
+    border-color 0.25s var(--hud-ease),
+    background 0.25s var(--hud-ease);
+}
+.tr-mesa button.tr-find:is(:hover, :focus-visible) {
+  padding-left: 10px;
+  border-left-color: var(--hud-cyan);
+  background: rgb(0 210 255 / 0.08);
+}
+
+/* ── Audio abierto: el texto ──────────────────────────────────────────────
+   Letra más grande siempre. Mientras suena, como la letra de una canción:
+   el renglón que se dice a tamaño completo y nítido; los demás, más chicos
+   y fuera de foco (se enfocan al pasar el ratón). La caja se desvanece
+   arriba y abajo. El tamaño cambia con `transform`, que no mueve la lista. */
+.tr-mesa .tr-texto {
+  background:
+    radial-gradient(90% 70% at 50% 45%, rgb(0 60 80 / 0.22), transparent 75%), var(--sup-1);
+}
+.tr-mesa .tr-seg > p,
+.tr-mesa .tr-seg-cuerpo > p:first-child {
+  font-size: 1.1875rem;
+  font-weight: 300;
+  line-height: 1.55;
+}
+.tr-mesa .tr-transcript.is-leyendo {
+  mask-image: linear-gradient(transparent, #000 16%, #000 84%, transparent);
+}
+.tr-mesa .tr-transcript.is-leyendo .tr-seg {
+  padding-block: 14px;
+  transform-origin: left center;
+  transition:
+    opacity 0.6s var(--hud-ease),
+    filter 0.6s var(--hud-ease),
+    transform 0.7s var(--hud-ease),
+    background 0.4s var(--hud-ease);
+}
+.tr-mesa .tr-transcript.is-leyendo .tr-seg > p,
+.tr-mesa .tr-transcript.is-leyendo .tr-seg-cuerpo > p:first-child {
+  max-width: 46ch;
+  font-size: 1.5rem;
+  line-height: 1.4;
+}
+.tr-mesa .tr-transcript.is-leyendo .tr-seg:not([data-lee]) {
+  filter: blur(1.2px);
+  opacity: 0.3;
+  transform: scale(0.93);
+}
+.tr-mesa .tr-transcript.is-leyendo .tr-seg:not([data-lee]):has(~ .tr-seg[data-lee]) {
+  filter: blur(0.6px);
+  opacity: 0.42;
+}
+.tr-mesa .tr-transcript.is-leyendo .tr-seg:not([data-lee]):is(:hover, :focus-within) {
+  filter: none;
+  opacity: 0.85;
+}
+.tr-mesa .tr-transcript.is-leyendo .tr-seg[data-lee] {
+  background: linear-gradient(90deg, rgb(0 210 255 / 0.1), transparent 75%);
+}
+.tr-mesa .tr-transcript.is-leyendo .tr-seg[data-lee] > p,
+.tr-mesa .tr-transcript.is-leyendo .tr-seg[data-lee] .tr-seg-cuerpo > p:first-child {
+  font-weight: 400;
+}
+/* Las palabras: por decir, a media luz; dichas, a luz completa; la que se
+   está diciendo, con un halo (es la última encendida). */
+.tr-mesa .tr-pal {
+  opacity: 0.4;
+  transition:
+    opacity 0.25s linear,
+    text-shadow 0.4s linear;
+}
+.tr-mesa .tr-pal.is-dicha {
+  opacity: 1;
+}
+.tr-mesa .tr-pal.is-dicha:not(:has(~ .tr-pal.is-dicha)) {
+  color: #fff;
+  text-shadow: 0 0 18px rgb(0 210 255 / 0.6);
+}
+@container (max-width: 519px) {
+  .tr-mesa .tr-transcript.is-leyendo .tr-seg > p,
+  .tr-mesa .tr-transcript.is-leyendo .tr-seg-cuerpo > p:first-child {
+    font-size: 1.3125rem;
+  }
+}
+
+/* ── Audio abierto: el reproductor ────────────────────────────────────────
+   Mientras suena, las rayitas cercanas a donde va el audio laten: más
+   fuerte la más cercana (`--head` lo pone AudioPlayback, `--k` es el número
+   de cada rayita). El botón lleva un anillo que se expande. */
+.tr-dock:has(.tr-play.is-sonando) .tr-wave-bars i {
+  --lejos: max(calc(var(--k) - var(--head, 0)), calc(var(--head, 0) - var(--k)));
+  --fuerza: clamp(0, calc(1 - var(--lejos) / 9), 1);
+  transform-origin: center;
+  animation: tr-cab-late 0.62s ease-in-out infinite;
+  animation-delay: calc(var(--k) * -73ms);
+}
+@keyframes tr-cab-late {
+  50% {
+    transform: scaleY(calc(1 + var(--fuerza) * 0.9));
+  }
+}
+.tr-mesa .tr-play {
+  position: relative;
+  transition:
+    transform 0.25s var(--hud-ease),
+    background 0.25s var(--hud-ease);
+}
+.tr-mesa .tr-play:hover:not(:disabled) {
+  transform: scale(1.06);
+}
+.tr-mesa .tr-play.is-sonando::after {
+  position: absolute;
+  inset: -5px;
+  border: 1px solid var(--hud-cyan);
+  border-radius: 4px;
+  animation: tr-cab-pulso 1.6s ease-out infinite;
+  pointer-events: none;
+  content: '';
+}
+@keyframes tr-cab-pulso {
+  from {
+    opacity: 0.6;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.3);
+  }
+}
+/* La ficha entra desde la izquierda, una tarjeta tras otra. */
+@media (prefers-reduced-motion: no-preference) {
+  .tr-mesa .tr-notas-panel > * {
+    animation: tr-cab-entra 0.7s var(--hud-ease) both;
+  }
+  .tr-mesa .tr-notas-panel > :nth-child(2) {
+    animation-delay: 90ms;
+  }
+  .tr-mesa .tr-notas-panel > :nth-child(3) {
+    animation-delay: 180ms;
+  }
+  .tr-mesa .tr-notas-panel > :nth-child(n + 4) {
+    animation-delay: 270ms;
+  }
+}
+@keyframes tr-cab-entra {
+  from {
+    opacity: 0;
+    translate: -26px 0;
+  }
+}
+
+/* ── En proceso: el radar ─────────────────────────────────────────────────
+   Lo que se procesa lleva un radar (anillos que giran, un barrido y el arco
+   del avance estimado) y, al lado, los cinco pasos en vertical: el que va
+   brilla y dice qué hace (su `title`, con un cursor que parpadea). Lo que ya
+   está listo queda en un renglón chico con cinco palomitas. */
+.tr-reac {
+  display: grid;
+  grid-template-columns: minmax(150px, 210px) minmax(0, 1fr);
+  gap: 28px;
+  align-items: center;
+  margin: 14px 0 6px;
+}
+.tr-reac-nucleo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+}
+.tr-reac-nucleo svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.tr-reac-nucleo circle,
+.tr-reac-barrido {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+}
+.tr-reac-borde {
+  stroke: rgb(0 210 255 / 0.12);
+}
+.tr-reac-puntos {
+  stroke: var(--hud-cyan);
+  stroke-width: 0.8;
+  stroke-dasharray: 1 9;
+}
+.tr-reac-tramos {
+  stroke: rgb(0 210 255 / 0.5);
+  stroke-width: 1.5;
+  stroke-dasharray: 60 30 8 30;
+}
+.tr-reac-rayas {
+  stroke: rgb(123 233 255 / 0.35);
+  stroke-dasharray: 3 6;
+}
+.tr-reac-barrido {
+  fill: rgb(0 210 255 / 0.14);
+}
+.tr-reac-pista {
+  stroke: rgb(255 255 255 / 0.07);
+  stroke-width: 5;
+}
+.tr-reac-arco {
+  stroke: var(--hud-cyan);
+  stroke-width: 5;
+  rotate: -90deg;
+  filter: drop-shadow(0 0 6px var(--hud-cyan));
+  transition: stroke-dashoffset 1s linear;
+}
+.tr-reac-centro {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.tr-reac-centro b {
+  color: var(--hud-ink);
+  font: 700 clamp(1.5rem, 14cqi, 2.4rem) / 1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.tr-reac-centro b small {
+  margin-left: 2px;
+  color: var(--hud-cyan);
+  font-size: 0.4em;
+}
+.tr-reac-centro span {
+  color: var(--hud-cyan);
+  font: 400 0.6rem/1.2 var(--font-display);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.tr-reac-onda {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  height: 18px;
+}
+.tr-reac-onda i {
+  width: 2px;
+  height: 4px;
+  border-radius: 1px;
+  background: var(--hud-cyan);
+  opacity: 0.5;
+}
+/* Los pasos, en vertical, unidos por una línea que se llena. */
+.tr-reac .tr-steps {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.tr-reac .tr-step {
+  position: relative;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: center;
+  justify-items: start;
+  gap: 2px 14px;
+  min-height: 46px;
+  opacity: 0.38;
+  transition: opacity 0.5s var(--hud-ease);
+}
+.tr-reac .tr-step:is([data-state='ok'], [data-state='now']) {
+  opacity: 1;
+}
+.tr-reac .tr-step-nodo {
+  z-index: 1;
+  width: 34px;
+  height: 34px;
+  border-radius: 3px;
+  background: var(--hud-bg, #03080b);
+}
+.tr-reac .tr-step-nombre {
+  color: var(--hud-ink);
+  font: 500 var(--t-m) / 1.2 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.tr-reac .tr-step:not(:last-child)::before {
+  position: absolute;
+  top: 40px;
+  bottom: -6px;
+  left: 16px;
+  width: 2px;
+  background: rgb(255 255 255 / 0.08);
+  content: '';
+}
+.tr-reac .tr-step[data-state='ok']:not(:last-child)::before {
+  background: var(--hud-cyan);
+  box-shadow: 0 0 10px var(--hud-cyan);
+}
+.tr-reac .tr-step[data-state='now'] .tr-step-nodo {
+  border-color: var(--hud-cyan);
+  background: var(--hud-cyan);
+  color: #00161d;
+  box-shadow:
+    0 0 0 6px rgb(0 210 255 / 0.12),
+    0 0 28px rgb(0 210 255 / 0.55);
+}
+.tr-reac .tr-step[data-state='now'] .tr-step-nombre {
+  color: var(--hud-cyan);
+}
+/* Qué hace el paso que va: lo escribe la hoja con su `title`. */
+.tr-reac .tr-step[data-state='now']::after {
+  grid-column: 2;
+  color: var(--hud-muted);
+  font-size: var(--t-s);
+  content: attr(title) ' ▍';
+}
+/* Listo: cinco palomitas en una línea, sin nombres. */
+.tr-pipe--hecho {
+  margin: 8px 0 0;
+}
+.tr-pipe--hecho .tr-steps {
+  display: flex;
+  gap: 4px;
+}
+.tr-pipe--hecho .tr-step {
+  display: block;
+}
+.tr-pipe--hecho .tr-step-nodo {
+  width: 18px;
+  height: 18px;
+  border-radius: 2px;
+}
+.tr-pipe--hecho .tr-step-nodo .hud-icon {
+  font-size: 12px;
+}
+.tr-pipe--hecho .tr-step-nombre {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.tr-q-row--vivo {
+  container-type: inline-size;
+}
+@container (max-width: 400px) {
+  .tr-reac {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+  .tr-reac-nucleo {
+    width: min(200px, 70%);
+  }
+  .tr-reac .tr-steps {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-reac-puntos {
+    animation: hud-spin 40s linear infinite;
+  }
+  .tr-reac-tramos {
+    animation: hud-spin 22s linear infinite;
+  }
+  .tr-reac-rayas {
+    animation: hud-spin 9s linear infinite reverse;
+  }
+  .tr-reac-barrido {
+    animation: hud-spin 3.2s linear infinite;
+  }
+  .tr-reac-onda i {
+    animation: tr-reac-late 1s ease-in-out infinite;
+    animation-delay: calc(var(--n) * -90ms);
+  }
+  .tr-reac .tr-step[data-state='now'] .tr-step-nodo {
+    animation: tr-reac-respira 1.4s ease-in-out infinite;
+  }
+  .tr-reac .tr-step[data-state='now']::after {
+    animation: tr-reac-escribe 1.2s steps(24) both;
+  }
+}
+@keyframes tr-reac-late {
+  50% {
+    height: 18px;
+    opacity: 1;
+  }
+}
+@keyframes tr-reac-respira {
+  50% {
+    box-shadow:
+      0 0 0 10px rgb(0 210 255 / 0.05),
+      0 0 36px rgb(0 210 255 / 0.75);
+  }
+}
+@keyframes tr-reac-escribe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+/* Los anillos redondos del paso que va (diseño anterior) no van en el nodo cuadrado. */
+.tr-reac .tr-step[data-state='now'] .tr-step-nodo::before,
+.tr-reac .tr-step[data-state='now'] .tr-step-nodo::after {
+  display: none;
+}
+/* Hecho: palomita en verde sobre fondo oscuro (lo lleno queda para el que va). */
+.tr-reac .tr-step[data-state='ok'] .tr-step-nodo {
+  border-color: var(--hud-green, #39e6a0);
+  background: var(--hud-bg, #03080b);
+  color: var(--hud-green, #39e6a0);
+  box-shadow: none;
+}
+.tr-reac .tr-step[data-state] .tr-step-nombre {
+  font: 500 var(--t-m) / 1.2 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.tr-reac-centro b {
+  display: flex;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+/* ── Lista de audios: movimiento al pasar el ratón ────────────────────────
+   El renglón se recorre un poco, lo cruza un barrido de luz, la orilla de
+   color engrosa y brilla, y el título crece. Entran escalonados. */
+.tr-fila {
+  overflow: hidden;
+  transition:
+    translate 0.35s var(--hud-ease),
+    background-color 0.3s var(--hud-ease),
+    box-shadow 0.3s var(--hud-ease);
+}
+.tr-fila::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 35%, rgb(0 210 255 / 0.1) 50%, transparent 65%);
+  pointer-events: none;
+  translate: -100% 0;
+  content: '';
+}
+.tr-fila:is(:hover, :focus-within) {
+  background-color: rgb(8 30 40 / 0.95);
+  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.35);
+  translate: 6px 0;
+}
+.tr-fila:is(:hover, :focus-within)::after {
+  translate: 100% 0;
+  transition: translate 0.9s var(--hud-ease);
+}
+.tr-fila::before {
+  transition:
+    width 0.35s var(--hud-ease),
+    top 0.35s var(--hud-ease),
+    bottom 0.35s var(--hud-ease),
+    box-shadow 0.35s var(--hud-ease);
+}
+.tr-fila:is(:hover, :focus-within)::before {
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  box-shadow: 0 0 18px var(--nivel);
+  opacity: 1;
+}
+.tr-fila-titulo {
+  transition:
+    color 0.25s var(--hud-ease),
+    letter-spacing 0.35s var(--hud-ease);
+}
+.tr-fila:is(:hover, :focus-within) .tr-fila-titulo {
+  letter-spacing: 0.01em;
+}
+
+/* ── Sin movimiento, si el sistema lo pide ──────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .tr-mesa .tr-notas-panel > * {
+    transform: none;
+    transition: none;
+  }
+  .tr-mesa .tr-notas-panel > *::before,
+  .tr-mesa .tr-notas-panel > *::after,
+  .tr-mesa button.tr-find,
+  .tr-mesa .tr-play,
+  .tr-mesa .tr-pal,
+  .tr-mesa .tr-transcript.is-leyendo .tr-seg,
+  .tr-reac-arco,
+  .tr-fila,
+  .tr-fila::before,
+  .tr-fila-titulo {
+    transition: none;
+  }
+  .tr-mesa .tr-transcript.is-leyendo .tr-seg:not([data-lee]) {
+    filter: none;
+    transform: none;
+  }
+  .tr-dock:has(.tr-play.is-sonando) .tr-wave-bars i,
+  .tr-mesa .tr-play.is-sonando::after {
+    animation: none;
+  }
+  .tr-fila:is(:hover, :focus-within) {
+    translate: none;
+  }
+  .tr-fila::after {
+    display: none;
+  }
+}

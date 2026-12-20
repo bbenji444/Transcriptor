@@ -32,11 +32,11 @@ import type { Audio, AudioStatus } from '../../services/audios';
 import { useLiveStore } from '../../store/live';
 import { type UploadItem, useUploadsStore } from '../../store/uploads';
 import {
-  QUEUE_STEP_COUNT,
   ago,
   formatSeconds,
   isActive,
   queueHintFor,
+  queuePercent,
   queueSteps,
   shownStatus,
 } from '../../ui/audios';
@@ -52,6 +52,7 @@ import { Icon, type IconName } from '../ui/Icon';
 /** Cada cuánto avanza el cronómetro de lo que está en la cola. */
 const ELAPSED_TICK_MS = 1000;
 const PERCENT = 100;
+const MS_PER_SECOND = 1000;
 
 function UploadRow({ item }: { item: UploadItem }) {
   const percent = Math.round(item.progress * PERCENT);
@@ -137,8 +138,57 @@ function Indicator({ status }: { status: AudioStatus }) {
     );
   }
   if (status === 'failed') return <Icon name="warning" className="tr-q-icono tr-q-icono--falla" />;
-  if (status === 'queued') return <span aria-hidden="true" className="hud-dot tr-q-dot" />;
-  return <span aria-hidden="true" className="hud-radar tr-q-radar" />;
+  // Mientras se procesa, el radar grande (`Reactor`) ocupa su lugar. Sigue
+  // montado para saber si el audio termina mientras se ve (`useJustDone`).
+  return null;
+}
+
+/** Radio del arco de avance dentro del dibujo de 200 × 200. */
+const ARC_RADIUS = 62;
+const ARC_LENGTH = 2 * Math.PI * ARC_RADIUS;
+/** Rayitas de la onda que late al centro del radar. */
+const REACTOR_WAVE_BARS = 13;
+
+/**
+ * El radar de lo que se está procesando (F8, «Cabina», ADR-0012): anillos
+ * que giran, un barrido, el arco con el avance **estimado** (`queuePercent`)
+ * y, al centro, el porcentaje, la etapa y una onda que late. Es adorno: lo
+ * que dice ya lo dicen el renglón y la lista de pasos, así que va oculto al
+ * lector de pantalla.
+ */
+function Reactor({ percent, label }: { percent: number; label: string }) {
+  return (
+    <div className="tr-reac-nucleo" aria-hidden="true">
+      <svg viewBox="0 0 200 200" fill="none">
+        <circle className="tr-reac-borde" cx="100" cy="100" r="96" />
+        <circle className="tr-reac-puntos" cx="100" cy="100" r="96" />
+        <circle className="tr-reac-tramos" cx="100" cy="100" r="84" />
+        <circle className="tr-reac-rayas" cx="100" cy="100" r="72" />
+        <path className="tr-reac-barrido" d="M100 100 L100 4 A96 96 0 0 1 150 18 Z" />
+        <circle className="tr-reac-pista" cx="100" cy="100" r={ARC_RADIUS} />
+        <circle
+          className="tr-reac-arco"
+          cx="100"
+          cy="100"
+          r={ARC_RADIUS}
+          strokeDasharray={ARC_LENGTH}
+          strokeDashoffset={ARC_LENGTH * (1 - percent / PERCENT)}
+        />
+      </svg>
+      <div className="tr-reac-centro">
+        <b>
+          {percent}
+          <small>%</small>
+        </b>
+        <span>{label}</span>
+        <div className="tr-reac-onda">
+          {Array.from({ length: REACTOR_WAVE_BARS }, (_, bar) => (
+            <i key={bar} style={{ '--n': bar } as CSSProperties} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /** El ícono de cada paso, en el orden de `TRANSCRIBE_TEXTS.stepNames`. */
@@ -149,32 +199,20 @@ const STEP_ICONS: readonly IconName[] = [
   'radar',
   'check',
 ];
-/** Los cuatro tramos del riel entre los cinco nodos. */
-const STEP_GAPS = QUEUE_STEP_COUNT - 1;
 
 /**
- * Los cinco pasos como una tubería (rediseño del 16/12/2026, Benji pidió
- * «mucho más notorio»): un nodo con su ícono por paso sobre un riel que se
- * llena; el tramo que se está haciendo lleva energía que corre y el nodo
- * que va, un anillo que gira y late. Arriba a la derecha, «02/05».
- * `--hecho` es lo lleno del riel (0 a 1) y `--va`, hasta dónde llega el
- * tramo que se hace.
+ * Los cinco pasos (F8, «Cabina», ADR-0012). Mientras el audio se procesa
+ * van en vertical junto al radar (`Reactor`): los hechos con su palomita, el
+ * que va encendido y diciendo qué hace (su `title`, que la hoja de estilos
+ * escribe debajo) y los que faltan apagados. Ya listo, quedan en una línea
+ * chica de cinco palomitas.
  */
-function Steps({ status }: { status: AudioStatus }) {
+function Steps({ status, percent }: { status: AudioStatus; percent: number }) {
   const { done, current } = queueSteps(status);
-  const filled = Math.max(done - 1, 0) / STEP_GAPS;
-  const reach = current >= 0 ? current / STEP_GAPS : filled;
-  const shown = current >= 0 ? current + 1 : done;
-  const style = { '--hecho': filled, '--va': reach } as CSSProperties;
+  const live = isActive(status);
   return (
-    <div className="tr-pipe" data-status={status} style={style}>
-      <span aria-hidden="true" className="tr-pipe-cuenta">
-        {TRANSCRIBE_TEXTS.stepCount(shown, QUEUE_STEP_COUNT)}
-      </span>
-      <span aria-hidden="true" className="tr-pipe-riel">
-        <i className="tr-pipe-lleno" />
-        {current >= 0 && <i className="tr-pipe-carga" />}
-      </span>
+    <div className={live ? 'tr-pipe tr-reac' : 'tr-pipe tr-pipe--hecho'} data-status={status}>
+      {live && <Reactor percent={percent} label={TRANSCRIBE_TEXTS.stageNames[status]} />}
       <ol className="tr-steps" aria-label={TRANSCRIBE_TEXTS.steps}>
         {TRANSCRIBE_TEXTS.stepNames.map((name, step) => (
           <li
@@ -232,7 +270,16 @@ function AudioRow({
         </button>
         <small className={failed ? 'tr-error' : undefined}>{statusLine(audio, status, now)}</small>
         {retry.error && <small className="tr-error">{retry.error.message}</small>}
-        {!failed && <Steps status={status} />}
+        {!failed && (
+          <Steps
+            status={status}
+            percent={queuePercent(
+              status,
+              (now - Date.parse(audio.createdAt)) / MS_PER_SECOND,
+              audio.durationSeconds,
+            )}
+          />
+        )}
       </div>
       {failed && audio.mine && audio.playable && (
         <HudButton

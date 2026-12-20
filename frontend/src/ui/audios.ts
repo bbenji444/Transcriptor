@@ -267,6 +267,45 @@ export function queueSteps(status: AudioStatus): { done: number; current: number
   }
 }
 
+/** De dónde a dónde llega el porcentaje en cada etapa (repartido a ojo según
+ *  lo que tarda cada una con una llamada corta: transcribir es lo más largo). */
+const STAGE_PERCENT: Record<
+  'queued' | 'transcribing' | 'diarizing' | 'analyzing',
+  [number, number]
+> = {
+  queued: [2, 8],
+  transcribing: [8, 55],
+  diarizing: [55, 78],
+  analyzing: [78, 96],
+};
+/** Con audios muy cortos el avance no debe llenarse de golpe. */
+const MIN_PACE_SECONDS = 15;
+const FULL_PERCENT = 100;
+
+/**
+ * Un porcentaje **estimado** para lo que está en la cola: el servidor solo
+ * avisa en qué etapa va, así que dentro de la etapa el número se acerca a su
+ * tope conforme pasa el tiempo, sin alcanzarlo. Nunca retrocede: cada etapa
+ * empieza donde acaba la anterior.
+ *
+ * @param status La etapa que se muestra.
+ * @param elapsedSeconds Segundos desde que se subió.
+ * @param durationSeconds Lo que dura el audio (marca el ritmo).
+ * @returns Un entero de 0 a 100; 100 solo si está listo y 0 si falló.
+ */
+export function queuePercent(
+  status: AudioStatus,
+  elapsedSeconds: number,
+  durationSeconds: number,
+): number {
+  if (status === 'done') return FULL_PERCENT;
+  if (status === 'failed') return 0;
+  const [from, to] = STAGE_PERCENT[status];
+  const pace = Math.max(durationSeconds, MIN_PACE_SECONDS);
+  const within = 1 - Math.exp(-Math.max(elapsedSeconds, 0) / pace);
+  return Math.min(to - 1, Math.floor(from + (to - from) * within));
+}
+
 /**
  * La etapa que se muestra: la del servidor, salvo que un aviso en vivo ya
  * dijo que avanzó dentro de la cola (de «en cola» a «transcribiendo», por
