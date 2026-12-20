@@ -1,7 +1,7 @@
 /**
  * La valoración de un audio (rediseño del 16/12/2026), arriba de la ficha:
- * un anillo de tres tramos que se encienden uno tras otro mientras la cifra
- * del centro sube contando (ADR-0012, 20/12/2026; antes eran tres barras),
+ * un anillo de tres tramos que se encienden uno tras otro (ADR-0012; sin
+ * cifra al centro desde el 21/12/2026: «3/3» no se entendía),
  * la palabra grande («Alta»), la categoría con su color y, abajo, el motivo.
  *
  * Es lo que antes eran dos chips sueltos en la banda del tema: Benji
@@ -16,7 +16,6 @@ import type { AiInsight, InterestLabel } from '../../services/audios';
 import { INTEREST_TONE, interestWordStyle } from '../../ui/analysis';
 import { categoryStyle } from '../../ui/insight';
 import { INSIGHT_TEXTS } from '../../ui/texts';
-import { CountUp } from '../ui/CountUp';
 import { HudChip } from '../ui/HudChip';
 
 /** Cuántos tramos se encienden en cada valoración (de tres). */
@@ -56,10 +55,6 @@ function LevelRing({ lit }: { lit: number }) {
           />
         ))}
       </svg>
-      <b>
-        <CountUp value={lit} />
-        <small>/{ARCS.length}</small>
-      </b>
     </span>
   );
 }
@@ -68,9 +63,11 @@ interface VerdictCardProps {
   insight: AiInsight;
   /** Lo que va debajo, aparte: el nivel del diccionario. */
   children?: ReactNode;
+  /** Los datos del archivo, al pie de la misma ficha. */
+  data?: ReactNode;
 }
 
-export function VerdictCard({ insight, children }: VerdictCardProps) {
+export function VerdictCard({ insight, children, data }: VerdictCardProps) {
   const level = insight.aiLevel;
   const lit = LIT_ARCS[level];
   return (
@@ -91,6 +88,7 @@ export function VerdictCard({ insight, children }: VerdictCardProps) {
       </div>
       <p className="tr-veredicto-motivo">{insight.aiLevelReason || INSIGHT_TEXTS.verdictHint}</p>
       {children && <div className="tr-veredicto-diccionario">{children}</div>}
+      {data}
     </section>
   );
 }

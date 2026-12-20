@@ -75,7 +75,7 @@ class TopicColor:
 # --hud-rose, --hud-green, --hud-cyan, --hud-muted). En papel se oscurecen
 # hasta leerse sobre blanco (contraste de al menos 4.5:1).
 PALETTE = {
-    "violet": TopicColor("#9b8cff", "#5b4bc4"),
+    "violet": TopicColor("#5f9fc6", "#2f6f96"),
     "amber": TopicColor("#ffb020", "#a05f00"),
     "red": TopicColor("#ff3333", "#c62828"),
     "green": TopicColor("#00ff9d", "#00754e"),

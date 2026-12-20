@@ -254,6 +254,11 @@ export const TRANSCRIBE_TEXTS = {
   demoBadge: 'Demostración',
   demoStop: 'Detener la demostración',
   demoAction: 'Repetir el proceso',
+  demoMode: 'Modo demostración',
+  demoModeHint:
+    'Encendido, lo que sueltes no se sube ni cobra: si es un audio que ya está listo, se muestran sus pasos otra vez.',
+  demoNoMatch: (name: string) =>
+    `«${name}» no es un audio que ya esté listo. En modo demostración no se sube nada; apágalo para subirlo.`,
   demoHint:
     'Demostración: vuelve a mostrar los pasos de este audio, desde la subida. No lo procesa de nuevo ni cobra créditos.',
   uploading: (percent: number) => `Subiendo · ${String(percent)} %`,
@@ -851,7 +856,7 @@ export const DICTIONARY_TEXTS = {
   nameRequired: 'Escribe el nombre del tema.',
   colorLabel: 'Color',
   colors: {
-    violet: 'Violeta',
+    violet: 'Azul acero',
     amber: 'Ámbar',
     red: 'Rojo',
     green: 'Verde',

@@ -105,7 +105,7 @@ import { allowedSpeakers } from '../../ui/corrections';
 import { doubtPercent, speakerTitle } from '../../ui/insight';
 import { useSpeakerNames } from '../../ui/speakerNames';
 import { saidLength } from '../../ui/wordTiming';
-import { prefersReducedMotion } from '../../ui/motion';
+import { easeOutExpo, prefersReducedMotion } from '../../ui/motion';
 import { highlightSearch, plainText } from '../../ui/searchHighlight';
 import { AUDIO_TEXTS, CORRECTION_TEXTS, INSIGHT_TEXTS } from '../../ui/texts';
 import { StateNotice } from '../StateNotice';
@@ -133,6 +133,8 @@ const TIME_STEP_SECONDS = 0.1;
  * un desplazamiento de nada cuando el renglón ya está en su lugar.
  */
 const FOLLOW_SLACK_PX = 2;
+/** Lo que tarda el texto en deslizarse al renglón siguiente (el de la maqueta). */
+const GLIDE_MS = 900;
 /** Las teclas que mueven la lista (y sueltan el seguimiento). */
 const SCROLL_KEYS: ReadonlySet<string> = new Set([
   'ArrowUp',
@@ -771,20 +773,33 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
   // de la vista el que se está escribiendo (y el navegador lo regresaría al
   // teclear, así que brincaría entre los dos). Tampoco si la persona movió
   // la lista: se espera a «Volver a seguir».
+  // «Cabina»: el renglón del frente llega al centro deslizándose, como la
+  // letra de una canción (un deslizamiento propio, largo y con freno, en vez
+  // del brinco del navegador); en pausa también queda centrado.
   useEffect(() => {
     const box = list.current;
-    if (!playing || !following || readIndex < 0 || !box || editingRow !== null) return;
-    const row = box.children[readIndex];
+    if (!(playing || staged) || !following || !box || editingRow !== null) return;
+    if (playing && readIndex < 0) return;
+    const row = box.children[Math.max(readIndex, 0)];
     if (!(row instanceof HTMLElement)) return;
     const top = Math.max(0, row.offsetTop - (box.clientHeight - row.offsetHeight) / 2);
-    if (Math.abs(top - box.scrollTop) <= FOLLOW_SLACK_PX) return;
+    const from = box.scrollTop;
+    if (Math.abs(top - from) <= FOLLOW_SLACK_PX) return;
     // jsdom (las pruebas) no tiene `scrollTo` en los elementos.
-    if (typeof box.scrollTo === 'function') {
-      box.scrollTo({ top, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-    } else {
+    if (typeof box.scrollTo !== 'function' || prefersReducedMotion()) {
       box.scrollTop = top;
+      return;
     }
-  }, [readIndex, playing, following, editingRow, reading]);
+    const start = performance.now();
+    let frame = window.requestAnimationFrame(function glide(now: number) {
+      const t = Math.min((now - start) / GLIDE_MS, 1);
+      box.scrollTop = from + (top - from) * easeOutExpo(t);
+      if (t < 1) frame = window.requestAnimationFrame(glide);
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+    };
+  }, [readIndex, playing, staged, following, editingRow, reading]);
 
   // La velocidad se aplica al reproductor (y se queda al volver a reproducir).
   useEffect(() => {

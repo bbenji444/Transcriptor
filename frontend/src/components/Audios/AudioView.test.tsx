@@ -642,10 +642,11 @@ describe('la mesa de escucha (F8, rediseño)', () => {
     );
     expect(kickers.slice(0, 3)).toEqual(['Valoración', 'Tema de la conversación', 'Participantes']);
     expect(kickers.indexOf('Hallazgos')).toBeGreaterThan(kickers.indexOf('Participantes'));
-    // Los datos del archivo, al final y plegados.
-    const data = sheet.querySelector('.tr-notas-panel > :last-child');
+    // Los datos del archivo, en la misma ficha que la valoración y a la vista
+    // (Benji, 21/12/2026).
+    const data = sheet.querySelector('.tr-veredicto > .tr-ficha-datos');
     expect(data?.tagName).toBe('DETAILS');
-    expect((data as HTMLDetailsElement).open).toBe(false);
+    expect((data as HTMLDetailsElement).open).toBe(true);
     expect(within(data as HTMLElement).getByText('Benjamin')).toBeTruthy();
   });
 
