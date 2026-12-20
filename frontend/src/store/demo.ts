@@ -2,8 +2,7 @@
  * La demostración que está corriendo (ADR-0013): qué audio vuelve a recorrer
  * los pasos en «En proceso» y desde cuándo. Una a la vez.
  *
- * Lo llenan «Repetir el proceso» del menú de un audio (`AudioView`) y el modo
- * demostración de «Transcribir» (`hooks/demoDrop.ts`), y lo lee
+ * Lo llena «Repetir el proceso» del menú de un audio (`AudioView`) y lo lee
  * la cola (`QueuePanel`). Vive solo en la memoria de la pestaña: al recargar
  * se acaba. No hace: no lleva el reloj del guion (`ui/demo.ts`) ni pide nada
  * al servidor.
@@ -21,12 +20,6 @@ export interface DemoState {
   start: (audio: Audio, now?: number) => void;
   /** La termina o la cancela. */
   stop: () => void;
-  /** Modo demostración de «Transcribir»: lo que se suelta no se sube. */
-  armed: boolean;
-  setArmed: (armed: boolean) => void;
-  /** Aviso del modo demostración (el archivo no es de un audio listo). */
-  notice: string | null;
-  setNotice: (notice: string | null) => void;
 }
 
 export const useDemoStore = create<DemoState>()((set) => ({
@@ -37,13 +30,5 @@ export const useDemoStore = create<DemoState>()((set) => ({
   },
   stop: () => {
     set({ audio: null, startedAt: 0 });
-  },
-  armed: false,
-  setArmed: (armed) => {
-    set({ armed, notice: null });
-  },
-  notice: null,
-  setNotice: (notice) => {
-    set({ notice });
   },
 }));

@@ -16,9 +16,9 @@ Benji quiere enseñarle a su jefe el recorrido completo de un audio (se sube, se
 4. **Lleva la etiqueta «Demostración»** y un botón para detenerla. Mientras dura, la fila de verdad de ese audio se quita de la lista para no verlo dos veces.
 5. **Solo superusuarios.** Es una herramienta para presentar; a un analista no le sirve y lo confundiría.
 
-### Desde «Transcribir» (21/12/2026)
+### Desde «Transcribir»: probado y quitado (21/12/2026)
 
-Benji quiere mostrar el recorrido completo, desde que suelta el audio. En «Transcribir», los superusuarios tienen el interruptor **«Modo demostración»** (apagado al entrar). Encendido, lo que se suelta **no se sube**: se busca por su nombre entre los audios ya listos y, si está, ese audio recorre los pasos en pantalla y al final se abre. Si no hay un audio listo con ese nombre, se avisa y tampoco se sube. Solo hace lecturas; no cobra créditos ni llama a ningún servicio.
+Se probó un interruptor «Modo demostración» en «Transcribir» (lo que se soltaba no se subía y mostraba los pasos de un audio ya listo). Benji pidió quitarlo el mismo día: no quiere el interruptor ni su aviso en esa pantalla por ahora. La demostración queda solo en «Repetir el proceso».
 
 ## Alternativas consideradas
 

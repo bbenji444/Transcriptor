@@ -5820,40 +5820,6 @@ button.tr-find:hover .tr-find-time {
   }
 }
 
-/* El interruptor del modo demostración, bajo la zona de soltar (ADR-0013). */
-.tr-demo-modo {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 10px;
-  color: var(--hud-muted);
-  font-size: var(--t-s, 0.8125rem);
-}
-.tr-demo-modo small {
-  flex-basis: 100%;
-  line-height: 1.5;
-}
-
-/* ── El texto se desliza como la letra de una canción ─────────────────────
-   Sin barra de desplazamiento ni caja de lista: el renglón del frente
-   queda siempre al centro (el relleno de arriba y abajo deja centrar el
-   primero y el último) y los demás pasan deslizándose. */
-.tr-mesa .tr-transcript.is-escena {
-  /* Con tope: el relleno es lo mínimo que mide la lista, y si pasa de lo
-     que cabe, empuja el reproductor fuera de la caja y sale cortado. */
-  padding-block: min(22vh, 140px);
-  min-height: 0;
-  scrollbar-width: none;
-  scroll-behavior: auto;
-  mask-image: linear-gradient(transparent, #000 26%, #000 74%, transparent);
-}
-.tr-mesa .tr-transcript.is-escena::-webkit-scrollbar {
-  display: none;
-}
-.tr-mesa .tr-transcript.is-escena .tr-seg + .tr-seg {
-  margin-top: 10px;
-}
-
 /* ── Sin morado (Benji, 21/12/2026: «ese color lo odia mi jefe») ──────────
    El violeta de la paleta de Oráculo (hud.css, copia que no se toca) se
    cambia aquí por el azul acero mate de las cuentas 3D del localizador
@@ -5925,13 +5891,13 @@ button.tr-find:hover .tr-find-time {
   grid-template-columns: repeat(28, minmax(0, 1fr));
   transform: perspective(900px) rotateX(56deg) translateY(6%);
   transform-origin: 50% 100%;
-  mask-image: radial-gradient(72% 72% at 50% 58%, #000 25%, transparent 80%);
+  mask-image: radial-gradient(80% 80% at 50% 58%, #000 40%, transparent 88%);
   pointer-events: none;
 }
 .tr-piso i {
-  border-right: 1px solid rgb(0 210 255 / 0.22);
-  background: linear-gradient(rgb(0 210 255 / 0.22) 1px, transparent 1px) 0 0 / 100% 46px;
-  opacity: 0.7;
+  border-right: 1px solid rgb(0 210 255 / 0.4);
+  background: linear-gradient(rgb(0 210 255 / 0.4) 1px, transparent 1px) 0 0 / 100% 46px;
+  opacity: 0.85;
 }
 @media (prefers-reduced-motion: no-preference) {
   .tr-piso i {
@@ -5942,7 +5908,7 @@ button.tr-find:hover .tr-find-time {
 @keyframes tr-ola {
   from {
     transform: translateY(-26px);
-    opacity: 0.35;
+    opacity: 0.55;
   }
   to {
     transform: translateY(26px);
@@ -6342,5 +6308,36 @@ button.tr-find:hover .tr-find-time {
 @container (max-width: 620px) {
   .tr-q-onda {
     display: none;
+  }
+}
+
+/* ── El piso también mientras se procesa, y el resultado se despliega ─────
+   (Benji, 21/12/2026.) La fila que se está procesando lleva el mismo piso
+   de cuadrícula con ola. Cuando sale el resultado, se despliega de arriba
+   abajo con un destello que se apaga. */
+.tr-reac {
+  position: relative;
+  isolation: isolate;
+  padding: 18px 14px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: radial-gradient(60% 90% at 24% 50%, rgb(0 78 100 / 0.34), transparent 72%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-mesa .tr-lienzo {
+    animation: tr-despliega 0.9s var(--hud-ease) backwards;
+  }
+}
+@keyframes tr-despliega {
+  from {
+    clip-path: inset(0 0 100% 0);
+    filter: brightness(3) saturate(1.4);
+  }
+  45% {
+    filter: brightness(1.9) saturate(1.2);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    filter: brightness(1) saturate(1);
   }
 }

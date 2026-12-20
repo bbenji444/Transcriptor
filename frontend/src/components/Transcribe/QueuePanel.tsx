@@ -199,6 +199,9 @@ function Reactor({ percent, label }: { percent: number; label: string }) {
 /** Rayitas de la mini onda de una fila lista (las de la lista de audios). */
 const MINI_WAVE_BARS = 26;
 
+/** Tiras del piso de cuadrícula (las mismas que en la zona de subida). */
+const FLOOR_STRIPS = 28;
+
 /** Con cuántas cifras se numera un paso («01»). */
 const STEP_DIGITS = 2;
 
@@ -223,6 +226,14 @@ function Steps({ status, percent }: { status: AudioStatus; percent: number }) {
   const live = isActive(status);
   return (
     <div className={live ? 'tr-pipe tr-reac' : 'tr-pipe tr-pipe--hecho'} data-status={status}>
+      {live && (
+        // El piso de cuadrícula con su ola, el mismo de la zona de subida.
+        <div aria-hidden="true" className="tr-piso">
+          {Array.from({ length: FLOOR_STRIPS }, (_, strip) => (
+            <i key={strip} />
+          ))}
+        </div>
+      )}
       {live && <Reactor percent={percent} label={TRANSCRIBE_TEXTS.stageNames[status]} />}
       <ol className="tr-steps" aria-label={TRANSCRIBE_TEXTS.steps}>
         {TRANSCRIBE_TEXTS.stepNames.map((name, step) => (
