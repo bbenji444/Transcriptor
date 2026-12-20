@@ -28,6 +28,8 @@ interface RetranscribeDialogProps {
    * nuevos los reemplazan, así que se avisa antes.
    */
   editedSegments?: number;
+  /** Cuántos renglones se unieron a mano (F8): también se pierden. */
+  joinedSegments?: number;
   /** Mientras se manda la petición. */
   pending: boolean;
   onConfirm: () => void;
@@ -39,6 +41,7 @@ export function RetranscribeDialog({
   cost,
   free,
   editedSegments = 0,
+  joinedSegments = 0,
   pending,
   onConfirm,
   onClose,
@@ -56,6 +59,12 @@ export function RetranscribeDialog({
         <p className="tr-aviso-correcciones" role="note">
           <Icon name="warning" />
           <span>{AUDIO_TEXTS.retranscribeLosesEdits(editedSegments)}</span>
+        </p>
+      )}
+      {joinedSegments > 0 && (
+        <p className="tr-aviso-correcciones" role="note">
+          <Icon name="warning" />
+          <span>{AUDIO_TEXTS.retranscribeLosesJoins(joinedSegments)}</span>
         </p>
       )}
       <div className="flex justify-end gap-2">

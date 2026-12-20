@@ -246,6 +246,7 @@ const SEGMENTS: Segment[] = [
     originalText: 'Sí, el jueves en la centrar.',
     originalSpeaker: 'B',
     changedAt: '2026-12-14T18:00:30Z',
+    joined: 0,
   },
 ];
 
@@ -413,6 +414,7 @@ vi.mock('../hooks/useAudios', () => {
         analysis: api.analysis,
         editedSegments: api.segments.filter((segment) => segment.edited).length,
         canEdit: true,
+        speakerNames: {},
       },
       error: null,
     }),
@@ -433,6 +435,9 @@ vi.mock('../hooks/useAudios', () => {
       error: null,
     }),
     useSplitSpeaker: idle,
+    useJoinSegment: idle,
+    useUnjoinSegment: idle,
+    useNameSpeaker: idle,
     useIsSuperuser: () => false,
     useRetranscribeAudio: idle,
   };
@@ -465,20 +470,40 @@ afterEach(() => {
   cleanup();
 });
 
+/**
+ * Las palabras prohibidas en toda la ficha del audio. Desde la F8 va de
+ * corrido, sin pestañas: se abren los datos del archivo (plegados) y se
+ * revisa todo de una vez.
+ */
+function offendersInWholeSheet(): string[] {
+  for (const fold of document.querySelectorAll('details')) fold.open = true;
+  expect(document.querySelectorAll('.tr-notas-panel > *').length).toBeGreaterThan(0);
+  return offenders(shownTexts(document.body));
+}
+
 describe('las pantallas', () => {
   it('el audio abierto con todo su análisis y su original abierto', () => {
     renderAudio();
     // Que sí dibujó lo que importa.
-    expect(screen.getByRole('region', { name: 'Entrega del jueves' })).toBeTruthy();
-    expect(screen.getByText('Valoración: Alta')).toBeTruthy();
+    // El tema es el título del audio y, en la ficha, de qué trata.
+    expect(screen.getByRole('heading', { level: 3, name: 'Entrega del jueves' })).toBeTruthy();
+    expect(
+      within(screen.getByRole('region', { name: 'Tema de la conversación' })).getByText(
+        'Acuerdan una entrega en la central.',
+      ),
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole('region', { name: 'Valoración' })).getByText('Alta'),
+    ).toBeTruthy();
     expect(screen.getAllByText('posiblemente la misma voz que A').length).toBeGreaterThan(0);
+    // El resumen va al final de la ficha, antes de los datos del archivo.
     expect(
       screen.getByText('Revísalo contra el audio.', { selector: '.tr-summary-note' }),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Ver original' }));
     expect(screen.getByText('Texto original', { exact: false })).toBeTruthy();
 
-    expect(offenders(shownTexts(document.body))).toEqual([]);
+    expect(offendersInWholeSheet()).toEqual([]);
     expect(document.body.textContent).not.toMatch(/descart/);
   });
 
@@ -498,6 +523,7 @@ describe('las pantallas', () => {
         originalText: 'Va.',
         originalSpeaker: 'C',
         changedAt: '2026-12-14T18:00:40Z',
+        joined: 0,
       },
     ];
     renderAudio();
@@ -519,9 +545,8 @@ describe('las pantallas', () => {
 
   it('la ventana «Volver a transcribir»', () => {
     renderAudio();
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Volver a transcribir «llamada-sintetica.opus»' }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Volver a transcribir' }));
     const dialog = screen.getByRole('dialog', { name: '¿Volver a transcribir?' });
     expect(within(dialog).getByText(/separando hablantes/)).toBeTruthy();
 
@@ -624,8 +649,8 @@ describe('las pantallas', () => {
     };
     renderAudio();
     expect(screen.getByText(texts.INSIGHT_TEXTS.subjectMissing)).toBeTruthy();
-    expect(screen.getByText(texts.INSIGHT_TEXTS.topicsEmpty)).toBeTruthy();
-    expect(offenders(shownTexts(document.body))).toEqual([]);
+    expect(offendersInWholeSheet()).toEqual([]);
+    expect(screen.getByText(texts.AUDIO_TEXTS.evidenceEmpty)).toBeTruthy();
     cleanup();
 
     api.audio = { ...AUDIO, analysisRequested: true };
@@ -641,13 +666,12 @@ describe('las pantallas', () => {
         emptyText={texts.CASE_TEXTS.noAudios}
       />,
     );
-    // Con las columnas «Carpeta» y «Subió», un audio analizándose y el motivo del que falló.
-    expect(screen.getByText(texts.AUDIOS_PAGE_TEXTS.columns.folder)).toBeTruthy();
-    expect(screen.getByText(texts.AUDIOS_PAGE_TEXTS.columns.owner)).toBeTruthy();
+    // Con la carpeta y quién lo subió, un audio analizándose y el motivo del que falló.
+    expect(screen.getAllByText(texts.AUDIO_TEXTS.noFolder).length).toBeGreaterThan(0);
     expect(screen.getByText(texts.ANALYSIS_TEXTS.analyzing)).toBeTruthy();
     expect(screen.getByText(UNTRANSCRIBED)).toBeTruthy();
-    // La valoración del análisis bajo el nivel, con su categoría.
-    expect(screen.getAllByText('Valoración: Alta').length).toBeGreaterThan(0);
+    // La valoración del análisis, con su categoría.
+    expect(screen.getAllByTitle(/Valoración: Alta/).length).toBeGreaterThan(0);
 
     expect(offenders(shownTexts(document.body))).toEqual([]);
   });

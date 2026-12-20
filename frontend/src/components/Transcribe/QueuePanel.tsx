@@ -4,6 +4,9 @@
  * que terminó o falló hace poco se queda un rato («Listo · hace 2 min»,
  * «Falló · motivo» con «Reintentar»).
  *
+ * Rediseño del 16/12/2026: los pasos son una tubería animada (`Steps`) y
+ * el renglón que se procesa lleva un barrido de luz.
+ *
  * F7: las etapas van con nombre, en cinco pasos («Subir · Transcribir ·
  * Hablantes · Analizar · Listo»); el que va se marca (`aria-current`) y,
  * en el celular, es el único con su nombre a la vista. La barra de subida
@@ -29,6 +32,7 @@ import type { Audio, AudioStatus } from '../../services/audios';
 import { useLiveStore } from '../../store/live';
 import { type UploadItem, useUploadsStore } from '../../store/uploads';
 import {
+  QUEUE_STEP_COUNT,
   ago,
   formatSeconds,
   isActive,
@@ -43,7 +47,7 @@ import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { AudioSkeleton } from '../Audios/AudioSkeleton';
 import { HudPanel } from '../ui/HudPanel';
-import { Icon } from '../ui/Icon';
+import { Icon, type IconName } from '../ui/Icon';
 
 /** Cada cuánto avanza el cronómetro de lo que está en la cola. */
 const ELAPSED_TICK_MS = 1000;
@@ -137,23 +141,60 @@ function Indicator({ status }: { status: AudioStatus }) {
   return <span aria-hidden="true" className="hud-radar tr-q-radar" />;
 }
 
-/** Los cinco pasos con nombre: los hechos en cian y el que va, marcado. */
+/** El ícono de cada paso, en el orden de `TRANSCRIBE_TEXTS.stepNames`. */
+const STEP_ICONS: readonly IconName[] = [
+  'upload_file',
+  'graphic_eq',
+  'record_voice_over',
+  'radar',
+  'check',
+];
+/** Los cuatro tramos del riel entre los cinco nodos. */
+const STEP_GAPS = QUEUE_STEP_COUNT - 1;
+
+/**
+ * Los cinco pasos como una tubería (rediseño del 16/12/2026, Benji pidió
+ * «mucho más notorio»): un nodo con su ícono por paso sobre un riel que se
+ * llena; el tramo que se está haciendo lleva energía que corre y el nodo
+ * que va, un anillo que gira y late. Arriba a la derecha, «02/05».
+ * `--hecho` es lo lleno del riel (0 a 1) y `--va`, hasta dónde llega el
+ * tramo que se hace.
+ */
 function Steps({ status }: { status: AudioStatus }) {
   const { done, current } = queueSteps(status);
+  const filled = Math.max(done - 1, 0) / STEP_GAPS;
+  const reach = current >= 0 ? current / STEP_GAPS : filled;
+  const shown = current >= 0 ? current + 1 : done;
+  const style = { '--hecho': filled, '--va': reach } as CSSProperties;
   return (
-    <ol className="tr-steps" aria-label={TRANSCRIBE_TEXTS.steps}>
-      {TRANSCRIBE_TEXTS.stepNames.map((name, step) => (
-        <li
-          key={name}
-          className="tr-step"
-          data-state={step < done ? 'ok' : step === current ? 'now' : undefined}
-          aria-current={step === current ? 'step' : undefined}
-          title={TRANSCRIBE_TEXTS.stepTitles[step]}
-        >
-          <span>{name}</span>
-        </li>
-      ))}
-    </ol>
+    <div className="tr-pipe" data-status={status} style={style}>
+      <span aria-hidden="true" className="tr-pipe-cuenta">
+        {TRANSCRIBE_TEXTS.stepCount(shown, QUEUE_STEP_COUNT)}
+      </span>
+      <span aria-hidden="true" className="tr-pipe-riel">
+        <i className="tr-pipe-lleno" />
+        {current >= 0 && <i className="tr-pipe-carga" />}
+      </span>
+      <ol className="tr-steps" aria-label={TRANSCRIBE_TEXTS.steps}>
+        {TRANSCRIBE_TEXTS.stepNames.map((name, step) => (
+          <li
+            key={name}
+            className="tr-step"
+            data-state={step === current ? 'now' : step < done ? 'ok' : undefined}
+            aria-current={step === current ? 'step' : undefined}
+            title={TRANSCRIBE_TEXTS.stepTitles[step]}
+            style={{ '--n': step } as CSSProperties}
+          >
+            <span aria-hidden="true" className="tr-step-nodo">
+              <Icon
+                name={step < done && step !== current ? 'check' : (STEP_ICONS[step] ?? 'check')}
+              />
+            </span>
+            <span className="tr-step-nombre">{name}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
@@ -173,7 +214,10 @@ function AudioRow({
   const retry = useRetryAudio();
   const failed = status === 'failed';
   return (
-    <li className="hud-row tr-q-row" aria-current={selected ? 'true' : undefined}>
+    <li
+      className={`hud-row tr-q-row${isActive(status) ? ' tr-q-row--vivo' : ''}${status === 'done' ? ' tr-q-row--listo' : ''}`}
+      aria-current={selected ? 'true' : undefined}
+    >
       <Indicator status={status} />
       <div className="tr-q-name">
         <button

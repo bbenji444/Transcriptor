@@ -26,7 +26,8 @@ trabajador).
 """
 
 import re
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
 
@@ -325,6 +326,8 @@ class Audio:
         ai_level: El código de la valoración de la IA (``None`` sin IA, F7).
         redo_pending: Si alguien pidió volver a transcribirlo y todavía no
             termina (F7).
+        speaker_names: El nombre que la persona le puso a cada letra
+            («A» → «Juan Pérez»); solo las que tienen nombre (F7, 16/12/2026).
     """
 
     id: int
@@ -355,6 +358,7 @@ class Audio:
     category: str | None = None
     ai_level: str | None = None
     redo_pending: bool = False
+    speaker_names: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def playable(self) -> bool:
@@ -374,6 +378,11 @@ class AudioDetail:
     def edited_segments(self) -> int:
         """Cuántos renglones se corrigieron a mano (F7; se pierden al volver a transcribir)."""
         return sum(1 for segment in self.segments if segment.edit is not None)
+
+    @property
+    def joined_segments(self) -> int:
+        """Cuántos renglones llevan una unión a mano (F8; se pierden al volver a transcribir)."""
+        return sum(1 for segment in self.segments if segment.joins)
 
 
 @dataclass(frozen=True, slots=True)

@@ -243,7 +243,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/components/ui/HudTimePicker.test.tsx` | `d12bfa86ff86` | `d12bfa86ff86` | idéntico | |
 | `frontend/src/components/ui/HudTimePicker.tsx` | `ead285f76b99` | `ead285f76b99` | idéntico | |
 | `frontend/src/components/ui/Icon.test.tsx` | `2156368d4c9f` | `2156368d4c9f` | idéntico | |
-| `frontend/src/components/ui/Icon.tsx` | `619cc5d8bb51` | `619cc5d8bb51` | adaptado | Iconos de la maqueta del transcriptor |
+| `frontend/src/components/ui/Icon.tsx` | `619cc5d8bb51` | `619cc5d8bb51` | adaptado | Iconos de la maqueta del transcriptor; `more_horiz`, `replay_10` y `forward_10` para el rediseño del audio (16/12/2026); `call_merge` para «Unir con el siguiente» (F8, 19/12/2026) |
 | `frontend/src/components/ui/README.md` | `91926097c767` | `91926097c767` | idéntico | |
 | `frontend/src/components/ui/SectionHeading.tsx` | `aff4db30a967` | `aff4db30a967` | idéntico | |
 | `frontend/src/components/ui/Sparkline.tsx` | `dc659f7b2c5a` | `dc659f7b2c5a` | quitado | Solo la usaba «Búsquedas» del equipo |

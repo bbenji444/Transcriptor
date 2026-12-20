@@ -7,6 +7,9 @@
   se lee como ``None``. ``clock_echoes`` y ``discarded_by_list`` no se
   guardan: solo van al log.
 - ``transcript_segments.doubts``: ``[{"start", "end", "probability"}]``.
+- ``transcript_segments.joined_parts`` (F8, migración 0007): por cada unión a
+  mano, los dos renglones como estaban (``{"head", "absorbed"}``, cada uno
+  con su texto, hablante, tiempos, dudas, corrección y uniones propias).
 
 Leer es tolerante: un elemento mal formado se salta, un valor desconocido se
 vuelve el más prudente (otro delito, papel desconocido, confianza baja) y
@@ -18,6 +21,7 @@ Lo usa ``audios_repository.py``. No hace: no lee ni escribe la base.
 
 import json
 from collections.abc import Callable, Iterable, Mapping
+from datetime import datetime
 from typing import Any
 
 from app.domain.analysis import InterestLabel
@@ -33,7 +37,7 @@ from app.domain.insight import (
     SpeakerProfile,
     SpeakerRole,
 )
-from app.domain.transcription import Doubt
+from app.domain.transcription import Doubt, Join, ManualEdit, Segment
 
 
 def _evidence(evidence: Evidence) -> dict[str, Any]:
@@ -251,3 +255,102 @@ def doubts_from_json(raw: object) -> tuple[Doubt, ...]:
         Las dudas bien formadas; nunca lanza.
     """
     return _items(_loaded(raw), _read_doubt)
+
+
+# --- uniones a mano (F8, ADR-0009) ------------------------------------------------------
+
+
+def _segment_state(segment: Segment) -> dict[str, Any]:
+    """Un renglón como estaba antes de unirlo, para ``joined_parts``."""
+    edit = segment.edit
+    return {
+        "speaker": segment.speaker,
+        "start": segment.start,
+        "end": segment.end,
+        "text": segment.text,
+        "doubts": [
+            {"start": d.start, "end": d.end, "probability": d.probability} for d in segment.doubts
+        ],
+        "edit": None
+        if edit is None
+        else {
+            "by": edit.editor_id,
+            "at": edit.edited_at.isoformat(),
+            "text": edit.original_text,
+            "speaker": edit.original_speaker,
+        },
+        "changed_at": segment.changed_at.isoformat() if segment.changed_at else None,
+        "joins": [_join_state(join) for join in segment.joins],
+    }
+
+
+def _join_state(join: Join) -> dict[str, Any]:
+    return {"head": _segment_state(join.head), "absorbed": _segment_state(join.absorbed)}
+
+
+def joins_to_json(joins: Iterable[Join]) -> str:
+    """Las uniones de un renglón como JSON para ``transcript_segments.joined_parts``.
+
+    Args:
+        joins: Sus uniones, de la primera a la última.
+
+    Returns:
+        Una lista JSON (vacía si el renglón no está unido). Lleva los textos
+        de antes de unir: nunca va a un log.
+    """
+    return json.dumps([_join_state(join) for join in joins], ensure_ascii=False)
+
+
+def _moment(raw: object) -> datetime:
+    if not isinstance(raw, str):
+        raise _MalformedError
+    try:
+        return datetime.fromisoformat(raw)
+    except ValueError:
+        raise _MalformedError from None
+
+
+def _read_edit(raw: object) -> ManualEdit | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise _MalformedError
+    return ManualEdit(
+        editor_id=_int(raw, "by"),
+        editor_name="",
+        edited_at=_moment(raw.get("at")),
+        original_text=_text(raw, "text"),
+        original_speaker=_text(raw, "speaker"),
+    )
+
+
+def _read_segment_state(raw: object) -> Segment:
+    if not isinstance(raw, dict):
+        raise _MalformedError
+    changed_at = raw.get("changed_at")
+    return Segment(
+        speaker=_text(raw, "speaker"),
+        start=_float(raw, "start"),
+        end=_float(raw, "end"),
+        text=_text(raw, "text"),
+        doubts=_items(raw.get("doubts"), _read_doubt),
+        edit=_read_edit(raw.get("edit")),
+        changed_at=None if changed_at is None else _moment(changed_at),
+        joins=_items(raw.get("joins"), _read_join),
+    )
+
+
+def _read_join(raw: Mapping[str, Any]) -> Join:
+    return Join(_read_segment_state(raw.get("head")), _read_segment_state(raw.get("absorbed")))
+
+
+def joins_from_json(raw: object) -> tuple[Join, ...]:
+    """Las uniones guardadas de un renglón, leídas con tolerancia.
+
+    Args:
+        raw: El valor de ``transcript_segments.joined_parts``.
+
+    Returns:
+        Las uniones bien formadas, de la primera a la última; nunca lanza.
+    """
+    return _items(_loaded(raw), _read_join)

@@ -19,11 +19,12 @@ interface DialogOptions {
   pending?: boolean;
   separatesSpeakers?: boolean | null;
   editedSegments?: number;
+  joinedSegments?: number;
 }
 
 function renderDialog(
   free: boolean,
-  { pending = false, separatesSpeakers = true, editedSegments }: DialogOptions = {},
+  { pending = false, separatesSpeakers = true, editedSegments, joinedSegments }: DialogOptions = {},
 ) {
   const onConfirm = vi.fn();
   const onClose = vi.fn();
@@ -33,6 +34,7 @@ function renderDialog(
       cost={2}
       free={free}
       editedSegments={editedSegments}
+      joinedSegments={joinedSegments}
       pending={pending}
       onConfirm={onConfirm}
       onClose={onClose}
@@ -101,6 +103,19 @@ describe('RetranscribeDialog', () => {
     cleanup();
     renderDialog(false, { editedSegments: 0 });
     expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('si hay renglones unidos a mano, también avisa que se perderán', () => {
+    renderDialog(false, { joinedSegments: 2 });
+    expect(screen.getByRole('note').textContent).toBe(
+      'Se perderán los 2 renglones unidos a mano de este audio.',
+    );
+    cleanup();
+    renderDialog(false, { joinedSegments: 1, editedSegments: 1 });
+    expect(screen.getAllByRole('note').map((note) => note.textContent)).toEqual([
+      'Se perderá la corrección a mano de este audio (1 renglón).',
+      'Se perderá la unión a mano de este audio (1 renglón).',
+    ]);
   });
 
   it('sin hablantes y con correcciones a mano: se ven los dos avisos', () => {

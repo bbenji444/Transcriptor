@@ -194,16 +194,19 @@ def speaker_name(letter: str) -> str:
     return f"Hablante {letter}"
 
 
-def speaker_title(letter: str, profile: SpeakerProfile | None) -> str:
-    """El hablante con su papel si la IA lo dijo: «A · Quien llama»; si no, «Hablante A».
+def speaker_title(letter: str, profile: SpeakerProfile | None, name: str = "") -> str:
+    """El hablante con su nombre o su papel: «A · Juan Pérez», «A · Quien llama» o «Hablante A».
 
     Args:
         letter: La letra del hablante.
         profile: Lo que dijo la IA de esa voz, si dijo algo.
+        name: El nombre que le puso la persona (16/12/2026); gana sobre el papel.
 
     Returns:
         El título, como ``speakerTitle`` de la pantalla.
     """
+    if name:
+        return f"{letter} · {name}"
     role = ROLE_NAMES[profile.role] if profile else ""
     return f"{letter} · {role}" if role else speaker_name(letter)
 
@@ -333,6 +336,20 @@ def edited_note(count: int) -> str:
     """
     lines = count_text(count, "renglón corregido", "renglones corregidos")
     return f"{lines} a mano; el texto original se conserva en el sistema."
+
+
+def joined_note(count: int) -> str:
+    """La nota del encabezado de un audio con renglones unidos a mano (F8, ADR-0009).
+
+    Args:
+        count: Cuántos renglones llevan una unión (1 o más).
+
+    Returns:
+        «2 renglones unidos a mano; los renglones originales se conservan en
+        el sistema.» o su singular.
+    """
+    lines = count_text(count, "renglón unido", "renglones unidos")
+    return f"{lines} a mano; los renglones originales se conservan en el sistema."
 
 
 def merged_note(merged: Sequence[MergedSpeaker]) -> str:

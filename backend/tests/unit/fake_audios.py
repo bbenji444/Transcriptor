@@ -33,6 +33,15 @@ from app.domain.audios import (
 )
 from app.domain.cases import Case, CaseDraft, CaseStatus, Person
 from app.domain.corrections import lines_of, reassign, split_lines
+from app.domain.joining import (
+    JOINER,
+    findings_after_join,
+    findings_after_unjoin,
+    insight_after_join,
+    insight_after_unjoin,
+    join_segments,
+    unjoin_segment,
+)
 from app.domain.transcription import ManualEdit, Segment, Transcript
 
 WHEN = datetime(2026, 12, 9, 18, 0, tzinfo=UTC)
@@ -289,6 +298,69 @@ class FakeAudios:
         self.audits.append((audio_id, audit))
         return True
 
+    def _replace_segments(self, audio_id: int, segments: Sequence[Segment]) -> None:
+        self.segments[audio_id] = tuple(segments)
+        self.audios[audio_id] = replace(
+            self.audios[audio_id],
+            analysis_requested=True,
+            speakers=len({s.speaker for s in segments}),
+        )
+
+    async def join_segments(
+        self, audio_id: int, position: int, expected: tuple[Segment, Segment], audit: AuditEntry
+    ) -> bool:
+        segments = self._writable(audio_id)
+        if segments is None or tuple(segments[position : position + 2]) != expected:
+            return False
+        head, absorbed = expected
+        joined = join_segments(head, absorbed, WHEN)
+        self._replace_segments(audio_id, [*segments[:position], joined, *segments[position + 2 :]])
+        analysis = self.analyses.get(audio_id)
+        if analysis is not None:
+            offset = len(head.text) + len(JOINER)
+            self.analyses[audio_id] = replace(
+                analysis,
+                findings=findings_after_join(analysis.findings, position, offset),
+                insight=insight_after_join(analysis.insight, position)
+                if analysis.insight
+                else None,
+            )
+        self.audits.append((audio_id, audit))
+        return True
+
+    async def unjoin_segment(
+        self, audio_id: int, position: int, expected: Segment, audit: AuditEntry
+    ) -> bool:
+        segments = self._writable(audio_id)
+        if segments is None or position >= len(segments) or segments[position] != expected:
+            return False
+        head, absorbed = unjoin_segment(expected, WHEN)
+        self._replace_segments(
+            audio_id, [*segments[:position], head, absorbed, *segments[position + 1 :]]
+        )
+        analysis = self.analyses.get(audio_id)
+        if analysis is not None:
+            self.analyses[audio_id] = replace(
+                analysis,
+                findings=findings_after_unjoin(analysis.findings, position),
+                insight=insight_after_unjoin(analysis.insight, position)
+                if analysis.insight
+                else None,
+            )
+        self.audits.append((audio_id, audit))
+        return True
+
+    async def name_speaker(self, audio_id: int, letter: str, name: str, audit: AuditEntry) -> bool:
+        if self._writable(audio_id) is None:
+            return False
+        audio = self.audios[audio_id]
+        names = {k: v for k, v in audio.speaker_names.items() if k != letter}
+        if name:
+            names[letter] = name
+        self.audios[audio_id] = replace(audio, speaker_names=names)
+        self.audits.append((audio_id, audit))
+        return True
+
     async def edit_segment(
         self, audio_id: int, position: int, change: SegmentChange, audit: AuditEntry
     ) -> Segment | None:
@@ -513,6 +585,12 @@ class FakeProbe:
             msg = "Ese archivo no se pudo leer como audio."
             raise UnsupportedAudioError(msg)
         return self.seconds
+
+    async def playable(self, content: bytes, mime_type: str) -> tuple[bytes, str]:
+        # «gsm» hace de un WAV que el navegador no toca.
+        if content == b"gsm":
+            return b"mp3", "audio/mpeg"
+        return content, mime_type
 
 
 class FakeCases:

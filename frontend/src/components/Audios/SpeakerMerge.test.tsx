@@ -106,6 +106,7 @@ function fakeServer(initial: Segment[] = SEGMENTS) {
       analysisRequested: calls.some((call) => call.method === 'POST'),
       editedSegments: segments.filter((segment) => segment.edited).length,
       canEdit: true,
+      speakerNames: {},
     },
     segments,
     analysis: null,
@@ -239,7 +240,8 @@ describe('los botones de la leyenda', () => {
     expect(screen.queryByRole('button', { name: /^Unir con [A-Z]: letra [ABD]$/ })).toBeNull();
     // El nombre empieza con lo que se lee (WCAG 2.5.3): quien dice por voz
     // «Unir con A» o «Unir con…» encuentra el botón.
-    const buttons = screen.getAllByRole('button', { name: /^Unir / });
+    // (Los de «Unir con el siguiente» de cada renglón, F8, son otros.)
+    const buttons = screen.getAllByRole('button', { name: /^Unir .*: letra / });
     expect(buttons).toHaveLength(5);
     for (const button of buttons) {
       expect(button.getAttribute('aria-label')).toMatch(/: letra [A-D]$/);
@@ -258,7 +260,7 @@ describe('los botones de la leyenda', () => {
   it('con una sola letra no hay nada que unir', async () => {
     fakeServer([line('A', 0, 'Bueno.'), line('A', 2, 'Sí.')]);
     await renderHarness(options());
-    expect(screen.queryByRole('button', { name: /^Unir / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Unir .*: letra / })).toBeNull();
   });
 
   it('apagados dicen por qué y no abren nada', async () => {

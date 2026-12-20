@@ -518,6 +518,11 @@ input {
   cursor: help;
 }
 
+/* «Unido a mano» (F8): la misma etiqueta, sin tooltip. */
+.tr-unido {
+  cursor: default;
+}
+
 .tr-corregido:focus-visible {
   outline: 2px solid var(--hud-cyan);
   outline-offset: 2px;

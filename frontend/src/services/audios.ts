@@ -47,6 +47,10 @@
  * - `POST   audios/{id}/speakers/split` `{letter}` → lo mismo: los renglones
  *   que la máquina dio a esa letra y hoy hablan con otra regresan a ella
  *   (solo el hablante; `lines` 0 si no había nada que regresar).
+ * - `PUT    audios/{id}/speakers/{letter}/name` `{name}` → `{speakerNames}`:
+ *   el nombre de un participante (16/12/2026); vacío se lo quita. Errores:
+ *   403, 404, 409 `audio_busy`, 422 `invalid_speaker` o `invalid_speaker_name`.
+ *   El detalle trae `speakerNames` (en `AudioDetail`).
  *
  * F7, parte 2: cada renglón del detalle dice si se corrigió a mano (`edited`,
  * `editedBy`, `editedAt`, `originalText`, `originalSpeaker`) y el audio del
@@ -346,9 +350,14 @@ export interface Segment {
    * hallazgos son del texto de antes y no se resaltan.
    */
   changedAt: string | null;
+  /**
+   * Cuántas uniones a mano lleva (F8, ADR-0009): 0 si es un renglón de la
+   * máquina; con 1 o más se puede «Separar» (deshace la última).
+   */
+  joined: number;
 }
 
-/** Lo de la corrección a mano de un renglón que nunca se corrigió ni cambió. */
+/** Lo de la corrección a mano de un renglón que nunca se corrigió, cambió ni unió. */
 export const NOT_EDITED = {
   edited: false,
   editedBy: null,
@@ -356,9 +365,10 @@ export const NOT_EDITED = {
   originalText: null,
   originalSpeaker: null,
   changedAt: null,
+  joined: 0,
 } as const satisfies Pick<
   Segment,
-  'edited' | 'editedBy' | 'editedAt' | 'originalText' | 'originalSpeaker' | 'changedAt'
+  'edited' | 'editedBy' | 'editedAt' | 'originalText' | 'originalSpeaker' | 'changedAt' | 'joined'
 >;
 
 /** Un audio con su transcripción y su análisis. */
@@ -369,11 +379,15 @@ export interface AudioDetail {
   analysis: AudioAnalysis | null;
   /** Cuántos renglones se corrigieron a mano (se pierden al volver a transcribir). */
   editedSegments: number;
+  /** Cuántos renglones llevan una unión a mano (F8; también se pierden al volver a transcribir). */
+  joinedSegments: number;
   /**
    * Si quien lo ve puede corregirlo ahora: es su dueña o un superusuario y
    * el audio está listo (sin «Volver a transcribir» pendiente).
    */
   canEdit: boolean;
+  /** El nombre que la persona le puso a cada letra («A» → «Juan Pérez»); solo las que tienen. */
+  speakerNames: Record<string, string>;
 }
 
 /** Lo que se corrige de un renglón; lo que no venga se queda igual. */
@@ -405,6 +419,14 @@ export interface SpeakersChanged {
   lines: number;
   /** Cuáles (desde 0). */
   positions: number[];
+  /** El audio como quedó, igual que `getAudio`. */
+  detail: AudioDetail;
+}
+
+/** Lo que responde unir un renglón con el siguiente o separarlo (F8, ADR-0009). */
+export interface SegmentsJoined {
+  /** El renglón unido, o el primero de los dos que regresaron (desde 0). */
+  position: number;
   /** El audio como quedó, igual que `getAudio`. */
   detail: AudioDetail;
 }
@@ -770,8 +792,10 @@ export function parseSegment(body: unknown): Segment {
   const doubts = tolerantList(body.doubts, parseDoubt);
   // Ni la corrección a mano (F7, parte 2): queda como no corregido.
   const changedAt = typeof body.changedAt === 'string' ? body.changedAt : null;
+  // Ni las uniones (F8): queda como un renglón sin unir.
+  const joined = isCount(body.joined) ? body.joined : 0;
   if (body.edited !== true) {
-    return { speaker, start, end, text, doubts, ...NOT_EDITED, changedAt };
+    return { speaker, start, end, text, doubts, ...NOT_EDITED, changedAt, joined };
   }
   const { editedAt } = body;
   return {
@@ -781,6 +805,7 @@ export function parseSegment(body: unknown): Segment {
     text,
     doubts,
     changedAt,
+    joined,
     edited: true,
     editedBy: textOr(body.editedBy) || null,
     editedAt: typeof editedAt === 'string' ? editedAt : null,
@@ -886,8 +911,41 @@ export function parseAudioDetail(body: unknown): AudioDetail {
     segments: body.segments.map(parseSegment),
     analysis: parseAnalysis(body.analysis),
     editedSegments: isCount(raw.editedSegments) ? raw.editedSegments : 0,
+    joinedSegments: isCount(raw.joinedSegments) ? raw.joinedSegments : 0,
     canEdit: raw.canEdit === true,
+    speakerNames: parseSpeakerNames(raw.speakerNames),
   };
+}
+
+/** Los nombres de los participantes; lo que no sea texto se ignora (un servidor de antes no los manda). */
+function parseSpeakerNames(raw: unknown): Record<string, string> {
+  if (!isObject(raw)) return {};
+  const names: Record<string, string> = {};
+  for (const [letter, name] of Object.entries(raw)) {
+    if (typeof name === 'string' && name !== '') names[letter] = name;
+  }
+  return names;
+}
+
+/**
+ * Le pone (o le quita, con `name` vacío) el nombre a un participante.
+ *
+ * @param letter La letra («A»).
+ * @param name El nombre («Juan Pérez»); vacío se lo quita.
+ * @returns Los nombres de todas las letras, como quedaron.
+ * @throws {ApiError} 403, 404, 409 `audio_busy`, 422 `invalid_speaker` o `invalid_speaker_name`.
+ */
+export async function nameSpeaker(
+  id: number,
+  letter: string,
+  name: string,
+): Promise<Record<string, string>> {
+  const body = await requestJson(
+    apiUrl(audioPath(id, `/speakers/${encodeURIComponent(letter)}/name`)),
+    { method: 'PUT', body: { name } },
+  );
+  if (!isObject(body)) throw badFormat();
+  return parseSpeakerNames(body.speakerNames);
 }
 
 /**
@@ -996,6 +1054,63 @@ export async function restoreSegment(id: number, position: number): Promise<Corr
     method: 'POST',
   });
   return parseCorrectedSegment(body);
+}
+
+/**
+ * Revisa la forma de lo que responde unir o separar renglones.
+ *
+ * @throws {ApiError} `bad_format` si falta algo.
+ */
+export function parseSegmentsJoined(body: unknown): SegmentsJoined {
+  if (!isObject(body) || !isCount(body.position)) throw badFormat();
+  return { position: body.position, detail: parseAudioDetail(body.detail) };
+}
+
+/**
+ * Une un renglón con el que le sigue (F8, ADR-0009): queda uno solo, con el
+ * hablante del primero y el texto de los dos; lo de antes se conserva en el
+ * servidor y el análisis se rehace.
+ *
+ * @param id El audio.
+ * @param position El primero de los dos (desde 0).
+ * @param baseText Lo que decía en pantalla ese renglón.
+ * @param nextBaseText Lo que decía el siguiente.
+ * @returns El renglón unido y el audio como quedó.
+ * @throws {ApiError} 409 `segments_changed` si alguno ya dice otra cosa (no
+ *   cambió nada) o `audio_busy`; 403 si no es tuyo; 404 si no existe; 422
+ *   `no_next_segment` si es el último.
+ */
+export async function joinSegment(
+  id: number,
+  position: number,
+  baseText: string,
+  nextBaseText: string,
+): Promise<SegmentsJoined> {
+  const body = await requestJson(apiUrl(segmentPath(id, position, '/join')), {
+    method: 'POST',
+    body: { baseText, nextBaseText },
+  });
+  return parseSegmentsJoined(body);
+}
+
+/**
+ * Separa un renglón unido (F8): deshace su última unión y los dos renglones
+ * regresan como estaban antes de unirlos.
+ *
+ * @param baseText Lo que dice en pantalla el renglón unido.
+ * @throws {ApiError} Las mismas que `joinSegment`; 422 `segment_not_joined`
+ *   si no estaba unido.
+ */
+export async function unjoinSegment(
+  id: number,
+  position: number,
+  baseText: string,
+): Promise<SegmentsJoined> {
+  const body = await requestJson(apiUrl(segmentPath(id, position, '/unjoin')), {
+    method: 'POST',
+    body: { baseText },
+  });
+  return parseSegmentsJoined(body);
 }
 
 /**

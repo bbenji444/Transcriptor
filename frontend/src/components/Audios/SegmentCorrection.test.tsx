@@ -89,6 +89,7 @@ const EDITED: Segment = {
   originalText: '¿Ya llegó el polo?',
   originalSpeaker: 'A',
   changedAt: EDITED_AT,
+  joined: 0,
 };
 
 interface Call {
@@ -120,6 +121,7 @@ function fakeServer(initial: Segment[] = SEGMENTS) {
         ...AUDIO,
         editedSegments: segments.filter((segment) => segment.edited).length,
         canEdit: true,
+        speakerNames: {},
       },
       segments,
       analysis: null,

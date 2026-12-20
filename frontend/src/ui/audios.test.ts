@@ -21,6 +21,7 @@ import {
   queueSteps,
   SEGMENT_TAIL_SECONDS,
   segmentAt,
+  segmentStarted,
   shownStatus,
   SPEAKER_COLORS,
   speakerColor,
@@ -135,6 +136,24 @@ describe('segmentAt', () => {
     expect(segmentAt(SEGMENTS, 6 + SEGMENT_TAIL_SECONDS)).toBe(1);
     expect(segmentAt(SEGMENTS, 10)).toBe(-1);
     expect(segmentAt([], 3)).toBe(-1);
+  });
+});
+
+describe('segmentStarted', () => {
+  it('mientras suena un renglón, es ese', () => {
+    expect(segmentStarted(SEGMENTS, 0)).toBe(0);
+    expect(segmentStarted(SEGMENTS, 3)).toBe(1);
+    expect(segmentStarted(SEGMENTS, 21)).toBe(2);
+  });
+
+  it('en un silencio largo se queda en el último que se dijo', () => {
+    expect(segmentStarted(SEGMENTS, 10)).toBe(1);
+    expect(segmentStarted(SEGMENTS, 29)).toBe(2);
+  });
+
+  it('antes del primero no hay ninguno', () => {
+    expect(segmentStarted(SEGMENTS.slice(2), 5)).toBe(-1);
+    expect(segmentStarted([], 3)).toBe(-1);
   });
 });
 

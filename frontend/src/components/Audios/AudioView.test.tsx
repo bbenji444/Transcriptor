@@ -71,6 +71,9 @@ const api = vi.hoisted(() => ({
   editedSegments: 0,
   segments: [] as Segment[],
   analysis: null as AudioAnalysis | null,
+  speakerNames: new Map<string, string>(),
+  /** Los audios para los que se pidió «Volver a analizar». */
+  analyzed: [] as number[],
 }));
 
 vi.mock('../../hooks/useAudios', () => {
@@ -83,13 +86,19 @@ vi.mock('../../hooks/useAudios', () => {
         analysis: api.analysis,
         editedSegments: api.editedSegments,
         canEdit: true,
+        speakerNames: Object.fromEntries(api.speakerNames),
       },
       error: null,
     }),
     useAudioLimits: () => ({ data: api.limits }),
     useRetryAudio: idle,
     useDeleteAudio: idle,
-    useAnalyzeAudio: idle,
+    useAnalyzeAudio: () => ({
+      ...idle(),
+      mutate: (id: number) => {
+        api.analyzed.push(id);
+      },
+    }),
     useUpdateAudio: idle,
     useEditSegment: idle,
     useRestoreSegment: idle,
@@ -115,6 +124,23 @@ vi.mock('../../hooks/useAudios', () => {
       error: null,
     }),
     useSplitSpeaker: idle,
+    useJoinSegment: idle,
+    useUnjoinSegment: idle,
+    // Como la API: guarda el nombre (vacío lo quita) y responde todos.
+    useNameSpeaker: () => ({
+      mutate: (
+        request: { letter: string; name: string },
+        options: { onSuccess: (names: Record<string, string>) => void },
+      ) => {
+        if (request.name) api.speakerNames.set(request.letter, request.name);
+        else api.speakerNames.delete(request.letter);
+        options.onSuccess(Object.fromEntries(api.speakerNames));
+      },
+      reset: vi.fn(),
+      isPending: false,
+      isError: false,
+      error: null,
+    }),
     useIsSuperuser: () => false,
     useRetranscribeAudio: () => ({
       // Como la API: el audio queda pidiendo transcribirse otra vez.
@@ -141,10 +167,12 @@ function renderView() {
   );
 }
 
+/** Abre «Más acciones» y elige «Volver a transcribir»; devuelve el botón del menú. */
 function openDialog() {
-  const button = screen.getByRole('button', { name: 'Volver a transcribir «llamada.opus»' });
+  const button = screen.getByRole('button', { name: 'Más acciones' });
   button.focus();
   fireEvent.click(button);
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Volver a transcribir' }));
   return button;
 }
 
@@ -154,6 +182,8 @@ beforeEach(() => {
   api.editedSegments = 0;
   api.segments = [];
   api.analysis = null;
+  api.speakerNames = new Map();
+  api.analyzed = [];
 });
 
 afterEach(() => {
@@ -167,10 +197,7 @@ describe('AudioView: volver a transcribir', () => {
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Volver a transcribir' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    // El botón ya no está (el audio se está transcribiendo): el foco va al aviso.
-    expect(
-      screen.queryByRole('button', { name: 'Volver a transcribir «llamada.opus»' }),
-    ).toBeNull();
+    // El audio se está transcribiendo: el foco va al aviso.
     const banner = screen.getByText(/^Volviendo a transcribir. Mientras/).closest('p');
     expect(banner).not.toBeNull();
     expect(document.activeElement).toBe(banner);
@@ -233,6 +260,7 @@ describe('AudioView: un renglón corregido después del análisis', () => {
         originalText: 'Ya llegó el pollo, jefe',
         originalSpeaker: 'B',
         changedAt: '2026-12-14T18:05:00Z',
+        joined: 0,
       },
     ];
     api.analysis = {
@@ -278,13 +306,13 @@ describe('AudioView: un renglón corregido después del análisis', () => {
 
   it('la lista de hallazgos no muestra lo de ese renglón ni corta su texto nuevo', () => {
     renderView();
+    expect(screen.getByText('1 tema · 1 hallazgo')).toBeTruthy();
     const list = screen.getByRole('list', { name: 'Hallazgos (toca uno para ir a ese momento)' });
     const items = within(list).getAllByRole('listitem');
     expect(items).toHaveLength(1);
     expect(items[0]?.textContent).toContain('merca');
     // «Ya llegó, jefe» cortado en 12-17 daría «fe»: no se muestra como dicho.
     expect(within(list).queryByText('fe')).toBeNull();
-    expect(screen.getByText('1 tema · 1 hallazgo')).toBeTruthy();
   });
 
   it('ni las citas del análisis, ni sus posibles claves, ni sus lugares', () => {
@@ -292,8 +320,8 @@ describe('AudioView: un renglón corregido después del análisis', () => {
     expect(screen.queryByText('Ya llegó el pollo')).toBeNull();
     expect(screen.queryByText('llegó el pollo, jefe')).toBeNull();
     expect(screen.queryByRole('button', { name: /la bodega/ })).toBeNull();
-    // La banda del tema sigue: es de toda la llamada.
-    expect(screen.getByRole('region', { name: 'Entrega' })).toBeTruthy();
+    // El tema sigue (es de toda la llamada): ahora es el título del audio (F8).
+    expect(screen.getByRole('heading', { level: 3, name: 'Entrega' })).toBeTruthy();
   });
 
   it('el hablante de ese renglón pierde su cita pero no su «misma voz»', () => {
@@ -311,8 +339,8 @@ describe('AudioView: un renglón corregido después del análisis', () => {
       api.analysis = { ...api.analysis, insight: { ...insight, speakers: [echo] } };
     }
     renderView();
-    // En la banda del tema y en la leyenda del texto, con el renglón corregido.
-    expect(screen.getAllByText('posiblemente la misma voz que A')).toHaveLength(2);
+    // En los participantes, con el renglón corregido.
+    expect(screen.getAllByText('posiblemente la misma voz que A')).toHaveLength(1);
     expect(screen.getAllByText('Corregido a mano').length).toBeGreaterThan(0);
   });
 
@@ -342,6 +370,7 @@ describe('AudioView: un renglón corregido después del análisis', () => {
       ...segment,
       speaker: 'B',
       changedAt: '2026-12-14T18:05:00Z',
+      joined: 0,
     }));
     renderView();
     expect(screen.queryByText('posiblemente la misma voz que A')).toBeNull();
@@ -380,6 +409,7 @@ describe('AudioView: un renglón corregido después del análisis', () => {
       editedBy: 'Ana López',
       editedAt: '2026-12-14T18:06:00Z',
       changedAt: '2026-12-14T18:06:00Z',
+      joined: 0,
     };
     api.segments = [
       ...api.segments,
@@ -447,5 +477,167 @@ describe('unir letras', () => {
     );
     expect(screen.getByText('Actualizando el análisis…')).toBeTruthy();
     expect(screen.getByText('Letras unidas a mano: C → A')).toBeTruthy();
+  });
+});
+
+describe('el nombre de los participantes', () => {
+  beforeEach(() => {
+    api.segments = [
+      { speaker: 'A', start: 0, end: 2, text: 'Bueno.', doubts: [], ...NOT_EDITED },
+      { speaker: 'B', start: 2, end: 4, text: 'Sí.', doubts: [], ...NOT_EDITED },
+    ];
+  });
+
+  it('con el lápiz se le pone nombre y el lector de pantalla lo oye', () => {
+    renderView();
+    const pencil = screen.getByRole('button', { name: 'Editar el nombre de A' });
+    fireEvent.click(pencil);
+    const field = screen.getByRole('textbox', { name: 'Nombre de A' });
+    fireEvent.change(field, { target: { value: '  Juan Pérez ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    expect(Object.fromEntries(api.speakerNames)).toEqual({ A: 'Juan Pérez' });
+    expect(screen.getByText('A ahora se llama Juan Pérez.')).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Editar el nombre de A' }),
+    );
+  });
+
+  it('Esc cancela sin guardar y vacío le quita el nombre', () => {
+    api.speakerNames = new Map([['B', 'El Chuy']]);
+    renderView();
+    // La leyenda dice el nombre (la letra se queda) y el renglón de B también.
+    expect(screen.getAllByText('B · El Chuy').length).toBeGreaterThan(0);
+    const speakers = Array.from(document.querySelectorAll('.tr-speaker'), (e) => e.textContent);
+    expect(speakers.some((text) => text.includes('B · El Chuy'))).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar el nombre de B' }));
+    const field = screen.getByRole('textbox', { name: 'Nombre de B' });
+    expect((field as HTMLInputElement).value).toBe('El Chuy');
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByRole('textbox', { name: 'Nombre de B' })).toBeNull();
+    expect(Object.fromEntries(api.speakerNames)).toEqual({ B: 'El Chuy' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar el nombre de B' }));
+    const again = screen.getByRole('textbox', { name: 'Nombre de B' });
+    fireEvent.change(again, { target: { value: '   ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(api.speakerNames.size).toBe(0);
+    expect(screen.getByText('B ya no tiene nombre.')).toBeTruthy();
+  });
+});
+
+describe('la mesa de escucha (F8, rediseño)', () => {
+  const INSIGHT: NonNullable<AudioAnalysis['insight']> = {
+    subject: { title: 'Entrega en una bodega', description: 'Coordinan una entrega.' },
+    category: 'drug_trafficking',
+    aiLevel: 'high',
+    aiLevelReason: 'Hablan en clave.',
+    speakers: [],
+    topics: [],
+    codeSuggestions: [],
+    places: [],
+    times: [],
+    discarded: 0,
+  };
+  const ANALYSIS: AudioAnalysis = {
+    level: 70,
+    label: 'high',
+    summary: 'Hablan de una entrega.',
+    summaryEngine: 'extractive',
+    topics: [
+      { topicId: 1, name: 'Narcotráfico', color: 'violet', hits: 1, distinct: 1, score: 70 },
+    ],
+    findings: [
+      {
+        segment: 0,
+        start: 4,
+        end: 9,
+        seconds: 0,
+        term: 'merca',
+        meaning: 'Droga',
+        topicId: 1,
+        topicName: 'Narcotráfico',
+        color: 'violet',
+      },
+    ],
+    analyzedAt: '2026-12-14T18:01:00Z',
+    insight: null,
+  };
+
+  beforeEach(() => {
+    api.segments = [
+      { speaker: 'A', start: 0, end: 2, text: 'Hay merca.', doubts: [], ...NOT_EDITED },
+      { speaker: 'B', start: 3, end: 6, text: 'Ya voy.', doubts: [], ...NOT_EDITED },
+    ];
+    api.analysis = ANALYSIS;
+  });
+
+  it('el título es el asunto y el archivo pasa a los datos; sin asunto, el archivo', () => {
+    api.analysis = { ...ANALYSIS, insight: INSIGHT };
+    renderView();
+    expect(screen.getByRole('heading', { level: 3, name: 'Entrega en una bodega' })).toBeTruthy();
+    expect(screen.getByText('llamada.opus', { selector: '.tr-cab-archivo' })).toBeTruthy();
+    // El asunto no se repite en la ficha: ahí va solo de qué trata.
+    expect(screen.getAllByText('Entrega en una bodega')).toHaveLength(1);
+    expect(screen.getByText('Coordinan una entrega.')).toBeTruthy();
+    cleanup();
+
+    api.analysis = ANALYSIS;
+    renderView();
+    expect(screen.getByRole('heading', { level: 3, name: 'llamada.opus' })).toBeTruthy();
+    expect(document.querySelector('.tr-cab-archivo')).toBeNull();
+  });
+
+  it('a la vista queda «Generar reporte»; «Volver a analizar» va en «Más acciones»', () => {
+    renderView();
+    expect(screen.getByRole('button', { name: /Generar reporte/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Volver a analizar/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Volver a analizar' }));
+    expect(api.analyzed).toEqual([AUDIO.id]);
+  });
+
+  it('mientras se analiza, «Volver a analizar» está apagado y no vuelve a pedirlo', () => {
+    api.audio = { ...AUDIO, analysisRequested: true };
+    renderView();
+    fireEvent.click(screen.getByRole('button', { name: 'Más acciones' }));
+    const item = screen.getByRole('menuitem', { name: 'Analizando…' });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(item);
+    expect(api.analyzed).toEqual([]);
+  });
+
+  it('la ficha va de corrido, sin pestañas, en el orden en que se pregunta', () => {
+    api.analysis = { ...ANALYSIS, insight: INSIGHT };
+    renderView();
+    expect(screen.queryByRole('tab')).toBeNull();
+    const sheet = screen.getByRole('complementary', { name: 'Notas del audio' });
+    const kickers = Array.from(
+      sheet.querySelectorAll('.tr-notas-panel > * > .hud-kicker, .tr-tema-main > .hud-kicker'),
+      (kicker) => kicker.textContent.trim(),
+    );
+    expect(kickers.slice(0, 3)).toEqual(['Valoración', 'Tema de la conversación', 'Participantes']);
+    expect(kickers.indexOf('Hallazgos')).toBeGreaterThan(kickers.indexOf('Participantes'));
+    // Los datos del archivo, al final y plegados.
+    const data = sheet.querySelector('.tr-notas-panel > :last-child');
+    expect(data?.tagName).toBe('DETAILS');
+    expect((data as HTMLDetailsElement).open).toBe(false);
+    expect(within(data as HTMLElement).getByText('Benjamin')).toBeTruthy();
+  });
+
+  it('quién habla va arriba de lo que dice, en el mismo renglón que sus etiquetas', () => {
+    api.segments = [
+      { speaker: 'A', start: 0, end: 2, text: 'Hay merca.', doubts: [], ...NOT_EDITED, joined: 1 },
+    ];
+    renderView();
+    const row = document.querySelector('.tr-seg');
+    const head = row?.querySelector('.tr-seg-cabeza');
+    expect(head?.querySelector('.tr-speaker')?.textContent).toContain('Hablante A');
+    expect(head?.textContent).toContain('Unido a mano');
+    // La cabeza va antes que el texto.
+    const said = row?.querySelector('p');
+    expect(said?.textContent).toBe('Hay merca.');
+    expect(head?.compareDocumentPosition(said as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });

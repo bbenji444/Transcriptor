@@ -160,11 +160,6 @@
   gap: 16px;
   grid-template-columns: 1fr;
 }
-@media (min-width: 860px) {
-  .tr-top {
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  }
-}
 
 /* Zona para soltar el audio: el aviso vacío de la HUD, más grande, con una
    onda que respira. Al arrastrar encima se enciende como un campo enfocado. */
@@ -222,12 +217,6 @@
   margin: 0;
   color: var(--hud-muted);
   font-size: 0.85rem;
-}
-.tr-formats {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
 }
 
 /* La cola: un renglón por audio con su etapa. */
@@ -740,7 +729,7 @@ a.hud-btn {
 .tr-enlace:hover {
   text-decoration-color: var(--hud-cyan);
 }
-:is(.tr-enlace, .tr-q-open, .tr-seg-time, .tr-tabla-nombre a, .tr-chip-enlace):focus-visible,
+:is(.tr-enlace, .tr-q-open, .tr-seg-time, .tr-fila-titulo, .tr-chip-enlace):focus-visible,
 .tr-wave:focus-visible {
   border-radius: 2px;
   outline: 2px solid var(--hud-cyan);
@@ -1090,33 +1079,6 @@ textarea.tr-notas {
   font-size: 0.85rem;
   vertical-align: top;
 }
-.tr-tabla-nombre {
-  max-width: 22rem;
-}
-.tr-tabla-nombre a {
-  display: block;
-  overflow: hidden;
-  color: var(--hud-ink);
-  text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.hud-trow:hover .tr-tabla-nombre a {
-  color: var(--hud-cyan);
-}
-.tr-tabla-fecha,
-.tr-tabla-num {
-  color: #cbd5e1;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.tr-tabla-carpeta {
-  max-width: 14rem;
-  overflow: hidden;
-  color: #cbd5e1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .tr-tabla-motivo {
   display: block;
   max-width: 18rem;
@@ -1188,9 +1150,6 @@ textarea.tr-notas {
 @media (max-width: 639px) {
   .tr-col-opcional {
     display: none;
-  }
-  .tr-tabla-nombre {
-    max-width: 11rem;
   }
   /* Con el interés, las tres columnas caben en 375 px con menos relleno. */
   .tr-tabla :is(th, td) {
@@ -1309,19 +1268,8 @@ button.tr-dict-topic:focus-visible {
   align-items: center;
   gap: 4px;
 }
-.tr-tabla-vacio {
-  color: var(--hud-muted);
-}
 .tr-filtro-interes {
   min-width: min(22rem, 100%);
-}
-
-/* En tableta (como el panel de Benji, ~900 px) la tabla deja las columnas
-   de la maqueta: «Carpeta» y «Subió» se ven al abrir el audio. */
-@media (max-width: 1099px) {
-  .tr-col-amplia {
-    display: none;
-  }
 }
 
 /* Diccionario: la lista de temas por grupo. */
@@ -1541,11 +1489,6 @@ button.tr-dict-topic {
 .tr-top {
   grid-template-columns: minmax(0, 1fr);
 }
-@media (min-width: 860px) {
-  .tr-top {
-    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  }
-}
 .tr-drop {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -1553,36 +1496,308 @@ button.tr-dict-topic {
   flex: 1;
 }
 
-/* D2: en la lista, el nombre toma lo que sobra y cede espacio (con
-   `max-width: 0` la celda deja de empujar a las demás y el texto se corta
-   con «…»); el tema va debajo, en gris. */
-.tr-tabla td.tr-tabla-nombre {
-  width: 100%;
-  max-width: 0;
+/* La lista de audios (rediseño del 16/12/2026, «como Fireflies»): un
+   renglón por audio con un mosaico de ícono, el tema en grande, una línea
+   gris de datos y, a la derecha, la valoración con tres barras. La orilla
+   izquierda y el mosaico toman el color de la valoración (`--nivel`); al
+   pasar el ratón la orilla crece, el fondo se tiñe y la flecha avanza. El
+   área del título (`.tr-fila-titulo::after`) cubre el renglón: tocar
+   cualquier parte abre el audio. La valoración y las cuentas quedan encima
+   para que su `title` (la categoría, los temas) aparezca. */
+.tr-filas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.tr-tabla-tema {
+.tr-fila {
+  --nivel: rgb(128 150 153 / 0.45);
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto 18px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px 14px 20px;
+  border-bottom: 1px solid rgb(0 210 255 / 0.07);
+  transition: background-color 0.25s var(--hud-ease);
+}
+.tr-fila:last-child {
+  border-bottom: 0;
+}
+.tr-fila[data-nivel='high'] {
+  --nivel: var(--hud-rose);
+}
+.tr-fila[data-nivel='medium'] {
+  --nivel: var(--hud-amber);
+}
+.tr-fila[data-nivel='low'] {
+  --nivel: var(--hud-cyan);
+}
+.tr-fila:is(
+  [data-estado='queued'],
+  [data-estado='transcribing'],
+  [data-estado='diarizing'],
+  [data-estado='analyzing']
+) {
+  --nivel: var(--hud-cyan);
+}
+.tr-fila[data-estado='failed'] {
+  --nivel: var(--hud-rose);
+}
+/* La orilla del color de la valoración. */
+.tr-fila::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--nivel);
+  opacity: 0.7;
+  transition:
+    top 0.25s var(--hud-ease),
+    bottom 0.25s var(--hud-ease),
+    opacity 0.25s var(--hud-ease),
+    box-shadow 0.25s var(--hud-ease);
+}
+.tr-fila:is(:hover, :focus-within) {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--nivel) 9%, transparent),
+    transparent 65%
+  );
+}
+.tr-fila:is(:hover, :focus-within)::before {
+  top: 0;
+  bottom: 0;
+  opacity: 1;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--nivel) 60%, transparent);
+}
+.tr-fila-icono {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid color-mix(in srgb, var(--nivel) 35%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--nivel) 8%, #061218);
+  color: color-mix(in srgb, var(--nivel) 70%, var(--hud-ink));
+  transition:
+    border-color 0.25s var(--hud-ease),
+    box-shadow 0.25s var(--hud-ease);
+}
+.tr-fila-icono .hud-icon {
+  font-size: 20px;
+}
+.tr-fila:is(:hover, :focus-within) .tr-fila-icono {
+  border-color: var(--nivel);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--nivel) 35%, transparent);
+}
+.tr-fila-cuerpo {
+  min-width: 0;
+}
+.tr-fila-titulo {
   display: block;
   overflow: hidden;
+  color: var(--hud-ink);
+  font: 500 0.98rem/1.35 var(--font-sans);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.2s;
+}
+.tr-fila-titulo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.tr-fila:hover .tr-fila-titulo {
+  color: var(--hud-cyan);
+}
+.tr-fila-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin: 5px 0 0;
   color: var(--hud-muted);
-  font-size: 0.75rem;
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+.tr-fila-archivo {
+  max-width: 16rem;
+  overflow: hidden;
+  color: #8fa3a7;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* F7: bajo el nivel, la valoración del análisis con la cuenta de color de
-   su categoría (la categoría en palabras va en el `title`). Cabe a 375 px:
-   «Valoración: Ninguna» es lo más largo y mide como el chip de arriba. */
-.tr-tabla-valoracion {
-  display: flex;
+.tr-fila-dato {
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-top: 4px;
-  color: var(--hud-muted);
-  font-size: 0.72rem;
-  line-height: 1.4;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.tr-tabla-valoracion .color-3d {
-  --color-3d-lado: 8px;
+.tr-fila-dato .hud-icon {
+  font-size: 13px;
+  opacity: 0.65;
+}
+.tr-fila-carpeta {
+  max-width: 12rem;
+  overflow: hidden;
+}
+.tr-fila-temas,
+.tr-fila-valor {
+  position: relative;
+  z-index: 1;
+}
+.tr-fila-lado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 10px;
+}
+.tr-fila-valor {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--nivel) 30%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--nivel) 7%, transparent);
+  color: color-mix(in srgb, var(--nivel) 60%, var(--hud-ink));
+}
+.tr-fila-barras {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+.tr-fila-barras i {
+  width: 4px;
+  border-radius: 1px;
+  background: rgb(128 150 153 / 0.22);
+  transform-origin: bottom;
+}
+.tr-fila-barras i:nth-child(1) {
+  height: 6px;
+}
+.tr-fila-barras i:nth-child(2) {
+  height: 10px;
+}
+.tr-fila-barras i:nth-child(3) {
+  height: 14px;
+}
+.tr-fila-barras i.on {
+  background: currentColor;
+}
+.tr-fila-palabra {
+  min-width: 4.2em;
+  font: 600 0.7rem/1 var(--font-display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+.tr-fila-valor .color-3d {
+  --color-3d-lado: 9px;
+}
+.tr-fila-flecha {
+  color: var(--hud-muted);
+  font-size: 18px;
+  opacity: 0.45;
+  transition:
+    color 0.2s,
+    opacity 0.2s,
+    translate 0.25s var(--hud-ease);
+}
+.tr-fila:is(:hover, :focus-within) .tr-fila-flecha {
+  color: var(--hud-cyan);
+  opacity: 1;
+  translate: 4px 0;
+}
+.tr-fila .tr-tabla-motivo {
+  max-width: none;
+}
+/* La silueta mientras carga: mosaico, título y línea de datos. */
+.tr-skel-fila {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgb(0 210 255 / 0.07);
+}
+.tr-skel--icono {
+  width: 40px;
+  height: 40px;
+}
+.tr-skel-fila .tr-skel--titulo {
+  width: 55%;
+  margin: 0;
+}
+.tr-skel-fila .tr-skel--linea {
+  width: 35%;
+  margin: 8px 0 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Los renglones entran uno tras otro (los primeros doce). */
+  .tr-fila {
+    animation: tr-fila-entra 0.45s var(--hud-ease) both;
+    animation-delay: calc(var(--n, 0) * 45ms);
+  }
+  .tr-fila-barras i.on {
+    animation: tr-barra-on 0.45s var(--hud-ease) both;
+    animation-delay: calc(0.15s + var(--n, 0) * 45ms + var(--i, 0) * 90ms);
+  }
+  /* El que se procesa: la orilla y el mosaico laten. */
+  .tr-fila:is(
+      [data-estado='queued'],
+      [data-estado='transcribing'],
+      [data-estado='diarizing'],
+      [data-estado='analyzing']
+    )::before {
+    animation: tr-fila-late 1.6s ease-in-out infinite;
+  }
+  .tr-fila:is([data-estado='transcribing'], [data-estado='diarizing'], [data-estado='analyzing'])
+    .tr-fila-icono
+    .hud-icon {
+    animation: tr-nodo-icono 1.6s ease-in-out infinite;
+  }
+}
+@keyframes tr-fila-entra {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@keyframes tr-fila-late {
+  50% {
+    opacity: 0.35;
+  }
+}
+/* En el celular: el mosaico más chico, la valoración bajo el título y sin
+   flecha (todo el renglón se toca). */
+@media (max-width: 639px) {
+  .tr-fila {
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 8px 12px;
+    padding: 12px 12px 12px 16px;
+  }
+  .tr-fila-icono {
+    width: 34px;
+    height: 34px;
+  }
+  .tr-fila-lado {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+  .tr-fila-flecha {
+    display: none;
+  }
+  .tr-fila-archivo {
+    max-width: 100%;
+  }
 }
 
 /* D3: con las cinco secciones, el menú cabe a 375 px sin deslizarse. */
@@ -1687,47 +1902,165 @@ button.tr-dict-topic:focus-visible,
   margin-top: 6px;
 }
 
-/* 3.1 Etapas con nombre: una rayita y su nombre por paso; la que va corre.
-   Encima del área que abre el renglón (.tr-q-open::after), como
-   .tr-q-accion: si no, el puntero nunca llega a cada paso y su título
-   («Separando a quién habla»…) no aparece. Esa franja ya no abre el
-   resultado; el nombre y la línea de estado, sí. */
-.tr-steps {
+/* 3.1 Las etapas como tubería (rediseño del 16/12/2026; Benji: «mucho más
+   notorio»): cinco nodos con ícono sobre un riel que se llena. Lo hecho,
+   cian sólido con palomita; el tramo que se hace, energía que corre con un
+   cometa de luz; el nodo que va, un anillo que gira, un halo que late y su
+   nombre en cian. Arriba a la derecha, «02/05». Encima del área que abre
+   el renglón (.tr-q-open::after), como .tr-q-accion: si no, el puntero
+   nunca llega a cada paso y su título («Separando a quién habla»…) no
+   aparece. */
+.tr-pipe {
+  --nodo: 26px;
+  /* El riel va del centro del primer nodo al del último (cinco columnas). */
+  --orilla: 10%;
   position: relative;
   z-index: 1;
+  margin: 12px 0 2px;
+  padding-top: 2px;
+}
+.tr-pipe-cuenta {
+  position: absolute;
+  top: -30px;
+  right: 0;
+  color: var(--hud-cyan);
+  font: 600 0.78rem/1 var(--font-display);
+  letter-spacing: 2px;
+  opacity: 0.85;
+}
+.tr-pipe[data-status='done'] .tr-pipe-cuenta {
+  color: var(--hud-green);
+}
+.tr-pipe-riel {
+  position: absolute;
+  top: calc(var(--nodo) / 2);
+  right: var(--orilla);
+  left: var(--orilla);
+  height: 4px;
+  border-radius: 2px;
+  background: rgb(0 210 255 / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(0 210 255 / 0.06);
+}
+.tr-pipe-lleno,
+.tr-pipe-carga {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+}
+.tr-pipe-lleno {
+  width: calc(var(--hecho) * 100%);
+  background: linear-gradient(90deg, rgb(0 210 255 / 0.55), var(--hud-cyan));
+  box-shadow: 0 0 10px rgb(0 210 255 / 0.45);
+  transition: width 0.8s var(--hud-ease);
+}
+.tr-pipe[data-status='done'] .tr-pipe-lleno {
+  background: linear-gradient(90deg, var(--hud-cyan), var(--hud-green));
+  box-shadow: 0 0 12px rgb(0 255 157 / 0.4);
+}
+/* El tramo que se hace: rayas de energía que corren hacia el nodo que va. */
+.tr-pipe-carga {
+  left: calc(var(--hecho) * 100%);
+  width: calc((var(--va) - var(--hecho)) * 100%);
+  background: repeating-linear-gradient(
+    -45deg,
+    rgb(0 210 255 / 0.75) 0 6px,
+    rgb(0 210 255 / 0.18) 6px 12px
+  );
+  background-size: 17px 100%;
+  box-shadow: 0 0 12px rgb(0 210 255 / 0.35);
+  transition:
+    left 0.8s var(--hud-ease),
+    width 0.8s var(--hud-ease);
+}
+/* Un cometa de luz que recorre el tramo una y otra vez. */
+.tr-pipe-carga::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  left: 0;
+  width: 36px;
+  background: radial-gradient(closest-side, #fff, rgb(0 210 255 / 0.8) 40%, transparent);
+  filter: blur(1px);
+  opacity: 0;
+}
+.tr-steps {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 4px;
-  margin: 8px 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 .tr-step {
   display: grid;
-  gap: 5px;
+  justify-items: center;
+  gap: 7px;
   min-width: 0;
 }
-.tr-step::before {
-  content: '';
-  height: 3px;
-  border-radius: 1px;
-  background: rgb(0 210 255 / 0.1);
-  transition: background-color 0.45s var(--hud-ease);
+.tr-step-nodo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--nodo);
+  height: var(--nodo);
+  border: 1px solid rgb(0 210 255 / 0.22);
+  border-radius: 4px;
+  background: #061218;
+  color: rgb(0 210 255 / 0.35);
+  transition:
+    background-color 0.4s var(--hud-ease),
+    border-color 0.4s var(--hud-ease),
+    color 0.4s var(--hud-ease),
+    box-shadow 0.4s var(--hud-ease);
 }
-.tr-step[data-state='ok']::before {
+.tr-step-nodo .hud-icon {
+  font-size: 15px;
+}
+.tr-step[data-state='ok'] .tr-step-nodo {
+  border-color: var(--hud-cyan);
   background: var(--hud-cyan);
+  color: #021015;
+  box-shadow: 0 0 10px rgb(0 210 255 / 0.35);
 }
-.tr-step[data-state='now']::before {
-  background: linear-gradient(
-    90deg,
-    rgb(0 210 255 / 0.2) 0 35%,
-    var(--hud-cyan) 50%,
-    rgb(0 210 255 / 0.2) 65% 100%
-  );
-  background-size: 300% 100%;
-  animation: tr-step-run 1.8s linear infinite;
+.tr-pipe[data-status='done'] .tr-step:last-child .tr-step-nodo {
+  border-color: var(--hud-green);
+  background: var(--hud-green);
+  box-shadow: 0 0 14px rgb(0 255 157 / 0.5);
 }
-.tr-step span {
+.tr-step[data-state='now'] .tr-step-nodo {
+  border-color: var(--hud-cyan);
+  background: rgb(0 210 255 / 0.14);
+  color: var(--hud-cyan);
+  box-shadow:
+    0 0 0 3px rgb(0 210 255 / 0.12),
+    0 0 18px rgb(0 210 255 / 0.55);
+}
+/* El anillo que gira alrededor del nodo que va (un cuarto encendido). */
+.tr-step[data-state='now'] .tr-step-nodo::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  padding: 2px;
+  border-radius: 6px;
+  background: conic-gradient(var(--hud-cyan) 0 25%, transparent 25% 100%);
+  opacity: 0.9;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+/* El halo que late hacia afuera. */
+.tr-step[data-state='now'] .tr-step-nodo::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 1px solid var(--hud-cyan);
+  border-radius: 5px;
+  opacity: 0;
+}
+.tr-step-nombre {
+  max-width: 100%;
   overflow: hidden;
   color: var(--hud-muted);
   font: 400 0.6875rem/1.2 var(--font-sans);
@@ -1735,24 +2068,174 @@ button.tr-dict-topic:focus-visible,
   white-space: nowrap;
   transition: color 0.3s;
 }
-.tr-step[data-state='ok'] span {
+.tr-step[data-state='ok'] .tr-step-nombre {
   color: #9fb3b6;
 }
-.tr-step[data-state='now'] span {
-  color: var(--hud-ink);
+.tr-step[data-state='now'] .tr-step-nombre {
+  color: var(--hud-cyan);
+  font: 600 0.66rem/1.2 var(--font-display);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.tr-pipe[data-status='done'] .tr-step:last-child .tr-step-nombre {
+  color: var(--hud-green);
   font-weight: 500;
 }
-@keyframes tr-step-run {
-  from {
-    background-position: 100% 0;
+/* El renglón que se procesa: un barrido de luz lo cruza y su orilla late. */
+.tr-q-row--vivo {
+  position: relative;
+  overflow: hidden;
+  border-left: 2px solid var(--hud-cyan);
+}
+.tr-q-row--vivo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    rgb(0 210 255 / 0.07) 45%,
+    rgb(0 210 255 / 0.13) 50%,
+    rgb(0 210 255 / 0.07) 55%,
+    transparent 70%
+  );
+  background-position: 120% 0;
+  background-size: 250% 100%;
+  pointer-events: none;
+}
+.tr-q-row--listo {
+  border-left: 2px solid rgb(0 255 157 / 0.6);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-pipe-carga {
+    animation: tr-pipe-corre 0.7s linear infinite;
   }
+  .tr-pipe-carga::after {
+    animation: tr-pipe-cometa 1.6s var(--hud-ease) infinite;
+  }
+  .tr-step[data-state='now'] .tr-step-nodo {
+    animation: tr-nodo-late 1.6s ease-in-out infinite;
+  }
+  .tr-step[data-state='now'] .tr-step-nodo::before {
+    animation: tr-nodo-gira 1.2s linear infinite;
+  }
+  .tr-step[data-state='now'] .tr-step-nodo::after {
+    animation: tr-nodo-onda 1.6s var(--hud-ease) infinite;
+  }
+  .tr-step[data-state='now'] .tr-step-nodo .hud-icon {
+    animation: tr-nodo-icono 1.6s ease-in-out infinite;
+  }
+  /* Los nodos hechos se encienden uno tras otro al aparecer. */
+  .tr-step[data-state='ok'] .tr-step-nodo {
+    animation: tr-nodo-enciende 0.5s var(--hud-ease) both;
+    animation-delay: calc(var(--n) * 90ms);
+  }
+  .tr-q-row--vivo {
+    animation: tr-orilla 1.6s ease-in-out infinite;
+  }
+  .tr-q-row--vivo::after {
+    animation: tr-barrido 2.8s ease-in-out infinite;
+  }
+  /* Al terminar, el riel destella una vez en verde. */
+  .tr-pipe[data-status='done'] .tr-pipe-lleno {
+    animation: tr-pipe-listo 1.2s var(--hud-ease) both;
+  }
+}
+@keyframes tr-pipe-corre {
   to {
-    background-position: -200% 0;
+    background-position: 17px 0;
+  }
+}
+@keyframes tr-pipe-cometa {
+  0% {
+    left: -36px;
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    left: calc(100% + 4px);
+    opacity: 0;
+  }
+}
+@keyframes tr-nodo-late {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 3px rgb(0 210 255 / 0.12),
+      0 0 12px rgb(0 210 255 / 0.35);
+  }
+  50% {
+    box-shadow:
+      0 0 0 5px rgb(0 210 255 / 0.18),
+      0 0 26px rgb(0 210 255 / 0.75);
+  }
+}
+@keyframes tr-nodo-gira {
+  to {
+    rotate: 1turn;
+  }
+}
+@keyframes tr-nodo-onda {
+  0% {
+    opacity: 0.8;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.9;
+  }
+}
+@keyframes tr-nodo-icono {
+  0%,
+  100% {
+    scale: 1;
+  }
+  50% {
+    scale: 1.18;
+  }
+}
+@keyframes tr-nodo-enciende {
+  0% {
+    scale: 0.6;
+  }
+  60% {
+    scale: 1.15;
+    box-shadow: 0 0 22px rgb(0 210 255 / 0.8);
+  }
+  100% {
+    scale: 1;
+  }
+}
+@keyframes tr-barrido {
+  to {
+    background-position: -20% 0;
+  }
+}
+@keyframes tr-orilla {
+  0%,
+  100% {
+    border-left-color: rgb(0 210 255 / 0.45);
+  }
+  50% {
+    border-left-color: var(--hud-cyan);
+  }
+}
+@keyframes tr-pipe-listo {
+  30% {
+    filter: brightness(1.8);
+    box-shadow: 0 0 22px rgb(0 255 157 / 0.9);
   }
 }
 /* En el celular no caben cinco nombres: solo se lee el del paso que va. */
 @media (max-width: 639px) {
-  .tr-step:not([data-state='now']) span {
+  .tr-pipe {
+    --nodo: 22px;
+  }
+  .tr-step:not([data-state='now']) .tr-step-nombre {
     visibility: hidden;
   }
 }
@@ -1775,9 +2258,10 @@ button.tr-dict-topic:focus-visible,
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tr-step[data-state='now']::before {
-    animation: none;
-    background: rgb(0 210 255 / 0.55);
+  .tr-pipe-lleno,
+  .tr-pipe-carga,
+  .tr-step-nodo {
+    transition: none;
   }
   .tr-bar > span {
     transition: none;
@@ -2273,9 +2757,6 @@ button.tr-dict-topic:focus-visible,
 .tr-skel-renglon .tr-skel--linea {
   margin: 8px 0 0;
 }
-.tr-skel-fila td {
-  padding-block: 4px;
-}
 .tr-result--carga {
   display: flex;
   align-items: flex-start;
@@ -2290,19 +2771,6 @@ button.tr-dict-topic:focus-visible,
 }
 
 /* 3.9 Sin resultados con filtros: el ícono, la frase y «Quitar filtros». */
-.tr-sin-resultados {
-  display: grid;
-  justify-items: center;
-  gap: 8px;
-  text-align: center;
-}
-.tr-sin-resultados > .hud-icon {
-  color: var(--hud-muted);
-  font-size: 28px;
-}
-.tr-sin-resultados > p {
-  margin: 0;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .tr-skel::after {
@@ -2496,6 +2964,27 @@ button.tr-find:hover .tr-find-time {
   }
 }
 
+/* F8: unir un renglón con el siguiente (components/Audios/SegmentJoin.tsx).
+   El botón es otro lápiz, a su izquierda, y aparece igual que él; el texto
+   le deja su lugar. «Unido a mano» es la etiqueta ámbar de lo corregido,
+   sin abrir nada. */
+.tr-seg--corregible:not(.tr-seg--editando) {
+  padding-right: 72px;
+}
+.tr-seg-lapiz.tr-seg-unir {
+  right: 38px;
+}
+.tr-corregido.tr-unido {
+  cursor: default;
+}
+.tr-corregido.tr-unido:hover {
+  background: color-mix(in srgb, var(--hud-amber) 8%, transparent);
+}
+.tr-seg-union-nota {
+  color: var(--hud-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
 /* El renglón que se corrige: el editor ocupa el lugar del hablante y el texto. */
 .tr-seg.tr-seg--editando {
   padding-right: 8px;
@@ -2737,12 +3226,21 @@ button.tr-find:hover .tr-find-time {
   }
   /* El texto no queda debajo del lápiz: 6 px de cada lado, como en escritorio. */
   .seccion-tactil .tr-seg--corregible:not(.tr-seg--editando) {
-    padding-right: calc(var(--seccion-toque) + 12px);
+    padding-right: calc(var(--seccion-toque) * 2 + 18px);
+  }
+  /* F8: «Unir con el siguiente», a la izquierda del lápiz, del mismo tamaño. */
+  .seccion-tactil .tr-seg-lapiz.tr-seg-unir {
+    right: calc(var(--seccion-toque) + 12px);
   }
   .seccion-tactil :is(.tr-hablante, .tr-seg-enlace, .tr-corregido) {
     display: inline-flex;
     align-items: center;
     min-height: var(--seccion-toque);
+  }
+  /* «Unido a mano» no se toca: se queda del tamaño de una etiqueta. */
+  .seccion-tactil .tr-corregido.tr-unido {
+    display: inline-block;
+    min-height: 0;
   }
   /* La ventana «Unir letras» se dibuja aparte, sobre body (como en
      secciones-celular.css). */
@@ -2801,4 +3299,1173 @@ button.tr-find:hover .tr-find-time {
     opacity: 0;
     translate: 0 2px;
   }
+}
+
+/* ─── Rediseño del audio (16/12/2026, al estilo de Fireflies) ─────────────
+   Benji: «muy saturado, sin orden», pero con los componentes de siempre y
+   un poco más de animación. Dos columnas que llenan la pantalla: las notas
+   en pestañas a la izquierda y el texto a la derecha, con su buscador
+   arriba y el reproductor fijo abajo. Se decide por el ancho del propio
+   resultado (container query), no de la ventana: en «Transcribir» el
+   resultado es más angosto que en su página. */
+.tr-result--notas {
+  container-type: inline-size;
+}
+.tr-lienzo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.tr-notas {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+}
+.tr-texto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.tr-texto > .tr-playback {
+  display: flex;
+  flex-direction: column;
+  /* Sin «flex: 1» en una columna: la base 0 haría que la altura de abajo
+     se ignorara y la caja creciera con todo el texto. */
+  flex: none;
+  min-height: 0;
+  /* En una columna, la caja del texto mide casi la pantalla y el
+     reproductor queda siempre a la vista, abajo. */
+  height: min(78dvh, 900px);
+}
+.tr-texto .tr-transcript {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+/* El tema, solo (la valoración, los hablantes y las menciones van aparte):
+   sin fondo de color; una rayita de su categoría arriba. */
+.tr-tema--compacto {
+  display: block;
+  margin: 0;
+  padding: 20px 20px 16px;
+  border: 0;
+  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+  border-radius: 0;
+  background: none;
+}
+.tr-tema--compacto::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 20px;
+  width: 36px;
+  height: 2px;
+  background: var(--t);
+}
+.tr-tema--compacto h4 {
+  margin-top: 8px;
+  font: 500 1.08rem/1.4 var(--font-sans);
+  letter-spacing: 0.1px;
+}
+.tr-tema--compacto .tr-tema-main > p:not(.hud-kicker) {
+  margin-top: 8px;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+/* La valoración: la palabra grande, tres barras y la categoría. */
+.tr-veredicto {
+  padding: 16px 20px;
+  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+}
+.tr-veredicto-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-top: 8px;
+}
+.tr-veredicto-palabra {
+  margin: 0;
+  font: 500 1.5rem/1 var(--font-display);
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+.tr-veredicto-barras {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 22px;
+}
+.tr-veredicto-barras i {
+  width: 7px;
+  border-radius: 1px;
+  background: rgb(128 150 153 / 0.22);
+  transform-origin: bottom;
+}
+.tr-veredicto-barras i:nth-child(1) {
+  height: 10px;
+}
+.tr-veredicto-barras i:nth-child(2) {
+  height: 16px;
+}
+.tr-veredicto-barras i:nth-child(3) {
+  height: 22px;
+}
+.tr-veredicto-barras i.on {
+  background: currentColor;
+}
+.tr-veredicto .tr-tema-cat {
+  --t: var(--tema, var(--hud-cyan));
+  margin-left: auto;
+}
+.tr-veredicto-motivo {
+  margin: 12px 0 0;
+  color: var(--hud-muted);
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+.tr-veredicto-diccionario {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed rgb(0 210 255 / 0.14);
+}
+.tr-veredicto-diccionario .tr-side-block {
+  padding: 0;
+}
+.tr-veredicto-diccionario .tr-level-gauge {
+  width: 56px;
+  height: 56px;
+}
+
+/* Participantes: una tarjeta por voz, con su color a la izquierda y la
+   barra de cuánto habla abajo, a todo lo ancho. */
+.tr-participantes .tr-voces {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.tr-participantes .tr-voz {
+  gap: 6px 10px;
+  padding: 10px 12px;
+  border: 1px solid rgb(0 210 255 / 0.08);
+  border-left: 2px solid var(--hab);
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.015);
+  font-size: 0.84rem;
+  transition:
+    border-color 0.2s var(--hud-ease),
+    background-color 0.2s var(--hud-ease);
+}
+.tr-participantes .tr-voz:hover {
+  border-color: rgb(0 210 255 / 0.2);
+  border-left-color: var(--hab);
+  background: rgb(0 210 255 / 0.04);
+}
+.tr-participantes .tr-voz > span:nth-child(2) {
+  color: var(--hud-ink);
+}
+.tr-participantes .tr-voz-pct {
+  margin-left: auto;
+  font: 400 0.72rem/1 var(--font-display);
+  letter-spacing: 1px;
+}
+.tr-participantes .tr-voz-barra {
+  order: 10;
+  flex: 1 0 100%;
+  width: auto;
+  height: 4px;
+}
+.tr-participantes .tr-voz-misma {
+  order: 11;
+  flex-basis: 100%;
+}
+.tr-participantes .tr-voz-unir {
+  order: 12;
+}
+.tr-participantes .tr-voz-nota {
+  padding: 0 2px;
+}
+
+/* El nombre de un participante (16/12/2026): el lápiz junto al título
+   (siempre a la vista, no flotando como el del renglón) y, al tocarlo, el
+   campo a todo lo ancho con «Guardar» y «Cancelar». */
+.tr-voz .tr-voz-lapiz {
+  position: static;
+  width: 26px;
+  height: 26px;
+  margin: -4px 0 -4px -4px;
+  opacity: 0.55;
+}
+.tr-voz:hover .tr-voz-lapiz,
+.tr-voz .tr-voz-lapiz:focus-visible {
+  opacity: 1;
+}
+.tr-voz-nombre {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.tr-voz-nombre-campo {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: 6px 8px;
+  font-size: 0.84rem;
+}
+.tr-voz-nombre-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+/* En el celular, el lápiz y el campo miden lo que el dedo (44 px). */
+@media (max-width: 767px) {
+  .seccion-tactil .tr-voz .tr-voz-lapiz,
+  .seccion-tactil .tr-voz-nombre-campo {
+    min-width: var(--seccion-toque);
+    min-height: var(--seccion-toque);
+  }
+}
+
+/* Detalle: los lugares y las fechas, cada renglón aparte. */
+.tr-menciones-bloque .tr-menciones {
+  margin: 0 0 10px;
+}
+
+/* «Más acciones»: el botón de tres puntos y su lista. */
+.tr-mas {
+  position: relative;
+}
+.tr-mas-lista {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  display: grid;
+  gap: 2px;
+  min-width: 260px;
+  padding: 6px;
+  border: 1px solid rgb(0 210 255 / 0.25);
+  border-radius: 4px;
+  background: rgb(3 16 24 / 0.98);
+  box-shadow: 0 16px 36px rgb(0 0 0 / 0.55);
+  transform-origin: top right;
+}
+.tr-mas-opcion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: #cbd5e1;
+  font: 400 0.7rem/1.2 var(--font-display);
+  letter-spacing: 1.5px;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tr-mas-opcion:hover,
+.tr-mas-opcion:focus-visible {
+  outline: none;
+  background: rgb(0 210 255 / 0.1);
+  color: var(--hud-cyan);
+}
+.tr-mas-opcion[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Buscador y filtros, arriba del texto. */
+.tr-buscador {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+}
+.tr-busca {
+  display: flex;
+  flex: 1 1 220px;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid rgb(0 210 255 / 0.18);
+  border-radius: 2px;
+  background: rgb(0 0 0 / 0.25);
+  color: var(--hud-muted);
+  transition:
+    border-color 0.2s var(--hud-ease),
+    box-shadow 0.2s var(--hud-ease);
+}
+.tr-busca:focus-within {
+  border-color: var(--hud-cyan);
+  box-shadow: 0 0 0 3px rgb(0 210 255 / 0.08);
+  color: var(--hud-cyan);
+}
+.tr-busca input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--hud-ink);
+  font: 400 0.88rem/1.4 var(--font-sans);
+}
+.tr-busca input::-webkit-search-cancel-button {
+  display: none;
+}
+.tr-busca-borrar {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: var(--hud-muted);
+  cursor: pointer;
+}
+.tr-busca-borrar:hover {
+  color: var(--hud-ink);
+}
+.tr-buscador .hud-seg > button {
+  padding-inline: 0.7rem;
+  white-space: nowrap;
+}
+.tr-buscador-cuenta {
+  color: var(--hud-muted);
+  font: 400 0.68rem/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 1px;
+}
+.tr-buscador .tr-btn {
+  margin-left: auto;
+}
+.tr-seg--fuera {
+  display: none;
+}
+/* Lo que se busca, resaltado en el texto (ui/searchHighlight.ts). */
+::highlight(tr-busqueda) {
+  background-color: rgb(255 176 32 / 0.35);
+  color: var(--hud-ink);
+}
+.tr-sin-coincidencias {
+  flex: 1;
+}
+
+/* El renglón que suena: una línea de su color avanza mientras se dice. */
+.tr-texto .tr-seg {
+  position: relative;
+  grid-template-columns: 56px 168px minmax(0, 1fr);
+}
+.tr-texto .tr-seg[aria-current='true']::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  bottom: 2px;
+  left: 12px;
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, var(--hab), var(--hud-cyan));
+  opacity: 0.75;
+  transform: scaleX(var(--avance, 0));
+  transform-origin: left;
+  transition: transform 0.12s linear;
+  pointer-events: none;
+}
+.tr-texto .tr-speaker {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@container (max-width: 699px) {
+  .tr-texto .tr-seg {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+}
+
+/* El reproductor, abajo y fijo: −10 s, reproducir, +10 s, la onda, el
+   tiempo y la velocidad. */
+.tr-dock {
+  flex: none;
+  border-top: 1px solid rgb(0 210 255 / 0.14);
+  background: linear-gradient(180deg, rgb(0 14 22 / 0.4), rgb(0 8 14 / 0.92));
+}
+.tr-dock .tr-player {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 14px;
+  padding: 10px 18px 14px;
+  border-bottom: 0;
+}
+.tr-dock .tr-wave {
+  height: 52px;
+}
+.tr-player-mandos {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.tr-salto {
+  width: 36px;
+  height: 36px;
+  color: var(--hud-muted);
+  font-size: 20px;
+}
+.tr-salto:hover:not(:disabled) {
+  color: var(--hud-cyan);
+}
+.tr-salto:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.tr-velocidad {
+  min-width: 46px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid rgb(0 210 255 / 0.2);
+  border-radius: 2px;
+  background: none;
+  color: var(--hud-ink);
+  font: 400 0.7rem/1 var(--font-display);
+  letter-spacing: 1px;
+  cursor: pointer;
+  transition: border-color 0.2s var(--hud-ease);
+}
+.tr-velocidad:hover:not(:disabled) {
+  border-color: var(--hud-cyan);
+}
+.tr-velocidad:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+@container (max-width: 599px) {
+  .tr-dock .tr-player {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    padding: 10px 12px 12px;
+  }
+  .tr-dock .tr-wave {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .tr-dock .tr-velocidad {
+    justify-self: end;
+  }
+}
+
+/* Animaciones del rediseño: las notas entran escalonadas al cambiar de
+   pestaña, las barras de la valoración y de los hablantes crecen, la lista
+   de «Más acciones» se despliega y el botón de reproducir late mientras
+   suena. Con «reducir movimiento», todo quieto. */
+@media (prefers-reduced-motion: no-preference) {
+  .tr-notas-panel > * {
+    animation: tr-nota-in 0.45s var(--hud-ease) both;
+  }
+  .tr-notas-panel > :nth-child(2) {
+    animation-delay: 70ms;
+  }
+  .tr-notas-panel > :nth-child(3) {
+    animation-delay: 140ms;
+  }
+  .tr-notas-panel > :nth-child(n + 4) {
+    animation-delay: 210ms;
+  }
+  .tr-veredicto-barras i.on {
+    animation: tr-barra-on 0.45s var(--hud-ease) both;
+    animation-delay: calc(0.3s + var(--i, 0) * 120ms);
+  }
+  .tr-veredicto-palabra {
+    animation: hud-rise 0.5s var(--hud-ease) 0.2s both;
+  }
+  .tr-participantes .tr-voz-barra i {
+    animation: tr-voz-crece 0.9s var(--hud-ease) 0.35s both;
+  }
+  .tr-mas-lista {
+    animation: tr-mas-abre 0.18s var(--hud-ease) both;
+  }
+  .tr-mas-opcion {
+    animation: hud-rise 0.3s var(--hud-ease) both;
+    animation-delay: calc(var(--i, 0) * 35ms);
+  }
+  .tr-play.is-sonando {
+    animation: tr-latido 2s var(--hud-ease) infinite;
+  }
+  .tr-dock {
+    animation: tr-dock-in 0.5s var(--hud-ease) 0.25s both;
+  }
+}
+@keyframes tr-nota-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes tr-barra-on {
+  from {
+    opacity: 0.3;
+    transform: scaleY(0.2);
+  }
+}
+@keyframes tr-voz-crece {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes tr-mas-abre {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+@keyframes tr-latido {
+  0% {
+    box-shadow:
+      inset 0 0 0 1px rgb(0 210 255 / 0.6),
+      0 0 0 0 rgb(0 210 255 / 0.35);
+  }
+  70%,
+  100% {
+    box-shadow:
+      inset 0 0 0 1px rgb(0 210 255 / 0.6),
+      0 0 0 12px rgb(0 210 255 / 0);
+  }
+}
+@keyframes tr-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* F8, lectura sincronizada (ADR-0010). Mientras suena (`is-leyendo`), el
+   renglón por el que va la lectura (`data-lee`) se resalta: lo ya dicho se
+   atenúa y lo que viene queda a media luz; al pasar el ratón o con el foco,
+   cualquier renglón se lee completo. Sus palabras se encienden conforme se
+   dicen (avance estimado: `ui/wordTiming.ts`). */
+.tr-transcript.is-leyendo .tr-seg {
+  transition:
+    opacity 0.3s var(--hud-ease),
+    background 0.3s var(--hud-ease);
+}
+.tr-transcript.is-leyendo .tr-seg:has(~ .tr-seg[data-lee]) {
+  opacity: 0.42;
+}
+.tr-transcript.is-leyendo .tr-seg[data-lee] ~ .tr-seg {
+  opacity: 0.68;
+}
+.tr-transcript.is-leyendo .tr-seg:is(:hover, :focus-within) {
+  opacity: 1;
+}
+/* En un silencio ya no «suena», pero la lectura sigue en él: misma marca. */
+.tr-transcript.is-leyendo .tr-seg[data-lee] {
+  background: linear-gradient(90deg, rgb(0 210 255 / 0.09), rgb(0 210 255 / 0.015) 70%);
+  box-shadow: inset 3px 0 0 var(--hab);
+}
+/* Quién habla se ve siempre en el renglón de la lectura, aunque siga el mismo. */
+.tr-transcript.is-leyendo .tr-seg--sigue[data-lee] .tr-speaker {
+  visibility: visible;
+}
+.tr-pal {
+  opacity: 0.5;
+  transition: opacity 0.2s linear;
+}
+.tr-pal.is-dicha {
+  opacity: 1;
+}
+/* «Volver a seguir»: flota sobre el borde de abajo del texto, sin ocupar lugar. */
+.tr-seguir {
+  position: relative;
+  z-index: 2;
+  height: 0;
+}
+.tr-seguir-btn {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid rgb(0 210 255 / 0.45);
+  border-radius: 3px;
+  background: var(--hud-panel);
+  color: var(--hud-ink);
+  font: 400 0.7rem/1 var(--font-display);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translateX(-50%);
+  transition: border-color 0.2s var(--hud-ease);
+}
+.tr-seguir-btn .hud-icon {
+  color: var(--hud-cyan);
+  font-size: 16px;
+}
+.tr-seguir-btn:hover {
+  border-color: var(--hud-cyan);
+}
+.tr-seguir-btn:focus-visible {
+  outline: 2px solid var(--hud-cyan);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .tr-seguir-btn {
+    min-height: var(--seccion-toque, 44px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-seguir-btn {
+    animation: tr-seguir-in 0.2s var(--hud-ease) both;
+  }
+}
+@keyframes tr-seguir-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tr-transcript.is-leyendo .tr-seg,
+  .tr-pal {
+    transition: none;
+  }
+}
+
+/* ─── F8, rediseño «Mesa de escucha» (ADR-0011, maqueta aprobada el 20/12/2026:
+   docs/maqueta/rediseno-f8.html) ─────────────────────────────────────────────
+   Misma paleta, mismas letras y mismas piezas; cambia cuánto pesa cada cosa.
+   Va al final para ganarle a lo de antes sin tocar las hojas copiadas del
+   localizador (hud.css, mando.css). */
+
+/* Base: la escala de letra, las tres superficies (fondo, panel y dock) y las
+   dos líneas. Los tamaños son los de la maqueta: rótulo 11 px, dato 13 px,
+   texto 15 px, lo dicho 17 px y título 22 px. */
+:root {
+  --t-xs: 0.75rem;
+  --t-s: 0.8125rem;
+  --t-m: 0.9375rem;
+  --t-l: 1.0625rem;
+  --t-xl: 1.375rem;
+  --t-rotulo: 0.6875rem;
+  --sup-1: #07131a;
+  --sup-2: #0b1c26;
+  --linea: rgb(0 210 255 / 0.12);
+  --linea-fuerte: rgb(0 210 255 / 0.28);
+}
+
+/* Orbitron queda para títulos, números y rótulos chicos. Lo que se lee
+   (etiquetas de estado y filtros) pasa a Roboto, sin mayúsculas forzadas. */
+.hud-chip {
+  font: 400 var(--t-xs) / 1.5 var(--font-sans);
+  letter-spacing: 0.2px;
+  text-transform: none;
+}
+.hud-seg > button {
+  font: 400 var(--t-s) / 1 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.hud-kicker {
+  font-size: var(--t-rotulo);
+}
+
+/* ── Audio abierto: cabecera, ficha y texto ───────────────────────────────
+   La cabecera va sobre el fondo, sin caja: el asunto como título, sus datos
+   en una línea y una sola acción a la vista. Debajo, la ficha (un panel por
+   pregunta) y el texto con su reproductor, cada uno en su panel. */
+.tr-mesa {
+  margin-top: 16px;
+}
+.tr-mesa .tr-cab {
+  align-items: flex-end;
+  gap: 12px 24px;
+  padding: 0 0 16px;
+  border-bottom: 1px solid var(--linea);
+}
+.tr-mesa .tr-result-title h3 {
+  margin-top: 6px;
+}
+.tr-mesa .tr-result-title b {
+  font: 700 var(--t-xl) / 1.25 var(--font-display);
+  letter-spacing: 0.5px;
+  text-wrap: balance;
+}
+.tr-cab-meta {
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 10px;
+  color: var(--hud-muted);
+  font-size: var(--t-s);
+}
+/* Un punto entre dato y dato. Va después de cada dato (no antes), para
+   que un renglón que se parte no empiece con el punto. */
+.tr-cab-meta > :not(.hud-chip):not(:last-child)::after {
+  content: '·';
+  margin-left: 14px;
+  opacity: 0.5;
+}
+.tr-cab-archivo {
+  overflow-wrap: anywhere;
+}
+.tr-cab-carpeta {
+  color: inherit;
+  text-decoration: none;
+}
+.tr-cab-carpeta .hud-icon {
+  margin-right: 4px;
+  font-size: 1.1em;
+  vertical-align: -0.15em;
+}
+.tr-cab-carpeta:hover {
+  color: var(--hud-cyan);
+}
+.tr-cab-acciones {
+  align-items: center;
+}
+@media (max-width: 639px) {
+  .tr-mesa .tr-result-title b {
+    font-size: 1.125rem;
+  }
+  /* Una acción principal y los íconos a su lado, no la rejilla de antes. */
+  .tr-cab-acciones {
+    display: flex;
+    width: 100%;
+  }
+  .tr-cab-acciones > .hud-btn:first-child {
+    flex: 1;
+  }
+}
+.tr-mesa > .tr-banner {
+  margin: 12px 0 0;
+}
+
+.tr-mesa .tr-lienzo {
+  gap: 20px;
+  margin-top: 20px;
+}
+.tr-mesa .tr-notas {
+  border: 0;
+}
+/* La ficha: un panel por pregunta. */
+.tr-mesa .tr-notas-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tr-mesa .tr-notas-panel > * {
+  flex: none;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--linea);
+  border-radius: 4px;
+  background: var(--sup-1);
+}
+.tr-mesa .tr-notas-panel .hud-kicker {
+  margin: 0 0 10px;
+}
+.tr-mesa .tr-texto {
+  overflow: hidden;
+  border: 1px solid var(--linea);
+  border-radius: 4px;
+  background: var(--sup-1);
+}
+@container (min-width: 720px) {
+  .tr-mesa .tr-lienzo {
+    grid-template-columns: clamp(300px, 36cqi, 380px) minmax(0, 1fr);
+    /* Lo que queda de la pantalla bajo la cabecera, para que el reproductor
+       se vea sin bajar. */
+    height: clamp(480px, calc(100dvh - 290px), 1400px);
+  }
+  .tr-mesa .tr-notas-panel {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 4px;
+    scrollbar-color: rgb(0 210 255 / 0.3) transparent;
+    scrollbar-width: thin;
+  }
+  .tr-mesa .tr-texto > .tr-playback {
+    flex: 1;
+    height: auto;
+  }
+}
+
+/* La valoración y el nivel, juntos: «¿importa?». */
+.tr-mesa .tr-veredicto-diccionario .tr-side-block {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.tr-mesa .tr-tema-main > p.hud-kicker {
+  margin: 0 0 10px;
+  font-size: var(--t-rotulo);
+}
+.tr-mesa .tr-tema--compacto::before {
+  content: none;
+}
+.tr-mesa .tr-tema--compacto .tr-tema-main > p:not(.hud-kicker) {
+  margin: 0;
+  color: #c9e4e8;
+  font-size: var(--t-m);
+  line-height: 1.6;
+}
+.tr-mesa .tr-summary {
+  color: #c9e4e8;
+  font-size: var(--t-m);
+  line-height: 1.6;
+}
+.tr-mesa .tr-veredicto-palabra {
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+/* Hallazgos y temas: la hora primero, lo que se dijo en el color de su
+   tema y debajo lo que significa. Sin caja con barra propia: la ficha ya
+   se desplaza entera. */
+.tr-mesa .tr-notas-panel .tr-side-kicker {
+  margin-inline: 0;
+}
+.tr-mesa .tr-finds {
+  max-height: none;
+  overflow: visible;
+}
+.tr-mesa .tr-find {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 8px 6px;
+  border-radius: 2px;
+}
+.tr-mesa .tr-finds > li + li > .tr-find {
+  border-top: 1px solid var(--linea);
+}
+.tr-mesa .tr-find > .color-3d {
+  display: none;
+}
+.tr-mesa .tr-find-time {
+  grid-row: 1;
+  grid-column: 1;
+  min-width: 2.6em;
+  color: var(--hud-muted);
+  font-size: var(--t-xs);
+  text-align: left;
+}
+.tr-mesa .tr-find-text {
+  grid-row: 1;
+  grid-column: 2;
+}
+.tr-mesa .tr-find-text b {
+  color: color-mix(in srgb, var(--tema, var(--hud-violet)) 72%, var(--hud-ink));
+  font-size: var(--t-m);
+}
+.tr-mesa .tr-find-text small {
+  font-size: var(--t-xs);
+  line-height: 1.45;
+}
+
+/* Los datos del archivo, plegados al final de la ficha. */
+.tr-ficha-datos > summary {
+  justify-content: space-between;
+  margin: 0;
+  cursor: pointer;
+  list-style: none;
+}
+.tr-ficha-datos > summary::-webkit-details-marker {
+  display: none;
+}
+.tr-ficha-datos > summary .hud-icon {
+  font-size: 18px;
+  transition: transform 0.2s var(--hud-ease);
+}
+.tr-ficha-datos[open] > summary {
+  margin-bottom: 10px;
+}
+.tr-ficha-datos[open] > summary .hud-icon {
+  transform: rotate(180deg);
+}
+.tr-ficha-datos > summary:hover {
+  color: var(--hud-ink);
+}
+
+/* El texto, por turnos: la hora a la izquierda y, a su lado, quién habla
+   (en su color, sin mayúsculas) arriba de lo que dice, en letra de 17 px. */
+.tr-mesa .tr-buscador {
+  padding: 10px 14px;
+  border-bottom-color: var(--linea);
+}
+.tr-mesa .tr-transcript {
+  padding: 8px 14px 20px;
+}
+.tr-mesa .tr-seg {
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 0 14px;
+  align-items: start;
+  padding: 12px 8px 10px 12px;
+  border-radius: 0 4px 4px 0;
+}
+.tr-mesa .tr-seg + .tr-seg {
+  margin-top: 4px;
+}
+.tr-mesa .tr-seg > .tr-seg-time {
+  grid-row: 1 / span 2;
+  padding-top: 3px;
+  font-size: var(--t-xs);
+}
+.tr-mesa .tr-seg > :not(.tr-seg-time, .tr-seg-lapiz) {
+  grid-column: 2;
+}
+.tr-mesa .tr-seg-cabeza {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.tr-mesa .tr-seg-cabeza:not(:empty) {
+  margin-bottom: 4px;
+}
+.tr-mesa .tr-speaker {
+  overflow: visible;
+  color: color-mix(in srgb, var(--hab, var(--hud-muted)) 70%, var(--hud-ink));
+  font: 500 var(--t-s) / 1.3 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+}
+/* Si sigue el mismo, su nombre no se repite ni ocupa lugar. */
+.tr-mesa .tr-seg--sigue {
+  padding-top: 2px;
+}
+.tr-mesa .tr-seg--sigue .tr-speaker {
+  display: none;
+}
+.tr-mesa .tr-seg--sigue .tr-seg-cabeza:not(:has(.tr-corregido)) {
+  margin-bottom: 0;
+}
+.tr-mesa .tr-transcript.is-leyendo .tr-seg--sigue[data-lee] .tr-speaker {
+  display: inline-flex;
+}
+.tr-mesa .tr-transcript.is-leyendo .tr-seg--sigue[data-lee] .tr-seg-cabeza {
+  margin-bottom: 4px;
+}
+.tr-mesa .tr-seg > p,
+.tr-mesa .tr-seg-cuerpo > p:first-child {
+  max-width: 68ch;
+  font-size: var(--t-l);
+  line-height: 1.65;
+}
+@container (max-width: 519px) {
+  .tr-mesa .tr-seg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tr-mesa .tr-seg > .tr-seg-time {
+    grid-row: auto;
+    padding: 0 0 4px;
+  }
+  .tr-mesa .tr-seg > :not(.tr-seg-time, .tr-seg-lapiz) {
+    grid-column: 1;
+  }
+}
+
+/* El reproductor, abajo: la tercera superficie. */
+.tr-mesa .tr-dock {
+  border-top-color: var(--linea);
+  background: var(--sup-2);
+}
+.tr-mesa .tr-play {
+  border-radius: 3px;
+}
+
+/* ── Lista de audios: un renglón por audio ────────────────────────────────
+   Primero de qué trata; debajo, en gris, el archivo, la carpeta y quién lo
+   subió, separados por un punto. A la derecha, el interés, la duración y la
+   fecha en columnas parejas. La orilla de color dice el interés de un
+   vistazo, así que el mosaico del ícono ya no va. */
+.tr-filas {
+  container-type: inline-size;
+}
+.tr-fila {
+  grid-template-columns: minmax(0, 1fr) auto auto 18px;
+  gap: 4px 16px;
+  padding: 12px 16px 12px 20px;
+  border-bottom-color: var(--linea);
+}
+.tr-fila-titulo {
+  font-size: var(--t-m);
+}
+/* Una sola línea: si no cabe, se corta con puntos suspensivos. */
+.tr-fila-meta {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  font-size: var(--t-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tr-fila-meta > :not(.tr-fila-temas) + :not(.tr-fila-temas)::before {
+  content: '·';
+  margin-inline: 8px;
+  opacity: 0.5;
+}
+.tr-fila-archivo {
+  display: inline-block;
+  max-width: min(16rem, 45%);
+  color: inherit;
+  vertical-align: bottom;
+}
+.tr-fila-carpeta {
+  max-width: none;
+}
+.tr-fila-dato {
+  display: inline;
+}
+.tr-fila-temas {
+  display: inline-flex;
+  margin-left: 10px;
+  vertical-align: middle;
+}
+.tr-fila-palabra {
+  min-width: 3.2em;
+  font: 500 var(--t-s) / 1 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.tr-fila-valor {
+  padding: 5px 9px;
+}
+.tr-fila-cuando {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  color: var(--hud-muted);
+  font-size: var(--t-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tr-fila-num {
+  min-width: 3.4em;
+  text-align: right;
+}
+.tr-fila-fecha {
+  min-width: 8.6em;
+  text-align: right;
+}
+.tr-skel-fila {
+  grid-template-columns: minmax(0, 1fr);
+  border-bottom-color: var(--linea);
+}
+/* Si no caben, la duración y la fecha bajan a su propio renglón. */
+@container (max-width: 779px) {
+  .tr-fila {
+    grid-template-columns: minmax(0, 1fr) auto 18px;
+  }
+  .tr-fila-cuando {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    gap: 0;
+  }
+  .tr-fila-num,
+  .tr-fila-fecha {
+    min-width: 0;
+    font: inherit;
+  }
+  .tr-fila-fecha::before {
+    content: '·';
+    margin-inline: 8px;
+    opacity: 0.5;
+  }
+}
+@media (max-width: 639px) {
+  .tr-fila {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px 12px 12px 16px;
+  }
+  .tr-fila-lado {
+    grid-column: 1;
+  }
+  .tr-fila-cuando {
+    grid-row: auto;
+  }
+}
+
+/* ── Transcribir: una acción grande y la cola debajo ──────────────────────
+   La zona para soltar va a todo lo ancho, con los formatos en una línea; la
+   cola «En proceso» queda debajo, también a todo lo ancho. */
+.tr-top {
+  grid-template-columns: minmax(0, 1fr);
+}
+.tr-drop {
+  gap: 12px;
+  padding: 36px 24px;
+}
+.tr-drop h3 {
+  font: 500 var(--t-l) / 1.3 var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.tr-drop p {
+  font-size: var(--t-s);
+}
+.tr-drop-formatos {
+  max-width: 60ch;
+}
+
+/* ── Estados: vacío, sin resultados y error (components/StateNotice.tsx) ──
+   Dicen qué pasa (ícono y título), qué hacer (una línea) y ofrecen la
+   acción. El rojo queda solo para lo que falló. */
+.tr-estado {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 24px 20px;
+}
+.tr-estado > .hud-icon {
+  color: var(--hud-muted);
+  font-size: 28px;
+}
+.tr-estado[data-tono='error'] > .hud-icon {
+  color: var(--hud-rose);
+}
+.tr-estado-titulo {
+  margin: 0;
+  color: var(--hud-ink);
+  font: 500 var(--t-l) / 1.3 var(--font-sans);
+}
+.tr-estado-cuerpo {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--hud-muted);
+  font-size: var(--t-s);
+  line-height: 1.5;
+}
+.tr-estado > :is(.hud-btn, a) {
+  margin-top: 6px;
+  text-decoration: none;
+}
+.tr-result--aviso > .tr-estado {
+  padding: 4px 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tr-estado {
+    animation: tr-nota-in 0.25s var(--hud-ease) both;
+  }
+}
+/* Sin coincidencias, la lista (vacía) no aparta su lugar: el aviso sube. */
+.tr-playback:has(> .tr-sin-coincidencias) > .tr-transcript {
+  display: none;
+}
+.tr-estado.tr-sin-coincidencias {
+  align-content: start;
 }

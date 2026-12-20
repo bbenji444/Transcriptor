@@ -4,6 +4,34 @@ Todos los cambios importantes del transcriptor se anotan aquí.
 El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y las versiones siguen la regla `v0.<fase>.0` de `docs/ESPECIFICACION.md`, sección 13.
 Qué hace cada fase está en la especificación; aquí va lo que cambió para quien usa el módulo.
 
+## [Sin publicar]
+
+## [0.8.0] - 2026-12-20
+
+F8 «Trabajar el texto»: unir renglones, lectura sincronizada y el rediseño «Mesa de escucha». Solo local: no se despliega.
+
+### Corregido
+
+- **Escuchar llamadas de telefonía (16/12/2026):** un WAV con GSM 6.10 (o µ-law y otros códecs que no son PCM), AMR y 3GP no se podían escuchar («No se pudo cargar el audio para escucharlo»): los navegadores no los tocan. Ahora el servidor los entrega como MP3 al escucharlos (el original no cambia) y guarda lo convertido en memoria, para que adelantar y regresar sea inmediato.
+
+### Agregado
+
+- **Lectura sincronizada (F8, 19/12/2026, a pedido de Benji; ADR-0010):** mientras suena el audio, el texto se lee como la letra de una canción: el renglón que se dice queda al centro, resaltado y con quién habla a la vista; los ya dichos se atenúan y sus palabras se van encendiendo conforme avanza. El avance por palabra es estimado (se reparte el tiempo del renglón entre sus palabras), así que puede ir un poco adelante o atrás. Si mueves la lista, deja de seguir al audio y aparece «Volver a seguir»; tocar un renglón sigue saltando el audio ahí. En pausa, y mientras corriges, buscas o filtras, el texto se ve como siempre.
+- **Unir renglones (F8, 19/12/2026, a pedido de Benji; ADR-0009):** cuando una misma frase quedó partida en dos renglones, el botón «Unir con el siguiente», junto al lápiz, los deja en uno solo con el hablante del primero (se cambia después con el lápiz). Para unir tres, se une otra vez. El renglón lleva la etiqueta «Unido a mano» y «Separar», que deshace la última unión y regresa los renglones como estaban (lo corregido después de unir se pierde, y se avisa). Todo lo demás se acomoda en el mismo paso: los hallazgos y las citas del análisis siguen apuntando a su renglón, el análisis se rehace sin cobrar créditos, y una persona que se quedó sin renglones deja de salir en «Participantes» (las letras no cambian). El PDF y el HTML marcan cada renglón «unido a mano» y dicen cuántos hay. Queda en la bitácora (`audio.segments_joined`, `audio.segments_unjoined`), sin el texto. «Volver a transcribir» avisa que las uniones se pierden. Une la dueña del audio o un superusuario. Migración 0007.
+- **El nombre de los participantes (16/12/2026, a pedido de Benji):** en «Participantes», el lápiz junto a cada letra le pone el nombre de la persona («A · Juan Pérez»); Enter guarda, Esc cancela y vacío lo quita. El nombre sale en la leyenda, en cada renglón, en los hallazgos y en los reportes PDF y HTML, en lugar del papel; la letra no cambia. Lo puede cambiar la dueña o un superusuario, con el audio listo; no rehace el análisis ni cobra. Al volver a transcribir se quitan (las letras nuevas pueden ser otras personas). API: `PUT /audios/{id}/speakers/{letter}/name`; migración `0006` (`audios.speaker_names`); la bitácora (`audio.speaker_named`) dice la letra, nunca el nombre.
+
+### Cambiado
+
+- **Rediseño «Mesa de escucha» (F8, 20/12/2026, a pedido de Benji; ADR-0011):** mismas piezas y colores, con otro orden y otro peso.
+  - **Letra:** Orbitron queda para títulos, números y rótulos; las etiquetas de estado y los filtros van en letra de texto, sin mayúsculas, en todas las pantallas.
+  - **Audio abierto:** el título es el asunto de la conversación (sin él, el nombre del archivo) y debajo van el archivo, la duración, los hablantes, la fecha y la carpeta en una línea. A la vista queda «Generar reporte»; «Volver a analizar» pasó a «Más acciones». La ficha ya no tiene pestañas: va de corrido, en orden: si importa, de qué trata, quién habla y dónde está lo importante; los datos del archivo quedan al final, plegados. En el texto, quién habla va arriba de lo que dice, en su color, y la letra es más grande.
+  - **Audios:** en cada renglón, la duración y la fecha van en columnas a la derecha y la línea gris ya no lleva íconos.
+  - **Transcribir:** la zona para soltar ocupa todo el ancho, con los formatos en una línea, y «En proceso» va debajo.
+  - **Vacío, sin resultados y error:** dicen qué pasa y qué hacer, y ofrecen la acción («Transcribir un audio», «Quitar filtros», «Reintentar»).
+- **Lista de audios rediseñada (16/12/2026, a pedido de Benji):** en «Audios» y en cada carpeta de «Casos», un renglón por audio en vez de columnas: el tema de la conversación en grande, debajo el archivo, la fecha, la duración, la carpeta y quién lo subió, y a la derecha la valoración con tres barras, su palabra y el color de su categoría. El nivel del diccionario solo aparece si encontró algo y el estado solo si el audio no está listo (con el motivo si falló). La orilla y el ícono toman el color de la valoración; al pasar el ratón el renglón se tiñe y la flecha avanza, y los renglones entran escalonados (quietos con «Reducir movimiento»).
+- **«En proceso» más notorio (16/12/2026, a pedido de Benji):** los cinco pasos son una tubería: un nodo con ícono por paso sobre un riel que se llena; el tramo que se hace lleva energía que corre con un cometa de luz, el nodo que va gira, late y dice su nombre en cian, y arriba va el contador «03/05». El renglón que se procesa lleva un barrido de luz; al terminar, el riel destella en verde. Todo quieto con «Reducir movimiento».
+- **Rediseño del audio abierto (16/12/2026, a pedido de Benji):** menos saturado y con orden, al estilo de Fireflies pero con los mismos botones y colores. A la izquierda, las notas en pestañas: «Resumen» (el tema, la valoración con sus tres barras y su motivo, y los participantes), «Fiscalía» (temas, hallazgos y posibles claves) y «Detalle» (lugares y fechas, el resumen y los datos). A la derecha, el texto con buscador (sin distinguir acentos, resalta lo encontrado), filtros («Dudosas», «Corregidas», «Con hallazgos») y el reproductor fijo abajo con −10 s, +10 s y velocidad (1×, 1.25×, 1.5×, 2×). En el encabezado quedan «Volver a analizar» y «Generar reporte»; lo demás va en «Más acciones» y borrar es un ícono. Animaciones sobrias (las notas entran escalonadas, las barras crecen, el renglón que suena lleva una línea que avanza) que se apagan con «Reducir movimiento». En pantallas angostas va todo en una columna, con el texto en una caja del alto de la pantalla.
+
 ## [0.7.0] - 2026-12-14
 
 Todavía no se despliega: espera la aprobación de Benji. El 14/12/2026, a pedido de Benji, la app de desarrollo hizo una prueba de punta a punta con nueve llamadas reales: su audio salió a OpenAI para transcribirlo y su texto para el análisis, y el texto de una se mandó varias veces más al análisis para medir los arreglos de «Corregido». Las llamadas siguen solo en la base de desarrollo, fuera del repositorio (ADR-0007).

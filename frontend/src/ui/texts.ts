@@ -187,7 +187,15 @@ export const TRANSCRIBE_TEXTS = {
   dropHint: (maxMinutes: number, maxMb: number) =>
     `o elígelos de tu equipo · hasta ${minutes(maxMinutes)} y ${maxMb.toLocaleString('es-MX')} MB cada uno`,
   dropLoading: 'Cargando los formatos que se aceptan…',
-  formatsLabel: 'Formatos que se aceptan',
+  // F8 (rediseño): los formatos en una línea, no en once etiquetas.
+  formatsLine: (shown: readonly string[], others: number) => {
+    const names = shown.map((ext) => ext.toUpperCase());
+    if (others === 0) return new Intl.ListFormat('es', { type: 'conjunction' }).format(names);
+    const rest = others === 1 ? 'otro formato' : `otros ${others.toLocaleString('es-MX')} formatos`;
+    return `${names.join(', ')} y ${rest}`;
+  },
+  formatsAll: (extensions: readonly string[]) =>
+    `Formatos que se aceptan: ${extensions.map((ext) => ext.toUpperCase()).join(', ')}`,
   choose: 'Elegir audios',
   stagedTitle: 'Por subir',
   clearStaged: 'Quitar todos',
@@ -223,6 +231,9 @@ export const TRANSCRIBE_TEXTS = {
   // F7: cuando el servicio de hoy tarda menos (`queueHintFor` en ui/audios.ts).
   queueHintFast: 'Tarda un poco menos de lo que dura el audio. No hace falta recargar.',
   steps: 'Subir · Transcribir · Separar hablantes · Analizar · Listo',
+  // El paso que va, como contador: «02/05».
+  stepCount: (step: number, total: number) =>
+    `${String(step).padStart(2, '0')}/${String(total).padStart(2, '0')}`,
   // F7: los cinco pasos con nombre (`QUEUE_STEP_COUNT`), en el mismo orden.
   stepNames: ['Subir', 'Transcribir', 'Hablantes', 'Analizar', 'Listo'],
   stepTitles: [
@@ -286,6 +297,8 @@ export const AUDIO_TEXTS = {
     `Audio borrado por antigüedad (se guarda ${days.toLocaleString('es-MX')} días); el texto se queda.`,
   fileError: 'No se pudo cargar el audio para escucharlo. El texto sigue aquí.',
   noSpeech: 'No se encontró habla en este audio.',
+  // F8 (rediseño): qué pasó y qué se puede hacer.
+  noSpeechHint: 'Se procesó, pero no hay voz que pasar a texto. Puedes escucharlo abajo.',
   queuedNote:
     'Está en la cola. El texto aparece aquí en cuanto se transcriba; no hace falta recargar.',
   transcribingNote: 'Se está transcribiendo. El texto aparece aquí en cuanto termine.',
@@ -332,6 +345,9 @@ export const AUDIO_TEXTS = {
   openPage: 'Abrir en «Audios»',
   back: 'Audios',
   notFound: 'Ese audio ya no existe o no tienes acceso.',
+  // F8 (rediseño): qué hacer cuando el audio no se pudo abrir.
+  notFoundHint: 'Puede que lo hayan borrado o que ya no te compartan su carpeta.',
+  loadFailed: 'No se pudo abrir el audio',
   readOnly: (owner: string) => `Lo subió ${owner}: solo esa persona lo cambia o lo borra.`,
   // F7: «Volver a transcribir» (la dueña paga como un audio nuevo; un
   // superusuario en un audio ajeno, no) y la carga del audio abierto.
@@ -352,6 +368,10 @@ export const AUDIO_TEXTS = {
   retranscribeConfirm: 'Volver a transcribir',
   retranscribeCancel: 'Cancelar',
   // F7, parte 2: los renglones nuevos reemplazan a los corregidos a mano.
+  retranscribeLosesJoins: (count: number) =>
+    count === 1
+      ? 'Se perderá la unión a mano de este audio (1 renglón).'
+      : `Se perderán los ${count.toLocaleString('es-MX')} renglones unidos a mano de este audio.`,
   retranscribeLosesEdits: (count: number) =>
     count === 1
       ? 'Se perderá la corrección a mano de este audio (1 renglón).'
@@ -361,6 +381,31 @@ export const AUDIO_TEXTS = {
   redoFailed: (reason: string) =>
     `No se pudo volver a transcribir${reason ? `: ${reason.trim().replace(/\.$/, '')}` : ''}. Se conserva la transcripción anterior y no se cobró.`,
   loadingAudio: 'Cargando audio…',
+  // Rediseño (16/12/2026, al estilo de Fireflies): notas en pestañas a un
+  // lado, texto con buscador y filtros, y el reproductor abajo.
+  notesLabel: 'Notas del audio',
+  participantsTitle: 'Participantes',
+  mentionsTitle: 'Lugares y fechas',
+  evidenceEmpty: 'Todavía no hay nada para la fiscalía en este audio.',
+  moreActions: 'Más acciones',
+  searchLabel: 'Buscar en la transcripción',
+  searchPlaceholder: 'Buscar en el texto',
+  clearSearch: 'Borrar la búsqueda',
+  filtersLabel: 'Mostrar en el texto',
+  filterAll: 'Todo',
+  filterDoubts: 'Dudosas',
+  filterEdited: 'Corregidas',
+  filterFindings: 'Con hallazgo',
+  shownLines: (shown: number, total: number) =>
+    shown === total
+      ? `${total.toLocaleString('es-MX')} ${total === 1 ? 'renglón' : 'renglones'}`
+      : `${shown.toLocaleString('es-MX')} de ${total.toLocaleString('es-MX')} renglones`,
+  noMatches: 'Ningún renglón coincide. Prueba con otra palabra o quita el filtro.',
+  /** F8: retoma el seguimiento de la lectura tras mover la lista a mano. */
+  followAgain: 'Volver a seguir',
+  skipBack: (seconds: number) => `Regresar ${String(seconds)} segundos`,
+  skipForward: (seconds: number) => `Adelantar ${String(seconds)} segundos`,
+  speed: (rate: string) => `Velocidad ${rate}`,
 } as const;
 
 /**
@@ -410,6 +455,43 @@ export const CORRECTION_TEXTS = {
  * letras, todos sus renglones pasan a la otra de un jalón. Las letras no se
  * vuelven a nombrar. Ni aquí ni en la nota se dice cómo se separaron.
  */
+/**
+ * Unir un renglón con el siguiente y separarlo (F8; ADR-0009). No se dice
+ * cómo se partieron los renglones: solo lo que hace cada botón.
+ */
+export const JOIN_TEXTS = {
+  join: 'Unir con el siguiente',
+  // El nombre empieza con lo que se lee en el botón (WCAG 2.5.3).
+  joinLabel: (time: string) => `Unir con el siguiente: renglón del minuto ${time}`,
+  joinHint: 'Junta este renglón con el de abajo; queda con este hablante y se puede separar.',
+  joinedTag: 'Unido a mano',
+  joinedHint: (count: number) =>
+    count === 1
+      ? 'Este renglón se unió con el que le seguía.'
+      : `Este renglón lleva ${count.toLocaleString('es-MX')} uniones.`,
+  unjoin: 'Separar',
+  unjoinVerb: 'separar',
+  // Para el lector de pantalla: «Separar el renglón del minuto 0:21».
+  unjoinWhat: (time: string) => `el renglón del minuto ${time}`,
+  unjoinNote: 'Separar deshace la última unión; lo corregido después de unir se pierde.',
+} as const;
+
+/** El nombre de un participante (16/12/2026): el lápiz de «Participantes». */
+export const NAME_TEXTS = {
+  // El nombre del botón empieza con lo que dice su `title` (WCAG 2.5.3).
+  edit: (letter: string) => `Editar el nombre de ${letter}`,
+  hint: 'Ponle el nombre de la persona; la letra se queda.',
+  field: (letter: string) => `Nombre de ${letter}`,
+  placeholder: 'Nombre de la persona',
+  help: 'Enter guarda, Esc cancela. Vacío quita el nombre.',
+  save: 'Guardar',
+  cancel: 'Cancelar',
+  saving: 'Guardando…',
+  // Para el lector de pantalla, al guardar.
+  saved: (letter: string, name: string) =>
+    name ? `${letter} ahora se llama ${name}.` : `${letter} ya no tiene nombre.`,
+} as const;
+
 export const MERGE_TEXTS = {
   // El botón directo, cuando el análisis cree que es la misma voz que otra letra.
   mergeWith: (into: string) => `Unir con ${into}`,
@@ -461,16 +543,9 @@ export const AUDIOS_PAGE_TEXTS = {
   folderLabel: 'Carpeta',
   allFolders: 'Todas las carpetas',
   mineOnly: 'Solo míos',
-  columns: {
-    name: 'Audio',
-    date: 'Fecha',
-    duration: 'Duración',
-    folder: 'Carpeta',
-    owner: 'Subió',
-    topics: 'Temas',
-    interest: 'Interés',
-    status: 'Estado',
-  },
+  // La lista (rediseño del 16/12/2026): renglones en vez de columnas.
+  listLabel: 'Audios',
+  dictionaryLevel: 'Nivel del diccionario',
   interestLabel: 'Nivel de interés',
   interestAll: 'Todos',
   interestHigh: 'Interés alto',
@@ -481,6 +556,13 @@ export const AUDIOS_PAGE_TEXTS = {
   // F7 (3.9): cuando los filtros no dejan nada.
   clearFilters: 'Quitar filtros',
   none: 'Todavía no hay audios. Súbelos en «Transcribir».',
+  // F8 (rediseño): los estados dicen qué pasa y qué hacer.
+  noneHint: 'Sube una llamada o nota de voz y aquí aparece con su texto y su nivel de interés.',
+  goTranscribe: 'Transcribir un audio',
+  emptyHint: 'Prueba con menos palabras o quita un filtro.',
+  loadFailed: 'No se pudieron cargar los audios',
+  loadFailedHint: 'Lo que ya subiste no se pierde.',
+  retryLoad: 'Reintentar',
 } as const;
 
 /** «Casos»: las carpetas de audios, compartidas con quien elija su dueña. */
@@ -642,6 +724,9 @@ export const INSIGHT_TEXTS = {
   // valoración, para el `title` (el lector de pantalla la oye aparte).
   listValuation: (category: string, valuation: string) => `${category} · ${valuation}`,
   aiLevelHint: 'Es aparte del nivel del diccionario.',
+  // Rediseño (16/12/2026): la tarjeta de la valoración en «Resumen».
+  verdictKicker: 'Valoración',
+  verdictHint: 'Qué tan grave es lo que se habla en la llamada.',
   placesLabel: 'Lugares',
   timesLabel: 'Fechas y horas',
   mentionGo: (text: string, time: string) => `Ir a «${text}» en ${time}`,

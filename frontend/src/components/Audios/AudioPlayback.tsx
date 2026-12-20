@@ -7,8 +7,7 @@
  * - Tocar un renglón (o su tiempo) lo reproduce desde ahí. Si se está
  *   seleccionando texto para copiarlo, no brinca.
  * - El renglón que suena se marca y la lista lo sigue sola, dentro de su
- *   propia caja (la página no se mueve). Si la persona mueve la lista con la
- *   rueda o el dedo, se deja de seguir un rato (`FOLLOW_PAUSE_MS`).
+ *   propia caja (la página no se mueve).
  * - La onda es también la barra para moverse: con clic, o con las flechas
  *   del teclado (±5 s), Inicio y Fin.
  * - El archivo se pide solo al dar «Reproducir» (`preload="none"`): abrir un
@@ -42,6 +41,24 @@
  *   original». Sin `correction` (solo lectura) no hay lápiz ni «Restaurar».
  *   Con `correction`, la leyenda deja además unir dos letras de una vez
  *   (`SpeakerMerge`, ADR-0008); mientras se corrige un renglón, no.
+ *
+ * - Rediseño (16/12/2026, al estilo de Fireflies): arriba del texto, un
+ *   buscador y los filtros «Todo · Dudosas · Corregidas · Con hallazgo»
+ *   (los renglones que no entran se esconden, no se quitan: la lista y sus
+ *   posiciones no cambian); el reproductor va abajo, fijo, con «−10 s»,
+ *   «+10 s» y la velocidad; el renglón que suena lleva una línea que avanza
+ *   mientras se dice. Con `speakersOutside` la leyenda de los hablantes la
+ *   dibuja quien lo usa (en las notas) y se le avisa si se está corrigiendo
+ *   un renglón (`onEditingChange`), para apagar «Unir letras».
+ *
+ * - F8, lectura sincronizada (ADR-0010): mientras suena, el renglón por el
+ *   que va la lectura queda centrado y resaltado, con quién habla siempre a
+ *   la vista; los ya dichos se atenúan y los que vienen quedan a media luz.
+ *   Sus palabras se van encendiendo con un avance estimado
+ *   (`ui/wordTiming.ts`: solo hay tiempos por renglón). Si la persona mueve
+ *   la lista (rueda, dedo, barra o teclado), se deja de seguir hasta que
+ *   toque «Volver a seguir», salte a un renglón o vuelva a reproducir. No
+ *   hay modo lectura mientras se corrige, se busca o se filtra, ni en pausa.
  *
  * Separan hablantes los motores en la nube (OpenAI, AssemblyAI y
  * ElevenLabs); Whisper local no: con él todo sale como «Hablante A».
@@ -77,6 +94,7 @@ import { findingsBySegment, highlightParts, markTitle, topicStyle } from '../../
 import {
   formatSeconds,
   segmentAt,
+  segmentStarted,
   speakerColor,
   speakerStrips,
   transcriptText,
@@ -85,11 +103,17 @@ import {
 import { copyText } from '../../ui/copyText';
 import { allowedSpeakers } from '../../ui/corrections';
 import { doubtPercent, speakerTitle } from '../../ui/insight';
+import { useSpeakerNames } from '../../ui/speakerNames';
+import { saidLength } from '../../ui/wordTiming';
 import { prefersReducedMotion } from '../../ui/motion';
+import { highlightSearch, plainText } from '../../ui/searchHighlight';
 import { AUDIO_TEXTS, CORRECTION_TEXTS, INSIGHT_TEXTS } from '../../ui/texts';
+import { StateNotice } from '../StateNotice';
 import { HudButton } from '../ui/HudButton';
+import { HudSegmented } from '../ui/HudSegmented';
 import { Icon } from '../ui/Icon';
 import { EditButton, EditedExtras, EditedTag, SegmentEditor } from './SegmentCorrection';
+import { JoinControls, JoinedTag } from './SegmentJoin';
 import { SpeakerLegend } from './SpeakerLegend';
 import { SpeakerMerge } from './SpeakerMerge';
 
@@ -104,31 +128,95 @@ const SEEK_PAGE_SECONDS = 30;
  * segundo: la línea avanza suave sin redibujar en cada cuadro).
  */
 const TIME_STEP_SECONDS = 0.1;
-/** Cuánto se deja de seguir el renglón que suena después de mover la lista a mano. */
-const FOLLOW_PAUSE_MS = 4000;
-/** El renglón que suena queda a un tercio de la caja (se ve lo que viene). */
-const FOLLOW_OFFSET = 1 / 3;
+/**
+ * Cuánto puede faltar para el centro sin que la lista se mueva (px): evita
+ * un desplazamiento de nada cuando el renglón ya está en su lugar.
+ */
+const FOLLOW_SLACK_PX = 2;
+/** Las teclas que mueven la lista (y sueltan el seguimiento). */
+const SCROLL_KEYS: ReadonlySet<string> = new Set([
+  'ArrowUp',
+  'ArrowDown',
+  'PageUp',
+  'PageDown',
+  'Home',
+  'End',
+]);
 /** Cuánto dura el aviso «Copiado». */
 const COPIED_MS = 2000;
 const PERCENT = 100;
+/** Cuánto brincan «−10 s» y «+10 s» (lo mismo que Fireflies y los reproductores de podcast). */
+const SKIP_SECONDS = 10;
+/** Las velocidades que se ofrecen, en orden; el botón pasa a la siguiente. */
+const SPEEDS = [1, 1.25, 1.5, 2] as const;
+
+/** Qué renglones se ven (rediseño del 16/12/2026). */
+type LineFilter = 'all' | 'doubts' | 'edited' | 'findings';
 
 /** Sin hallazgos en un renglón (la misma lista siempre, para que `memo` no redibuje). */
 const NO_FINDINGS: readonly Finding[] = [];
 /** Sin lo que dijo la IA de los hablantes (sin análisis de la IA). */
 const NO_PROFILES: ReadonlyMap<string, SpeakerProfile> = new Map();
 
+/** Dónde empieza cada pedazo de un texto partido, contando desde `from`. */
+function startsOf(pieces: readonly string[], from: number): number[] {
+  const starts: number[] = [];
+  let position = from;
+  for (const piece of pieces) {
+    starts.push(position);
+    position += piece.length;
+  }
+  return starts;
+}
+
+/**
+ * Las palabras de un pedazo del renglón por el que va la lectura (F8): cada
+ * una en su caja, encendida si ya se dijo. Los espacios quedan como texto,
+ * para que copiar dé lo mismo que sin lectura.
+ */
+function Words({ text, offset, said }: { text: string; offset: number; said: number }) {
+  const tokens = text.split(/(\s+)/);
+  const starts = startsOf(tokens, offset);
+  return (
+    <>
+      {tokens.map((token, index) => {
+        if (token === '' || /^\s+$/.test(token)) return token;
+        return (
+          // Las palabras no cambian de orden: su posición es su llave.
+          <span key={index} className={(starts[index] ?? 0) < said ? 'tr-pal is-dicha' : 'tr-pal'}>
+            {token}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
 /**
  * Un pedazo que el motor escribió con poca seguridad: subrayado con puntos.
  * El `title` no sale con el dedo ni lo lee un lector de pantalla: la duda y
  * su porcentaje van también en texto oculto, junto a la palabra.
  */
-function DoubtText({ text, doubt }: { text: string; doubt: Doubt | undefined }) {
-  if (!doubt) return <>{text}</>;
+function DoubtText({
+  text,
+  doubt,
+  offset,
+  said,
+}: {
+  text: string;
+  doubt: Doubt | undefined;
+  /** Dónde empieza este pedazo dentro del renglón. */
+  offset: number;
+  /** Hasta dónde del renglón ya se dijo, o `null` fuera de la lectura. */
+  said: number | null;
+}) {
+  const content = said === null ? text : <Words text={text} offset={offset} said={said} />;
+  if (!doubt) return <>{content}</>;
   const percent = doubtPercent(doubt);
   return (
     <>
       <span className="tr-duda" title={INSIGHT_TEXTS.doubt(percent)}>
-        {text}
+        {content}
       </span>
       <span className="sr-only">{INSIGHT_TEXTS.doubtSr(percent)}</span>
     </>
@@ -144,16 +232,27 @@ function SegmentText({
   text,
   findings,
   doubts,
+  said,
 }: {
   text: string;
   findings: readonly Finding[];
   doubts: readonly Doubt[];
+  /** Hasta dónde ya se dijo (lectura sincronizada), o `null` fuera de ella. */
+  said: number | null;
 }) {
-  if (findings.length === 0 && doubts.length === 0) return <>{text}</>;
+  if (findings.length === 0 && doubts.length === 0) {
+    return said === null ? <>{text}</> : <Words text={text} offset={0} said={said} />;
+  }
+  const parts = highlightParts(text, findings, doubts);
+  const starts = startsOf(
+    parts.map((part) => part.text),
+    0,
+  );
   return (
     <>
-      {highlightParts(text, findings, doubts).map((part, index) =>
-        part.finding ? (
+      {parts.map((part, index) => {
+        const offset = starts[index] ?? 0;
+        return part.finding ? (
           <mark
             // Los pedazos no cambian de orden: su posición es su llave.
             key={index}
@@ -161,14 +260,14 @@ function SegmentText({
             style={topicStyle(part.finding.color)}
             data-clave={markTitle(part.finding)}
           >
-            <DoubtText text={part.text} doubt={part.doubt} />
+            <DoubtText text={part.text} doubt={part.doubt} offset={offset} said={said} />
           </mark>
         ) : (
           <Fragment key={index}>
-            <DoubtText text={part.text} doubt={part.doubt} />
+            <DoubtText text={part.text} doubt={part.doubt} offset={offset} said={said} />
           </Fragment>
-        ),
-      )}
+        );
+      })}
     </>
   );
 }
@@ -222,6 +321,8 @@ export interface CorrectionOptions {
   lockedReason: string | null;
   /** Se guardó una corrección o se restauró un original en ese renglón. */
   onCorrected: (position: number) => void;
+  /** Se unió un renglón con el siguiente (`removed`) o se separó (`added`); F8. */
+  onJoined?: (position: number, change: 'removed' | 'added') => void;
 }
 
 interface SegmentRowProps {
@@ -253,6 +354,18 @@ interface SegmentRowProps {
   onCorrected: (position: number) => void;
   /** Al restaurar el original: el foco regresa a su lápiz. */
   onRestored: (position: number) => void;
+  /** El renglón que le sigue (para «Unir con el siguiente»), o `undefined` en el último. */
+  next: Segment | undefined;
+  onJoined: (position: number, change: 'removed' | 'added') => void;
+  /** No entra en la búsqueda o el filtro: se esconde (sigue en la lista). */
+  hidden: boolean;
+  /** Cuánto lleva dicho del renglón que suena (0 a 1); 0 en los demás. */
+  progress: number;
+  /**
+   * Hasta qué carácter ya se dijo, en el renglón por el que va la lectura
+   * sincronizada (F8); `null` en los demás y fuera de la lectura.
+   */
+  said: number | null;
 }
 
 /** Un renglón del texto. Memo: mientras suena solo se redibujan los que cambian de marca. */
@@ -276,6 +389,11 @@ const SegmentRow = memo(function SegmentRow({
   onEditDone,
   onCorrected,
   onRestored,
+  next,
+  onJoined,
+  hidden,
+  progress,
+  said,
 }: SegmentRowProps) {
   const time = formatSeconds(segment.start);
   // El bloque del original lo abren la etiqueta y «Ver original».
@@ -287,6 +405,7 @@ const SegmentRow = memo(function SegmentRow({
     correctable && 'tr-seg--corregible',
     editing && 'tr-seg--editando',
     justSaved && 'tr-seg--guardado',
+    hidden && 'tr-seg--fuera',
   ]
     .filter(Boolean)
     .join(' ');
@@ -306,16 +425,23 @@ const SegmentRow = memo(function SegmentRow({
   ) : (
     <span className="tr-seg-time">{time}</span>
   );
-  const said = (
+  const spoken = (
     <p>
-      <SegmentText text={segment.text} findings={findings} doubts={segment.doubts} />
+      <SegmentText text={segment.text} findings={findings} doubts={segment.doubts} said={said} />
     </p>
   );
   return (
     <li
       className={classes}
-      style={{ '--hab': color, '--i': Math.min(index, STAGGER_ROWS) } as CSSProperties}
+      style={
+        {
+          '--hab': color,
+          '--i': Math.min(index, STAGGER_ROWS),
+          '--avance': active ? progress : 0,
+        } as CSSProperties
+      }
       data-playable={playable || undefined}
+      data-lee={said !== null || undefined}
       aria-current={active ? 'true' : undefined}
       onClick={() => {
         // Mientras se corrige, un clic en el renglón no mueve el audio.
@@ -325,14 +451,23 @@ const SegmentRow = memo(function SegmentRow({
         onListen(segment.start);
       }}
     >
-      {segment.edited ? (
-        <span className="tr-seg-cabeza">
-          {timeCell}
-          <EditedTag segment={segment} panel={original} />
-        </span>
-      ) : (
-        timeCell
-      )}
+      {timeCell}
+      {/* F8 (rediseño): quién habla va arriba de lo que dice, con las
+          etiquetas «Corregido a mano» y «Unido a mano» a su lado. */}
+      <span className="tr-seg-cabeza">
+        {!editing && (
+          <span className="tr-speaker">
+            <span
+              aria-hidden="true"
+              className="color-3d"
+              style={{ '--color-3d': color } as CSSProperties}
+            />
+            {title}
+          </span>
+        )}
+        {segment.edited && <EditedTag segment={segment} panel={original} />}
+        {segment.joined > 0 && <JoinedTag segment={segment} />}
+      </span>
       {editing ? (
         <SegmentEditor
           audioId={audioId}
@@ -348,29 +483,34 @@ const SegmentRow = memo(function SegmentRow({
         />
       ) : (
         <>
-          <span className="tr-speaker">
-            <span
-              aria-hidden="true"
-              className="color-3d"
-              style={{ '--color-3d': color } as CSSProperties}
-            />
-            {title}
-          </span>
-          {segment.edited ? (
+          {segment.edited || segment.joined > 0 || correctable ? (
             <div className="tr-seg-cuerpo">
-              {said}
-              <EditedExtras
-                segment={segment}
-                time={time}
-                profiles={profiles}
-                panel={original}
-                restore={
-                  correctable ? { audioId, position: index, lockedReason, onRestored } : null
-                }
-              />
+              {spoken}
+              {segment.edited && (
+                <EditedExtras
+                  segment={segment}
+                  time={time}
+                  profiles={profiles}
+                  panel={original}
+                  restore={
+                    correctable ? { audioId, position: index, lockedReason, onRestored } : null
+                  }
+                />
+              )}
+              {correctable && (
+                <JoinControls
+                  audioId={audioId}
+                  position={index}
+                  segment={segment}
+                  next={next}
+                  time={time}
+                  lockedReason={lockedReason}
+                  onJoined={onJoined}
+                />
+              )}
             </div>
           ) : (
-            said
+            spoken
           )}
           {correctable && (
             <EditButton
@@ -448,6 +588,10 @@ interface AudioPlaybackProps {
    * dueña o un superusuario). Sin ella el texto es de solo lectura.
    */
   correction?: CorrectionOptions;
+  /** La leyenda de los hablantes va afuera, en las notas (rediseño del 16/12/2026). */
+  speakersOutside?: boolean;
+  /** Avisa cuando se empieza o se termina de corregir un renglón. */
+  onEditingChange?: (editing: boolean) => void;
 }
 
 export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(function AudioPlayback(
@@ -460,12 +604,17 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     profiles = NO_PROFILES,
     redoPending = false,
     correction,
+    speakersOutside = false,
+    onEditingChange,
   },
   ref,
 ) {
+  const names = useSpeakerNames();
   const media = useRef<HTMLAudioElement>(null);
   const list = useRef<HTMLOListElement>(null);
-  const movedByHand = useRef(0);
+  const playButton = useRef<HTMLButtonElement>(null);
+  // F8: la lista sigue a la lectura hasta que la persona la mueve a mano.
+  const [following, setFollowing] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
   const [fileError, setFileError] = useState(false);
@@ -492,6 +641,22 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
   const lockedReason = correction?.lockedReason ?? null;
   const onCorrected = correction?.onCorrected;
   const editingRow = editing !== null && editing < segments.length ? editing : null;
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<LineFilter>('all');
+  const [speed, setSpeed] = useState<number>(SPEEDS[0]);
+  // F8, lectura sincronizada: por qué renglón va (se queda en el último dicho
+  // durante un silencio) y si hay modo lectura. Mientras se corrige, se busca
+  // o se filtra no: ahí la persona está trabajando el texto, no leyéndolo.
+  const readIndex = useMemo(() => segmentStarted(segments, current), [segments, current]);
+  const reading =
+    playing && readIndex >= 0 && editingRow === null && query.trim() === '' && filter === 'all';
+  const release = useCallback(() => {
+    setFollowing(false);
+  }, []);
+
+  useEffect(() => {
+    onEditingChange?.(editingRow !== null);
+  }, [editingRow, onEditingChange]);
 
   const startEdit = useCallback((index: number) => {
     setEditing(index);
@@ -514,6 +679,19 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     },
     [onCorrected],
   );
+  // Al unir o separar renglones, el foco regresa al lápiz del renglón que
+  // quedó (los botones cambian con el foco adentro) y lleva la marca de
+  // recién guardado.
+  const onJoined = correction?.onJoined;
+  const joined = useCallback(
+    (position: number, change: 'removed' | 'added') => {
+      onJoined?.(position, change);
+      returnFocus.current = position;
+      setJustSaved(position);
+      setFocusTick((tick) => tick + 1);
+    },
+    [onJoined],
+  );
   // Al restaurar, «Restaurar original» desaparece con el foco adentro: el
   // foco regresa al lápiz del renglón (como al guardar o cancelar) y el
   // renglón lleva la marca de recién guardado.
@@ -532,7 +710,9 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     if (editing !== null || returnFocus.current === null) return;
     const row = list.current?.children[returnFocus.current];
     returnFocus.current = null;
-    if (row instanceof HTMLElement) row.querySelector<HTMLElement>('.tr-seg-lapiz')?.focus();
+    if (row instanceof HTMLElement) {
+      row.querySelector<HTMLElement>('.tr-seg-lapiz:not(.tr-seg-unir)')?.focus();
+    }
   }, [editing, focusTick]);
 
   // La marca de «recién guardado» se quita sola.
@@ -566,28 +746,30 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     };
   }, [playing]);
 
-  // La lista sigue al renglón que suena, dentro de su caja. Mientras se
-  // corrige un renglón no: la caja se iría al que suena y sacaría de la
-  // vista el que se está escribiendo (y el navegador lo regresaría al
-  // teclear, así que brincaría entre los dos).
+  // La lista sigue a la lectura, con su renglón al centro de la caja.
+  // Mientras se corrige un renglón no: la caja se iría al que suena y sacaría
+  // de la vista el que se está escribiendo (y el navegador lo regresaría al
+  // teclear, así que brincaría entre los dos). Tampoco si la persona movió
+  // la lista: se espera a «Volver a seguir».
   useEffect(() => {
     const box = list.current;
-    if (!playing || currentIndex < 0 || !box || editingRow !== null) return;
-    if (Date.now() - movedByHand.current < FOLLOW_PAUSE_MS) return;
-    const row = box.children[currentIndex];
+    if (!playing || !following || readIndex < 0 || !box || editingRow !== null) return;
+    const row = box.children[readIndex];
     if (!(row instanceof HTMLElement)) return;
-    const visible =
-      row.offsetTop >= box.scrollTop &&
-      row.offsetTop + row.offsetHeight <= box.scrollTop + box.clientHeight;
-    if (visible && row.offsetTop - box.scrollTop <= box.clientHeight * (1 - FOLLOW_OFFSET)) return;
-    const top = Math.max(0, row.offsetTop - box.clientHeight * FOLLOW_OFFSET);
+    const top = Math.max(0, row.offsetTop - (box.clientHeight - row.offsetHeight) / 2);
+    if (Math.abs(top - box.scrollTop) <= FOLLOW_SLACK_PX) return;
     // jsdom (las pruebas) no tiene `scrollTo` en los elementos.
     if (typeof box.scrollTo === 'function') {
       box.scrollTo({ top, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
     } else {
       box.scrollTop = top;
     }
-  }, [currentIndex, playing, editingRow]);
+  }, [readIndex, playing, following, editingRow, reading]);
+
+  // La velocidad se aplica al reproductor (y se queda al volver a reproducir).
+  useEffect(() => {
+    if (media.current) media.current.playbackRate = speed;
+  }, [speed]);
 
   const start = useCallback(() => {
     const element = media.current;
@@ -613,6 +795,8 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
 
   const listen = useCallback(
     (seconds: number) => {
+      // Saltar a un renglón es pedir que la lectura siga desde ahí.
+      setFollowing(true);
       seek(seconds);
       start();
     },
@@ -666,6 +850,71 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
     seek(target);
   };
 
+  // Lo que se ve: la búsqueda (sin acentos) y el filtro. El renglón que se
+  // corrige se queda a la vista aunque deje de coincidir.
+  const counts = useMemo(
+    () => ({
+      doubts: segments.filter((segment) => segment.doubts.length > 0).length,
+      edited: segments.filter((segment) => segment.edited).length,
+      findings: bySegment.size,
+    }),
+    [segments, bySegment],
+  );
+  const shown = useMemo(() => {
+    const needle = plainText(query.trim());
+    return segments.map((segment, index) => {
+      if (needle !== '' && !plainText(segment.text).includes(needle)) return false;
+      if (filter === 'doubts') return segment.doubts.length > 0;
+      if (filter === 'edited') return segment.edited;
+      if (filter === 'findings') return bySegment.has(index);
+      return true;
+    });
+  }, [segments, query, filter, bySegment]);
+  const shownCount = shown.filter(Boolean).length;
+
+  // Lo que se busca se resalta en el texto (y se quita al salir).
+  useEffect(() => {
+    highlightSearch(list.current, query);
+  }, [query, shown]);
+  useEffect(
+    () => () => {
+      highlightSearch(null, '');
+    },
+    [],
+  );
+  const filterOptions = useMemo(() => {
+    const options: { value: LineFilter; label: string; n: number }[] = [
+      { value: 'all', label: AUDIO_TEXTS.filterAll, n: segments.length },
+      { value: 'doubts', label: AUDIO_TEXTS.filterDoubts, n: counts.doubts },
+      { value: 'edited', label: AUDIO_TEXTS.filterEdited, n: counts.edited },
+      { value: 'findings', label: AUDIO_TEXTS.filterFindings, n: counts.findings },
+    ];
+    // Un filtro sin renglones no sirve: no se ofrece (salvo el elegido).
+    return options
+      .filter((option) => option.n > 0 || option.value === filter)
+      .map(({ value, label, n }) => ({
+        value,
+        label: value === 'all' ? label : `${label} ${String(n)}`,
+      }));
+  }, [segments.length, counts, filter]);
+  const activeSegment = currentIndex >= 0 ? segments[currentIndex] : undefined;
+  const lineProgress =
+    activeSegment && activeSegment.end > activeSegment.start
+      ? Math.min(
+          1,
+          Math.max(0, (current - activeSegment.start) / (activeSegment.end - activeSegment.start)),
+        )
+      : 0;
+
+  // Qué parte del renglón de la lectura ya pasó (1 si ya terminó de decirse).
+  const readSegment = readIndex >= 0 ? segments[readIndex] : undefined;
+  const readProgress =
+    readSegment && readSegment.end > readSegment.start
+      ? (current - readSegment.start) / (readSegment.end - readSegment.start)
+      : 1;
+
+  const speedLabel = `${String(speed)}×`;
+
   const progress = total > 0 ? Math.min(1, current / total) : 0;
   const reached = Math.round(progress * WAVE_BARS);
   // Mientras se analiza, el texto ya está transcrito: se muestra (sin marcas
@@ -695,6 +944,8 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
           src={audioFileUrl(audio.id)}
           onPlay={() => {
             setPlaying(true);
+            // Volver a reproducir retoma el seguimiento.
+            setFollowing(true);
           }}
           onPause={() => {
             setPlaying(false);
@@ -712,88 +963,6 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
           }}
         />
       )}
-      <div className="tr-player">
-        <button
-          type="button"
-          className="hud-icon-btn tr-play"
-          aria-label={playing ? AUDIO_TEXTS.pause : AUDIO_TEXTS.play}
-          title={playing ? AUDIO_TEXTS.pause : AUDIO_TEXTS.play}
-          disabled={!playable}
-          onClick={() => {
-            if (playing) media.current?.pause();
-            else start();
-          }}
-        >
-          <Icon name={playing ? 'pause' : 'play_arrow'} />
-        </button>
-        <div
-          className="tr-wave"
-          role="slider"
-          tabIndex={playable ? 0 : -1}
-          aria-label={AUDIO_TEXTS.seekLabel}
-          aria-valuemin={0}
-          aria-valuemax={Math.round(total)}
-          aria-valuenow={Math.round(current)}
-          aria-valuetext={AUDIO_TEXTS.seekValue(formatSeconds(current), formatSeconds(total))}
-          aria-disabled={!playable || undefined}
-          onClick={onWaveClick}
-          onKeyDown={onWaveKey}
-        >
-          <div className="tr-wave-bars" aria-hidden="true">
-            {heights.map((height, index) => (
-              <i
-                // Las rayitas no cambian de lugar: su posición es su llave.
-                key={index}
-                className={index < reached ? 'on' : undefined}
-                style={
-                  {
-                    height: `${String(Math.round(height * PERCENT))}%`,
-                    '--k': index,
-                  } as CSSProperties
-                }
-              />
-            ))}
-          </div>
-          <div
-            className="tr-head-line"
-            aria-hidden="true"
-            style={{ left: `${String(progress * PERCENT)}%` }}
-          />
-          {strips.length > 0 && (
-            <div className="tr-turnos" aria-hidden="true">
-              {strips.map((strip, index) => (
-                <i
-                  // Los turnos no cambian de orden: su posición es su llave.
-                  key={index}
-                  style={
-                    {
-                      '--x': `${String(strip.x)}%`,
-                      '--w': `${String(strip.w)}%`,
-                      '--hab': speakerColor(strip.speaker),
-                    } as CSSProperties
-                  }
-                />
-              ))}
-            </div>
-          )}
-          {total > 0 &&
-            findings.map((finding, index) => (
-              <span
-                // Los hallazgos no cambian de orden: su posición es su llave.
-                key={index}
-                aria-hidden="true"
-                className="color-3d tr-pin"
-                style={{
-                  ...topicStyle(finding.color),
-                  left: `${String(Math.min(1, finding.seconds / total) * PERCENT)}%`,
-                }}
-              />
-            ))}
-        </div>
-        <div className="tr-time">
-          {formatSeconds(current)} <small>/ {formatSeconds(total)}</small>
-        </div>
-      </div>
       {!audio.playable && retentionDays !== undefined && (
         <p className="tr-banner" role="note">
           <Icon name="history" />
@@ -806,7 +975,7 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
           <span>{AUDIO_TEXTS.fileError}</span>
         </p>
       )}
-      {showText && (
+      {showText && !speakersOutside && (
         <div className="tr-transcript-bar">
           {correction ? (
             <SpeakerMerge
@@ -819,23 +988,77 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
           ) : (
             <SpeakerLegend segments={segments} profiles={profiles} />
           )}
+        </div>
+      )}
+      {showText && (
+        <div className="tr-buscador">
+          <label className="tr-busca">
+            <Icon name="search" />
+            <span className="sr-only">{AUDIO_TEXTS.searchLabel}</span>
+            <input
+              type="search"
+              value={query}
+              placeholder={AUDIO_TEXTS.searchPlaceholder}
+              onChange={(event) => {
+                setQuery(event.target.value);
+              }}
+            />
+            {query !== '' && (
+              <button
+                type="button"
+                className="tr-busca-borrar"
+                aria-label={AUDIO_TEXTS.clearSearch}
+                title={AUDIO_TEXTS.clearSearch}
+                onClick={() => {
+                  setQuery('');
+                }}
+              >
+                <Icon name="close" />
+              </button>
+            )}
+          </label>
+          {filterOptions.length > 1 && (
+            <HudSegmented
+              options={filterOptions}
+              value={filter}
+              onChange={setFilter}
+              label={AUDIO_TEXTS.filtersLabel}
+            />
+          )}
+          <span className="tr-buscador-cuenta" aria-live="polite">
+            {AUDIO_TEXTS.shownLines(shownCount, segments.length)}
+          </span>
           <CopyButton segments={segments} />
         </div>
       )}
       {showText && (
         <ol
           ref={list}
-          className={entering ? 'tr-transcript is-entering' : 'tr-transcript'}
+          className={['tr-transcript', entering && 'is-entering', reading && 'is-leyendo']
+            .filter(Boolean)
+            .join(' ')}
           aria-label={AUDIO_TEXTS.transcriptLabel}
           onAnimationEnd={(event) => {
             // Terminó de entrar el último renglón: ya no hace falta la clase.
             if (event.target === event.currentTarget.lastElementChild) setEntering(false);
           }}
-          onWheel={() => {
-            movedByHand.current = Date.now();
+          onWheel={release}
+          onTouchMove={release}
+          onKeyDown={(event) => {
+            // En un campo, las flechas mueven el cursor, no la lista.
+            if (event.target instanceof HTMLTextAreaElement) return;
+            if (event.target instanceof HTMLInputElement) return;
+            if (SCROLL_KEYS.has(event.key)) release();
           }}
-          onTouchMove={() => {
-            movedByHand.current = Date.now();
+          onMouseDown={(event) => {
+            // Un clic en la barra de desplazamiento cae sobre la lista misma,
+            // a la derecha de su contenido.
+            if (
+              event.target === event.currentTarget &&
+              event.nativeEvent.offsetX >= event.currentTarget.clientWidth
+            ) {
+              release();
+            }
           }}
         >
           {segments.map((segment, index) => (
@@ -848,7 +1071,11 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
               active={index === currentIndex}
               playable={playable}
               continues={segments[index - 1]?.speaker === segment.speaker}
-              title={speakerTitle(segment.speaker, profiles.get(segment.speaker))}
+              title={speakerTitle(
+                segment.speaker,
+                profiles.get(segment.speaker),
+                names[segment.speaker],
+              )}
               index={index}
               onListen={listen}
               correctable={correction !== undefined}
@@ -865,14 +1092,171 @@ export const AudioPlayback = forwardRef<PlaybackHandle, AudioPlaybackProps>(func
               onEditDone={endEdit}
               onCorrected={corrected}
               onRestored={restored}
+              next={segments[index + 1]}
+              onJoined={joined}
+              hidden={!shown[index] && index !== editingRow}
+              progress={index === currentIndex ? lineProgress : 0}
+              said={reading && index === readIndex ? saidLength(segment.text, readProgress) : null}
             />
           ))}
         </ol>
       )}
+      {showText && playing && !following && readIndex >= 0 && editingRow === null && (
+        <div className="tr-seguir">
+          <button
+            type="button"
+            className="tr-seguir-btn"
+            onClick={() => {
+              setFollowing(true);
+              // El botón desaparece con el foco adentro: pasa a «Pausar».
+              playButton.current?.focus();
+            }}
+          >
+            <Icon name="my_location" />
+            {AUDIO_TEXTS.followAgain}
+          </button>
+        </div>
+      )}
+      {showText && shownCount === 0 && (
+        <StateNotice
+          icon="search_off"
+          title={AUDIO_TEXTS.noMatches}
+          className="tr-sin-coincidencias"
+        />
+      )}
       {status === 'done' && segments.length === 0 && (
-        <p className="tr-transcript-nota">{AUDIO_TEXTS.noSpeech}</p>
+        <StateNotice
+          icon="graphic_eq"
+          title={AUDIO_TEXTS.noSpeech}
+          body={AUDIO_TEXTS.noSpeechHint}
+          className="tr-sin-coincidencias"
+        />
       )}
       {note && <p className="tr-transcript-nota">{note}</p>}
+      <div className="tr-dock">
+        <div className="tr-player">
+          <div className="tr-player-mandos">
+            <button
+              type="button"
+              className="hud-icon-btn tr-salto"
+              aria-label={AUDIO_TEXTS.skipBack(SKIP_SECONDS)}
+              title={AUDIO_TEXTS.skipBack(SKIP_SECONDS)}
+              disabled={!playable}
+              onClick={() => {
+                seek(current - SKIP_SECONDS);
+              }}
+            >
+              <Icon name="replay_10" />
+            </button>
+            <button
+              type="button"
+              ref={playButton}
+              className={playing ? 'hud-icon-btn tr-play is-sonando' : 'hud-icon-btn tr-play'}
+              aria-label={playing ? AUDIO_TEXTS.pause : AUDIO_TEXTS.play}
+              title={playing ? AUDIO_TEXTS.pause : AUDIO_TEXTS.play}
+              disabled={!playable}
+              onClick={() => {
+                if (playing) media.current?.pause();
+                else start();
+              }}
+            >
+              <Icon name={playing ? 'pause' : 'play_arrow'} />
+            </button>
+            <button
+              type="button"
+              className="hud-icon-btn tr-salto"
+              aria-label={AUDIO_TEXTS.skipForward(SKIP_SECONDS)}
+              title={AUDIO_TEXTS.skipForward(SKIP_SECONDS)}
+              disabled={!playable}
+              onClick={() => {
+                seek(current + SKIP_SECONDS);
+              }}
+            >
+              <Icon name="forward_10" />
+            </button>
+          </div>
+          <div
+            className="tr-wave"
+            role="slider"
+            tabIndex={playable ? 0 : -1}
+            aria-label={AUDIO_TEXTS.seekLabel}
+            aria-valuemin={0}
+            aria-valuemax={Math.round(total)}
+            aria-valuenow={Math.round(current)}
+            aria-valuetext={AUDIO_TEXTS.seekValue(formatSeconds(current), formatSeconds(total))}
+            aria-disabled={!playable || undefined}
+            onClick={onWaveClick}
+            onKeyDown={onWaveKey}
+          >
+            <div className="tr-wave-bars" aria-hidden="true">
+              {heights.map((height, index) => (
+                <i
+                  // Las rayitas no cambian de lugar: su posición es su llave.
+                  key={index}
+                  className={index < reached ? 'on' : undefined}
+                  style={
+                    {
+                      height: `${String(Math.round(height * PERCENT))}%`,
+                      '--k': index,
+                    } as CSSProperties
+                  }
+                />
+              ))}
+            </div>
+            <div
+              className="tr-head-line"
+              aria-hidden="true"
+              style={{ left: `${String(progress * PERCENT)}%` }}
+            />
+            {strips.length > 0 && (
+              <div className="tr-turnos" aria-hidden="true">
+                {strips.map((strip, index) => (
+                  <i
+                    // Los turnos no cambian de orden: su posición es su llave.
+                    key={index}
+                    style={
+                      {
+                        '--x': `${String(strip.x)}%`,
+                        '--w': `${String(strip.w)}%`,
+                        '--hab': speakerColor(strip.speaker),
+                      } as CSSProperties
+                    }
+                  />
+                ))}
+              </div>
+            )}
+            {total > 0 &&
+              findings.map((finding, index) => (
+                <span
+                  // Los hallazgos no cambian de orden: su posición es su llave.
+                  key={index}
+                  aria-hidden="true"
+                  className="color-3d tr-pin"
+                  style={{
+                    ...topicStyle(finding.color),
+                    left: `${String(Math.min(1, finding.seconds / total) * PERCENT)}%`,
+                  }}
+                />
+              ))}
+          </div>
+          <div className="tr-time">
+            {formatSeconds(current)} <small>/ {formatSeconds(total)}</small>
+          </div>
+          <button
+            type="button"
+            className="tr-velocidad"
+            aria-label={AUDIO_TEXTS.speed(speedLabel)}
+            title={AUDIO_TEXTS.speed(speedLabel)}
+            disabled={!playable}
+            onClick={() => {
+              const next = SPEEDS.findIndex((rate) => rate === speed) + 1;
+              setSpeed(SPEEDS[next % SPEEDS.length] ?? SPEEDS[0]);
+            }}
+          >
+            {speedLabel}
+          </button>
+        </div>
+      </div>
     </div>
   );
 });

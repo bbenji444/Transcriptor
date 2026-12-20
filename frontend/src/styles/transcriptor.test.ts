@@ -66,11 +66,14 @@ describe('transcriptor.css', () => {
     const [pencil] = find('.seccion-tactil .tr-seg-lapiz', PHONE);
     expect(pencil?.rule.style.getPropertyValue('width')).toBe('var(--seccion-toque)');
     expect(pencil?.rule.style.getPropertyValue('height')).toBe('var(--seccion-toque)');
-    // El renglón deja lugar al lápiz (6 px de cada lado), salvo mientras se edita.
+    // El renglón deja lugar al lápiz y a «Unir con el siguiente» (F8), con 6 px
+    // de cada lado, salvo mientras se edita.
     const [row] = find('.seccion-tactil .tr-seg--corregible:not(.tr-seg--editando)', PHONE);
     expect(row?.rule.style.getPropertyValue('padding-right')).toBe(
-      'calc(var(--seccion-toque) + 12px)',
+      'calc(var(--seccion-toque) * 2 + 18px)',
     );
+    const [join] = find('.seccion-tactil .tr-seg-lapiz.tr-seg-unir', PHONE);
+    expect(join?.rule.style.getPropertyValue('right')).toBe('calc(var(--seccion-toque) + 12px)');
   });
 
   it('en el celular, los hablantes, «Ver original» y «Corregido a mano» miden 44 px', () => {
@@ -89,11 +92,11 @@ describe('transcriptor.css', () => {
     expect(close?.rule.style.getPropertyValue('height')).toBe('var(--seccion-toque)');
   });
 
-  it('los pasos de la cola quedan encima del área que abre el renglón', () => {
+  it('la tubería de pasos de la cola queda encima del área que abre el renglón', () => {
     // .tr-q-open::after cubre todo el renglón con z-index 0 (como .tr-q-accion).
     const [cover] = find('.tr-q-open::after');
     expect(cover?.rule.style.getPropertyValue('z-index')).toBe('0');
-    const [steps] = find('.tr-steps');
+    const [steps] = find('.tr-pipe');
     expect(steps?.rule.style.getPropertyValue('position')).toBe('relative');
     expect(Number(steps?.rule.style.getPropertyValue('z-index'))).toBeGreaterThan(0);
   });

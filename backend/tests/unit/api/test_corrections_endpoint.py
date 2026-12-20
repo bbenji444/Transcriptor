@@ -157,6 +157,7 @@ async def test_corregir_y_ver_el_detalle(world: World, as_ana: httpx2.AsyncClien
         "originalText": "¿Ya llegó el pollo?",
         "originalSpeaker": "A",
         "changedAt": body["changedAt"],
+        "joined": 0,
         "position": 0,
         "analysisPending": True,
     }

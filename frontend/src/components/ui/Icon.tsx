@@ -39,12 +39,20 @@
  * `record_voice_over`, `play_arrow`, `pause`, `picture_as_pdf`, `add`,
  * `edit`, `delete`, `check_circle`, `person`, `vpn_key`, `folder`, `mic`,
  * `sell` y `visibility`), revisados con la misma letra en la maqueta.
+ *
+ * En el rediseño del audio (16/12/2026) se agregaron `replay_10` y
+ * `forward_10` (−10 s y +10 s del reproductor) y `more_horiz` (el menú
+ * «Más acciones»), revisados en el navegador con la letra autoalojada.
+ *
+ * En la F8 (19/12/2026) se agregó `call_merge` («Unir con el siguiente» de
+ * un renglón), revisado leyendo las ligaduras de la letra con fontTools.
  */
 export type IconName =
   | 'account_circle'
   | 'add'
   | 'arrow_forward'
   | 'calendar_today'
+  | 'call_merge'
   | 'check'
   | 'check_circle'
   | 'chevron_left'
@@ -63,6 +71,7 @@ export type IconName =
   | 'facebook'
   | 'filter_alt'
   | 'folder'
+  | 'forward_10'
   | 'folder_shared'
   | 'graphic_eq'
   | 'history'
@@ -77,6 +86,7 @@ export type IconName =
   | 'menu_book'
   | 'mic'
   | 'monitor_heart'
+  | 'more_horiz'
   | 'my_location'
   | 'newspaper'
   | 'open_in_new'
@@ -91,6 +101,7 @@ export type IconName =
   | 'radar'
   | 'record_voice_over'
   | 'reddit'
+  | 'replay_10'
   | 'refresh'
   | 'schedule'
   | 'science'

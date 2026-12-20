@@ -48,6 +48,7 @@ import {
 import { speakerColor } from '../../ui/audios';
 import { cleanSegmentText, editedTooltip, maxSegmentChars } from '../../ui/corrections';
 import { speakerTitle } from '../../ui/insight';
+import { useSpeakerNames } from '../../ui/speakerNames';
 import { CORRECTION_TEXTS } from '../../ui/texts';
 import { ConfirmDelete } from '../ConfirmDelete';
 import { HudButton } from '../ui/HudButton';
@@ -144,6 +145,7 @@ interface EditedExtrasProps {
 
 /** «Ver original» y «Restaurar original» de un renglón corregido. */
 export function EditedExtras({ segment, time, profiles, panel, restore }: EditedExtrasProps) {
+  const names = useSpeakerNames();
   const text = segment.originalText ?? segment.text;
   const speaker = segment.originalSpeaker ?? segment.speaker;
   return (
@@ -167,7 +169,7 @@ export function EditedExtras({ segment, time, profiles, panel, restore }: Edited
           <p className="tr-seg-original-kicker">
             {CORRECTION_TEXTS.originalKicker} ·{' '}
             <span style={{ '--hab': speakerColor(speaker) } as CSSProperties}>
-              {speakerTitle(speaker, profiles.get(speaker))}
+              {speakerTitle(speaker, profiles.get(speaker), names[speaker])}
             </span>
           </p>
           <p className="tr-seg-original-texto">{text}</p>
@@ -259,6 +261,7 @@ export function SpeakerPicker({
   disabled,
   onChange,
 }: SpeakerPickerProps) {
+  const names = useSpeakerNames();
   const group = useRef<HTMLDivElement>(null);
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
@@ -282,7 +285,7 @@ export function SpeakerPicker({
       {speakers.map((speaker) => {
         const checked = speaker === value;
         const label = present.has(speaker)
-          ? speakerTitle(speaker, profiles.get(speaker))
+          ? speakerTitle(speaker, profiles.get(speaker), names[speaker])
           : CORRECTION_TEXTS.newSpeaker(speaker);
         return (
           <button
@@ -342,6 +345,7 @@ export function SegmentEditor({
   onDone,
   onCorrected,
 }: SegmentEditorProps) {
+  const names = useSpeakerNames();
   const edit = useEditSegment(audioId);
   const field = useRef<HTMLTextAreaElement>(null);
   const errorId = useId();
@@ -492,7 +496,11 @@ export function SegmentEditor({
           {conflict.speaker !== null && conflict.speaker !== base.speaker && (
             <p>
               {CORRECTION_TEXTS.conflictSpeaker(
-                speakerTitle(conflict.speaker, profiles.get(conflict.speaker)),
+                speakerTitle(
+                  conflict.speaker,
+                  profiles.get(conflict.speaker),
+                  names[conflict.speaker],
+                ),
               )}
             </p>
           )}

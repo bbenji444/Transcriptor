@@ -46,6 +46,26 @@
  * (ADR-0008 §6; `withoutStaleLines`, la misma regla que el reporte).
  * «Volver a transcribir» avisa cuántas correcciones a mano se perderían.
  *
+ * Rediseño (16/12/2026, al estilo de Fireflies, con los componentes de
+ * siempre): arriba, el nombre con sus chips y solo «Volver a analizar» y
+ * «Generar reporte» a la vista (lo demás en «Más acciones», y borrar como
+ * ícono que pregunta); abajo, dos columnas que llenan la pantalla. A la
+ * izquierda, las notas en pestañas: «Resumen» (el tema, la valoración con
+ * el nivel del diccionario y los participantes), «Fiscalía» (temas con su
+ * cita, hallazgos y posibles claves) y «Detalle» (lugares y fechas, el
+ * resumen y los datos del archivo). A la derecha, el texto con su buscador
+ * y el reproductor fijo abajo. En pantallas angostas, una columna.
+ *
+ * F8, rediseño «Mesa de escucha» (ADR-0011, maqueta del 20/12/2026): el
+ * título es el asunto de la conversación (sin él, el nombre del archivo) y
+ * debajo van sus datos en una línea; a la vista queda una sola acción,
+ * «Generar reporte», y «Volver a analizar» pasa a «Más acciones». La ficha
+ * de la izquierda ya no tiene pestañas: va de corrido, en el orden en que
+ * se pregunta: ¿importa? (la valoración y el nivel), ¿de qué trata?,
+ * ¿quién habla? y ¿dónde está lo importante? (temas, hallazgos, posibles
+ * claves, lugares y fechas). Los datos del archivo quedan al final,
+ * plegados.
+ *
  * No hace: no sube audios ni decide a dónde se va al borrar (`onDeleted`).
  */
 import { type CSSProperties, useCallback, useId, useMemo, useRef, useState } from 'react';
@@ -64,8 +84,9 @@ import { useFocusAfterRender } from '../../hooks/useFocusAfterRender';
 import type { Audio, AudioStatus, Finding } from '../../services/audios';
 import { ApiError } from '../../services/http';
 import { useLiveStore } from '../../store/live';
-import { INTEREST_TONE, isReanalyzing } from '../../ui/analysis';
+import { isReanalyzing } from '../../ui/analysis';
 import { lockReason, staleSegments, withoutStaleLines } from '../../ui/corrections';
+import { SpeakerNamesContext } from '../../ui/speakerNames';
 import {
   formatDate,
   formatSeconds,
@@ -79,18 +100,28 @@ import {
 import { formatMexicoCity } from '../../ui/dates';
 import { profilesBySpeaker } from '../../ui/insight';
 import { audioHref, caseHref } from '../../ui/route';
-import { ANALYSIS_TEXTS, AUDIO_TEXTS, REPORT_TEXTS, TRANSCRIBE_TEXTS } from '../../ui/texts';
+import {
+  ANALYSIS_TEXTS,
+  AUDIO_TEXTS,
+  CORRECTION_TEXTS,
+  REPORT_TEXTS,
+  TRANSCRIBE_TEXTS,
+} from '../../ui/texts';
 import { ConfirmDelete } from '../ConfirmDelete';
 import { ReportButton } from '../Reports/ReportButton';
-import { HudButton } from '../ui/HudButton';
+import { StateNotice } from '../StateNotice';
 import { HudChip } from '../ui/HudChip';
 import { Icon } from '../ui/Icon';
 import { AnalysisPanel } from './AnalysisPanel';
+import { type AudioAction, AudioActionsMenu } from './AudioActionsMenu';
 import { AudioSkeleton } from './AudioSkeleton';
 import { MoveDialog, RenameDialog } from './AudioDialogs';
 import { AudioPlayback, type CorrectionOptions, type PlaybackHandle } from './AudioPlayback';
 import { RetranscribeDialog } from './RetranscribeDialog';
-import { SubjectCard } from './SubjectCard';
+import { SpeakerLegend } from './SpeakerLegend';
+import { SpeakerMerge } from './SpeakerMerge';
+import { Mentions, SubjectCard } from './SubjectCard';
+import { VerdictCard } from './VerdictCard';
 
 /** Lo que dice el renglón «Costo» según en qué va el audio. */
 function costText(audio: Audio, status: AudioStatus): string {
@@ -132,7 +163,6 @@ interface AudioViewProps {
 
 export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
   const titleId = useId();
-  const retranscribeId = useId();
   const redoBannerId = useId();
   // Modal (copia, no se toca) no devuelve el foco, y «Volver a transcribir»
   // desaparece en cuanto se pide: el foco va al aviso, o al título.
@@ -147,6 +177,9 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
   const superuser = useIsSuperuser();
   const live = useLiveStore((state) => state.stages[id]);
   const [dialog, setDialog] = useState<'rename' | 'move' | 'retranscribe' | null>(null);
+  const menuId = useId();
+  // Mientras se corrige un renglón, «Unir letras» se apaga (como antes en la leyenda).
+  const [editingLine, setEditingLine] = useState(false);
   const playback = useRef<PlaybackHandle>(null);
   const jump = useCallback((finding: Finding) => {
     playback.current?.jumpTo(finding.segment, finding.seconds);
@@ -170,11 +203,31 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
   const onCorrected = useCallback((position: number) => {
     setTouched((before) => new Set(before).add(position));
   }, []);
+  // «Unir letras» mueve varios renglones de una vez: cada uno cuenta como corregido.
+  const onManyCorrected = useCallback((positions: readonly number[]) => {
+    setTouched((before) => {
+      const next = new Set(before);
+      for (const position of positions) next.add(position);
+      return next;
+    });
+  }, []);
+  // Al unir o separar, los renglones de abajo cambian de lugar: lo tocado se
+  // recorre con ellos, y los que cambiaron cuentan como corregidos.
+  const onJoined = useCallback((position: number, change: 'removed' | 'added') => {
+    const shift = change === 'removed' ? -1 : 1;
+    setTouched((before) => {
+      const next = new Set<number>();
+      for (const touched of before) next.add(touched > position ? touched + shift : touched);
+      next.add(position);
+      if (change === 'added') next.add(position + 1);
+      return next;
+    });
+  }, []);
   const mayCorrect = detail.data ? detail.data.audio.mine || superuser : false;
   const lockedReason = detail.data ? lockReason(detail.data.audio, detail.data.canEdit) : null;
   const correction = useMemo<CorrectionOptions | undefined>(
-    () => (mayCorrect ? { lockedReason, onCorrected } : undefined),
-    [mayCorrect, lockedReason, onCorrected],
+    () => (mayCorrect ? { lockedReason, onCorrected, onJoined } : undefined),
+    [mayCorrect, lockedReason, onCorrected, onJoined],
   );
   // Los renglones viejos y el análisis sin lo suyo: lo mismo para el texto,
   // la banda del tema y el panel, como en el reporte.
@@ -222,9 +275,12 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
       (detail.error.status === 404 || detail.error.status === 403);
     return (
       <section className="hud-panel tr-result tr-result--aviso">
-        <p role="alert" className="tr-error">
-          {missing ? AUDIO_TEXTS.notFound : detail.error.message}
-        </p>
+        <StateNotice
+          icon={missing ? 'history' : 'warning'}
+          tone="error"
+          title={missing ? AUDIO_TEXTS.notFound : AUDIO_TEXTS.loadFailed}
+          body={missing ? AUDIO_TEXTS.notFoundHint : detail.error.message}
+        />
         {closeButton}
       </section>
     );
@@ -247,286 +303,340 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
   const separatesToday = limits.data?.separatesSpeakers ?? null;
   const actionError = retry.error ?? remove.error ?? analyze.error ?? retranscribe.error;
 
+  const insight = reanalyzing ? null : (analysis?.insight ?? null);
+  const textReady =
+    status === 'done' || status === 'analyzing' || (audio.redoPending && segments.length > 0);
+  const hasEvidence =
+    analysis !== null &&
+    (analysis.findings.length > 0 ||
+      analysis.topics.length > 0 ||
+      (analysis.insight?.topics.length ?? 0) > 0 ||
+      (analysis.insight?.codeSuggestions.length ?? 0) > 0);
+  const hasMentions = insight !== null && (insight.places.length > 0 || insight.times.length > 0);
+  // El asunto es el título; sin él, el nombre del archivo (que entonces no
+  // se repite entre los datos). No se quita mientras se vuelve a analizar.
+  const subject = detail.data.analysis?.insight?.subject.title ?? '';
+  const heading = subject || audio.name;
+  const analysisProps = {
+    analysis,
+    segments,
+    status,
+    reanalyzing,
+    updating: reanalyzing && touched.size > 0,
+    staleLines: analysis ? stale.size : 0,
+    canReanalyze,
+    requesting: analyze.isPending,
+    onReanalyze: reanalyze,
+    onJump: jump,
+    onJumpTo: jumpTo,
+    canAddSuggestions: canReanalyze,
+  };
+  const actions: AudioAction[] = [];
+  if (canReanalyze) {
+    actions.push({
+      id: 'reanalyze',
+      icon: 'refresh',
+      label: reanalyzing ? ANALYSIS_TEXTS.analyzing : ANALYSIS_TEXTS.reanalyze,
+      title: ANALYSIS_TEXTS.reanalyzeHint,
+      disabled: reanalyzing || analyze.isPending,
+      onSelect: reanalyze,
+    });
+  }
+  if (canRetranscribe) {
+    actions.push({
+      id: 'retranscribe',
+      icon: 'record_voice_over',
+      label: AUDIO_TEXTS.retranscribe,
+      title: AUDIO_TEXTS.retranscribeBody(separatesToday),
+      disabled: retranscribe.isPending,
+      onSelect: () => {
+        setDialog('retranscribe');
+      },
+    });
+  }
+  if (audio.mine) {
+    actions.push(
+      {
+        id: 'rename',
+        icon: 'edit',
+        label: AUDIO_TEXTS.rename,
+        onSelect: () => {
+          setDialog('rename');
+        },
+      },
+      {
+        id: 'move',
+        icon: 'folder',
+        label: AUDIO_TEXTS.move,
+        onSelect: () => {
+          setDialog('move');
+        },
+      },
+    );
+  }
+  if (canRetry) {
+    actions.push({
+      id: 'retry',
+      icon: 'refresh',
+      label: TRANSCRIBE_TEXTS.retry,
+      title: TRANSCRIBE_TEXTS.retryLabel(audio.name),
+      disabled: retry.isPending,
+      onSelect: () => {
+        retry.mutate(audio.id);
+      },
+    });
+  }
+
+  const speakers =
+    textReady && segments.length > 0 ? (
+      <div className="tr-side-block tr-participantes">
+        <p className="hud-kicker tr-side-kicker">{AUDIO_TEXTS.participantsTitle}</p>
+        {correction ? (
+          <SpeakerMerge
+            audioId={audio.id}
+            segments={segments}
+            profiles={profiles}
+            lockedReason={editingLine ? CORRECTION_TEXTS.lockedOther : lockedReason}
+            onChanged={onManyCorrected}
+            naming={{ audioId: audio.id, lockedReason }}
+          />
+        ) : (
+          <SpeakerLegend segments={segments} profiles={profiles} />
+        )}
+      </div>
+    ) : null;
+
   return (
-    <article
-      className="hud-panel tr-result hud-reveal"
-      style={{ '--i': 3 } as CSSProperties}
-      aria-labelledby={titleId}
-    >
-      <span aria-hidden="true" className="hud-scan" />
-      <div className="tr-result-head">
-        <div className="tr-result-title">
-          <p className="hud-kicker">
-            {onClose ? TRANSCRIBE_TEXTS.resultTitle : AUDIO_TEXTS.kicker}
-          </p>
-          <h3 id={titleId} tabIndex={-1}>
-            <b>{audio.name}</b>
-          </h3>
-          <div className="tr-meta">
-            <HudChip tone={STATUS_TONE[status]} live={isActive(status)}>
-              {statusLabel(status)}
-            </HudChip>
-            <HudChip tone="slate" className="tr-chip">
-              <Icon name="schedule" />
-              {formatSeconds(audio.durationSeconds)}
-            </HudChip>
-            {status === 'done' && speakerCount > 0 && (
-              <HudChip tone="slate" className="tr-chip">
-                <Icon name="record_voice_over" />
-                {AUDIO_TEXTS.speakers(speakerCount)}
+    <SpeakerNamesContext.Provider value={detail.data.speakerNames}>
+      <article
+        className="tr-result tr-result--notas tr-mesa hud-reveal"
+        style={{ '--i': 3 } as CSSProperties}
+        aria-labelledby={titleId}
+      >
+        <header className="tr-result-head tr-cab">
+          <div className="tr-result-title">
+            <p className="hud-kicker">
+              {onClose ? TRANSCRIBE_TEXTS.resultTitle : AUDIO_TEXTS.kicker}
+            </p>
+            <h3 id={titleId} tabIndex={-1}>
+              <b>{heading}</b>
+            </h3>
+            <div className="tr-meta tr-cab-meta">
+              <HudChip tone={STATUS_TONE[status]} live={isActive(status)}>
+                {statusLabel(status)}
               </HudChip>
-            )}
-            {analysis && !reanalyzing && (
-              <HudChip tone={INTEREST_TONE[analysis.label]} dot>
-                {ANALYSIS_TEXTS.headChip(analysis.label)}
-              </HudChip>
-            )}
-            <HudChip tone="slate">{formatMexicoCity(audio.createdAt)}</HudChip>
-            {folder && (
-              <a
-                className="hud-chip hud-chip--slate tr-chip tr-chip-enlace"
-                href={caseHref(folder.id)}
-              >
-                <Icon name="folder" />
-                {folder.name}
+              {heading !== audio.name && <span className="tr-cab-archivo">{audio.name}</span>}
+              <span>{formatSeconds(audio.durationSeconds)}</span>
+              {status === 'done' && speakerCount > 0 && (
+                <span>{AUDIO_TEXTS.speakers(speakerCount)}</span>
+              )}
+              <span>{formatMexicoCity(audio.createdAt)}</span>
+              {folder && (
+                <a className="tr-cab-carpeta" href={caseHref(folder.id)}>
+                  <Icon name="folder" />
+                  {folder.name}
+                </a>
+              )}
+            </div>
+          </div>
+          <div className="tr-actions tr-cab-acciones">
+            <ReportButton
+              subject={{ kind: 'audio', audioId: audio.id, name: audio.name }}
+              disabledReason={reportBlocker(status)}
+              className="tr-btn"
+            />
+            {onClose && (
+              <a className="hud-btn hud-btn--sm hud-btn--ghost tr-btn" href={audioHref(audio.id)}>
+                <span>
+                  <Icon name="open_in_new" />
+                  {AUDIO_TEXTS.openPage}
+                </span>
               </a>
             )}
-          </div>
-        </div>
-        <div className="tr-actions caso-acciones">
-          {canReanalyze && (
-            <HudButton
-              size="sm"
-              variant="ghost"
-              className="tr-btn"
-              aria-label={reanalyzing ? undefined : ANALYSIS_TEXTS.reanalyzeLabel(audio.name)}
-              title={ANALYSIS_TEXTS.reanalyzeHint}
-              disabled={reanalyzing || analyze.isPending}
-              onClick={reanalyze}
-            >
-              <Icon name="refresh" />
-              {reanalyzing ? ANALYSIS_TEXTS.analyzing : ANALYSIS_TEXTS.reanalyze}
-            </HudButton>
-          )}
-          {canRetranscribe && (
-            <HudButton
-              id={retranscribeId}
-              size="sm"
-              variant="ghost"
-              className="tr-btn"
-              aria-label={AUDIO_TEXTS.retranscribeLabel(audio.name)}
-              title={AUDIO_TEXTS.retranscribeBody(separatesToday)}
-              disabled={retranscribe.isPending}
-              onClick={() => {
-                setDialog('retranscribe');
-              }}
-            >
-              <Icon name="record_voice_over" />
-              {AUDIO_TEXTS.retranscribe}
-            </HudButton>
-          )}
-          <ReportButton
-            subject={{ kind: 'audio', audioId: audio.id, name: audio.name }}
-            disabledReason={reportBlocker(status)}
-            className="tr-btn"
-          />
-          {audio.mine && (
-            <>
-              <HudButton
-                size="sm"
-                variant="ghost"
-                className="tr-btn"
-                onClick={() => {
-                  setDialog('rename');
-                }}
-              >
-                <Icon name="edit" />
-                {AUDIO_TEXTS.rename}
-              </HudButton>
-              <HudButton
-                size="sm"
-                className="tr-btn"
-                onClick={() => {
-                  setDialog('move');
-                }}
-              >
-                <Icon name="folder" />
-                {AUDIO_TEXTS.move}
-              </HudButton>
-              {canRetry && (
-                <HudButton
-                  size="sm"
-                  className="tr-btn"
-                  aria-label={TRANSCRIBE_TEXTS.retryLabel(audio.name)}
-                  disabled={retry.isPending}
-                  onClick={() => {
-                    retry.mutate(audio.id);
-                  }}
-                >
-                  <Icon name="refresh" />
-                  {TRANSCRIBE_TEXTS.retry}
-                </HudButton>
-              )}
+            <AudioActionsMenu actions={actions} id={menuId} />
+            {audio.mine && (
               <ConfirmDelete
                 what={AUDIO_TEXTS.deleteWhat(audio.name)}
                 label={AUDIO_TEXTS.deleteLabel}
                 verb={AUDIO_TEXTS.deleteVerb}
                 busy={remove.isPending}
+                icon={<Icon name="delete" />}
                 onConfirm={() => {
                   remove.mutate(audio.id, { onSuccess: onDeleted });
                 }}
               />
-            </>
-          )}
-          {onClose && (
-            <a className="hud-btn hud-btn--sm hud-btn--ghost tr-btn" href={audioHref(audio.id)}>
-              <span>
-                <Icon name="open_in_new" />
-                {AUDIO_TEXTS.openPage}
-              </span>
-            </a>
-          )}
-          {closeButton}
-        </div>
-      </div>
-
-      {!audio.mine && (
-        <p className="tr-banner">
-          <Icon name="visibility" />
-          <span>{AUDIO_TEXTS.readOnly(audio.ownerName)}</span>
-        </p>
-      )}
-      {status === 'failed' && (
-        <div className="tr-banner tr-banner--falla" role="status">
-          <Icon name="warning" />
-          <div>
-            <b>{AUDIO_TEXTS.failedTitle}</b>
-            {audio.error && <span> · {audio.error}</span>}
-            <span className="tr-banner-nota">{AUDIO_TEXTS.failedNoCharge}</span>
+            )}
+            {closeButton}
           </div>
-        </div>
-      )}
-      {audio.redoPending && (
-        <p id={redoBannerId} tabIndex={-1} className="tr-banner tr-banner--rehacer" role="status">
-          <span aria-hidden="true" className="hud-radar tr-q-radar" />
-          <span>{AUDIO_TEXTS.redoBanner}</span>
-        </p>
-      )}
-      {status === 'done' && audio.error && (
-        <div className="tr-banner tr-banner--falla" role="status">
-          <Icon name="warning" />
-          <span>{AUDIO_TEXTS.redoFailed(audio.error)}</span>
-        </div>
-      )}
-      {actionError && (
-        <p role="alert" className="tr-banner tr-banner--falla">
-          <Icon name="warning" />
-          <span>{actionError.message}</span>
-        </p>
-      )}
+        </header>
 
-      {analysis?.insight && !reanalyzing && (
-        <SubjectCard insight={analysis.insight} onJump={jumpTo} />
-      )}
+        {!audio.mine && (
+          <p className="tr-banner">
+            <Icon name="visibility" />
+            <span>{AUDIO_TEXTS.readOnly(audio.ownerName)}</span>
+          </p>
+        )}
+        {status === 'failed' && (
+          <div className="tr-banner tr-banner--falla" role="status">
+            <Icon name="warning" />
+            <div>
+              <b>{AUDIO_TEXTS.failedTitle}</b>
+              {audio.error && <span> · {audio.error}</span>}
+              <span className="tr-banner-nota">{AUDIO_TEXTS.failedNoCharge}</span>
+            </div>
+          </div>
+        )}
+        {audio.redoPending && (
+          <p id={redoBannerId} tabIndex={-1} className="tr-banner tr-banner--rehacer" role="status">
+            <span aria-hidden="true" className="hud-radar tr-q-radar" />
+            <span>{AUDIO_TEXTS.redoBanner}</span>
+          </p>
+        )}
+        {status === 'done' && audio.error && (
+          <div className="tr-banner tr-banner--falla" role="status">
+            <Icon name="warning" />
+            <span>{AUDIO_TEXTS.redoFailed(audio.error)}</span>
+          </div>
+        )}
+        {actionError && (
+          <p role="alert" className="tr-banner tr-banner--falla">
+            <Icon name="warning" />
+            <span>{actionError.message}</span>
+          </p>
+        )}
 
-      <div className="tr-body">
-        <AudioPlayback
-          ref={playback}
-          audio={audio}
-          segments={segments}
-          status={status}
-          retentionDays={limits.data?.retentionDays}
-          findings={analysis?.findings}
-          profiles={profiles}
-          redoPending={audio.redoPending}
-          correction={correction}
-        />
-        <aside className="tr-side" aria-label={AUDIO_TEXTS.sideLabel}>
-          <AnalysisPanel
-            analysis={analysis}
-            segments={segments}
-            status={status}
-            reanalyzing={reanalyzing}
-            updating={reanalyzing && touched.size > 0}
-            staleLines={analysis ? stale.size : 0}
-            canReanalyze={canReanalyze}
-            requesting={analyze.isPending}
-            onReanalyze={reanalyze}
-            onJump={jump}
-            onJumpTo={jumpTo}
-            canAddSuggestions={canReanalyze}
+        <div className="tr-lienzo">
+          <aside className="tr-notas" aria-label={AUDIO_TEXTS.notesLabel}>
+            <div className="tr-notas-panel">
+              {/* ¿Importa? */}
+              {insight ? (
+                <VerdictCard insight={insight}>
+                  <AnalysisPanel {...analysisProps} part="level" />
+                </VerdictCard>
+              ) : (
+                <AnalysisPanel {...analysisProps} part="level" />
+              )}
+              {/* ¿De qué trata? */}
+              {insight ? (
+                <SubjectCard insight={insight} onJump={jumpTo} compact titled={subject === ''} />
+              ) : (
+                <AnalysisPanel {...analysisProps} part="summary" />
+              )}
+              {/* ¿Quién habla? */}
+              {speakers}
+              {/* ¿Dónde está lo importante? */}
+              {hasEvidence ? (
+                <AnalysisPanel {...analysisProps} part="evidence" />
+              ) : (
+                analysis && (
+                  <div className="tr-side-block">
+                    <p className="hud-kicker tr-side-kicker">{ANALYSIS_TEXTS.findingsTitle}</p>
+                    <p className="tr-summary-note">{AUDIO_TEXTS.evidenceEmpty}</p>
+                  </div>
+                )
+              )}
+              {insight && hasMentions && (
+                <div className="tr-side-block">
+                  <p className="hud-kicker tr-side-kicker">{AUDIO_TEXTS.mentionsTitle}</p>
+                  <Mentions insight={insight} onJump={jumpTo} />
+                </div>
+              )}
+              {insight && <AnalysisPanel {...analysisProps} part="summary" />}
+              <details className="tr-side-block tr-ficha-datos">
+                <summary className="hud-kicker">
+                  {AUDIO_TEXTS.dataTitle}
+                  <Icon name="expand_more" />
+                </summary>
+                <dl className="tr-datos">
+                  <Datum
+                    label={AUDIO_TEXTS.duration}
+                    value={formatSeconds(audio.durationSeconds)}
+                  />
+                  <Datum
+                    label={AUDIO_TEXTS.language}
+                    value={audio.language ? languageName(audio.language) : ''}
+                  />
+                  <Datum
+                    label={AUDIO_TEXTS.folder}
+                    value={folder?.name ?? (audio.caseId === null ? AUDIO_TEXTS.noFolder : '')}
+                  />
+                  <Datum label={AUDIO_TEXTS.owner} value={audio.ownerName} />
+                  <Datum label={AUDIO_TEXTS.uploaded} value={formatMexicoCity(audio.createdAt)} />
+                  <Datum
+                    label={AUDIO_TEXTS.finished}
+                    value={audio.finishedAt ? formatMexicoCity(audio.finishedAt) : ''}
+                  />
+                  <Datum label={AUDIO_TEXTS.size} value={formatSize(audio.sizeBytes)} />
+                  <Datum label={AUDIO_TEXTS.cost} value={costText(audio, status)} />
+                  <Datum
+                    label={AUDIO_TEXTS.purge}
+                    value={
+                      audio.playable
+                        ? AUDIO_TEXTS.purgeOn(formatDate(audio.purgeAt))
+                        : AUDIO_TEXTS.purged
+                    }
+                  />
+                </dl>
+                {audio.mine && <p className="tr-summary-note">{AUDIO_TEXTS.deleteHint}</p>}
+              </details>
+            </div>
+          </aside>
+          <section className="tr-texto" aria-label={AUDIO_TEXTS.transcriptLabel}>
+            <AudioPlayback
+              ref={playback}
+              audio={audio}
+              segments={segments}
+              status={status}
+              retentionDays={limits.data?.retentionDays}
+              findings={analysis?.findings}
+              profiles={profiles}
+              redoPending={audio.redoPending}
+              correction={correction}
+              speakersOutside
+              onEditingChange={setEditingLine}
+            />
+          </section>
+        </div>
+
+        {dialog === 'rename' && (
+          <RenameDialog
+            audio={audio}
+            onClose={() => {
+              setDialog(null);
+            }}
           />
-          <div className="tr-side-block">
-            <p className="hud-kicker">{AUDIO_TEXTS.dataTitle}</p>
-            <dl className="tr-datos">
-              <Datum label={AUDIO_TEXTS.duration} value={formatSeconds(audio.durationSeconds)} />
-              <Datum
-                label={AUDIO_TEXTS.language}
-                value={audio.language ? languageName(audio.language) : ''}
-              />
-              <Datum
-                label={AUDIO_TEXTS.folder}
-                value={folder?.name ?? (audio.caseId === null ? AUDIO_TEXTS.noFolder : '')}
-              />
-              <Datum label={AUDIO_TEXTS.owner} value={audio.ownerName} />
-              <Datum label={AUDIO_TEXTS.uploaded} value={formatMexicoCity(audio.createdAt)} />
-              <Datum
-                label={AUDIO_TEXTS.finished}
-                value={audio.finishedAt ? formatMexicoCity(audio.finishedAt) : ''}
-              />
-              <Datum label={AUDIO_TEXTS.size} value={formatSize(audio.sizeBytes)} />
-              <Datum label={AUDIO_TEXTS.cost} value={costText(audio, status)} />
-              <Datum
-                label={AUDIO_TEXTS.purge}
-                value={
-                  audio.playable
-                    ? AUDIO_TEXTS.purgeOn(formatDate(audio.purgeAt))
-                    : AUDIO_TEXTS.purged
-                }
-              />
-            </dl>
-            {audio.mine && <p className="tr-summary-note">{AUDIO_TEXTS.deleteHint}</p>}
-          </div>
-        </aside>
-      </div>
-
-      {dialog === 'rename' && (
-        <RenameDialog
-          audio={audio}
-          onClose={() => {
-            setDialog(null);
-          }}
-        />
-      )}
-      {dialog === 'retranscribe' && (
-        <RetranscribeDialog
-          separatesSpeakers={separatesToday}
-          cost={audio.cost}
-          free={superuser && !audio.mine}
-          editedSegments={detail.data.editedSegments}
-          pending={retranscribe.isPending}
-          onConfirm={() => {
-            retranscribe.mutate(audio.id, {
-              onSettled: () => {
-                setDialog(null);
-                focusAfter([redoBannerId, titleId]);
-              },
-            });
-          }}
-          onClose={() => {
-            setDialog(null);
-            focusAfter([retranscribeId, titleId]);
-          }}
-        />
-      )}
-      {dialog === 'move' && (
-        <MoveDialog
-          audio={audio}
-          onClose={() => {
-            setDialog(null);
-          }}
-        />
-      )}
-    </article>
+        )}
+        {dialog === 'retranscribe' && (
+          <RetranscribeDialog
+            separatesSpeakers={separatesToday}
+            cost={audio.cost}
+            free={superuser && !audio.mine}
+            editedSegments={detail.data.editedSegments}
+            joinedSegments={detail.data.joinedSegments}
+            pending={retranscribe.isPending}
+            onConfirm={() => {
+              retranscribe.mutate(audio.id, {
+                onSettled: () => {
+                  setDialog(null);
+                  focusAfter([redoBannerId, titleId]);
+                },
+              });
+            }}
+            onClose={() => {
+              setDialog(null);
+              focusAfter([menuId, titleId]);
+            }}
+          />
+        )}
+        {dialog === 'move' && (
+          <MoveDialog
+            audio={audio}
+            onClose={() => {
+              setDialog(null);
+            }}
+          />
+        )}
+      </article>
+    </SpeakerNamesContext.Provider>
   );
 }

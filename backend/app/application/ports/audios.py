@@ -3,7 +3,8 @@
 - ``AudioStore``: la base (audios y su transcripción), con la bitácora en la
   misma transacción. La seguridad por filas decide qué ve cada quien. Desde
   la F7 también corrige y restaura renglones (``SegmentChange``) y une y
-  separa letras de hablante (``SpeakerMerge``, ``SpeakerSplit``).
+  separa letras de hablante (``SpeakerMerge``, ``SpeakerSplit``); desde la F8
+  une un renglón con el siguiente y lo separa (ADR-0009).
 - ``AudioJobs``: lo que usa el trabajador para tomar audios de la cola y
   dejar el resultado (la transcripción y, desde la F4, su análisis); corre
   como el sistema (ve todos).
@@ -279,6 +280,68 @@ class AudioStore(Protocol):
         """
         ...
 
+    async def join_segments(
+        self, audio_id: int, position: int, expected: tuple[Segment, Segment], audit: AuditEntry
+    ) -> bool:
+        """Une un renglón con el siguiente, todo o nada (F8, ADR-0009).
+
+        En una transacción: el renglón ``position`` queda con el texto de los
+        dos (``join_segments`` del dominio) y guarda cómo estaban; el
+        siguiente se quita; los de abajo suben un lugar; los hallazgos y las
+        citas del análisis se reacomodan; pide volver a analizar, recuenta
+        los hablantes y anota en la bitácora.
+
+        Args:
+            audio_id: El audio.
+            position: El renglón que se queda (desde 0).
+            expected: Los dos renglones como los leyó el caso de uso; si en la
+                base ya no dicen eso (texto, hablante o uniones), no se une.
+            audit: El registro de la bitácora.
+
+        Returns:
+            ``False`` si no se escribió nada: el audio ya no está listo, la
+            persona no puede cambiarlo o los renglones cambiaron.
+        """
+        ...
+
+    async def unjoin_segment(
+        self, audio_id: int, position: int, expected: Segment, audit: AuditEntry
+    ) -> bool:
+        """Deshace la última unión de un renglón, todo o nada (F8, ADR-0009).
+
+        En una transacción: los dos renglones regresan como estaban antes de
+        unirlos (``unjoin_segment`` del dominio), los de abajo bajan un lugar
+        y lo demás se reacomoda como en ``join_segments``.
+
+        Args:
+            audio_id: El audio.
+            position: El renglón unido (desde 0).
+            expected: El renglón como lo leyó el caso de uso.
+            audit: El registro de la bitácora.
+
+        Returns:
+            ``False`` si no se escribió nada (como ``join_segments``).
+        """
+        ...
+
+    async def name_speaker(self, audio_id: int, letter: str, name: str, audit: AuditEntry) -> bool:
+        """Le pone (o le quita, con ``name`` vacío) el nombre a una letra (16/12/2026).
+
+        No cambia renglones ni pide volver a analizar: el nombre solo se
+        muestra junto a la letra. Anota en la bitácora en la misma transacción.
+
+        Args:
+            audio_id: El audio.
+            letter: La letra («A»).
+            name: El nombre ya limpio; vacío lo quita.
+            audit: El registro de la bitácora (sin el nombre).
+
+        Returns:
+            ``False`` si no se escribió: el audio ya no está listo, espera
+            volver a transcribirse o la persona no puede cambiarlo.
+        """
+        ...
+
 
 class AudioJobs(Protocol):
     """La cola de audios, para el trabajador."""
@@ -385,5 +448,17 @@ class AudioProbe(Protocol):
 
         Raises:
             UnsupportedAudioError: Si no es un audio que se pueda leer.
+        """
+        ...
+
+    async def playable(self, content: bytes, mime_type: str) -> tuple[bytes, str]:
+        """El audio en un formato que toca el navegador (16/12/2026).
+
+        Un WAV de telefonía (GSM), AMR o 3GP no se toca en el navegador:
+        se convierte; lo demás va tal cual. Si no se puede convertir, va
+        tal cual.
+
+        Returns:
+            Los bytes y su tipo.
         """
         ...

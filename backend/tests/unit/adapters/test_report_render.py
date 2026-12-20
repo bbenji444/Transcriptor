@@ -35,6 +35,7 @@ from app.adapters.reports.labels import (
     edited_by_text,
     edited_note,
     interest_text,
+    joined_note,
     language_name,
     merged_note,
     mexico_datetime,
@@ -61,6 +62,7 @@ from app.domain.analysis import InterestLabel
 from app.domain.audios import AudioDetail
 from app.domain.corrections import MergedSpeaker
 from app.domain.insight import Confidence, CrimeCategory, Evidence, SpeakerProfile, SpeakerRole
+from app.domain.joining import join_segments
 from app.domain.transcription import ManualEdit, Segment
 from tests.unit.report_data import (
     INSIGHT,
@@ -825,3 +827,59 @@ def test_una_letra_con_su_texto_corregido_sigue_siendo_la_misma_persona() -> Non
         ("B", "Quien contesta", "", "posiblemente la misma voz que C"),
         ("C", "Participa", "el Güero", ""),
     ]
+
+
+def test_el_nombre_que_puso_la_persona_gana_sobre_el_papel(renderer: ReportRenderer) -> None:
+    detail = with_insight()
+    named = replace(
+        detail, audio=replace(detail.audio, speaker_names={"A": "Juan Pérez", "B": "El Chuy"})
+    )
+    view = audio_view(named)
+
+    # El papel se queda en su lugar; el título lleva el nombre.
+    assert [(s.title, s.role) for s in view.speakers] == [
+        ("A · Juan Pérez", "Quien llama"),
+        ("B · El Chuy", ""),
+    ]
+    assert view.findings[0].speaker == "A · Juan Pérez"
+    for markup in (renderer.pdf_markup(audio_report(named)), renderer.html(audio_report(named))):
+        assert "A · Juan Pérez" in markup
+        assert "B · El Chuy" in markup
+
+
+# --- renglones unidos a mano (F8, ADR-0009) ---
+
+
+def _joined_detail() -> AudioDetail:
+    """El audio de siempre con sus dos renglones unidos a mano en uno."""
+    found = detail()
+    first, second = found.segments
+    return replace(found, segments=(join_segments(first, second, WHEN),))
+
+
+def test_la_vista_marca_el_renglon_unido() -> None:
+    view = audio_view(_joined_detail())
+
+    assert [line.joined for line in view.lines] == [True]
+    assert view.joined_note == (
+        "1 renglón unido a mano; los renglones originales se conservan en el sistema."
+    )
+    assert joined_note(2).startswith("2 renglones unidos a mano; ")
+    plain = audio_view(detail())
+    assert (plain.joined_note, [line.joined for line in plain.lines]) == ("", [False, False])
+
+
+def test_el_pdf_y_el_html_marcan_el_renglon_unido(renderer: ReportRenderer) -> None:
+    report = audio_report(_joined_detail())
+
+    pdf = _body(renderer.pdf_markup(report))
+    page = _body(renderer.html(report))
+
+    assert pdf.count('<span class="corregido unido">unido a mano</span>') == 1
+    assert '<p class="nota-corregidos">1 renglón unido a mano;' in pdf
+    assert page.count('<span class="tr-corregido tr-unido">unido a mano</span>') == 1
+    assert '<p class="tr-corregidos">1 renglón unido a mano;' in page
+    # Sin uniones, ni la marca ni la nota.
+    plain = audio_report()
+    assert "unido a mano" not in _body(renderer.pdf_markup(plain))
+    assert "unido a mano" not in _body(renderer.html(plain))

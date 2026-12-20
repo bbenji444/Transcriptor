@@ -23,6 +23,8 @@ import { CORRECTION_TEXTS } from './texts';
 
 /** Lo más largo de un renglón corregido (`MAX_SEGMENT_CHARS` del servidor). */
 export const MAX_SEGMENT_CHARS = 2000;
+/** Lo más largo del nombre de un participante (`MAX_SPEAKER_NAME_CHARS` del servidor). */
+export const MAX_SPEAKER_NAME_CHARS = 60;
 /**
  * Lo que puede crecer un renglón de la máquina más largo que eso
  * (`SEGMENT_GROWTH_CHARS` del servidor): OpenAI sin hablantes arma uno por

@@ -21,7 +21,8 @@
   (``insight``, ``null`` sin IA);
 - ``GET    /audios/{id}/file``: el archivo para el reproductor; acepta
   ``Range`` (el reproductor salta a un segundo pidiendo un pedazo) y solo
-  el primer pedazo queda en la bitácora;
+  el primer pedazo queda en la bitácora. Un WAV de telefonía (GSM), AMR o
+  3GP llega como MP3 (16/12/2026): el navegador no los toca;
 - ``PATCH  /audios/{id}``: cambiar el nombre o la carpeta;
 - ``POST   /audios/{id}/retry``: volver a intentar uno que falló;
 - ``POST   /audios/{id}/analyze``: volver a analizarlo con el diccionario de
@@ -48,6 +49,20 @@
 - ``POST   /audios/{id}/speakers/split``: «Separar», con ``{"letter": "C"}``:
   deshace la unión. Las dos responden ``lines``, ``positions`` y el
   ``detail`` del audio como quedó.
+- ``POST   /audios/{id}/segments/{position}/join``: «Unir con el siguiente»
+  (F8, ADR-0009), con ``{"baseText", "nextBaseText"}`` (lo que la persona
+  tenía en pantalla en ese renglón y en el siguiente): los dos quedan en
+  uno, con el hablante del primero, y los de abajo suben un lugar. 422
+  ``no_next_segment`` si es el último; 409 ``segments_changed``;
+- ``POST   /audios/{id}/segments/{position}/unjoin``: «Separar», con
+  ``{"baseText"}``: deshace la última unión de ese renglón (422
+  ``segment_not_joined`` si no estaba unido). Las dos responden
+  ``position`` y el ``detail`` del audio como quedó.
+- ``PUT    /audios/{id}/speakers/{letter}/name``: el nombre de un
+  participante (16/12/2026), con ``{"name": "Juan Pérez"}``; vacío lo quita.
+  Mismos permisos y estados; 422 ``invalid_speaker`` si la letra no habla o
+  ``invalid_speaker_name``. Responde ``speakerNames`` como quedó; el detalle
+  del audio también los trae.
 
 Desde la F7 (parte 2), en el detalle cada renglón dice si se corrigió a mano
 (``edited``, ``editedBy``, ``editedAt``, ``originalText``,
@@ -78,6 +93,7 @@ from app.application.use_cases.corrections import (
     CorrectedSegment,
     CorrectTranscript,
     SegmentEdit,
+    SegmentsJoined,
     SpeakersChanged,
 )
 from app.domain.access import AuthUser
@@ -91,7 +107,7 @@ from app.domain.audios import (
     AudioStatus,
     AudioTooLargeError,
 )
-from app.domain.corrections import SEGMENT_GROWTH_CHARS, can_edit
+from app.domain.corrections import MAX_SPEAKER_NAME_CHARS, SEGMENT_GROWTH_CHARS, can_edit
 from app.domain.insight import (
     AiInsight,
     AiTopic,
@@ -289,6 +305,8 @@ class SegmentOut(_CamelModel):
     ``changedAt`` es la última vez que una persona cambió su texto o su
     hablante, también al restaurar (``null`` si nunca): si es posterior al
     análisis, sus hallazgos son del texto de antes y no se marcan.
+    ``joined`` (F8) dice cuántas uniones a mano lleva (0: ninguna); con una o
+    más se puede separar.
     """
 
     speaker: str
@@ -302,6 +320,7 @@ class SegmentOut(_CamelModel):
     original_text: str | None
     original_speaker: str | None
     changed_at: datetime | None
+    joined: int
 
     @classmethod
     def of(cls, segment: Segment) -> "SegmentOut":
@@ -319,6 +338,7 @@ class SegmentOut(_CamelModel):
             original_text=edit.original_text if edit else None,
             original_speaker=edit.original_speaker if edit else None,
             changed_at=segment.changed_at,
+            joined=len(segment.joins),
         )
 
 
@@ -540,11 +560,14 @@ class AudioOfDetailOut(AudioOut):
 
     ``editedSegments``: cuántos renglones se corrigieron (se pierden al volver
     a transcribir). ``canEdit``: si quien lo ve puede corregirlo ahora (es su
-    dueña o un superusuario, y el audio está listo).
+    dueña o un superusuario, y el audio está listo). ``joinedSegments`` (F8):
+    cuántos renglones llevan una unión a mano (también se pierden).
     """
 
     edited_segments: int
+    joined_segments: int
     can_edit: bool
+    speaker_names: dict[str, str]
 
 
 class AudioDetailOut(_CamelModel):
@@ -562,11 +585,42 @@ class AudioDetailOut(_CamelModel):
             audio=AudioOfDetailOut(
                 **audio.model_dump(),
                 edited_segments=detail.edited_segments,
+                joined_segments=detail.joined_segments,
                 can_edit=can_edit(detail.audio, user),
+                speaker_names=dict(detail.audio.speaker_names),
             ),
             segments=[SegmentOut.of(s) for s in detail.segments],
             analysis=AnalysisOut.of(detail.analysis) if detail.analysis else None,
         )
+
+
+class SegmentJoinIn(_CamelModel):
+    """«Unir con el siguiente»: lo que la persona tenía en pantalla en los dos renglones."""
+
+    base_text: str = Field(max_length=_MAX_BASE_CHARS)
+    next_base_text: str = Field(max_length=_MAX_BASE_CHARS)
+
+
+class SegmentUnjoinIn(_CamelModel):
+    """«Separar»: lo que la persona tenía en pantalla en el renglón unido."""
+
+    base_text: str = Field(max_length=_MAX_BASE_CHARS * 2)
+
+
+class SegmentsJoinedOut(_CamelModel):
+    """El audio después de unir dos renglones o de separarlos.
+
+    ``position``: el renglón que quedó unido o el primero de los dos que
+    regresaron; ``detail``: el audio como quedó, igual que ``GET /audios/{id}``.
+    """
+
+    position: int
+    detail: AudioDetailOut
+
+    @classmethod
+    def of(cls, result: SegmentsJoined, user: AuthUser) -> "SegmentsJoinedOut":
+        """Del caso de uso a la respuesta."""
+        return cls(position=result.position, detail=AudioDetailOut.of(result.detail, user))
 
 
 class SpeakerMergeIn(_CamelModel):
@@ -580,6 +634,22 @@ class SpeakerSplitIn(_CamelModel):
     """«Separar»: los renglones que eran de ``letter`` regresan a ella."""
 
     letter: str = Field(max_length=_MAX_SPEAKER_CHARS)
+
+
+class SpeakerNameIn(_CamelModel):
+    """El nombre de un participante; vacío se lo quita.
+
+    El tope de aquí solo corta un cuerpo enorme; el de verdad
+    (``MAX_SPEAKER_NAME_CHARS``) lo revisa el dominio, con su mensaje.
+    """
+
+    name: str = Field(max_length=MAX_SPEAKER_NAME_CHARS * 4)
+
+
+class SpeakerNamesOut(_CamelModel):
+    """Los nombres de los participantes como quedaron («A» → «Juan Pérez»)."""
+
+    speaker_names: dict[str, str]
 
 
 class SpeakersChangedOut(_CamelModel):
@@ -764,7 +834,7 @@ async def get_audio(audio_id: AudioId, user: CurrentUser, manage: Manage) -> Aud
     response_class=Response,
     responses={
         **error_responses(status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT),
-        200: {"content": {"audio/*": {}}, "description": "El archivo original"},
+        200: {"content": {"audio/*": {}}, "description": "El audio (MP3 si su códec no se toca)"},
         206: {"content": {"audio/*": {}}, "description": "Un pedazo del archivo"},
     },
 )
@@ -775,7 +845,10 @@ async def play_audio(
     manage: Manage,
     range_header: Annotated[str | None, Header(alias="Range", max_length=100)] = None,
 ) -> Response:
-    """El archivo original (409 si ya se borró por antigüedad); acepta ``Range``."""
+    """El audio para el reproductor (409 si ya se borró por antigüedad); acepta ``Range``.
+
+    Un WAV de telefonía (GSM), AMR o 3GP llega como MP3: el navegador no los toca.
+    """
     wanted = _RANGE.match(range_header.strip()) if range_header else None
     # Solo el primer pedazo («bytes=0-…») cuenta como «lo escuchó»; los saltos
     # y el final («bytes=-500») son el mismo reproductor pidiendo más.
@@ -953,6 +1026,62 @@ async def restore_segment(
 
 
 @router.post(
+    "/{audio_id}/segments/{position}/join",
+    response_model=SegmentsJoinedOut,
+    summary="Unir un renglón con el siguiente",
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT
+    ),
+)
+async def join_segments(  # noqa: PLR0913 - la ruta, el cuerpo y las dependencias
+    *,
+    audio_id: AudioId,
+    position: SegmentPosition,
+    body: SegmentJoinIn,
+    request: Request,
+    user: CurrentUser,
+    correct: Correct,
+) -> SegmentsJoinedOut:
+    """El renglón y el que le sigue quedan en uno, con el hablante del primero.
+
+    Lo de antes de unir se conserva y se puede separar; el análisis se
+    rehace. 422 ``no_next_segment`` si es el último renglón; 409
+    ``segments_changed`` si alguno ya no dice lo que había en pantalla o
+    ``audio_busy`` si no está listo.
+    """
+    base = (body.base_text, body.next_base_text)
+    result = await correct.join(user, audio_id, position, base, client_ip(request))
+    return SegmentsJoinedOut.of(result, user)
+
+
+@router.post(
+    "/{audio_id}/segments/{position}/unjoin",
+    response_model=SegmentsJoinedOut,
+    summary="Separar un renglón unido",
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT
+    ),
+)
+async def unjoin_segment(  # noqa: PLR0913 - la ruta, el cuerpo y las dependencias
+    *,
+    audio_id: AudioId,
+    position: SegmentPosition,
+    body: SegmentUnjoinIn,
+    request: Request,
+    user: CurrentUser,
+    correct: Correct,
+) -> SegmentsJoinedOut:
+    """Deshace la última unión: los dos renglones regresan como estaban.
+
+    Lo que se corrigió después en el renglón unido se pierde. 422
+    ``segment_not_joined`` si no estaba unido; 409 ``segments_changed`` o
+    ``audio_busy``.
+    """
+    result = await correct.unjoin(user, audio_id, position, body.base_text, client_ip(request))
+    return SegmentsJoinedOut.of(result, user)
+
+
+@router.post(
     "/{audio_id}/speakers/merge",
     response_model=SpeakersChangedOut,
     summary="Unir dos letras de hablante",
@@ -1001,3 +1130,30 @@ async def split_speaker(
     """
     result = await correct.split(user, audio_id, body.letter, client_ip(request))
     return SpeakersChangedOut.of(result, user)
+
+
+@router.put(
+    "/{audio_id}/speakers/{letter}/name",
+    response_model=SpeakerNamesOut,
+    summary="Ponerle nombre a un participante",
+    responses=error_responses(
+        status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT
+    ),
+)
+async def name_speaker(  # noqa: PLR0913 - la ruta, el cuerpo y las dependencias
+    *,
+    audio_id: AudioId,
+    letter: Annotated[str, Path(max_length=_MAX_SPEAKER_CHARS)],
+    body: SpeakerNameIn,
+    request: Request,
+    user: CurrentUser,
+    correct: Correct,
+) -> SpeakerNamesOut:
+    """Le pone a una letra el nombre del participante («Juan Pérez»), o se lo quita.
+
+    No cambia renglones ni rehace el análisis. 422 ``invalid_speaker`` si la
+    letra no habla en el audio o ``invalid_speaker_name`` si el nombre es muy
+    largo o trae caracteres invisibles; 409 ``audio_busy`` si no está listo.
+    """
+    audio = await correct.name_speaker(user, audio_id, letter, body.name, client_ip(request))
+    return SpeakerNamesOut(speaker_names=dict(audio.speaker_names))
