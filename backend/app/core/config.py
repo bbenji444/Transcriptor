@@ -107,7 +107,7 @@ _MAX_SUMMARY_TIMEOUT_SECONDS = 600.0
 
 # Versión de la API que se reporta en /health y en OpenAPI. Sube con cada fase
 # (CLAUDE.md §4.3: tag v0.<N>.0 al cerrar la fase N).
-APP_VERSION = "0.8.0"
+APP_VERSION = "0.9.0"
 
 
 class Settings(BaseSettings):

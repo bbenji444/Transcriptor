@@ -6,6 +6,8 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ## [Sin publicar]
 
+## [0.9.0] - 2026-12-22
+
 ### Añadido
 
 - **Diccionario que propone (F9, 22/12/2026; ADR-0014):**
