@@ -1,6 +1,6 @@
 # Instalar el transcriptor en su VM
 
-Guía paso a paso para dejar el transcriptor corriendo en una VM nueva de Proxmox, detrás del gateway de Oráculo. **Nada de esto se ha hecho todavía: el despliegue espera la aprobación de Benji** (`CLAUDE.md` §3). Lo que tiene que configurar el programador del core está en [gateway-oraculo.md](gateway-oraculo.md).
+Guía paso a paso para dejar el transcriptor corriendo en una VM nueva de Proxmox, detrás del gateway de Oráculo. **Hecho por primera vez el 22/12/2026** (v0.9.1, con el motor de pago y Whisper de respaldo, ADR-0015; usuario `oraculo`). Cada actualización sigue pidiendo la aprobación de Benji (`CLAUDE.md` §3). Lo que tiene que configurar el programador del core está en [gateway-oraculo.md](gateway-oraculo.md).
 
 Sigue lo que se aprendió con el localizador en la VM 111: procesos propios del usuario (PostgreSQL, Redis, API, trabajador y nginx), un servicio de systemd que los levanta al encender, permisos mínimos y «linger».
 
@@ -61,6 +61,7 @@ Editar `~/transcriptor/.env` (nunca se imprime ni se copia a otro lado):
 | `NGINX_SENDFILE` | `on` | En la VM sí conviene (en WSL, `off`) |
 | `TRANSCRIBER` | `whisper_local` | |
 | `SUMMARIZER` | `extractive` | |
+| `TRANSCRIBER_FALLBACK` | vacío, o `whisper_local` si `TRANSCRIBER` es de pago | Sin saldo, transcribe Whisper (ADR-0015) |
 | `AUDIO_MAX_MB`, `AUDIO_MAX_MINUTES` | `100`, `30` | Lo de la sección 0 |
 
 `POSTGRES_PASSWORD` y `AUDIO_KEY` se dejan vacíos: `make bootstrap` los genera al azar. **`AUDIO_KEY` no se puede perder ni cambiar**: sin ella no se pueden abrir los audios guardados. Guardar una copia del `.env` en un lugar seguro fuera de la VM, como se hizo con el del localizador.

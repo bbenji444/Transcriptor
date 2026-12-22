@@ -107,7 +107,7 @@ _MAX_SUMMARY_TIMEOUT_SECONDS = 600.0
 
 # Versión de la API que se reporta en /health y en OpenAPI. Sube con cada fase
 # (CLAUDE.md §4.3: tag v0.<N>.0 al cerrar la fase N).
-APP_VERSION = "0.9.0"
+APP_VERSION = "0.9.1"
 
 
 class Settings(BaseSettings):
@@ -173,6 +173,9 @@ class Settings(BaseSettings):
     transcriber: Literal["fixture", "whisper_local", "assemblyai", "elevenlabs", "openai"] = (
         "fixture"
     )
+    # Motor de respaldo (ADR-0015): transcribe cuando el de TRANSCRIBER
+    # contesta que su cuenta no tiene saldo. Vacío: sin respaldo.
+    transcriber_fallback: Literal["", "whisper_local"] = ""
     # Manda las palabras del diccionario al motor como pistas (F7).
     transcription_hints: bool = True
     transcription_language: str = Field(default="es", min_length=2, max_length=3)
