@@ -9,7 +9,7 @@
  * superusuario, «Personales»: ve las de todos). Las personales llevan su
  * marca junto a la palabra.
  *
- * Desde la F9 (ADR-0012): un buscador entre las palabras del tema, «Pegar
+ * Desde la F9 (ADR-0014): un buscador entre las palabras del tema, «Pegar
  * una lista» (`PasteKeywords`) y, por cada palabra, en cuántos de los
  * audios que ve la persona salió.
  *

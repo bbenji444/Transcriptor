@@ -1,5 +1,5 @@
 /**
- * La bandeja «Claves sugeridas» del «Diccionario» (F9, ADR-0012; maqueta
+ * La bandeja «Claves sugeridas» del «Diccionario» (F9, ADR-0014; maqueta
  * `docs/maqueta/rediseno-f9.html`): las posibles claves que salieron en los
  * audios ya analizados y no están en el diccionario, cada una en su ficha
  * con lo que podría significar, en cuántos audios salió (con enlace al más

@@ -13,7 +13,7 @@
  * En una columna (celular, tableta) los temas van arriba: al elegir uno, la
  * página baja a sus palabras.
  *
- * Desde la F9 (ADR-0012; maqueta `docs/maqueta/rediseno-f9.html`): la
+ * Desde la F9 (ADR-0014; maqueta `docs/maqueta/rediseno-f9.html`): la
  * portada sobre el piso de ondas con cuántos temas y palabras hay, la
  * bandeja «Claves sugeridas» (`SuggestionsTray`) y, por cada palabra, en
  * cuántos audios salió.

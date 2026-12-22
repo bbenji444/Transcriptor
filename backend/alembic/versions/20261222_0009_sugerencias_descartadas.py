@@ -1,4 +1,4 @@
-"""Las claves sugeridas que cada persona descartó (F9, ADR-0012).
+"""Las claves sugeridas que cada persona descartó (F9, ADR-0014).
 
 Revisión: 0009
 Anterior: 0008

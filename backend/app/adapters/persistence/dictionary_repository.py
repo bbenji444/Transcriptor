@@ -414,7 +414,7 @@ async def _keywords_of(
     return grouped
 
 
-# ── Lo que se lee de los audios ya analizados (F9, ADR-0012) ────────────────
+# ── Lo que se lee de los audios ya analizados (F9, ADR-0014) ────────────────
 
 ENTITY_SUGGESTION = "dictionary_suggestions"
 # Cuántas anotaciones se leen para armar la bandeja: cada audio trae hasta

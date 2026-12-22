@@ -1,4 +1,4 @@
-"""Lo que el diccionario aprende de los audios ya analizados (F9, ADR-0012).
+"""Lo que el diccionario aprende de los audios ya analizados (F9, ADR-0014).
 
 Dos cosas, sin volver a analizar nada ni llamar a ningún servicio:
 

@@ -1,5 +1,5 @@
 /**
- * «Pegar una lista» en un tema del «Diccionario» (F9, ADR-0012): un cuadro
+ * «Pegar una lista» en un tema del «Diccionario» (F9, ADR-0014): un cuadro
  * donde se pegan varias palabras o claves de golpe, una por renglón, con su
  * significado después de un «=» si se quiere. Antes de agregar dice cuántas
  * entran y cuántas se saltan (repetidas o muy largas).

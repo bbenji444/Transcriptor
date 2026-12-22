@@ -1,4 +1,4 @@
-"""Puerto de lo que el diccionario aprende de los audios (F9, ADR-0012).
+"""Puerto de lo que el diccionario aprende de los audios (F9, ADR-0014).
 
 Lo implementa ``PostgresDictionaryInsights``; las pruebas, uno en memoria.
 

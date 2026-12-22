@@ -1,4 +1,4 @@
-"""Caso de uso: lo que el diccionario aprende de los audios (F9, ADR-0012).
+"""Caso de uso: lo que el diccionario aprende de los audios (F9, ADR-0014).
 
 - ``view``: en cuántos audios salió cada palabra y la bandeja de claves
   sugeridas (las que no están ya en el diccionario que ve la persona ni
