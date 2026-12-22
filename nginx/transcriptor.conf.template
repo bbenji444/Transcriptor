@@ -61,6 +61,13 @@ server {
     __LISTEN__
     server_name localhost;
 
+    # Un navegador manda a «localhost» las cookies de todo lo que haya corrido
+    # ahí, en cualquier puerto. Con varios proyectos locales la cabecera pasa
+    # de los 8k de fábrica y nginx contesta «400 Request Header Or Cookie Too
+    # Large» (le pasó a Benji en Chrome el 21/12/2026). El módulo no usa
+    # cookies: solo hace falta que quepan.
+    large_client_header_buffers 8 64k;
+
     root __PROJECT_ROOT__/frontend/dist;
     index index.html;
 

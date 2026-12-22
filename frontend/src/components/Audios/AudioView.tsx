@@ -125,11 +125,9 @@ import { SpeakerLegend } from './SpeakerLegend';
 import { SpeakerMerge } from './SpeakerMerge';
 import { Mentions, SubjectCard } from './SubjectCard';
 import { VerdictCard } from './VerdictCard';
+import { WaveFloor } from '../Transcribe/WaveFloor';
 
 /** Lo que dice el renglón «Costo» según en qué va el audio. */
-/** En cuántas tiras se parte el piso de cuadrícula para que la ola se vea continua. */
-const FLOOR_STRIPS = 28;
-
 function costText(audio: Audio, status: AudioStatus): string {
   if (status === 'failed') return AUDIO_TEXTS.costFailed;
   if (status === 'done') return AUDIO_TEXTS.costDone(audio.cost);
@@ -612,11 +610,7 @@ export function AudioView({ id, onClose, onDeleted }: AudioViewProps) {
           <section className="tr-texto" aria-label={AUDIO_TEXTS.transcriptLabel}>
             {/* El piso de cuadrícula en 3D: tiras que suben y bajan una tras otra,
                 como una ola que lo recorre (Benji, 21/12/2026). Solo adorno. */}
-            <div aria-hidden="true" className="tr-piso">
-              {Array.from({ length: FLOOR_STRIPS }, (_, strip) => (
-                <i key={strip} />
-              ))}
-            </div>
+            <WaveFloor />
             <AudioPlayback
               ref={playback}
               audio={audio}
