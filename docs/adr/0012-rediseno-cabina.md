@@ -51,6 +51,15 @@ Benji comparó la app con la maqueta y no eran iguales: la app se había quedado
 25. **«Transcribir» ya no tiene recuadro punteado:** es un receptor (anillos, pulsos y un núcleo mate con la onda); con un archivo encima, los pulsos van hacia adentro.
 26. **Las filas ya listas de «En proceso»** dejan la palomita verde neón y los cinco cuadritos cian: son tarjetas en colores mate con relieve, con una cuenta verde, los pasos como barra de tramos que una luz recorre, la mini onda y la flecha que entra.
 27. **El relleno del texto tiene tope** (140 px): sin él, en pantallas bajas empujaba el reproductor fuera de su caja y salía cortado.
+28. **La pantalla de un audio mide justo la ventana** (de 700 px de alto para arriba): el lienzo ocupa lo que sobra bajo la cabecera, en vez de restar 290 px a ojo. Antes la página quedaba unos 50 px más alta que la ventana, se movía y el lienzo salía recortado abajo.
+29. **A todo el monitor:** la pantalla de un audio ya no se queda en una columna de 96rem; usa todo el ancho, y al alejar el zoom cabe más texto. Con zoom acercado o ventana baja la página se desplaza, pero el lienzo mide lo que cabe bajo la barra, así que se ve entero.
+30. **La cuadrícula llena todo el recuadro** (menos inclinada y sin desvanecer) en la zona de subida y en la fila que se procesa; detrás del texto de una llamada va más tenue.
+31. **La ficha de la izquierda va entera** (corrige el 29): ya no vive en una caja con barra propia que la cortaba a la altura del reproductor; se desliza la página y el texto con su reproductor se queda pegado arriba.
+32. **La cuadrícula es una ola de verdad** (`WaveFloor`, corrige el 30): cada línea horizontal es una curva senoidal entera que avanza, no tiras que suben y bajan; se desvanece hacia el fondo y los lados, y lleva puntos de luz en algunas crestas. Se probó un barrido de luz y Benji lo quitó.
+33. **El reproductor, derecho:** la onda se salía de su caja; ahora van en tres pisos (puntos de hallazgos, onda, franja de quién habla), centrados con los mandos, y las barras son delgadas con el centro encendido.
+34. **Oleaje:** cada fila de la cuadrícula avanza a su paso y además se hincha y se aplana con desfase; un solo recorrido de lado a lado se veía «medio normal».
+35. **Menos inclinación** de la ficha al pasar el ratón: de 3.5° a 1.2°.
+36. **Más texto a la vista:** al bajar la página, el espacio del título se le da al texto, que crece hasta el pie de la ventana y baja el reproductor (animación ligada al desplazamiento; donde no existe, el alto se queda fijo).
 
 ## Alternativas consideradas
 

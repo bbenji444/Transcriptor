@@ -25,10 +25,9 @@ import type { AudioLimits } from '../../services/audios';
 import { TRANSCRIBE_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { Icon } from '../ui/Icon';
+import { WaveFloor } from './WaveFloor';
 import { namedFormats } from '../../ui/formats';
 
-/** Tiras del piso de cuadrícula (las mismas que en el texto de un audio). */
-const FLOOR_STRIPS = 28;
 /** Pulsos del receptor a la vez: tres dan un latido continuo. */
 const PULSES = 3;
 /** Rayitas de la onda que respira (las de la maqueta). */
@@ -87,11 +86,7 @@ export function DropZone({ limits, onFiles }: DropZoneProps) {
       }}
     >
       {/* El piso de cuadrícula con su ola, el mismo del texto de un audio. */}
-      <div aria-hidden="true" className="tr-piso">
-        {Array.from({ length: FLOOR_STRIPS }, (_, strip) => (
-          <i key={strip} />
-        ))}
-      </div>
+      <WaveFloor />
       {/* El receptor: anillos que giran, pulsos que salen (o entran, al
           arrastrar un archivo encima) y un núcleo mate con la onda adentro. */}
       <div className="tr-puerto" aria-hidden="true">
