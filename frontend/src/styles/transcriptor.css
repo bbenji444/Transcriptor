@@ -790,7 +790,7 @@ a.hud-btn {
   gap: 8px 12px;
   padding: 6px 10px;
   border-left: 2px solid var(--hud-amber);
-  background: rgb(255 176 32 / 0.06);
+  background: rgb(200 161 92 / 0.06);
   color: #fde68a;
   font-size: 0.8rem;
 }
@@ -935,7 +935,7 @@ a.hud-btn {
 }
 .tr-banner--falla {
   border-left-color: var(--hud-amber);
-  background: rgb(255 176 32 / 0.06);
+  background: rgb(200 161 92 / 0.06);
   color: #fde68a;
 }
 .tr-banner--falla > .hud-icon {
@@ -1813,9 +1813,10 @@ button.tr-dict-topic {
 }
 
 /* D5: el rojo de hud.css (#ff3333) sobre el negro no se leía en un chip
-   chico; uno más claro del mismo tono. */
+   chico; uno más claro del mismo tono (desde el 22/12/2026, del terracota
+   mate que reemplaza a ese rojo). */
 .hud-chip--rose {
-  --chip: #ff7070;
+  --chip: #d98a82;
 }
 /* D6: ningún rótulo ni chip baja de 10.5 px (se leían de 9). */
 .hud-kicker,
@@ -2550,7 +2551,7 @@ button.tr-dict-topic:focus-visible,
   letter-spacing: 0.3px;
 }
 
-/* Temas para la fiscalía y posibles claves: la cita en cursiva y la
+/* Temas de interés y posibles claves: la cita en cursiva y la
    confianza en tres rayitas del color de su categoría. */
 .tr-fiscalia-temas,
 .tr-sugerencias {
@@ -3656,7 +3657,7 @@ button.tr-find:hover .tr-find-time {
 }
 /* Lo que se busca, resaltado en el texto (ui/searchHighlight.ts). */
 ::highlight(tr-busqueda) {
-  background-color: rgb(255 176 32 / 0.35);
+  background-color: rgb(200 161 92 / 0.35);
   color: var(--hud-ink);
 }
 .tr-sin-coincidencias {
@@ -5827,6 +5828,11 @@ button.tr-find:hover .tr-find-time {
    y en el código; solo cambia cómo se ve. Los reportes llevan el mismo. */
 :root {
   --hud-violet: #5f9fc6;
+  /* Benji, 22/12/2026: el naranja y el rojo de fábrica (#ffb020, #ff3333)
+     «se ven muy distintos» al resto; van en ocre y terracota mates, del
+     mismo peso que el azul acero. Los reportes llevan los mismos. */
+  --hud-amber: #c8a15c;
+  --hud-rose: #c76b63;
 }
 
 /* ── Lo que Benji marcó en sus tres capturas (21/12/2026) ─────────────────

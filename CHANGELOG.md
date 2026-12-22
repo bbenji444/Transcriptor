@@ -6,7 +6,22 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ## [Sin publicar]
 
+## [0.9.0] - 2026-12-22
+
+### Añadido
+
+- **Diccionario que propone (F9, 22/12/2026; ADR-0014):**
+  - **Claves sugeridas:** una bandeja con las posibles claves que salieron en tus audios y no están en el diccionario. Se agregan con un clic o se descartan.
+  - **Pegar una lista:** varias palabras de golpe, una por renglón, con su significado después de un «=».
+  - **Buscar** dentro de un tema y ver **en cuántos audios salió** cada palabra.
+  - Una lista amplia de 253 claves queda propuesta en `docs/diccionario-claves-propuestas.md`, para revisarla antes de pegarla.
+- **Carpetas con tablero (F9):** cada carpeta muestra cuántos audios tiene de cada valoración; abierta, dice el tiempo de escucha y el tema que más sale, y su franja de valoraciones filtra la lista.
+
 ### Cambiado
+
+- **«Casos», «Diccionario» y «Accesos» con el diseño de «Transcribir» y «Audios» (F9, 22/12/2026):** portada sobre el piso de ondas, fichas que entran una tras otra y la bitácora como línea de tiempo.
+- **Colores mates:** el naranja y el rojo pasan a ocre y terracota, en pantalla y en el reporte HTML (22/12/2026).
+- **«Temas de interés»** en lugar de «Temas para la fiscalía», en pantalla y en los reportes (22/12/2026).
 
 - **Rediseño «Cabina» (20/12/2026, a pedido de Benji; ADR-0012):** más movimiento y el texto al frente.
   - **Audio abierto:** letra más grande. Mientras suena, el renglón que se dice queda nítido y grande, los demás se achican y salen de foco, y la palabra que se dice se resalta. Las tarjetas de la izquierda se inclinan hacia el ratón y su marco se cierra. Las rayitas del reproductor laten donde va el audio.

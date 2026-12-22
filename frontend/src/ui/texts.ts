@@ -71,6 +71,12 @@ function costDetail(minutesCount: number, price: number): string {
  * de audio): el saldo en la cápsula de la sesión, «Mis créditos», el aviso
  * al subir un audio y «Accesos → Créditos».
  */
+/** «Accesos» (F9): lo que dice la portada. Lo demás viene escrito del localizador. */
+export const ACCESS_TEXTS = {
+  peopleNoun: (count: number) => (count === 1 ? 'persona' : 'personas'),
+  activeNoun: (count: number) => (count === 1 ? 'activa' : 'activas'),
+} as const;
+
 export const CREDIT_TEXTS = {
   title: 'Mis créditos',
   unlimited: 'Ilimitados',
@@ -625,6 +631,26 @@ export const CASE_TEXTS = {
   shareLabel: (name: string) => `Compartir con ${name}`,
   noPeople: 'No hay más personas en el transcriptor.',
   tooMany: (max: number) => `Se comparte con hasta ${max.toLocaleString('es-MX')} personas.`,
+  // F9: la carpeta como ficha y su tablero.
+  /** Las valoraciones como se nombran en la lista de audios, más «sin valorar». */
+  levels: { high: 'Alta', medium: 'Media', low: 'Baja', none: 'Ninguna', pending: 'Sin valorar' },
+  onlyYou: 'Solo tú la ves',
+  seenWith: (count: number) => (count === 1 ? 'la ve contigo' : 'la ven contigo'),
+  statAudios: 'Audios',
+  statTime: 'Tiempo de escucha',
+  statValuation: 'Valoración de los audios',
+  statValuationHint: 'Toca una franja para ver solo esos audios.',
+  statTopic: 'Tema que más sale',
+  noTopic: 'Ninguno todavía',
+  noTime: 'Sin audios',
+  filterBy: (level: string, count: number) => `${level}: ${count.toLocaleString('es-MX')}`,
+  filtered: (level: string) => `Solo valoración ${level.toLowerCase()}`,
+  showAll: 'Ver todos',
+  noneWithLevel: 'Ningún audio de esta carpeta tiene esa valoración.',
+  hours: (h: number, min: number) =>
+    min > 0 ? `${String(h)} h ${String(min)} min` : `${String(h)} h`,
+  minutes: (min: number) => `${String(min)} min`,
+  seconds: (s: number) => `${String(s)} s`,
 } as const;
 
 /** «1 palabra» o «N palabras». */
@@ -759,8 +785,8 @@ export const INSIGHT_TEXTS = {
     spoke && percent < 1
       ? `${who} habla menos del 1 % del tiempo`
       : `${who} habla el ${String(percent)} % del tiempo`,
-  topicsTitle: 'Temas para la fiscalía',
-  topicsLabel: 'Temas para la fiscalía (toca uno para ir a ese momento)',
+  topicsTitle: 'Temas de interés',
+  topicsLabel: 'Temas de interés (toca uno para ir a ese momento)',
   topicsEmpty: 'No se encontró nada de interés para la fiscalía.',
   confidence: { high: 'Confianza alta', medium: 'Confianza media', low: 'Confianza baja' },
   quote: (text: string) => `«${text}»`,
@@ -882,6 +908,66 @@ export const DICTIONARY_TEXTS = {
       ? 'No hay audios listos para volver a analizar.'
       : `Se pidió volver a analizar ${audios(count)}. Las marcas nuevas aparecen en unos minutos; no hace falta recargar.`,
   dismiss: 'Cerrar el aviso',
+  // F9: uso, búsqueda, lista pegada y claves sugeridas.
+  usage: (count: number) =>
+    count === 0
+      ? 'Sin salir todavía'
+      : count === 1
+        ? 'Salió en 1 audio'
+        : `Salió en ${count.toLocaleString('es-MX')} audios`,
+  searchLabel: 'Buscar en este tema',
+  searchPlaceholder: 'Buscar palabra o significado',
+  noKeywordsFound: 'Ninguna palabra de este tema trae eso.',
+  pasteOpen: 'Pegar una lista',
+  pasteTitle: 'Pegar varias de golpe',
+  pasteHint:
+    'Una por renglón. Si quieres, pon qué significa después de un signo de igual: «el pollo = cocaína».',
+  pasteLabel: 'Lista de palabras y claves',
+  pastePlaceholder: 'el pollo = cocaína\nla blanca = cocaína\nderecho de piso',
+  pasteReady: (count: number) =>
+    count === 0
+      ? 'Nada nuevo que agregar todavía.'
+      : count === 1
+        ? 'Se agregará 1.'
+        : `Se agregarán ${count.toLocaleString('es-MX')}.`,
+  pasteRepeated: (count: number) =>
+    count === 1
+      ? '1 ya estaba y se salta.'
+      : `${count.toLocaleString('es-MX')} ya estaban y se saltan.`,
+  pasteTooLong: (count: number) =>
+    count === 1
+      ? '1 es demasiado larga y se salta.'
+      : `${count.toLocaleString('es-MX')} son demasiado largas y se saltan.`,
+  pasteExtra: (max: number) =>
+    `Solo se leen los primeros ${max.toLocaleString('es-MX')} renglones.`,
+  pasteAdd: (count: number) =>
+    count === 1 ? 'Agregar 1' : `Agregar ${count.toLocaleString('es-MX')}`,
+  pasteCancel: 'Cancelar',
+  pasteDone: (count: number, topic: string) =>
+    count === 1
+      ? `Listo: se agregó 1 a «${topic}». Se marca en los audios nuevos.`
+      : `Listo: se agregaron ${count.toLocaleString('es-MX')} a «${topic}». Se marcan en los audios nuevos.`,
+  pasteNone: 'No se agregó ninguna: ya estaban todas.',
+  pasteStopped: (term: string, reason: string) => `Se detuvo en «${term}»: ${reason}`,
+  suggestedTitle: 'Claves sugeridas',
+  suggestedHint:
+    'Salieron en tus audios y no están en el diccionario. Agrégalas con un clic o descártalas.',
+  suggestedCount: (count: number) =>
+    count === 1 ? '1 por revisar' : `${count.toLocaleString('es-MX')} por revisar`,
+  suggestedEmpty: 'Por ahora no hay claves nuevas que revisar.',
+  suggestedSeen: (count: number) =>
+    count === 1 ? 'Salió en 1 audio' : `Salió en ${count.toLocaleString('es-MX')} audios`,
+  suggestedListen: 'Ir al audio',
+  suggestedTopic: (term: string) => `Tema para «${term}»`,
+  suggestedAdd: 'Agregar',
+  suggestedAddLabel: (term: string) => `Agregar «${term}» al diccionario`,
+  suggestedDismiss: 'Descartar',
+  suggestedDismissLabel: (term: string) => `Descartar «${term}»`,
+  suggestedTooLong: 'Es muy larga para una clave: agrégala a mano más corta o descártala.',
+  suggestedNoTopic: 'Crea un tema para poder agregarla.',
+  suggestedDismissed: (term: string) => `«${term}» ya no se te va a sugerir.`,
+  topicsNoun: (count: number) => (count === 1 ? 'tema' : 'temas'),
+  wordsNoun: (count: number) => (count === 1 ? 'palabra o clave' : 'palabras y claves'),
 } as const;
 
 /**

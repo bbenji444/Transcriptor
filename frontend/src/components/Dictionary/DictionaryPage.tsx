@@ -13,22 +13,30 @@
  * En una columna (celular, tableta) los temas van arriba: al elegir uno, la
  * página baja a sus palabras.
  *
+ * Desde la F9 (ADR-0014; maqueta `docs/maqueta/rediseno-f9.html`): la
+ * portada sobre el piso de ondas con cuántos temas y palabras hay, la
+ * bandeja «Claves sugeridas» (`SuggestionsTray`) y, por cada palabra, en
+ * cuántos audios salió.
+ *
  * No hace: no busca las palabras en los audios (el servidor, al analizar).
  */
-import { type CSSProperties, useRef, useState } from 'react';
+import { type CSSProperties, useMemo, useRef, useState } from 'react';
 
 import { useAnalyzeAll } from '../../hooks/useAudios';
-import { useDictionary } from '../../hooks/useDictionary';
-import type { Topic } from '../../services/dictionary';
+import { useDictionary, useDictionaryInsights } from '../../hooks/useDictionary';
+import type { Keyword, Topic } from '../../services/dictionary';
 import { topicStyle } from '../../ui/analysis';
-import { pickTopic, topicGroups } from '../../ui/dictionary';
+import { pickTopic, topicGroups, usageIndex, usageOf } from '../../ui/dictionary';
 import { COMMON_TEXTS, DICTIONARY_TEXTS, SECTION_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { HudPanel } from '../ui/HudPanel';
 import { Icon } from '../ui/Icon';
+import { CountUp } from '../ui/CountUp';
+import { SectionCover } from '../ui/SectionCover';
 import { SectionHeading } from '../ui/SectionHeading';
 import { TopicDialog } from './DictionaryDialogs';
+import { SuggestionsTray } from './SuggestionsTray';
 import { type DictionaryNotice, TopicPanel } from './TopicPanel';
 
 /** Hasta este ancho los temas y sus palabras van en una columna (`.tr-dict` en transcriptor.css). */
@@ -76,6 +84,7 @@ function TopicGroup({
 
 export function DictionaryPage() {
   const dictionary = useDictionary();
+  const insights = useDictionaryInsights();
   const analyzeAll = useAnalyzeAll();
   const detailRef = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -86,6 +95,14 @@ export function DictionaryPage() {
   const topic = data ? pickTopic(data.topics, selectedId) : null;
   const groups = topicGroups(data?.topics ?? []);
   const everyone = data?.canEditShared === true;
+  const wordCount = (data?.topics ?? []).reduce((sum, item) => sum + item.keywords.length, 0);
+  // Mientras llega (o si falla) no se dice «sin salir»: no se sabe.
+  const usage = insights.data?.usage;
+  const countUsage = useMemo(() => {
+    if (!usage) return null;
+    const index = usageIndex(usage);
+    return (keyword: Keyword) => usageOf(index, keyword);
+  }, [usage]);
 
   const select = (id: number) => {
     setSelectedId(id);
@@ -112,7 +129,7 @@ export function DictionaryPage() {
 
   return (
     <div className="tr-page seccion-tactil">
-      <div className="tr-head hud-reveal">
+      <SectionCover className="tr-head hud-reveal">
         <SectionHeading
           kicker={COMMON_TEXTS.kicker}
           title={SECTION_TEXTS.diccionario.title}
@@ -131,7 +148,19 @@ export function DictionaryPage() {
             </HudButton>
           }
         />
-      </div>
+        {data && (
+          <p className="f9-portada-cifras">
+            <span>
+              <CountUp value={data.topics.length} />
+              <span className="f9-etq">{DICTIONARY_TEXTS.topicsNoun(data.topics.length)}</span>
+            </span>
+            <span>
+              <CountUp value={wordCount} />
+              <span className="f9-etq">{DICTIONARY_TEXTS.wordsNoun(wordCount)}</span>
+            </span>
+          </p>
+        )}
+      </SectionCover>
 
       {notice && (
         <div
@@ -181,6 +210,13 @@ export function DictionaryPage() {
           {dictionary.error.message}
         </p>
       )}
+      {data && insights.data && (
+        <SuggestionsTray
+          suggestions={insights.data.suggestions}
+          dictionary={data}
+          onNotice={showNotice}
+        />
+      )}
       {data && (
         <div className="tr-dict">
           <HudPanel className="tr-dict-temas hud-reveal" style={{ '--i': 1 } as CSSProperties}>
@@ -218,6 +254,7 @@ export function DictionaryPage() {
                 key={topic.id}
                 topic={topic}
                 dictionary={data}
+                usageOf={countUsage}
                 onEditTopic={() => {
                   setDialog('edit');
                 }}

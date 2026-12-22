@@ -17,3 +17,4 @@ Cada decisión que cambia cómo está armado el transcriptor queda aquí, con Co
 | [0011](0011-rediseno-mesa-de-escucha.md) | Rediseño «Mesa de escucha» | Aceptado |
 | [0012](0012-rediseno-cabina.md) | Rediseño «Cabina»: el texto como escenario y más movimiento | Aceptado |
 | [0013](0013-demostracion-del-proceso.md) | Demostración del proceso sin volver a procesar | Aceptado |
+| [0014](0014-secciones-y-diccionario-que-propone.md) | Rediseño de Casos, Diccionario y Accesos, y un diccionario que propone | Aceptado |

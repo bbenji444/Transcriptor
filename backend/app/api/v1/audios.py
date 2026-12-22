@@ -12,7 +12,7 @@
   trae su nivel de interés y sus temas (F4) y, desde la F7, el tema, la
   categoría y la valoración de la IA (``subject``, ``category``,
   ``aiLevel``); ``?interest=high`` o ``?interest=none`` filtran por el
-  nivel del diccionario (no por la valoración);
+  nivel del diccionario y ``?valuation=high`` (F9) por la valoración;
 - ``GET    /audios/{id}``: un audio con su transcripción y su análisis
   (hallazgos con sus letras y su segundo, temas, nivel y resumen). Desde la
   F7, cada renglón trae sus palabras dudosas (``doubts``), el audio su tema,
@@ -797,6 +797,7 @@ async def list_audios(  # noqa: PLR0913 - filtros de la lista
     mine: bool = False,
     q: Annotated[str, Query(max_length=_MAX_QUERY_CHARS)] = "",
     interest: Annotated[list[InterestLabel] | None, Query()] = None,
+    valuation: Annotated[list[InterestLabel] | None, Query()] = None,
     before: Annotated[int | None, Query(ge=1, le=_MAX_ID)] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = 50,
 ) -> AudioPageOut:
@@ -807,6 +808,7 @@ async def list_audios(  # noqa: PLR0913 - filtros de la lista
         mine=mine,
         text=q,
         interest=frozenset(interest or ()),
+        valuation=frozenset(valuation or ()),
         before_id=before,
         limit=limit,
     )

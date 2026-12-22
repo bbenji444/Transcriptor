@@ -189,10 +189,10 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/assets/fonts/roboto-300.woff2` | `299f10a52fe1` | `299f10a52fe1` | idéntico | |
 | `frontend/src/assets/fonts/roboto-400.woff2` | `425c0713a817` | `425c0713a817` | idéntico | |
 | `frontend/src/assets/fonts/roboto-500.woff2` | `5bcc3aa180e7` | `5bcc3aa180e7` | idéntico | |
-| `frontend/src/components/Access/AccessPage.tsx` | `e482aa71eaaa` | `e482aa71eaaa` | adaptado | Sin «Búsquedas» del equipo |
+| `frontend/src/components/Access/AccessPage.tsx` | `e482aa71eaaa` | `e482aa71eaaa` | adaptado | Sin «Búsquedas» del equipo; F9: portada con cifras y fichas con iniciales |
 | `frontend/src/components/Access/ApiKeyRow.test.tsx` | `2701ddf137ff` | `2701ddf137ff` | idéntico | |
 | `frontend/src/components/Access/ApiKeyRow.tsx` | `678b4c45e060` | `678b4c45e060` | idéntico | |
-| `frontend/src/components/Access/AuditTrail.tsx` | `647a06188069` | `647a06188069` | adaptado | Texto: qué registra la bitácora del transcriptor |
+| `frontend/src/components/Access/AuditTrail.tsx` | `647a06188069` | `647a06188069` | adaptado | Texto: qué registra la bitácora del transcriptor; F9: línea de tiempo |
 | `frontend/src/components/Access/LoginSettings.tsx` | `2949408d9b2c` | `2949408d9b2c` | idéntico | |
 | `frontend/src/components/Access/NewKeyNotice.tsx` | `2e625e8ea026` | `2e625e8ea026` | idéntico | |
 | `frontend/src/components/Access/SecurityActions.tsx` | `bdd22e1a31bf` | `bdd22e1a31bf` | adaptado | «sus audios y la bitácora se quedan» |
@@ -201,8 +201,8 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/components/Access/TemporaryPasswordNotice.tsx` | `11e474a541fe` | `11e474a541fe` | adaptado | «el transcriptor le pedirá…» |
 | `frontend/src/components/Access/UserForm.tsx` | `be714cb9a016` | `be714cb9a016` | idéntico | |
 | `frontend/src/components/Access/UserKeys.tsx` | `151d462f080c` | `151d462f080c` | adaptado | «consulten el transcriptor» |
-| `frontend/src/components/Access/auditText.test.ts` | `ecaa637a5784` | `ecaa637a5784` | adaptado | Pruebas de los grupos del transcriptor y de las frases de créditos; F3: de audios y de carpetas («el caso» pasa a «la carpeta»); F4: del diccionario (`dictionary.*`) y de «Volver a analizar»; F5: de los reportes (`report.audio_generated`, `report.case_generated`); F7: de «Volver a transcribir», con y sin cobro, y de corregir y restaurar un renglón |
-| `frontend/src/components/Access/auditText.ts` | `c64b9e44a97e` | `c64b9e44a97e` | adaptado | Grupos del transcriptor (audios, diccionario) y frases de créditos; F3: frases de audios (subir, escuchar, renombrar, mover, reintentar, borrar, borrado por antigüedad) y de carpetas; F4: el diccionario va con el prefijo `dictionary` (en lugar de `topic` y `keyword`) y sus frases (temas y palabras: crear, editar, borrar, pasar al equipo), y «Volver a analizar» (`audio.reanalysis_requested`); F5: los reportes de un audio y de una carpeta (`report.audio_generated`, `report.case_generated`), con el formato y cuántos audios; F7: «Volver a transcribir» (`audio.retranscribe_requested`), con «(sin cobro)» si no se cobró, corregir y restaurar un renglón (`audio.segment_edited`, `audio.segment_restored`), con el número de renglón y qué se cambió, sin el texto, y unir y separar letras (`audio.speakers_merged`, `audio.speakers_split`), con las letras y cuántos renglones, sin el texto |
+| `frontend/src/components/Access/auditText.test.ts` | `ecaa637a5784` | `ecaa637a5784` | adaptado | Pruebas de los grupos del transcriptor y de las frases de créditos; F3: de audios y de carpetas («el caso» pasa a «la carpeta»); F4: del diccionario (`dictionary.*`) y de «Volver a analizar»; F5: de los reportes (`report.audio_generated`, `report.case_generated`); F7: de «Volver a transcribir», con y sin cobro, y de corregir y restaurar un renglón; F9: clave sugerida descartada |
+| `frontend/src/components/Access/auditText.ts` | `c64b9e44a97e` | `c64b9e44a97e` | adaptado | Grupos del transcriptor (audios, diccionario) y frases de créditos; F3: frases de audios (subir, escuchar, renombrar, mover, reintentar, borrar, borrado por antigüedad) y de carpetas; F4: el diccionario va con el prefijo `dictionary` (en lugar de `topic` y `keyword`) y sus frases (temas y palabras: crear, editar, borrar, pasar al equipo), y «Volver a analizar» (`audio.reanalysis_requested`); F5: los reportes de un audio y de una carpeta (`report.audio_generated`, `report.case_generated`), con el formato y cuántos audios; F7: «Volver a transcribir» (`audio.retranscribe_requested`), con «(sin cobro)» si no se cobró, corregir y restaurar un renglón (`audio.segment_edited`, `audio.segment_restored`), con el número de renglón y qué se cambió, sin el texto, y unir y separar letras (`audio.speakers_merged`, `audio.speakers_split`), con las letras y cuántos renglones, sin el texto; F9: clave sugerida descartada |
 | `frontend/src/components/Access/ownKey.ts` | `48da4e6517d9` | `48da4e6517d9` | idéntico | |
 | `frontend/src/components/Auth/ChangePasswordDialog.tsx` | `f1af8b7aed2f` | `f1af8b7aed2f` | adaptado | «el transcriptor abierto» |
 | `frontend/src/components/Auth/CodeField.tsx` | `4950434b03c3` | `4950434b03c3` | idéntico | |
@@ -214,7 +214,7 @@ Inventario vivo de lo que el transcriptor trae de `../localizador` (ADR-0001). S
 | `frontend/src/components/ConfirmDelete.test.tsx` | `2b5ccf7af026` | `2b5ccf7af026` | idéntico | |
 | `frontend/src/components/ConfirmDelete.tsx` | `29a3e3cc3269` | `29a3e3cc3269` | idéntico | |
 | `frontend/src/components/Credits/CreditCost.tsx` | `c5fd2c33c64c` | `c5fd2c33c64c` | adaptado | Costo de un audio: minutos × precio del minuto |
-| `frontend/src/components/Credits/CreditsAdmin.tsx` | `f68c3ab21705` | `f68c3ab21705` | adaptado | Un solo precio, el del minuto de audio: sin compañías |
+| `frontend/src/components/Credits/CreditsAdmin.tsx` | `f68c3ab21705` | `f68c3ab21705` | adaptado | Un solo precio, el del minuto de audio: sin compañías; F9: clases del rediseño |
 | `frontend/src/components/Credits/CreditsButton.tsx` | `850b07597cc4` | `850b07597cc4` | idéntico | |
 | `frontend/src/components/Credits/MyCreditsDialog.tsx` | `d1bd6215228e` | `d1bd6215228e` | adaptado | Precio del minuto de audio en vez del de cada compañía |
 | `frontend/src/components/Deliveries/Modal.test.tsx` | `54e902275ad9` | `54e902275ad9` | idéntico | |

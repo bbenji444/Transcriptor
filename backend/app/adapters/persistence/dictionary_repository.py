@@ -1,6 +1,8 @@
 """El diccionario de temas y claves en PostgreSQL (F4, migración 0003).
 
-Implementa dos puertos:
+Implementa tres puertos (el tercero, ``DictionaryInsightsStore``, en
+``PostgresDictionaryInsights``: lo que se lee de los audios ya analizados,
+F9):
 
 - ``DictionaryStore``, a nombre de quien pide: la seguridad por filas deja
   ver lo del equipo y lo propio (al superusuario, todo) y solo deja
@@ -39,6 +41,7 @@ from app.domain.dictionary import (
     TopicDraft,
     TopicNameTakenError,
 )
+from app.domain.dictionary_insights import KeywordUsage, RawSuggestion
 
 ENTITY_TOPIC = "topics"
 ENTITY_KEYWORD = "keywords"
@@ -409,3 +412,81 @@ async def _keywords_of(
     for row in (await conn.execute(_KEYWORDS_OF, {"ids": list(topic_ids)})).mappings():
         grouped.setdefault(row["topic_id"], []).append(row)
     return grouped
+
+
+# ── Lo que se lee de los audios ya analizados (F9, ADR-0014) ────────────────
+
+ENTITY_SUGGESTION = "dictionary_suggestions"
+# Cuántas anotaciones se leen para armar la bandeja: cada audio trae hasta
+# 10, así que alcanza para los 500 audios más recientes (decisión de la F9).
+_RAW_SUGGESTIONS_LIMIT = 5000
+
+# La política de findings deja leer un hallazgo si se ve su audio.
+_USAGE = text(
+    """
+    SELECT f.topic_id, f.term, count(DISTINCT f.audio_id) AS audios
+    FROM findings f
+    WHERE f.topic_id IS NOT NULL
+    GROUP BY f.topic_id, f.term
+    """
+)
+# Igual con analyses: solo salen las de los audios que ve quien pide.
+_RAW_SUGGESTIONS = text(
+    """
+    SELECT an.audio_id, s ->> 'term' AS term, coalesce(s ->> 'meaning', '') AS meaning
+    FROM analyses an
+    CROSS JOIN LATERAL jsonb_array_elements(an.insight -> 'code_suggestions') AS s
+    WHERE an.insight IS NOT NULL AND s ->> 'term' IS NOT NULL
+    ORDER BY an.analyzed_at DESC, an.audio_id DESC
+    LIMIT :limit
+    """
+)
+_DISMISSED = text("SELECT normalized FROM dismissed_suggestions WHERE user_id = :user_id")
+_DISMISS = text(
+    """
+    INSERT INTO dismissed_suggestions (user_id, normalized, term)
+    VALUES (:user_id, :normalized, :term)
+    ON CONFLICT (user_id, normalized) DO NOTHING
+    RETURNING user_id
+    """
+)
+
+
+class PostgresDictionaryInsights:
+    """``DictionaryInsightsStore`` en PostgreSQL, a nombre de quien pide.
+
+    Args:
+        engine: El engine de la API (con el contexto de cada petición).
+    """
+
+    def __init__(self, engine: AsyncEngine) -> None:
+        self._engine = engine
+
+    async def usage(self) -> list[KeywordUsage]:
+        """En cuántos de los audios que ve salió cada palabra de cada tema."""
+        async with self._engine.begin() as conn:
+            rows = (await conn.execute(_USAGE)).mappings()
+            return [KeywordUsage(row["topic_id"], row["term"], row["audios"]) for row in rows]
+
+    async def raw_suggestions(self) -> list[RawSuggestion]:
+        """Las posibles claves anotadas en sus audios, de la más reciente a la más vieja."""
+        async with self._engine.begin() as conn:
+            rows = (
+                await conn.execute(_RAW_SUGGESTIONS, {"limit": _RAW_SUGGESTIONS_LIMIT})
+            ).mappings()
+            return [RawSuggestion(row["audio_id"], row["term"], row["meaning"]) for row in rows]
+
+    async def dismissed(self, user_id: int) -> frozenset[str]:
+        """Las formas normalizadas que esa persona descartó."""
+        async with self._engine.begin() as conn:
+            rows = await conn.execute(_DISMISSED, {"user_id": user_id})
+            return frozenset(row[0] for row in rows)
+
+    async def dismiss(self, user_id: int, normalized: str, term: str, audit: AuditEntry) -> None:
+        """Guarda lo descartado y su registro (si ya estaba, no repite el registro)."""
+        async with self._engine.begin() as conn:
+            saved = await conn.scalar(
+                _DISMISS, {"user_id": user_id, "normalized": normalized, "term": term}
+            )
+            if saved is not None:
+                await _audit(conn, audit, ENTITY_SUGGESTION, user_id)

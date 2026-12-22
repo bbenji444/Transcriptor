@@ -1,7 +1,7 @@
 {
   "name": "transcriptor-frontend",
   "private": true,
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Interfaz del módulo transcriptor de Oráculo (subir audios, transcripción, análisis, casos y accesos).",
   "type": "module",
   "engines": {

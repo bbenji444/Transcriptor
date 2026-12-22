@@ -7,7 +7,9 @@
  * servidor (`backend/app/api/v1/cases.py`), en camelCase:
  *
  * - `GET    cases[?mine=true]` → `{items}` (propias, compartidas conmigo y,
- *   si soy superusuario, todas; `mine` deja solo las propias);
+ *   si soy superusuario, todas; `mine` deja solo las propias). F9: cada
+ *   carpeta trae cuántos audios hay de cada valoración (`valuation`), lo que
+ *   duran juntos (`durationSeconds`) y el tema que más sale (`topTopic`);
  * - `POST   cases` `{name, notes}` → la carpeta (201), abierta y sin compartir;
  * - `GET    cases/people` → `{items: [{id, displayName}]}`: con quién se
  *   puede compartir (sin una misma);
@@ -34,6 +36,26 @@ export interface Person {
   displayName: string;
 }
 
+/** Cuántos audios de la carpeta hay de cada valoración (F9). */
+export interface CaseValuation {
+  high: number;
+  medium: number;
+  low: number;
+  /** Valorados «sin interés». */
+  none: number;
+  /** Sin valorar todavía (en la cola, con error o sin análisis). */
+  pending: number;
+}
+
+/** El tema del diccionario que sale en más audios de la carpeta (F9). */
+export interface CaseTopic {
+  name: string;
+  color: string;
+}
+
+/** Una carpeta sin audios ni análisis. */
+export const EMPTY_VALUATION: CaseValuation = { high: 0, medium: 0, low: 0, none: 0, pending: 0 };
+
 /** Una carpeta. */
 export interface Case {
   id: number;
@@ -46,6 +68,12 @@ export interface Case {
   notes: string;
   status: CaseStatus;
   audioCount: number;
+  /** Cuántos hay de cada valoración. */
+  valuation: CaseValuation;
+  /** Lo que duran todos sus audios, en segundos. */
+  durationSeconds: number;
+  /** El tema que más sale, o `null` si ninguno. */
+  topTopic: CaseTopic | null;
   /** Con quién se comparte. */
   sharedWith: Person[];
   createdAt: string;
@@ -87,6 +115,28 @@ export function parsePerson(body: unknown): Person {
   return { id: body.id, displayName: body.displayName };
 }
 
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+/** Las cuentas por valoración; lo que falte o venga mal cuenta como cero. */
+function parseValuation(body: unknown): CaseValuation {
+  if (!isObject(body)) return EMPTY_VALUATION;
+  const count = (value: unknown) => (isCount(value) ? value : 0);
+  return {
+    high: count(body.high),
+    medium: count(body.medium),
+    low: count(body.low),
+    none: count(body.none),
+    pending: count(body.pending),
+  };
+}
+
+function parseTopic(body: unknown): CaseTopic | null {
+  if (!isObject(body) || typeof body.name !== 'string' || body.name === '') return null;
+  return { name: body.name, color: typeof body.color === 'string' ? body.color : '' };
+}
+
 /**
  * Revisa la forma de una carpeta.
  *
@@ -111,6 +161,12 @@ export function parseCase(body: unknown): Case {
     notes: typeof body.notes === 'string' ? body.notes : '',
     status,
     audioCount,
+    valuation: parseValuation(body.valuation),
+    durationSeconds:
+      typeof body.durationSeconds === 'number' && body.durationSeconds > 0
+        ? body.durationSeconds
+        : 0,
+    topTopic: parseTopic(body.topTopic),
     sharedWith: sharedWith.map(parsePerson),
     createdAt,
     updatedAt,

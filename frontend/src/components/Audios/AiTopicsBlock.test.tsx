@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * «Temas para la fiscalía» (F7): tocar un tema lleva al minuto de su cita,
+ * «Temas de interés» (F7): tocar un tema lleva al minuto de su cita,
  * la confianza tiene texto para lectores de pantalla y, sin temas, se dice.
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -78,6 +78,6 @@ describe('AiTopicsBlock', () => {
     expect(screen.getByText('No se encontró nada de interés para la fiscalía.')).toBeTruthy();
     expect(screen.queryByRole('list')).toBeNull();
     expect(screen.queryByText('IA')).toBeNull();
-    expect(screen.getByText('Temas para la fiscalía').textContent).toBe('Temas para la fiscalía');
+    expect(screen.getByText('Temas de interés').textContent).toBe('Temas de interés');
   });
 });

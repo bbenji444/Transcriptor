@@ -12,10 +12,16 @@ import {
   canAddTo,
   colorName,
   filterKeywords,
+  foldTerm,
   KIND_OPTIONS,
+  parsePasted,
+  PASTE_MAX_LINES,
   pickTopic,
+  searchKeywords,
   topicGroups,
   topicKind,
+  usageIndex,
+  usageOf,
 } from './dictionary';
 
 function keyword(id: number, more: Partial<Keyword> = {}): Keyword {
@@ -116,4 +122,64 @@ describe('palabras', () => {
 it('el nombre de cada color; uno que no conoce, tal cual', () => {
   expect(colorName('amber')).toBe('Ámbar');
   expect(colorName('fucsia')).toBe('fucsia');
+});
+
+describe('F9: uso, búsqueda y lista pegada', () => {
+  const entry = (id: number, term: string, meaning = ''): Keyword => ({
+    id,
+    topicId: 7,
+    term,
+    meaning,
+    kind: 'code',
+    shared: true,
+    mine: false,
+    canEdit: false,
+    canShare: false,
+    createdByName: 'Sistema',
+    createdAt: '2026-12-09T18:00:00Z',
+  });
+  const pollo = entry(1, 'el pollo', 'Cocaína');
+  const cuota = entry(2, 'la cuota', 'Pago de extorsión');
+
+  it('compara sin mayúsculas, acentos ni signos', () => {
+    expect(foldTerm('  ¡La TÍA! ')).toBe('la tia');
+  });
+
+  it('dice en cuántos audios salió cada palabra de su tema', () => {
+    const index = usageIndex([
+      { topicId: 7, term: 'el pollo', audios: 3 },
+      { topicId: 8, term: 'la cuota', audios: 5 },
+    ]);
+
+    expect([usageOf(index, pollo), usageOf(index, cuota)]).toEqual([3, 0]);
+  });
+
+  it('busca en la palabra y en su significado', () => {
+    expect(searchKeywords([pollo, cuota], 'EXTORSION')).toEqual([cuota]);
+    expect(searchKeywords([pollo, cuota], 'póllo')).toEqual([pollo]);
+    expect(searchKeywords([pollo, cuota], '  ')).toEqual([pollo, cuota]);
+  });
+
+  it('lee una lista pegada con y sin significado', () => {
+    const text = 'los verdes = dólares\n\nderecho de piso\nperico: cocaína\nfierro - arma\nplomo';
+
+    expect(parsePasted(text, []).drafts).toEqual([
+      { term: 'los verdes', meaning: 'dólares', kind: 'code' },
+      { term: 'derecho de piso', meaning: '', kind: 'phrase' },
+      { term: 'perico', meaning: 'cocaína', kind: 'code' },
+      { term: 'fierro', meaning: 'arma', kind: 'code' },
+      { term: 'plomo', meaning: '', kind: 'word' },
+    ]);
+  });
+
+  it('salta las repetidas, las muy largas y lo que pasa del tope', () => {
+    const long = 'a'.repeat(81);
+    const many = Array.from({ length: PASTE_MAX_LINES + 3 }, (_, n) => `clave ${String(n)}`);
+    const list = parsePasted(['El Pollo', 'plomo', 'PLOMO', long].join('\n'), [pollo]);
+
+    expect(list.drafts.map((draft) => draft.term)).toEqual(['plomo']);
+    expect([list.repeated, list.tooLong, list.extra]).toEqual([['El Pollo', 'PLOMO'], [long], 0]);
+    expect(parsePasted(many.join('\n'), []).extra).toBe(3);
+    expect(parsePasted(many.join('\n'), []).drafts).toHaveLength(PASTE_MAX_LINES);
+  });
 });

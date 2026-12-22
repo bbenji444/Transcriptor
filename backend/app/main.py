@@ -43,7 +43,10 @@ from app.adapters.persistence.audios_repository import PostgresAudioStore
 from app.adapters.persistence.audit_trail_repository import PostgresAuditTrail
 from app.adapters.persistence.cases_repository import PostgresCases
 from app.adapters.persistence.credits_repository import PostgresCredits
-from app.adapters.persistence.dictionary_repository import PostgresDictionary
+from app.adapters.persistence.dictionary_repository import (
+    PostgresDictionary,
+    PostgresDictionaryInsights,
+)
 from app.adapters.persistence.reports_repository import PostgresReportLog
 from app.adapters.reports.render import ReportRenderer
 from app.adapters.security.qr import SegnoQrRenderer
@@ -65,6 +68,7 @@ from app.application.use_cases.check_health import CheckSystemHealth
 from app.application.use_cases.corrections import CorrectTranscript
 from app.application.use_cases.credits import ManageCredits
 from app.application.use_cases.dictionary import ManageDictionary
+from app.application.use_cases.dictionary_insights import DictionaryInsightsView
 from app.application.use_cases.login import PasswordLogin
 from app.application.use_cases.reports import GenerateReports
 from app.core.config import APP_VERSION, Settings, get_settings
@@ -175,6 +179,9 @@ def _wire_audios(
     app.state.corrections = CorrectTranscript(PostgresAudioStore(engine), changes)
     app.state.cases = ManageCases(PostgresCases(engine), changes)
     app.state.dictionary = ManageDictionary(PostgresDictionary(engine), changes)
+    app.state.dictionary_insights = DictionaryInsightsView(
+        PostgresDictionary(engine), PostgresDictionaryInsights(engine)
+    )
     app.state.reports = GenerateReports(
         audios=PostgresAudioStore(engine),
         cases=PostgresCases(engine),

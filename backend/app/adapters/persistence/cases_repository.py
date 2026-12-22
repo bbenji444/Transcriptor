@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 from app.adapters.persistence.access_scope import as_system
 from app.adapters.persistence.audios_repository import display_names
 from app.application.audit import AuditEntry
-from app.domain.cases import Case, CaseDraft, CaseStatus, Person
+from app.domain.cases import Case, CaseDraft, CaseStatus, CaseTopic, CaseValuation, Person
 
 ENTITY_CASE = "cases"
 
@@ -36,22 +36,55 @@ _AUDIT = text(
 
 # Los audios se cuentan con la seguridad por filas: quien tiene la carpeta
 # compartida ve (y cuenta) los audios de la dueña que están en ella.
+# F9: con la misma seguridad se cuentan por valoración (la de la lista de
+# audios: ``insight ->> 'ai_level'``; sin ella, «pendiente»), se suma lo que
+# duran y se busca el tema del diccionario que sale en más audios.
 _COLUMNS = """
     c.id, c.user_id, c.name, c.notes, c.status, c.created_at, c.updated_at,
-    (SELECT count(*) FROM audios a WHERE a.case_id = c.id) AS audio_count
+    s.audio_count, s.high, s.medium, s.low, s.none_count, s.pending, s.duration_seconds,
+    t.top_topic_name, t.top_topic_color
+"""
+
+_STATS = """
+    LEFT JOIN LATERAL (
+        SELECT count(*) AS audio_count,
+               count(*) FILTER (WHERE an.insight ->> 'ai_level' = 'high') AS high,
+               count(*) FILTER (WHERE an.insight ->> 'ai_level' = 'medium') AS medium,
+               count(*) FILTER (WHERE an.insight ->> 'ai_level' = 'low') AS low,
+               count(*) FILTER (WHERE an.insight ->> 'ai_level' = 'none') AS none_count,
+               count(*) FILTER (
+                   WHERE an.insight ->> 'ai_level' IS NULL
+                      OR an.insight ->> 'ai_level' NOT IN ('high', 'medium', 'low', 'none')
+               ) AS pending,
+               coalesce(sum(a.duration_seconds), 0) AS duration_seconds
+        FROM audios a LEFT JOIN analyses an ON an.audio_id = a.id
+        WHERE a.case_id = c.id
+    ) s ON true
+    LEFT JOIN LATERAL (
+        SELECT topic ->> 'name' AS top_topic_name, min(topic ->> 'color') AS top_topic_color
+        FROM audios a
+        JOIN analyses an ON an.audio_id = a.id
+        CROSS JOIN LATERAL jsonb_array_elements(an.topics) AS topic
+        WHERE a.case_id = c.id AND coalesce(topic ->> 'name', '') <> ''
+        GROUP BY topic ->> 'name'
+        ORDER BY count(*) DESC, topic ->> 'name'
+        LIMIT 1
+    ) t ON true
 """
 
 _LIST = text(
     f"""
     SELECT {_COLUMNS}
     FROM cases c
+    {_STATS}
     WHERE c.deleted_at IS NULL AND (NOT :mine OR c.user_id = :user_id)
     ORDER BY c.updated_at DESC, c.id DESC
-    """  # noqa: S608 — _COLUMNS es texto fijo de este módulo
+    """  # noqa: S608 — _COLUMNS y _STATS son texto fijo de este módulo
 )
 
 _ONE = text(
-    f"SELECT {_COLUMNS} FROM cases c WHERE c.id = :id AND c.deleted_at IS NULL"  # noqa: S608 — texto fijo
+    f"SELECT {_COLUMNS} FROM cases c {_STATS} "  # noqa: S608 — texto fijo
+    "WHERE c.id = :id AND c.deleted_at IS NULL"
 )
 
 _SHARES = text(
@@ -265,6 +298,19 @@ class PostgresCases:
                 ),
                 created_at=row["created_at"],
                 updated_at=row["updated_at"],
+                valuation=CaseValuation(
+                    high=int(row["high"]),
+                    medium=int(row["medium"]),
+                    low=int(row["low"]),
+                    none=int(row["none_count"]),
+                    pending=int(row["pending"]),
+                ),
+                duration_seconds=float(row["duration_seconds"]),
+                top_topic=(
+                    CaseTopic(row["top_topic_name"], row["top_topic_color"] or "")
+                    if row["top_topic_name"]
+                    else None
+                ),
             )
             for row in rows
         ]

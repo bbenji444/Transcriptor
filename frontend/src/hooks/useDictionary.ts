@@ -10,6 +10,11 @@
  * Cambiar el diccionario no vuelve a analizar los audios: eso lo ofrece la
  * pantalla con `useAnalyzeAll` (`hooks/useAudios.ts`).
  *
+ * Desde la F9 también: el uso de cada palabra y las claves sugeridas
+ * (`useDictionaryInsights`, que se vuelve a pedir con cada cambio del
+ * diccionario porque cuelga de la misma llave), descartar una sugerida y
+ * agregar varias palabras de golpe (`useAddKeywords`).
+ *
  * No hace: no dibuja nada ni decide quién puede cambiar qué (el servidor).
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,13 +24,17 @@ import {
   createTopic,
   deleteKeyword,
   deleteTopic,
+  dismissSuggestion,
   getDictionary,
+  getInsights,
+  type Keyword,
   type KeywordDraft,
   shareKeyword,
   type TopicDraft,
   updateKeyword,
   updateTopic,
 } from '../services/dictionary';
+import { ApiError } from '../services/http';
 import { DICTIONARY_KEY } from './liveKeys';
 
 /** El diccionario que veo. */
@@ -110,5 +119,70 @@ export function useShareKeyword() {
   return useMutation({
     mutationFn: (id: number) => shareKeyword(id),
     onSuccess: refresh,
+  });
+}
+
+/** El uso de cada palabra y las claves sugeridas por mis audios (F9). */
+export function useDictionaryInsights() {
+  return useQuery({
+    // Cuelga de la llave del diccionario: cada cambio la vuelve a pedir.
+    queryKey: [DICTIONARY_KEY, 'insights'],
+    queryFn: ({ signal }) => getInsights(signal),
+  });
+}
+
+/** Descarta una clave sugerida (solo para mí). */
+export function useDismissSuggestion() {
+  const refresh = useRefreshDictionary();
+  return useMutation({
+    mutationFn: (term: string) => dismissSuggestion(term),
+    onSuccess: refresh,
+  });
+}
+
+/** Lo que pasó al agregar varias palabras de golpe. */
+export interface BulkResult {
+  added: Keyword[];
+  /** Las que ya estaban en el tema (el servidor dijo `keyword_taken`). */
+  repeated: string[];
+  /** La que falló por otra cosa, con su mensaje; ahí se detuvo. */
+  failed: { term: string; message: string } | null;
+}
+
+/**
+ * Agrega varias palabras a un tema, una tras otra (cada una queda en la
+ * bitácora como si se hubiera escrito a mano). Una repetida se salta; con
+ * cualquier otro error se detiene y dice hasta dónde llegó.
+ */
+export function useAddKeywords() {
+  const refresh = useRefreshDictionary();
+  return useMutation({
+    mutationFn: async ({
+      topicId,
+      drafts,
+      shared,
+    }: {
+      topicId: number;
+      drafts: readonly KeywordDraft[];
+      shared: boolean;
+    }): Promise<BulkResult> => {
+      const result: BulkResult = { added: [], repeated: [], failed: null };
+      for (const draft of drafts) {
+        try {
+          result.added.push(await addKeyword(topicId, draft, shared));
+        } catch (error) {
+          if (error instanceof ApiError && error.code === 'keyword_taken') {
+            result.repeated.push(draft.term);
+            continue;
+          }
+          const message = error instanceof Error ? error.message : String(error);
+          result.failed = { term: draft.term, message };
+          break;
+        }
+      }
+      return result;
+    },
+    // También si se detuvo a medias: lo que sí entró tiene que verse.
+    onSettled: refresh,
   });
 }

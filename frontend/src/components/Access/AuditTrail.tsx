@@ -46,7 +46,8 @@ function AuditRow({
   const line = describeAudit(event, people);
   return (
     <li
-      className="hud-reveal flex flex-wrap items-start gap-x-4 gap-y-1 border-b border-sky-400/10 py-3 last:border-b-0"
+      className="hud-reveal f9-hecho flex flex-wrap items-start gap-x-4 gap-y-1 py-3"
+      data-alerta={line.alert ? 'si' : undefined}
       style={{ '--i': Math.min(index, MAX_STAGGER) } as CSSProperties}
     >
       <div className="w-24 shrink-0 pt-0.5">
@@ -122,7 +123,8 @@ export function AuditTrail({ people }: { people: readonly AccessUser[] }) {
         {trail.isSuccess && events.length === 0 && (
           <p className="py-3 text-sm text-slate-400">No hay registros con estos filtros.</p>
         )}
-        <ul>
+        {/* F9: una línea de tiempo, cada registro con su punto. */}
+        <ul className="f9-linea">
           {events.map((event, index) => (
             <AuditRow key={event.id} event={event} people={people} index={index} />
           ))}

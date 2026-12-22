@@ -43,8 +43,8 @@
   --hud-ink: #e0f7fa;
   --hud-muted: #809699;
   --hud-green: #00ff9d;
-  --hud-amber: #ffb020;
-  --hud-rose: #ff3333;
+  --hud-amber: #c8a15c;
+  --hud-rose: #c76b63;
   --hud-violet: #5f9fc6;
   --hud-panel: rgb(0 14 22 / 0.88);
   --hud-corner: 20px;
@@ -973,7 +973,7 @@ button.tr-find:focus-visible,
   cursor: help;
 }
 
-/* Temas para la fiscalía y posibles claves. */
+/* Temas de interés y posibles claves. */
 .tr-fiscalia-temas,
 .tr-sugerencias {
   display: grid;

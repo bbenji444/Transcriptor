@@ -495,6 +495,9 @@ export function describeAudit(event: AuditEvent, people: readonly AuditPerson[])
       return keywordUpdated(who, text(d.topic), record(d.before), record(d.after), line);
     case 'dictionary.keyword_deleted':
       return line(`${who} borró ${quoted(text(d.term)) || 'una palabra'} del diccionario`);
+    // F9: una clave sugerida que la persona no quiso (solo para ella).
+    case 'dictionary.suggestion_dismissed':
+      return line(`${who} descartó la clave sugerida ${quoted(text(d.term)) || 'sin nombre'}`);
     case 'dictionary.keyword_shared': {
       const topic = text(d.topic);
       const ownerName =

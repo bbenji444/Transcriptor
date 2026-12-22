@@ -12,7 +12,7 @@
  *   (codificado como URL) → el audio (201). Errores: 422 `unsupported_audio`,
  *   `audio_too_large` y `audio_too_long`; 409 `insufficient_credits`; 404
  *   `case_not_found`;
- * - `GET    audios?status=&caseId=&mine=true&q=&interest=&before=&limit=` →
+ * - `GET    audios?status=&caseId=&mine=true&q=&interest=&valuation=&before=&limit=` →
  *   `{items, nextBefore}` (del más nuevo al más viejo; «Cargar más» pide
  *   `before=nextBefore`; `interest` se repite: `interest=high&interest=none`);
  * - `GET    audios/{id}` → `{audio, segments, analysis}` (`analysis` es
@@ -479,6 +479,8 @@ export interface AudioFilters {
   q: string;
   /** Solo los de esos niveles de interés; sin él (o vacío), de cualquiera. */
   interest?: readonly InterestLabel[];
+  /** F9: solo los de esas valoraciones; sin él (o vacío), de cualquiera. */
+  valuation?: readonly InterestLabel[];
 }
 
 /** Lo que se cambia de un audio; lo que no venga se queda igual. */
@@ -870,6 +872,7 @@ export function listUrl(filters: AudioFilters, before: number | null, limit = PA
   const q = filters.q.trim();
   if (q !== '') params.set('q', q);
   for (const label of filters.interest ?? []) params.append('interest', label);
+  for (const label of filters.valuation ?? []) params.append('valuation', label);
   if (before !== null) params.set('before', String(before));
   params.set('limit', String(Math.min(Math.max(1, limit), MAX_PAGE)));
   return `${apiUrl(BASE)}?${params.toString()}`;

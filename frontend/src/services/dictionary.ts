@@ -19,7 +19,11 @@
  * - `PATCH  dictionary/keywords/{id}` `{term, meaning, kind}` → la palabra;
  * - `DELETE dictionary/keywords/{id}` → 204;
  * - `POST   dictionary/keywords/{id}/share` → la palabra, ya del equipo
- *   (solo superusuario y solo si `canShare`).
+ *   (solo superusuario y solo si `canShare`);
+ * - `GET    dictionary/insights` (F9) → `{usage, suggestions}`: en cuántos
+ *   de mis audios salió cada palabra y las claves sugeridas por los audios
+ *   ya analizados que no he agregado ni descartado;
+ * - `POST   dictionary/suggestions/dismiss` `{term}` → 204 (solo para mí).
  *
  * Errores: 409 `keyword_taken` y `topic_name_taken`; 403
  * `dictionary_forbidden`; 404 `dictionary_not_found`; 422
@@ -295,4 +299,74 @@ export async function deleteKeyword(id: number): Promise<void> {
 /** Pasa al equipo una palabra personal (solo superusuario). */
 export async function shareKeyword(id: number): Promise<Keyword> {
   return parseKeyword(await requestJson(keywordPath(id, '/share'), { method: 'POST' }));
+}
+
+/** En cuántos de mis audios salió una palabra de un tema (F9). */
+export interface KeywordUsage {
+  topicId: number;
+  term: string;
+  audios: number;
+}
+
+/** Una clave que los audios ya analizados sugieren agregar (F9). */
+export interface Suggestion {
+  term: string;
+  /** Lo que podría significar, o vacío. */
+  meaning: string;
+  /** En cuántos audios distintos salió. */
+  audios: number;
+  /** El más reciente, para ir a escucharla. */
+  audioId: number;
+}
+
+/** Lo que el diccionario aprende de mis audios. */
+export interface DictionaryInsights {
+  usage: KeywordUsage[];
+  suggestions: Suggestion[];
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+/**
+ * Revisa la forma de `dictionary/insights`.
+ *
+ * @throws {ApiError} `bad_format` si falta algo.
+ */
+export function parseInsights(body: unknown): DictionaryInsights {
+  if (!isObject(body) || !Array.isArray(body.usage) || !Array.isArray(body.suggestions)) {
+    throw badFormat();
+  }
+  return {
+    usage: body.usage.map((item: unknown) => {
+      if (!isObject(item) || !isId(item.topicId) || typeof item.term !== 'string') {
+        throw badFormat();
+      }
+      if (!isCount(item.audios)) throw badFormat();
+      return { topicId: item.topicId, term: item.term, audios: item.audios };
+    }),
+    suggestions: body.suggestions.map((item: unknown) => {
+      if (!isObject(item) || typeof item.term !== 'string' || !isId(item.audioId)) {
+        throw badFormat();
+      }
+      if (!isCount(item.audios)) throw badFormat();
+      return {
+        term: item.term,
+        meaning: textOr(item.meaning),
+        audios: item.audios,
+        audioId: item.audioId,
+      };
+    }),
+  };
+}
+
+/** El uso de cada palabra y las claves sugeridas (solo lee lo ya analizado). */
+export async function getInsights(signal?: AbortSignal): Promise<DictionaryInsights> {
+  return parseInsights(await requestJson(apiUrl(`${BASE}/insights`), { signal }));
+}
+
+/** Descarta una clave sugerida: a mí ya no me sale (a los demás sí). */
+export async function dismissSuggestion(term: string): Promise<void> {
+  await requestJson(apiUrl(`${BASE}/suggestions/dismiss`), { method: 'POST', body: { term } });
 }
