@@ -759,8 +759,8 @@ export const INSIGHT_TEXTS = {
     spoke && percent < 1
       ? `${who} habla menos del 1 % del tiempo`
       : `${who} habla el ${String(percent)} % del tiempo`,
-  topicsTitle: 'Temas para la fiscalía',
-  topicsLabel: 'Temas para la fiscalía (toca uno para ir a ese momento)',
+  topicsTitle: 'Temas de interés',
+  topicsLabel: 'Temas de interés (toca uno para ir a ese momento)',
   topicsEmpty: 'No se encontró nada de interés para la fiscalía.',
   confidence: { high: 'Confianza alta', medium: 'Confianza media', low: 'Confianza baja' },
   quote: (text: string) => `«${text}»`,

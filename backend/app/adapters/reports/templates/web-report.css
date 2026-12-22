@@ -973,7 +973,7 @@ button.tr-find:focus-visible,
   cursor: help;
 }
 
-/* Temas para la fiscalía y posibles claves. */
+/* Temas de interés y posibles claves. */
 .tr-fiscalia-temas,
 .tr-sugerencias {
   display: grid;

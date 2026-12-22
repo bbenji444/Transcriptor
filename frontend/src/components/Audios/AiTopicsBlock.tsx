@@ -1,5 +1,5 @@
 /**
- * «Temas para la fiscalía» (F7): lo que la IA encontró de interés, aparte de
+ * «Temas de interés» (F7): lo que la IA encontró de interés, aparte de
  * lo que salió del diccionario. Cada tema lleva el color de su categoría, lo
  * que se dijo, qué significa, de qué categoría es, quién lo dijo, la cita
  * (está tal cual en el texto: el servidor descarta las que no), qué tan
