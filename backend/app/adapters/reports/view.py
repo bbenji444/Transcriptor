@@ -76,8 +76,8 @@ class TopicColor:
 # hasta leerse sobre blanco (contraste de al menos 4.5:1).
 PALETTE = {
     "violet": TopicColor("#5f9fc6", "#2f6f96"),
-    "amber": TopicColor("#ffb020", "#a05f00"),
-    "red": TopicColor("#ff3333", "#c62828"),
+    "amber": TopicColor("#c8a15c", "#a05f00"),
+    "red": TopicColor("#c76b63", "#c62828"),
     "green": TopicColor("#00ff9d", "#00754e"),
     "cyan": TopicColor("#00d2ff", "#007ea6"),
     "slate": TopicColor("#809699", "#56636a"),
