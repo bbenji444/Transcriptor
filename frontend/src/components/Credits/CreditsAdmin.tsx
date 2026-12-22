@@ -120,7 +120,7 @@ function Summary({
   return (
     <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
       {tiles.map((tile) => (
-        <HudPanel key={tile.label} className="px-4 py-3">
+        <HudPanel key={tile.label} className="f9-saldo px-4 py-3">
           <dt className="text-[11px] tracking-wide text-slate-400 uppercase">{tile.label}</dt>
           <dd className={`mt-1 font-mono text-2xl ${tile.tone ?? 'text-slate-100'}`}>
             {tile.value === undefined ? '…' : tile.value.toLocaleString('es-MX')}
@@ -408,7 +408,7 @@ export function CreditsAdmin({ me, people }: { me: Me; people: readonly AccessUs
     balances.data ? (byUser.has(id) ? byUser.get(id) : 0) : undefined;
 
   return (
-    <div className="mt-6 space-y-4">
+    <div className="f9-creditos mt-6 space-y-4">
       {demo && (
         <p className="flex items-start gap-2 rounded border border-amber-300/30 bg-amber-300/5 px-3 py-2 text-xs text-amber-100">
           <Icon name="science" className="mt-px text-base" />

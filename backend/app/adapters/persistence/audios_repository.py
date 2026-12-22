@@ -108,7 +108,8 @@ _AUDIT = text(
 )
 
 # El análisis (F4) se une a cada audio: la lista muestra su nivel y sus temas,
-# y el título y la categoría de la IA (F7, sin índice: no se filtra por ellos).
+# y el título y la categoría de la IA (F7, sin índice: no se filtra por ellos;
+# la valoración sí se filtra desde la F9 y tiene el suyo, migración 0008).
 # La política de analyses deja leerlo si se ve su audio.
 _COLUMNS = """
     a.id, a.user_id, a.case_id, a.name, a.mime_type, a.size_bytes, a.duration_seconds,
@@ -160,6 +161,8 @@ _LIST = text(
       AND (NOT :mine OR a.user_id = :user_id)
       AND (CAST(:pattern AS text) IS NULL OR a.name ILIKE :pattern ESCAPE '\\')
       AND (cardinality(CAST(:interest AS text[])) = 0 OR an.label = ANY(:interest))
+      AND (cardinality(CAST(:valuation AS text[])) = 0
+           OR an.insight ->> 'ai_level' = ANY(:valuation))
       AND (CAST(:before_id AS bigint) IS NULL OR a.id < :before_id)
     ORDER BY a.id DESC
     LIMIT :n
@@ -807,6 +810,7 @@ class PostgresAudioStore:
         params: dict[str, Any] = {
             "statuses": sorted(str(status) for status in wanted.statuses),
             "interest": sorted(str(label) for label in wanted.interest),
+            "valuation": sorted(str(label) for label in wanted.valuation),
             "case_id": wanted.case_id,
             "mine": wanted.mine,
             "user_id": user_id,

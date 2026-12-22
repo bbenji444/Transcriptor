@@ -148,6 +148,9 @@ describe('frases de la bitácora', () => {
     expect(
       describeAudit(event('dictionary.keyword_deleted', { term: 'el pollo' }), PEOPLE).text,
     ).toBe('Benjamín borró «el pollo» del diccionario');
+    expect(
+      describeAudit(event('dictionary.suggestion_dismissed', { term: 'la tía' }), PEOPLE).text,
+    ).toBe('Benjamín descartó la clave sugerida «la tía»');
     const shared = event('dictionary.keyword_shared', {
       topic: 'Narcotráfico',
       term: 'el pollo',

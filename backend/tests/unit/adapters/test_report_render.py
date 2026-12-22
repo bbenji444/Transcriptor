@@ -314,7 +314,7 @@ def test_pdf_lleva_tema_hablantes_temas_ia_y_claves(renderer: ReportRenderer) ->
     assert "A · Quien llama" in markup
     assert '«Chuy» <span class="muted">(dudoso)</span>' in markup
     assert f'<span class="voz" style="background: {SPEAKER_COLORS[1]}"></span>B' in markup
-    assert '<h2 class="block-title">Temas para la fiscalía</h2>' in markup
+    assert '<h2 class="block-title">Temas de interés</h2>' in markup
     assert 'class="cita">«Mañana pagas la cuota.»</td>' in markup
     assert '<h2 class="block-title">Posibles claves</h2>' in markup
     assert '<td class="suggestion">el pollo</td>' in markup
@@ -322,7 +322,7 @@ def test_pdf_lleva_tema_hablantes_temas_ia_y_claves(renderer: ReportRenderer) ->
     assert "Subrayado punteado: palabra dudosa; revísala en el audio." in markup
     text = _pdf_text(renderer.pdf(audio_report(with_insight())))
     assert "Cobro de cuota por una entrega" in text
-    assert "TEMAS PARA LA FISCALÍA" in text.upper()
+    assert "TEMAS DE INTERÉS" in text.upper()
 
 
 def test_html_lleva_banda_de_tema_y_leyenda(renderer: ReportRenderer) -> None:
@@ -343,7 +343,7 @@ def test_html_lleva_banda_de_tema_y_leyenda(renderer: ReportRenderer) -> None:
     assert "descart" not in _body(page)
     assert '<p class="tr-tema-pie">Revísalo contra el audio.</p>' in page
     assert '<p class="tr-tema-pie">Motivo de la valoración: Habla de cobrar una cuota.' in page
-    assert 'aria-label="Temas para la fiscalía (toca uno para ir a ese momento)"' in page
+    assert 'aria-label="Temas de interés (toca uno para ir a ese momento)"' in page
     # La carpeta muestra el tema en su tabla de audios.
     found = with_insight()
     folder = replace(case_report(), audios=(found,), total_audios=1)
@@ -357,7 +357,7 @@ def test_sin_insight_no_dibuja_bloques_de_ia(renderer: ReportRenderer) -> None:
 
     for markup in (pdf, page):
         assert "Tema de la conversación" not in markup
-        assert "Temas para la fiscalía" not in markup
+        assert "Temas de interés" not in markup
         assert "Posibles claves" not in markup
         assert "Subrayado punteado" not in markup
     assert '<section class="tr-tema' not in page

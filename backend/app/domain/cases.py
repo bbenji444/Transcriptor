@@ -124,6 +124,38 @@ class Person:
 
 
 @dataclass(frozen=True, slots=True)
+class CaseValuation:
+    """Cuántos audios de la carpeta hay de cada valoración (F9).
+
+    Attributes:
+        high: Con valoración alta.
+        medium: Media.
+        low: Baja.
+        none: Sin interés.
+        pending: Sin valorar todavía (en la cola, con error o sin análisis).
+    """
+
+    high: int = 0
+    medium: int = 0
+    low: int = 0
+    none: int = 0
+    pending: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class CaseTopic:
+    """El tema del diccionario que sale en más audios de la carpeta (F9).
+
+    Attributes:
+        name: Su nombre, como quedó guardado en el análisis.
+        color: Su color (uno de ``TOPIC_COLORS``).
+    """
+
+    name: str
+    color: str
+
+
+@dataclass(frozen=True, slots=True)
 class Case:
     """Una carpeta como la ve la pantalla.
 
@@ -135,6 +167,9 @@ class Case:
         notes: Notas.
         status: Abierta o cerrada.
         audio_count: Cuántos audios tiene.
+        valuation: Cuántos hay de cada valoración (F9).
+        duration_seconds: Lo que duran todos juntos (F9).
+        top_topic: El tema que sale en más de sus audios, si alguno (F9).
         shared_with: Con quién se comparte.
         created_at: Cuándo se creó.
         updated_at: Último cambio.
@@ -150,3 +185,6 @@ class Case:
     shared_with: tuple[Person, ...]
     created_at: datetime
     updated_at: datetime
+    valuation: CaseValuation = CaseValuation()
+    duration_seconds: float = 0.0
+    top_topic: CaseTopic | None = None

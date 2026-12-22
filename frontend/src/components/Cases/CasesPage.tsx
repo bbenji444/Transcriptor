@@ -1,25 +1,26 @@
 /**
- * «Casos» (F3): las carpetas de audios, con la forma de las del localizador
- * (casos.css): un panel con un renglón por carpeta (nombre, si está abierta
- * o cerrada, cuántos audios tiene, con quién se comparte o de quién es, y
- * cuándo cambió), «Todas / Mías» y «Nueva carpeta». En `#/casos/<id>`, la
- * carpeta abierta (`CaseFolder`).
+ * «Casos» (F3; rediseño de la F9, `docs/maqueta/rediseno-f9.html`): las
+ * carpetas de audios como fichas (`CaseCard`: nombre, si está abierta, el
+ * espectro de sus audios, cuántos hay de cada valoración, con quién se
+ * comparte y cuándo cambió), «Todas / Mías» y «Nueva carpeta», sobre la
+ * portada con el piso de ondas. En `#/casos/<id>`, la carpeta abierta
+ * (`CaseFolder`).
  *
  * No hace: no muestra los audios de una carpeta en la lista (se ven al
  * abrirla).
  */
-import { type CSSProperties, useState } from 'react';
+import { type CSSProperties, useMemo, useState } from 'react';
 
 import { useCases } from '../../hooks/useCases';
-import { sharingText } from '../../ui/cases';
-import { formatDate } from '../../ui/audios';
 import { caseHref, goTo } from '../../ui/route';
+import { tiltHandlers } from '../../ui/tilt';
 import { CASE_TEXTS, COMMON_TEXTS, SECTION_TEXTS } from '../../ui/texts';
 import { HudButton } from '../ui/HudButton';
-import { HudPanel } from '../ui/HudPanel';
 import { HudSegmented } from '../ui/HudSegmented';
 import { Icon } from '../ui/Icon';
+import { SectionCover } from '../ui/SectionCover';
 import { SectionHeading } from '../ui/SectionHeading';
+import { CaseCard } from './CaseCard';
 import { CaseFolder } from './CaseFolder';
 import { CaseForm } from './CaseForm';
 
@@ -34,28 +35,26 @@ function CaseList() {
   const [which, setWhich] = useState<Which>('all');
   const [creating, setCreating] = useState(false);
   const folders = useCases(which === 'mine');
+  const tilt = useMemo(() => tiltHandlers(), []);
+  const open = () => {
+    setCreating(true);
+  };
 
   return (
     <div className="tr-page seccion-tactil">
-      <div className="tr-head hud-reveal">
+      <SectionCover className="tr-head hud-reveal">
         <SectionHeading
           kicker={COMMON_TEXTS.kicker}
           title={SECTION_TEXTS.casos.title}
           description={SECTION_TEXTS.casos.description}
           actions={
-            <HudButton
-              variant="solid"
-              className="tr-btn"
-              onClick={() => {
-                setCreating(true);
-              }}
-            >
+            <HudButton variant="solid" className="tr-btn" onClick={open}>
               <Icon name="add" />
               {CASE_TEXTS.create}
             </HudButton>
           }
         />
-      </div>
+      </SectionCover>
       <div className="caso-filtro">
         <HudSegmented
           label={CASE_TEXTS.filterLabel}
@@ -76,34 +75,20 @@ function CaseList() {
         </p>
       )}
       {folders.data && folders.data.length > 0 && (
-        <HudPanel className="caso-lista hud-reveal" style={{ '--i': 1 } as CSSProperties}>
-          <ul>
-            {folders.data.map((folder) => (
-              <li key={folder.id}>
-                <a className="caso-fila" href={caseHref(folder.id)} data-status={folder.status}>
-                  <Icon
-                    name={folder.mine ? 'folder' : 'folder_shared'}
-                    className="caso-fila-icono"
-                  />
-                  <span className="caso-fila-principal">
-                    <span className="caso-fila-nombre">{folder.name}</span>
-                    <span className="caso-fila-meta">
-                      <span className="caso-estado" data-status={folder.status}>
-                        {CASE_TEXTS.status[folder.status]}
-                      </span>
-                      <span>{CASE_TEXTS.audios(folder.audioCount)}</span>
-                      <span className={folder.mine ? undefined : 'caso-fila-dueno'}>
-                        {sharingText(folder)}
-                      </span>
-                      <span>{CASE_TEXTS.updated(formatDate(folder.updatedAt))}</span>
-                    </span>
-                  </span>
-                  <Icon name="chevron_right" className="caso-fila-flecha" />
-                </a>
-              </li>
-            ))}
-          </ul>
-        </HudPanel>
+        <div className="f9-carpetas" {...tilt}>
+          {folders.data.map((folder, index) => (
+            <CaseCard key={folder.id} folder={folder} index={index} />
+          ))}
+          <button
+            type="button"
+            className="f9-nueva"
+            style={{ '--i': folders.data.length } as CSSProperties}
+            onClick={open}
+          >
+            <Icon name="add" />
+            <span className="f9-etq">{CASE_TEXTS.create}</span>
+          </button>
+        </div>
       )}
       {creating && (
         <CaseForm

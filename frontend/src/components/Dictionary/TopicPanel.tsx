@@ -9,6 +9,10 @@
  * superusuario, «Personales»: ve las de todos). Las personales llevan su
  * marca junto a la palabra.
  *
+ * Desde la F9 (ADR-0014): un buscador entre las palabras del tema, «Pegar
+ * una lista» (`PasteKeywords`) y, por cada palabra, en cuántos de los
+ * audios que ve la persona salió.
+ *
  * Lo usa `DictionaryPage`. No hace: no vuelve a analizar (avisa con
  * `onNotice` y la página lo ofrece).
  */
@@ -23,16 +27,19 @@ import {
   canAddTo,
   filterKeywords,
   type KeywordFilter,
+  searchKeywords,
   topicKind,
 } from '../../ui/dictionary';
 import { DICTIONARY_TEXTS } from '../../ui/texts';
 import { ConfirmDelete } from '../ConfirmDelete';
+import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
 import { HudPanel } from '../ui/HudPanel';
 import { HudSegmented } from '../ui/HudSegmented';
 import { Icon } from '../ui/Icon';
 import { KeywordDialog, RowAction } from './DictionaryDialogs';
 import { KeywordForm } from './KeywordForm';
+import { PasteKeywords } from './PasteKeywords';
 
 /** Un aviso para la página: qué pasó y si se ofrece volver a analizar. */
 export interface DictionaryNotice {
@@ -46,11 +53,13 @@ interface KeywordRowProps {
   keyword: Keyword;
   /** El tema es del equipo (en uno personal, todas son personales: no se marca). */
   inSharedTopic: boolean;
+  /** En cuántos de mis audios salió (`null`: todavía no se sabe). */
+  usage: number | null;
   onEdit: (keyword: Keyword) => void;
   onNotice: (notice: DictionaryNotice) => void;
 }
 
-function KeywordRow({ keyword, inSharedTopic, onEdit, onNotice }: KeywordRowProps) {
+function KeywordRow({ keyword, inSharedTopic, usage, onEdit, onNotice }: KeywordRowProps) {
   const remove = useDeleteKeyword();
   const share = useShareKeyword();
   const busy = remove.isPending || share.isPending;
@@ -65,6 +74,12 @@ function KeywordRow({ keyword, inSharedTopic, onEdit, onNotice }: KeywordRowProp
           <HudChip tone="slate" className="tr-clave-personal">
             {DICTIONARY_TEXTS.personal}
           </HudChip>
+        )}
+        {/* Debajo de la palabra y no en otra columna: la tabla ya iba justa. */}
+        {usage !== null && (
+          <span className="f9-uso" data-uso={usage > 0 ? 'si' : 'no'}>
+            {DICTIONARY_TEXTS.usage(usage)}
+          </span>
         )}
       </td>
       <td className="tr-clave-significa">{keyword.meaning || '—'}</td>
@@ -133,14 +148,18 @@ function KeywordRow({ keyword, inSharedTopic, onEdit, onNotice }: KeywordRowProp
 interface TopicPanelProps {
   topic: Topic;
   dictionary: Dictionary;
+  /** En cuántos audios salió una palabra (`null` mientras llega). */
+  usageOf: ((keyword: Keyword) => number) | null;
   onEditTopic: () => void;
   onNotice: (notice: DictionaryNotice) => void;
 }
 
-export function TopicPanel({ topic, dictionary, onEditTopic, onNotice }: TopicPanelProps) {
+export function TopicPanel({ topic, dictionary, usageOf, onEditTopic, onNotice }: TopicPanelProps) {
   const titleId = useId();
   const [filter, setFilter] = useState<KeywordFilter>('all');
   const [editing, setEditing] = useState<Keyword | null>(null);
+  const [query, setQuery] = useState('');
+  const [pasting, setPasting] = useState(false);
   const filterOptions: readonly { value: KeywordFilter; label: string }[] = [
     { value: 'all', label: DICTIONARY_TEXTS.filterAll },
     { value: 'shared', label: DICTIONARY_TEXTS.filterShared },
@@ -152,7 +171,8 @@ export function TopicPanel({ topic, dictionary, onEditTopic, onNotice }: TopicPa
     },
   ];
   // El filtro solo tiene sentido donde hay de los dos: en un tema del equipo.
-  const keywords = topic.shared ? filterKeywords(topic.keywords, filter) : topic.keywords;
+  const filtered = topic.shared ? filterKeywords(topic.keywords, filter) : topic.keywords;
+  const keywords = searchKeywords(filtered, query);
   let banner: string | null = null;
   if (topic.shared && !dictionary.canEditShared) banner = DICTIONARY_TEXTS.sharedReadOnly;
   if (!topic.shared && !topic.mine) banner = DICTIONARY_TEXTS.othersReadOnly(topic.ownerName);
@@ -211,11 +231,50 @@ export function TopicPanel({ topic, dictionary, onEditTopic, onNotice }: TopicPa
             }}
           />
         )}
+        {canAddTo(topic) &&
+          (pasting ? (
+            <PasteKeywords
+              topic={topic}
+              shared={canAddShared(dictionary, topic)}
+              onClose={() => {
+                setPasting(false);
+              }}
+              onNotice={onNotice}
+            />
+          ) : null)}
+        <div className="f9-herramientas">
+          <label className="f9-buscar">
+            <Icon name="search" />
+            <span className="sr-only">{DICTIONARY_TEXTS.searchLabel}</span>
+            <input
+              type="search"
+              className="hud-input"
+              value={query}
+              placeholder={DICTIONARY_TEXTS.searchPlaceholder}
+              onChange={(event) => {
+                setQuery(event.target.value);
+              }}
+            />
+          </label>
+          {canAddTo(topic) && !pasting && (
+            <HudButton
+              size="sm"
+              onClick={() => {
+                setPasting(true);
+              }}
+            >
+              <Icon name="content_paste" />
+              {DICTIONARY_TEXTS.pasteOpen}
+            </HudButton>
+          )}
+        </div>
         {keywords.length === 0 ? (
           <p className="tr-tabla-nota">
             {topic.keywords.length === 0
               ? DICTIONARY_TEXTS.noKeywords
-              : DICTIONARY_TEXTS.noKeywordsFiltered}
+              : query.trim() !== ''
+                ? DICTIONARY_TEXTS.noKeywordsFound
+                : DICTIONARY_TEXTS.noKeywordsFiltered}
           </p>
         ) : (
           <div className="tr-table-wrap">
@@ -241,6 +300,7 @@ export function TopicPanel({ topic, dictionary, onEditTopic, onNotice }: TopicPa
                     key={keyword.id}
                     keyword={keyword}
                     inSharedTopic={topic.shared}
+                    usage={usageOf ? usageOf(keyword) : null}
                     onEdit={setEditing}
                     onNotice={onNotice}
                   />
