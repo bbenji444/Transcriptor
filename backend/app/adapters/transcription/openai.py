@@ -88,6 +88,7 @@ from app.domain.transcription import (
     UNREADABLE_AUDIO,
     UNTRANSCRIBABLE_AUDIO,
     Segment,
+    TranscriberNoCreditError,
     TranscriberUnavailableError,
     Transcript,
     TranscriptionFailedError,
@@ -283,6 +284,8 @@ def _translate(error: OpenAIError) -> DomainError:
     shown = _AUDIO_FAILURES.get(error.failure)
     if shown is not None:
         return TranscriptionFailedError(shown, detail=detail)
+    if error.failure is OpenAIFailure.NO_CREDIT:
+        return TranscriberNoCreditError(detail=detail)
     return TranscriberUnavailableError(detail=detail)
 
 

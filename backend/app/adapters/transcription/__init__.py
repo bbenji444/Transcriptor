@@ -7,6 +7,9 @@
 - ``assemblyai``, ``elevenlabs`` y ``openai`` (F7, ADR-0007): en la nube, con
   su llave en el ``.env``.
 
+Con ``TRANSCRIBER_FALLBACK`` el motor va envuelto en ``FallbackTranscriber``:
+si el principal se queda sin saldo, transcribe el de respaldo (ADR-0015).
+
 ``transcriber_name`` dice cómo se llamará el motor sin construirlo y
 ``transcriber_separates_speakers`` si separa hablantes (para la pantalla).
 
@@ -22,6 +25,7 @@ from app.adapters.openai.client import OpenAIClient, OpenAIOptions
 from app.adapters.transcription.assemblyai import AssemblyAITranscriber
 from app.adapters.transcription.cloud import CloudOptions
 from app.adapters.transcription.elevenlabs import ElevenLabsTranscriber
+from app.adapters.transcription.fallback import FallbackTranscriber
 from app.adapters.transcription.fixture import ENGINE as FIXTURE_ENGINE
 from app.adapters.transcription.fixture import FixtureTranscriber
 from app.adapters.transcription.openai import (
@@ -63,6 +67,12 @@ def build_transcriber(
     Raises:
         ValueError: Si el motor no existe, le falta su llave o le falta el cliente.
     """
+    backup = settings.transcriber_fallback
+    if engine is None and backup and backup != settings.transcriber:
+        return FallbackTranscriber(
+            build_transcriber(settings, client, engine=settings.transcriber),
+            build_transcriber(settings, client, engine=backup),
+        )
     chosen = engine or settings.transcriber
     if chosen == "fixture":
         directory = (

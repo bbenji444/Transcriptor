@@ -437,6 +437,7 @@ def settings(**values: Any) -> Settings:
         "elevenlabs_api_key": None,
         "openai_api_key": None,
         "fixture_transcripts_dir": None,
+        "transcriber_fallback": "",
     }
     return Settings(postgres_password="x", auth_mode="dev", **{**base, **values})
 

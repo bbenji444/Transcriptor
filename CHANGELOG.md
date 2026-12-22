@@ -6,6 +6,13 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ## [Sin publicar]
 
+## [0.9.1] - 2026-12-22
+
+### Añadido
+
+- **Respaldo sin saldo (ADR-0015):** si el servicio de transcripción de pago se queda sin saldo, el audio se transcribe en la propia máquina, sin que nadie tenga que hacer nada. Esos audios salen sin separación de hablantes. Se activa con `TRANSCRIBER_FALLBACK=whisper_local`.
+- **Primera instalación en una VM** (22/12/2026), con los datos de desarrollo.
+
 ## [0.9.0] - 2026-12-22
 
 ### Añadido

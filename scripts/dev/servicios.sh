@@ -329,7 +329,7 @@ cmd_up() {
   # mismo .env que la API (motor, llaves, AUDIO_KEY y AUDIO_DIR). Con Whisper
   # local, uv instala su extra (faster-whisper) si falta.
   local extra=()
-  if [[ "${TRANSCRIBER:-fixture}" == "whisper_local" ]]; then
+  if [[ "${TRANSCRIBER:-fixture}" == "whisper_local" || "${TRANSCRIBER_FALLBACK:-}" == "whisper_local" ]]; then
     extra=(--extra whisper)
   fi
   arrancar_proceso worker "${UV_BIN}" run --frozen "${extra[@]}" python -m app.worker

@@ -128,6 +128,15 @@ class TranscriberUnavailableError(ServiceUnavailableError):
         self.detail = detail
 
 
+class TranscriberNoCreditError(TranscriberUnavailableError):
+    """La cuenta del motor de pago se quedó sin saldo.
+
+    Sin respaldo se trata igual que cualquier otra caída del motor. Con
+    ``TRANSCRIBER_FALLBACK``, el audio lo transcribe el motor de respaldo
+    (ADR-0015).
+    """
+
+
 @dataclass(frozen=True, slots=True)
 class Doubt:
     """Una palabra que el motor escribió con poca seguridad (F7).
