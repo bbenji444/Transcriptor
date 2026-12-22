@@ -23,6 +23,10 @@
  * Viene de «Accesos» del localizador, sin la pestaña «Búsquedas» (las
  * consultas de cada persona; aquí no hay consultas).
  *
+ * Rediseño de la F9 (maqueta `docs/maqueta/rediseno-f9.html`): la portada
+ * sobre el piso de ondas con cuántas personas hay y cuántas están activas, y
+ * cada persona en una ficha con sus iniciales.
+ *
  * No hace: no aplica reglas (el servidor impide, por ejemplo, quitarte tu
  * propio rol o dejar el sistema sin superusuario).
  */
@@ -42,9 +46,11 @@ import { Modal } from '../Deliveries/Modal';
 import { formatMexicoCity } from '../../ui/dates';
 import { HudButton } from '../ui/HudButton';
 import { HudChip } from '../ui/HudChip';
-import { HudPanel } from '../ui/HudPanel';
 import { HudSegmented } from '../ui/HudSegmented';
-import { CREDIT_TEXTS } from '../../ui/texts';
+import { initials } from '../../ui/cases';
+import { ACCESS_TEXTS, CREDIT_TEXTS } from '../../ui/texts';
+import { CountUp } from '../ui/CountUp';
+import { SectionCover } from '../ui/SectionCover';
 import { SectionHeading } from '../ui/SectionHeading';
 import { ApiKeyRow } from './ApiKeyRow';
 import { AuditTrail } from './AuditTrail';
@@ -85,9 +91,15 @@ function UserItem({
   const totpSetting = useAuthSettings().data?.totp_required ?? false;
   const totpRequired = passwordLogin && totpSetting;
   return (
-    <li className="hud-reveal" style={{ '--i': Math.min(index, MAX_STAGGER) } as CSSProperties}>
-      <HudPanel className={`px-5 py-4 ${user.is_active ? '' : 'opacity-70'}`}>
+    <li>
+      <div
+        className={`f9-ficha f9-viva f9-persona px-5 py-4 ${user.is_active ? '' : 'opacity-70'}`}
+        style={{ '--i': Math.min(index, MAX_STAGGER) } as CSSProperties}
+      >
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          <span className="f9-mono" aria-hidden="true">
+            {initials(user.display_name)}
+          </span>
           <div className="min-w-0 flex-1 basis-60">
             <p className="font-medium text-slate-50">
               {user.display_name}
@@ -131,7 +143,7 @@ function UserItem({
         </div>
         <ApiKeyRow user={user} />
         {open && <UserKeys user={user} />}
-      </HudPanel>
+      </div>
     </li>
   );
 }
@@ -164,32 +176,47 @@ export function AccessPage() {
     username: string;
   } | null>(null);
   const list = users.data ?? [];
+  const activeCount = list.filter((user) => user.is_active).length;
 
   return (
     <div className="seccion-tactil h-full overflow-y-auto px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-5xl">
-        <SectionHeading
-          kicker="Solo superusuarios"
-          title="Accesos"
-          description="Quién puede entrar al transcriptor, la llave de API de cada persona para conectarla con el resto de Oráculo, sus créditos y la bitácora de lo que pasa."
-          actions={
-            view === 'personas' && (
-              <HudButton
-                variant="solid"
-                size="sm"
-                onClick={() => {
-                  create.reset();
-                  setCreating(true);
-                }}
-              >
-                + Nueva persona
-              </HudButton>
-            )
-          }
-        />
-        <div className="mt-6">
-          <HudSegmented label="Qué ver" options={VIEWS} value={view} onChange={setView} />
-        </div>
+        <SectionCover>
+          <SectionHeading
+            kicker="Solo superusuarios"
+            title="Accesos"
+            description="Quién puede entrar al transcriptor, la llave de API de cada persona para conectarla con el resto de Oráculo, sus créditos y la bitácora de lo que pasa."
+            actions={
+              view === 'personas' && (
+                <HudButton
+                  variant="solid"
+                  size="sm"
+                  onClick={() => {
+                    create.reset();
+                    setCreating(true);
+                  }}
+                >
+                  + Nueva persona
+                </HudButton>
+              )
+            }
+          />
+          {users.data && (
+            <p className="f9-portada-cifras">
+              <span>
+                <CountUp value={list.length} />
+                <span className="f9-etq">{ACCESS_TEXTS.peopleNoun(list.length)}</span>
+              </span>
+              <span>
+                <CountUp value={activeCount} />
+                <span className="f9-etq">{ACCESS_TEXTS.activeNoun(activeCount)}</span>
+              </span>
+            </p>
+          )}
+          <div className="mt-6">
+            <HudSegmented label="Qué ver" options={VIEWS} value={view} onChange={setView} />
+          </div>
+        </SectionCover>
         {view === 'creditos' && me ? (
           <CreditsAdmin me={me} people={list} />
         ) : view === 'bitacora' ? (
