@@ -70,7 +70,10 @@ Editar `~/transcriptor/.env` (nunca se imprime ni se copia a otro lado):
 
 ```bash
 make bootstrap            # PostgreSQL 16, Redis, nginx, uv, Python 3.12, la base propia y las dependencias
+make frontend-build       # compila la pantalla que sirve nginx
 make up                   # en AUTH_MODE=dev y 127.0.0.1: solo se ve desde la VM
+make migrate              # crea las tablas
+make down && make up      # el trabajador arranca antes de que existan las tablas y se cae: hay que reiniciar
 ```
 
 La primera vez, el trabajador baja el modelo de Whisper (~1.6 GB); `make status` dice cuándo está listo.
@@ -81,14 +84,18 @@ Desde la PC de Benji, un túnel SSH para abrir la pantalla de la VM sin exponerl
 ssh -L 8082:127.0.0.1:8082 transcriptor@<IP-VM>
 ```
 
+Sin túnel también se puede (así se hizo el 22/12/2026): `benji` ya viene de alta como superusuario, y en modo `dev` basta `curl -X POST http://127.0.0.1:8082/api/v1/access/users/1/keys -H 'Content-Type: application/json' -d '{"label":"Oraculo","days":90}'` en la propia VM; la respuesta trae la llave una sola vez. Guardarla en un archivo con permisos 600, nunca en el chat ni en git.
+
 Con el túnel abierto, en el navegador de la PC: `http://localhost:8082/#/accesos`. Con la base vacía, el modo `dev` entra como superusuario (`resolve_dev_user`): «Nueva persona» para Benji con rol superusuario → en su renglón, «Generar llave» → «Copiar llave» → pegarla en Oráculo (Usuarios → Editar → Módulos externos → «Transcriptor»). **Es la única vez que se ve.**
 
-Después, en el `.env`: `AUTH_MODE=keys`, `NGINX_LISTEN=0.0.0.0:8082`, y:
+Después, en el `.env`: `AUTH_MODE=keys`, `NGINX_LISTEN=0.0.0.0:8082`, `ORACULO_GATEWAY_IPS`, `GATEWAY_ONLY=si` y `ORACULO_URL` (los mismos valores que usa el localizador en su VM), y:
 
 ```bash
 make down && make up
 curl -s http://127.0.0.1:8082/api/v1/health    # "auth_mode": "keys"
 ```
+
+Con `GATEWAY_ONLY=si` la VM se prueba por `127.0.0.1`: por su propia IP de ZeroTier contesta 403, igual que a cualquiera que no sea el gateway.
 
 ## 6. Que arranque solo
 

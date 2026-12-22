@@ -6,6 +6,10 @@ Qué hace cada fase está en la especificación; aquí va lo que cambió para qu
 
 ## [Sin publicar]
 
+### Cambiado
+
+- **La VM ya solo le contesta a Oráculo** (22/12/2026): mismo protocolo que el monitor y el localizador, probado en la VM. Falta darlo de alta en el menú de Oráculo y pegar la llave de cada persona (`docs/gateway-oraculo.md`, sección 3).
+
 ## [0.9.1] - 2026-12-22
 
 ### Añadido

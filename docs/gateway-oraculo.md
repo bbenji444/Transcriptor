@@ -1,9 +1,9 @@
 # Transcriptor listo como módulo externo de Oráculo
 
 **Para:** programador del core Oráculo y agentes de IA del equipo
-**De:** módulo Transcriptor de audios (VM nueva, nginx en `:8082`)
-**Fecha:** 2026-12-09
-**Estado:** **listo para desplegar; todavía no está en ninguna VM.** El despliegue espera la aprobación de Benji (`docs/despliegue-vm.md`). Sigue el mismo contrato que el monitor de noticias y el localizador (`gateway_modulos_agentes.md` del core): módulo en la raíz del upstream → público `/m/<slug>/`.
+**De:** módulo Transcriptor de audios (VM propia, nginx en `:8082`)
+**Fecha:** 2026-12-09 (actualizado el 22/12/2026)
+**Estado:** **desplegado (v0.9.1) y probado en su VM el 22/12/2026; falta solo darlo de alta en el hub y pegar la llave de cada usuario** (sección 3). La VM ya solo le contesta al gateway (`GATEWAY_ONLY=si`) y la primera llave de superusuario ya está emitida (sección 3.3). Sigue el mismo contrato que el monitor de noticias y el localizador (`gateway_modulos_agentes.md` del core): módulo en la raíz del upstream → público `/m/<slug>/`.
 
 Viene de `docs/gateway-oraculo.md` del monitor (`monitor-noticias@7d2d1a6`), con lo que cambia para el transcriptor: el slug, el puerto, las rutas largas (subir un audio y bajar un reporte) y que no hay mapas.
 
@@ -113,6 +113,22 @@ Salud del servicio (sin llave): `GET http://<IP-VM>:8082/api/v1/health` → 200,
 4. Sin llave pegada → Oráculo responde «No tienes acceso asignado a este módulo».
 
 El usuario final **nunca** ve ni pega la llave.
+
+### 3.3 Lo que ya se probó en la VM (22/12/2026)
+
+Desde la propia VM, contra nginx (`127.0.0.1:8082`), como llegaría el gateway:
+
+| Prueba | Resultado |
+|---|---|
+| `GET /api/v1/auth/me` sin llave | 401 |
+| `GET /api/v1/auth/me` con `Authorization: Bearer orc_live_…` y `X-Oraculo-*` | 200, con el usuario, su rol y sus secciones |
+| `GET /` con la llave | 200 (la pantalla) |
+| La llave en la URL (`?api_key=`) | 401 |
+| `POST /api/v1/auth/login` (contraseña) | 409: no hay login propio |
+| `GET /api/v1/events` con la llave | abre el flujo y manda `event: ready` |
+| Cualquier ruta desde otra máquina que no es el gateway | 403 |
+
+No se ha probado todavía desde el servidor de Oráculo (sección 4.2) ni el criterio de aceptación completo (sección 10): eso toca al dar de alta el módulo.
 
 ---
 
