@@ -108,7 +108,8 @@ _AUDIT = text(
 )
 
 # El análisis (F4) se une a cada audio: la lista muestra su nivel y sus temas,
-# y el título y la categoría de la IA (F7, sin índice: no se filtra por ellos).
+# y el título y la categoría de la IA (F7, sin índice: no se filtra por ellos;
+# la valoración sí se filtra desde la F9 y tiene el suyo, migración 0008).
 # La política de analyses deja leerlo si se ve su audio.
 _COLUMNS = """
     a.id, a.user_id, a.case_id, a.name, a.mime_type, a.size_bytes, a.duration_seconds,

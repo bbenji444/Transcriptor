@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.adapters.persistence.access_scope import as_user, create_api_engine
 from app.adapters.persistence.audios_repository import PostgresAudioJobs, PostgresAudioStore
 from app.adapters.persistence.cases_repository import PostgresCases
+from app.adapters.persistence.dictionary_repository import PostgresDictionaryInsights
 from app.application.audit import Actor, AuditEntry
 from app.application.ports.audios import AudioFilter
 from app.core.config import Settings
@@ -37,6 +38,7 @@ from app.domain.access import AuthUser, Role
 from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
 from app.domain.audios import AudioStatus, NewAudio
 from app.domain.cases import CaseDraft, CaseStatus, CaseTopic, CaseValuation
+from app.domain.dictionary_insights import KeywordUsage, RawSuggestion
 from app.domain.insight import (
     AiInsight,
     AiTopic,
@@ -72,6 +74,10 @@ def _empty(engine: Engine) -> None:
     # Sin app.role la base trata la conexión como el sistema (puede borrar).
     with engine.begin() as conn:
         params = {**NAMES, "test": _TEST_TOPIC}
+        conn.execute(
+            text(f"DELETE FROM dismissed_suggestions WHERE user_id IN {_THEIRS}"),  # noqa: S608 — texto fijo
+            params,
+        )
         conn.execute(text(f"DELETE FROM audios WHERE user_id IN {_THEIRS}"), params)  # noqa: S608 — texto fijo
         conn.execute(text(f"DELETE FROM cases WHERE user_id IN {_THEIRS}"), params)  # noqa: S608 — texto fijo
         conn.execute(text("DELETE FROM topics WHERE name LIKE :test"), params)
@@ -521,3 +527,59 @@ async def test_persona_no_escribe_analyses(
     assert detail is not None
     assert detail.analysis is not None
     assert detail.analysis.insight == INSIGHT
+
+
+async def test_el_diccionario_lee_uso_y_sugerencias_de_mis_audios(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana, pepe, _ = people
+    jobs, insights = PostgresAudioJobs(engine), PostgresDictionaryInsights(engine)
+    topic_id = _topic(sync_engine, "Prueba anal sugeridas")
+    suggestion = AiTopic(
+        CrimeCategory.OTHER_CRIME,
+        "la tía",
+        "Podría ser un alias.",
+        Confidence.LOW,
+        Evidence(1, 1.6, "Ya"),
+    )
+    first = await _done(engine, ana, 1)
+    second = await _done(engine, ana, 2)
+    plain = await _done(engine, ana, 3)
+    for audio_id in (first, second):
+        await jobs.save_analysis(
+            audio_id,
+            replace(
+                _with_insight(topic_id), insight=replace(INSIGHT, code_suggestions=(suggestion,))
+            ),
+        )
+    await jobs.save_analysis(plain, _analysis(topic_id))
+
+    with as_user(ana):
+        usage = await insights.usage()
+        raw = await insights.raw_suggestions()
+        await insights.dismiss(ana.user_id, "la tia", "la tía", _audit(ana, "x.dismissed"))
+        await insights.dismiss(ana.user_id, "la tia", "la tía", _audit(ana, "x.dismissed"))
+        mine = await insights.dismissed(ana.user_id)
+    with as_user(pepe):
+        others = (
+            await insights.usage(),
+            await insights.raw_suggestions(),
+            await insights.dismissed(pepe.user_id),
+            # La base no deja ver lo descartado por otra persona.
+            await insights.dismissed(ana.user_id),
+        )
+
+    assert [u for u in usage if u.topic_id == topic_id] == [KeywordUsage(topic_id, "el pollo", 3)]
+    assert sorted(raw, key=lambda s: s.audio_id) == [
+        RawSuggestion(first, "la tía", "Podría ser un alias."),
+        RawSuggestion(second, "la tía", "Podría ser un alias."),
+    ]
+    assert mine == frozenset({"la tia"})
+    assert others == ([], [], frozenset(), frozenset())
+    with sync_engine.begin() as conn:
+        logged = conn.execute(
+            text("SELECT count(*) FROM audit_log WHERE user_id = :u AND action = 'x.dismissed'"),
+            {"u": ana.username},
+        ).scalar_one()
+    # Descartar dos veces lo mismo deja un solo registro.
+    assert logged == 1

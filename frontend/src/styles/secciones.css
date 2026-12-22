@@ -57,6 +57,9 @@
   /* Su propio plano: el piso (z-index -1) queda detrás del texto y no se
      mete debajo de lo que sigue en la página. */
   isolation: isolate;
+  /* El piso va inclinado en 3D y se sale por los lados: sin esto la página
+     saca una barra de desplazamiento horizontal. */
+  overflow-x: clip;
   padding-block: 10px 18px;
 }
 /* El piso va acostado al fondo de la portada y se desvanece a los lados:
@@ -67,8 +70,9 @@
   /* A lo ancho justo: más ancho saca una barra de desplazamiento a la página. */
   left: 0;
   width: 100%;
-  height: 300%;
-  opacity: 0.8;
+  /* Con tope: en una portada alta (Accesos) el piso tapaba el texto. */
+  height: min(300%, 380px);
+  opacity: 0.7;
   mask-image: radial-gradient(58% 44% at 50% 84%, #000 12%, transparent 100%);
 }
 
@@ -421,6 +425,273 @@
   flex: 1;
 }
 
+/* ── La portada con sus cifras (Diccionario, Accesos) ───────────────────── */
+.f9-portada-cifras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 12px 0 0;
+}
+.f9-portada-cifras > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+/* ── Diccionario: la bandeja de claves sugeridas ────────────────────────── */
+.f9-bandeja {
+  margin-block: 4px 18px;
+}
+.f9-bandeja-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+}
+.f9-bandeja-cabeza .hud-section-title {
+  margin: 0;
+  text-shadow: none;
+}
+.f9-sugeridas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
+  gap: 14px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.f9-sug {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  /* El ocre de la paleta: algo que espera una decisión, sin alarma. */
+  --f9-escuadra: var(--hud-amber);
+}
+.f9-sug-clave {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+.f9-sug-significa {
+  margin: 0;
+  color: var(--hud-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.f9-sug-donde {
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  gap: 6px;
+  color: var(--hud-cyan);
+  font-size: 11px;
+  text-decoration: none;
+}
+.f9-sug-donde:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+.f9-sug-donde .hud-icon {
+  font-size: 15px;
+}
+.f9-sug-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+.f9-sug-tema {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+/* El ícono dentro del texto del botón: sin esto quedan pegados (como en
+   `.caso-acciones` de casos.css). */
+:is(.f9-sug-acciones, .f9-pegar-pie, .f9-herramientas) .hud-btn > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ── Diccionario: buscar, pegar una lista y el uso de cada palabra ──────── */
+.f9-herramientas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+}
+.f9-buscar {
+  position: relative;
+  flex: 1 1 220px;
+}
+.f9-buscar .hud-icon {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  color: var(--hud-muted);
+  font-size: 17px;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+.f9-buscar .hud-input {
+  width: 100%;
+  padding-left: 34px;
+}
+.f9-pegar {
+  display: grid;
+  gap: 6px;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgb(0 210 255 / 0.1);
+  background: rgb(0 210 255 / 0.025);
+  animation: f9-entra 0.4s var(--hud-ease) both;
+}
+.f9-pegar-cuadro {
+  width: 100%;
+  min-height: 120px;
+  resize: vertical;
+  line-height: 1.6;
+}
+.f9-pegar-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.f9-pegar-cuenta {
+  display: flex;
+  flex: 1 1 220px;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0;
+  color: var(--hud-muted);
+  font-size: 12px;
+}
+.f9-pegar-cuenta b {
+  color: var(--hud-ink);
+  font-weight: 600;
+}
+.f9-uso {
+  display: block;
+  margin-top: 3px;
+  color: var(--hud-muted);
+  font-family: var(--font-display);
+  font-size: 10.5px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.f9-uso[data-uso='si'] {
+  color: color-mix(in srgb, var(--hud-green) 38%, var(--hud-muted));
+}
+/* El tema elegido en la lista: una marca del color del tema a la izquierda. */
+button.tr-dict-topic {
+  position: relative;
+  transition: background-color 0.25s var(--hud-ease);
+}
+button.tr-dict-topic::before {
+  content: '';
+  position: absolute;
+  inset: 6px auto 6px 0;
+  width: 2px;
+  background: var(--tema, var(--hud-cyan));
+  transform: scaleY(0);
+  transition: transform 0.3s var(--hud-ease);
+}
+button.tr-dict-topic[aria-current='true']::before {
+  transform: scaleY(1);
+}
+
+/* ── Accesos: personas, créditos y bitácora ─────────────────────────────── */
+.f9-mono {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgb(0 210 255 / 0.34);
+  border-radius: 3px;
+  background:
+    linear-gradient(to bottom, rgb(255 255 255 / 0.07), transparent 45%, rgb(0 0 0 / 0.25)), #06131a;
+  color: var(--hud-cyan);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  transition: transform 0.35s var(--hud-ease);
+}
+.f9-persona:hover .f9-mono {
+  transform: rotate(-4deg) scale(1.06);
+}
+/* Los saldos de arriba: fichas que entran una tras otra. */
+.f9-creditos .f9-saldo {
+  animation: f9-entra 0.6s var(--hud-ease) both;
+}
+.f9-creditos .f9-saldo:nth-child(2) {
+  animation-delay: 70ms;
+}
+.f9-creditos .f9-saldo:nth-child(3) {
+  animation-delay: 140ms;
+}
+/* Orbitron en todo (Benji, 21/12/2026): las cifras venían en letra de máquina. */
+:is(.f9-creditos, .f9-persona, .f9-linea) .font-mono {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+/* La bitácora como línea de tiempo: un hilo a la izquierda y un punto por registro. */
+.f9-linea {
+  position: relative;
+  margin: 0;
+  padding: 0 0 0 22px;
+  list-style: none;
+}
+.f9-linea::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 5px;
+  width: 1px;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgb(0 210 255 / 0.3) 8%,
+    rgb(0 210 255 / 0.3) 92%,
+    transparent
+  );
+}
+.f9-hecho {
+  position: relative;
+}
+.f9-hecho + .f9-hecho {
+  border-top: 1px solid rgb(0 210 255 / 0.07);
+}
+.f9-hecho::before {
+  content: '';
+  position: absolute;
+  top: 19px;
+  left: -21px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.45) 0, transparent 52%),
+    color-mix(in srgb, var(--hud-cyan) 70%, #06131a);
+  box-shadow:
+    var(--f9-filo),
+    0 0 0 3px #050d12;
+}
+.f9-hecho[data-alerta='si']::before {
+  background:
+    radial-gradient(circle at 34% 30%, rgb(255 255 255 / 0.45) 0, transparent 52%), var(--hud-rose);
+}
+
 @media (max-width: 640px) {
   .f9-dato-ancho {
     grid-column: 1 / -1;
@@ -433,6 +704,10 @@
 @media (prefers-reduced-motion: reduce) {
   .f9-ficha,
   .f9-nueva,
+  .f9-pegar,
+  .f9-mono,
+  .f9-creditos .f9-saldo,
+  button.tr-dict-topic::before,
   .f9-espectro i,
   .f9-reparto > * {
     animation: none !important;

@@ -10,7 +10,11 @@
 - ``PATCH  /dictionary/keywords/{id}``: cambiarla;
 - ``DELETE /dictionary/keywords/{id}``: borrarla;
 - ``POST   /dictionary/keywords/{id}/share``: pasar al equipo una palabra
-  personal (solo superusuario).
+  personal (solo superusuario);
+- ``GET    /dictionary/insights`` (F9): en cuántos de mis audios salió cada
+  palabra y las claves sugeridas que no he agregado ni descartado;
+- ``POST   /dictionary/suggestions/dismiss`` (F9): descartar una sugerida
+  (solo para mí).
 
 Cada elemento dice si quien pide lo puede cambiar (``canEdit``), para que la
 pantalla no muestre botones que la API va a rechazar. Los nombres van en
@@ -32,6 +36,7 @@ from pydantic.alias_generators import to_camel
 from app.api.auth import CurrentUser, client_ip
 from app.api.errors import error_responses
 from app.application.use_cases.dictionary import ManageDictionary
+from app.application.use_cases.dictionary_insights import DictionaryInsightsView
 from app.domain.access import AuthUser
 from app.domain.dictionary import (
     DEFAULT_TOPIC_COLOR,
@@ -43,6 +48,10 @@ from app.domain.dictionary import (
     KeywordKind,
     Topic,
 )
+from app.domain.dictionary_insights import KeywordUsage, Suggestion
+
+# El tope de la tabla ``dismissed_suggestions`` (migración 0009).
+MAX_SUGGESTION_CHARS = 400
 
 TopicId = Annotated[int, Path(ge=1)]
 KeywordId = Annotated[int, Path(ge=1)]
@@ -139,6 +148,52 @@ class DictionaryOut(_CamelModel):
 
 
 # Topes de entrada holgados: el dominio limpia y da el mensaje en español.
+class KeywordUsageOut(_CamelModel):
+    """En cuántos audios salió una palabra de un tema."""
+
+    topic_id: int
+    term: str
+    audios: int
+
+    @classmethod
+    def of(cls, usage: KeywordUsage) -> "KeywordUsageOut":
+        """Del dominio a la respuesta."""
+        return cls(topic_id=usage.topic_id, term=usage.term, audios=usage.audios)
+
+
+class SuggestionOut(_CamelModel):
+    """Una clave sugerida por los audios ya analizados."""
+
+    term: str
+    meaning: str
+    audios: int
+    audio_id: int
+
+    @classmethod
+    def of(cls, suggestion: Suggestion) -> "SuggestionOut":
+        """Del dominio a la respuesta."""
+        return cls(
+            term=suggestion.term,
+            meaning=suggestion.meaning,
+            audios=suggestion.audios,
+            audio_id=suggestion.audio_id,
+        )
+
+
+class InsightsOut(_CamelModel):
+    """Lo que el diccionario aprende de mis audios."""
+
+    usage: list[KeywordUsageOut]
+    suggestions: list[SuggestionOut]
+
+
+class DismissIn(_CamelModel):
+    """La sugerencia que se descarta, como se mostró."""
+
+    # Holgado: una sugerencia puede ser más larga que una clave del diccionario.
+    term: str = Field(min_length=1, max_length=MAX_SUGGESTION_CHARS)
+
+
 class TopicUpdateIn(_CamelModel):
     """Nombre y color de un tema."""
 
@@ -173,6 +228,15 @@ def get_dictionary(request: Request) -> ManageDictionary:
 
 
 Manage = Annotated[ManageDictionary, Depends(get_dictionary)]
+
+
+def get_dictionary_insights(request: Request) -> DictionaryInsightsView:
+    """El caso de uso armado al arrancar (las pruebas lo reemplazan)."""
+    view: DictionaryInsightsView = request.app.state.dictionary_insights
+    return view
+
+
+Insights = Annotated[DictionaryInsightsView, Depends(get_dictionary_insights)]
 _WRITE_ERRORS = error_responses(
     status.HTTP_403_FORBIDDEN, status.HTTP_404_NOT_FOUND, status.HTTP_409_CONFLICT
 )
@@ -187,6 +251,28 @@ async def view_dictionary(user: CurrentUser, manage: Manage) -> DictionaryOut:
         colors=list(TOPIC_COLORS),
         can_edit_shared=user.is_superuser,
     )
+
+
+@router.get("/insights", response_model=InsightsOut, summary="Uso y claves sugeridas")
+async def view_insights(user: CurrentUser, insights: Insights) -> InsightsOut:
+    """En cuántos de mis audios salió cada palabra y qué claves faltan por decidir."""
+    found = await insights.view(user)
+    return InsightsOut(
+        usage=[KeywordUsageOut.of(u) for u in found.usage],
+        suggestions=[SuggestionOut.of(s) for s in found.suggestions],
+    )
+
+
+@router.post(
+    "/suggestions/dismiss",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Descartar una clave sugerida",
+)
+async def dismiss_suggestion(
+    body: DismissIn, request: Request, user: CurrentUser, insights: Insights
+) -> None:
+    """Deja de sugerírmela (a los demás les sigue saliendo)."""
+    await insights.dismiss(user, body.term, client_ip(request))
 
 
 @router.post(
