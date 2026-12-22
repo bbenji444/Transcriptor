@@ -11,7 +11,9 @@
 - si se borra el tema, el hallazgo se queda con su nombre y color copiados;
 - lo que dijo la IA (F7, migración 0004) se guarda y se lee, la lista trae su
   tema y su categoría, quien no ve el audio no lo ve y nadie más que el
-  sistema lo escribe.
+  sistema lo escribe;
+- F9: la lista filtra por valoración y la carpeta cuenta sus audios por
+  valoración, suma lo que duran y dice el tema que más sale.
 """
 
 from collections.abc import AsyncIterator, Iterator
@@ -27,12 +29,14 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.adapters.persistence.access_scope import as_user, create_api_engine
 from app.adapters.persistence.audios_repository import PostgresAudioJobs, PostgresAudioStore
+from app.adapters.persistence.cases_repository import PostgresCases
 from app.application.audit import Actor, AuditEntry
 from app.application.ports.audios import AudioFilter
 from app.core.config import Settings
 from app.domain.access import AuthUser, Role
 from app.domain.analysis import AudioAnalysis, FindingView, InterestLabel, TopicResult
 from app.domain.audios import AudioStatus, NewAudio
+from app.domain.cases import CaseDraft, CaseStatus, CaseTopic, CaseValuation
 from app.domain.insight import (
     AiInsight,
     AiTopic,
@@ -69,6 +73,7 @@ def _empty(engine: Engine) -> None:
     with engine.begin() as conn:
         params = {**NAMES, "test": _TEST_TOPIC}
         conn.execute(text(f"DELETE FROM audios WHERE user_id IN {_THEIRS}"), params)  # noqa: S608 — texto fijo
+        conn.execute(text(f"DELETE FROM cases WHERE user_id IN {_THEIRS}"), params)  # noqa: S608 — texto fijo
         conn.execute(text("DELETE FROM topics WHERE name LIKE :test"), params)
         conn.execute(text("DELETE FROM audit_log WHERE user_id IN (:a, :p, :j)"), params)
         conn.execute(text("DELETE FROM users WHERE username IN (:a, :p, :j)"), params)
@@ -409,6 +414,65 @@ async def test_lista_trae_subject_category_y_valoracion(
     assert (listed[without_ai].subject, listed[without_ai].category) == ("", None)
     # La valoración del análisis, para la lista y la carpeta.
     assert (listed[with_ai].ai_level, listed[without_ai].ai_level) == ("high", None)
+
+
+async def test_la_carpeta_cuenta_por_valoracion_y_la_lista_filtra(
+    engine: AsyncEngine, people: tuple[AuthUser, AuthUser, AuthUser], sync_engine: Engine
+) -> None:
+    ana = people[0]
+    store, jobs, cases = (
+        PostgresAudioStore(engine),
+        PostgresAudioJobs(engine),
+        PostgresCases(engine),
+    )
+    topic_id = _topic(sync_engine, "Prueba anal carpeta")
+    high = await _done(engine, ana, 1)
+    low = await _done(engine, ana, 2)
+    unrated = await _done(engine, ana, 3)
+    await jobs.save_analysis(high, _with_insight(topic_id))
+    await jobs.save_analysis(
+        low, replace(_with_insight(topic_id), insight=replace(INSIGHT, ai_level=InterestLabel.LOW))
+    )
+    await jobs.save_analysis(unrated, replace(_analysis(topic_id), topics=()))
+    with as_user(ana):
+        empty = await cases.add(
+            ana.user_id,
+            CaseDraft.validated("Vacía", "", CaseStatus.OPEN),
+            _audit(ana, "case.created"),
+        )
+        case = await cases.add(
+            ana.user_id,
+            CaseDraft.validated("Con audios", "", CaseStatus.OPEN),
+            _audit(ana, "case.created"),
+        )
+    with sync_engine.begin() as conn:
+        conn.execute(
+            text("UPDATE audios SET case_id = :c WHERE id IN (:h, :l, :u)"),
+            {"c": case.id, "h": high, "l": low, "u": unrated},
+        )
+
+    with as_user(ana):
+        found = {c.id: c for c in await cases.find(ana.user_id, mine=True)}
+        one = await cases.get(case.id)
+        only_low = await store.find(
+            ana.user_id,
+            AudioFilter(case_id=case.id, valuation=frozenset({InterestLabel.LOW})),
+        )
+        both = await store.find(
+            ana.user_id,
+            AudioFilter(valuation=frozenset({InterestLabel.LOW, InterestLabel.HIGH})),
+        )
+
+    assert one == found[case.id]
+    assert found[case.id].audio_count == 3
+    assert found[case.id].valuation == CaseValuation(high=1, medium=0, low=1, none=0, pending=1)
+    # Cada audio de prueba dura 61 s.
+    assert found[case.id].duration_seconds == 183
+    assert found[case.id].top_topic == CaseTopic("Prueba anal", "red")
+    assert (found[empty.id].audio_count, found[empty.id].valuation) == (0, CaseValuation())
+    assert (found[empty.id].duration_seconds, found[empty.id].top_topic) == (0, None)
+    assert [a.id for a in only_low] == [low]
+    assert {a.id for a in both} == {high, low}
 
 
 async def test_otra_persona_no_ve_el_insight(

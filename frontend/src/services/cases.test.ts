@@ -29,6 +29,9 @@ const FOLDER = {
   notes: 'CI-123',
   status: 'open',
   audioCount: 2,
+  valuation: { high: 1, medium: 0, low: 1, none: 0, pending: 0 },
+  durationSeconds: 120,
+  topTopic: null,
   sharedWith: [{ id: 2, displayName: 'Ana' }],
   createdAt: '2026-12-09T18:00:00Z',
   updatedAt: '2026-12-09T19:00:00Z',
@@ -65,6 +68,22 @@ afterEach(() => {
 describe('parseCase', () => {
   it('acepta una carpeta completa', () => {
     expect(parseCase(FOLDER)).toEqual(FOLDER);
+  });
+
+  it('sin las cuentas de la F9 las deja en cero', () => {
+    const old = { ...FOLDER, valuation: undefined, durationSeconds: undefined };
+
+    expect(parseCase(old)).toEqual({
+      ...FOLDER,
+      valuation: { high: 0, medium: 0, low: 0, none: 0, pending: 0 },
+      durationSeconds: 0,
+    });
+  });
+
+  it('trae el tema que más sale si lo hay', () => {
+    const topTopic = { name: 'Narcotráfico', color: 'violet' };
+    expect(parseCase({ ...FOLDER, topTopic }).topTopic).toEqual(topTopic);
+    expect(parseCase({ ...FOLDER, topTopic: { name: '' } }).topTopic).toBeNull();
   });
 
   it('rechaza un estado que no conoce o una persona sin nombre', () => {

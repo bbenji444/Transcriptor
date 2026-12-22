@@ -35,6 +35,7 @@ class AudioFilter:
         mine: Solo los propios (un superusuario ve los de todos si no).
         text: Parte del nombre del archivo.
         interest: Solo los de estos niveles de interés (vacío: todos).
+        valuation: Solo los de estas valoraciones (F9; vacío: todas).
         before_id: Cursor: los de id menor a este.
         limit: Cuántos.
     """
@@ -44,6 +45,7 @@ class AudioFilter:
     mine: bool = False
     text: str = ""
     interest: frozenset[InterestLabel] = frozenset()
+    valuation: frozenset[InterestLabel] = frozenset()
     before_id: int | None = None
     limit: int = 50
 

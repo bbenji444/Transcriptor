@@ -1,9 +1,12 @@
 /**
- * Una carpeta abierta (`#/casos/<id>`), con la forma de las carpetas del
- * localizador (casos.css): las migas para regresar arriba; debajo, en su
- * propio renglón como en «Audios» (F7, D16), el rótulo y el nombre grande;
- * luego su estado, cuántos audios tiene y de quién es; las acciones (editar, compartir,
- * borrar y «Subir audios aquí»); las notas en un renglón que se abre al
+ * Una carpeta abierta (`#/casos/<id>`; rediseño de la F9,
+ * `docs/maqueta/rediseno-f9.html`): sobre la portada con el piso de ondas,
+ * las migas para regresar y, en su propio renglón como en «Audios» (F7,
+ * D16), el rótulo y el nombre grande con su estado y con quién se comparte;
+ * el tablero (`CaseBoard`: audios, tiempo de escucha, la franja de
+ * valoraciones que filtra la tabla y el tema que más sale); las acciones en
+ * una barra que no se corta (subir, reporte y compartir a la izquierda;
+ * editar y borrar a la derecha); las notas en un renglón que se abre al
  * tocarlo; y la tabla de sus audios.
  *
  * Solo su dueña la cambia, la comparte o la borra; a quien se la comparten
@@ -15,7 +18,7 @@
 import { useState } from 'react';
 
 import { useCase, useDeleteCase } from '../../hooks/useCases';
-import type { AudioFilters } from '../../services/audios';
+import type { AudioFilters, InterestLabel } from '../../services/audios';
 import { ApiError } from '../../services/http';
 import { useUploadsStore } from '../../store/uploads';
 import { sharingText } from '../../ui/cases';
@@ -28,6 +31,8 @@ import { ReportButton } from '../Reports/ReportButton';
 import { HudButton } from '../ui/HudButton';
 import { HudPanel } from '../ui/HudPanel';
 import { Icon } from '../ui/Icon';
+import { SectionCover } from '../ui/SectionCover';
+import { CaseBoard } from './CaseBoard';
 import { CaseForm } from './CaseForm';
 import { CaseShareDialog } from './CaseShareDialog';
 
@@ -59,6 +64,8 @@ export function CaseFolder({ id }: { id: number }) {
   const setUploadCase = useUploadsStore((state) => state.setCaseId);
   const [dialog, setDialog] = useState<'edit' | 'share' | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
+  // F9: la valoración que eligió en la franja del tablero (`null`: todos).
+  const [valuation, setValuation] = useState<InterestLabel | null>(null);
 
   if (!folder.data) {
     const missing =
@@ -82,13 +89,19 @@ export function CaseFolder({ id }: { id: number }) {
   }
 
   const data = folder.data;
-  const filters: AudioFilters = { status: null, caseId: data.id, mine: false, q: '' };
+  const filters: AudioFilters = {
+    status: null,
+    caseId: data.id,
+    mine: false,
+    q: '',
+    valuation: valuation ? [valuation] : [],
+  };
   // Lo baja cualquiera que vea la carpeta: la dueña y a quien se la comparten.
   const report = <ReportButton subject={{ kind: 'case', caseId: data.id, name: data.name }} />;
 
   return (
     <div className="tr-page seccion-tactil">
-      <div className="caso-arriba tr-carpeta-arriba">
+      <SectionCover className="caso-arriba tr-carpeta-arriba">
         <Breadcrumb name={data.name} />
         <div className="caso-encabezado">
           <div className="caso-encabezado-texto">
@@ -98,66 +111,15 @@ export function CaseFolder({ id }: { id: number }) {
               <span className="caso-estado" data-status={data.status}>
                 {CASE_TEXTS.status[data.status]}
               </span>
-              <span>{CASE_TEXTS.audios(data.audioCount)}</span>
+              <span>{sharingText(data)}</span>
               <span>{CASE_TEXTS.updated(formatMexicoCity(data.updatedAt))}</span>
             </div>
           </div>
-          {data.mine ? (
-            <div className="caso-acciones">
-              {data.status === 'open' && (
-                <HudButton
-                  size="sm"
-                  variant="solid"
-                  onClick={() => {
-                    setUploadCase(data.id);
-                    goTo(sectionHref('transcribir'));
-                  }}
-                >
-                  <Icon name="upload_file" />
-                  {CASE_TEXTS.uploadHere}
-                </HudButton>
-              )}
-              {report}
-              <HudButton
-                size="sm"
-                onClick={() => {
-                  setDialog('edit');
-                }}
-              >
-                <Icon name="edit" />
-                {CASE_TEXTS.edit}
-              </HudButton>
-              <HudButton
-                size="sm"
-                onClick={() => {
-                  setDialog('share');
-                }}
-              >
-                <Icon name="share" />
-                {CASE_TEXTS.share}
-              </HudButton>
-              <ConfirmDelete
-                what={CASE_TEXTS.deleteWhat(data.name)}
-                label={CASE_TEXTS.deleteLabel}
-                verb={CASE_TEXTS.deleteVerb}
-                busy={remove.isPending}
-                onConfirm={() => {
-                  remove.mutate(data.id, {
-                    onSuccess: () => {
-                      goTo(sectionHref('casos'));
-                    },
-                  });
-                }}
-              />
-            </div>
-          ) : (
-            <>
-              <p className="caso-solo-lectura tr-solo-lectura">
-                <Icon name="visibility" />
-                {CASE_TEXTS.readOnly(data.ownerName)}
-              </p>
-              <div className="caso-acciones">{report}</div>
-            </>
+          {!data.mine && (
+            <p className="caso-solo-lectura tr-solo-lectura">
+              <Icon name="visibility" />
+              {CASE_TEXTS.readOnly(data.ownerName)}
+            </p>
           )}
           {data.notes && (
             <button
@@ -173,11 +135,60 @@ export function CaseFolder({ id }: { id: number }) {
             </button>
           )}
         </div>
+      </SectionCover>
+      <CaseBoard folder={data} selected={valuation} onSelect={setValuation} />
+      <div className="caso-acciones f9-barra">
+        {data.mine && data.status === 'open' && (
+          <HudButton
+            size="sm"
+            variant="solid"
+            onClick={() => {
+              setUploadCase(data.id);
+              goTo(sectionHref('transcribir'));
+            }}
+          >
+            <Icon name="upload_file" />
+            {CASE_TEXTS.uploadHere}
+          </HudButton>
+        )}
+        {report}
+        {data.mine && (
+          <>
+            <HudButton
+              size="sm"
+              onClick={() => {
+                setDialog('share');
+              }}
+            >
+              <Icon name="share" />
+              {CASE_TEXTS.share}
+            </HudButton>
+            <span className="f9-barra-hueco" />
+            <HudButton
+              size="sm"
+              onClick={() => {
+                setDialog('edit');
+              }}
+            >
+              <Icon name="edit" />
+              {CASE_TEXTS.edit}
+            </HudButton>
+            <ConfirmDelete
+              what={CASE_TEXTS.deleteWhat(data.name)}
+              label={CASE_TEXTS.deleteLabel}
+              verb={CASE_TEXTS.deleteVerb}
+              busy={remove.isPending}
+              onConfirm={() => {
+                remove.mutate(data.id, {
+                  onSuccess: () => {
+                    goTo(sectionHref('casos'));
+                  },
+                });
+              }}
+            />
+          </>
+        )}
       </div>
-      <p className="tr-compartida">
-        <Icon name={data.mine && data.sharedWith.length === 0 ? 'person' : 'folder_shared'} />
-        {sharingText(data)}
-      </p>
       {data.mine && <p className="tr-campo-nota">{CASE_TEXTS.deleteHint}</p>}
       {remove.error && (
         <p role="alert" className="tr-error">
@@ -186,9 +197,22 @@ export function CaseFolder({ id }: { id: number }) {
       )}
       <HudPanel className="tr-lista hud-reveal">
         <div className="hud-section-head">
-          <span className="hud-section-title">{CASE_TEXTS.audiosTitle}</span>
+          <span className="hud-section-title">
+            {valuation ? CASE_TEXTS.filtered(CASE_TEXTS.levels[valuation]) : CASE_TEXTS.audiosTitle}
+          </span>
         </div>
-        <AudioTable filters={filters} showFolder={false} emptyText={CASE_TEXTS.noAudios} />
+        <AudioTable
+          filters={filters}
+          showFolder={false}
+          emptyText={valuation ? CASE_TEXTS.noneWithLevel : CASE_TEXTS.noAudios}
+          onClearFilters={
+            valuation
+              ? () => {
+                  setValuation(null);
+                }
+              : undefined
+          }
+        />
       </HudPanel>
 
       {dialog === 'edit' && (

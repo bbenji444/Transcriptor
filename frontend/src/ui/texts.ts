@@ -625,6 +625,26 @@ export const CASE_TEXTS = {
   shareLabel: (name: string) => `Compartir con ${name}`,
   noPeople: 'No hay más personas en el transcriptor.',
   tooMany: (max: number) => `Se comparte con hasta ${max.toLocaleString('es-MX')} personas.`,
+  // F9: la carpeta como ficha y su tablero.
+  /** Las valoraciones como se nombran en la lista de audios, más «sin valorar». */
+  levels: { high: 'Alta', medium: 'Media', low: 'Baja', none: 'Ninguna', pending: 'Sin valorar' },
+  onlyYou: 'Solo tú la ves',
+  seenWith: (count: number) => (count === 1 ? 'la ve contigo' : 'la ven contigo'),
+  statAudios: 'Audios',
+  statTime: 'Tiempo de escucha',
+  statValuation: 'Valoración de los audios',
+  statValuationHint: 'Toca una franja para ver solo esos audios.',
+  statTopic: 'Tema que más sale',
+  noTopic: 'Ninguno todavía',
+  noTime: 'Sin audios',
+  filterBy: (level: string, count: number) => `${level}: ${count.toLocaleString('es-MX')}`,
+  filtered: (level: string) => `Solo valoración ${level.toLowerCase()}`,
+  showAll: 'Ver todos',
+  noneWithLevel: 'Ningún audio de esta carpeta tiene esa valoración.',
+  hours: (h: number, min: number) =>
+    min > 0 ? `${String(h)} h ${String(min)} min` : `${String(h)} h`,
+  minutes: (min: number) => `${String(min)} min`,
+  seconds: (s: number) => `${String(s)} s`,
 } as const;
 
 /** «1 palabra» o «N palabras». */

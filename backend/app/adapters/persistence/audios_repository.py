@@ -160,6 +160,8 @@ _LIST = text(
       AND (NOT :mine OR a.user_id = :user_id)
       AND (CAST(:pattern AS text) IS NULL OR a.name ILIKE :pattern ESCAPE '\\')
       AND (cardinality(CAST(:interest AS text[])) = 0 OR an.label = ANY(:interest))
+      AND (cardinality(CAST(:valuation AS text[])) = 0
+           OR an.insight ->> 'ai_level' = ANY(:valuation))
       AND (CAST(:before_id AS bigint) IS NULL OR a.id < :before_id)
     ORDER BY a.id DESC
     LIMIT :n
@@ -807,6 +809,7 @@ class PostgresAudioStore:
         params: dict[str, Any] = {
             "statuses": sorted(str(status) for status in wanted.statuses),
             "interest": sorted(str(label) for label in wanted.interest),
+            "valuation": sorted(str(label) for label in wanted.valuation),
             "case_id": wanted.case_id,
             "mine": wanted.mine,
             "user_id": user_id,

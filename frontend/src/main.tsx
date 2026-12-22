@@ -11,6 +11,7 @@ import { App } from './App';
 import './styles/index.css';
 // Lo propio del transcriptor, después de las copias del localizador para poder ajustarlas.
 import './styles/transcriptor.css';
+import './styles/secciones.css';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

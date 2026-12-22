@@ -61,6 +61,23 @@ class PersonOut(_CamelModel):
         return cls(id=person.id, display_name=person.display_name)
 
 
+class CaseValuationOut(_CamelModel):
+    """Cuántos audios hay de cada valoración (F9)."""
+
+    high: int
+    medium: int
+    low: int
+    none: int
+    pending: int
+
+
+class CaseTopicOut(_CamelModel):
+    """El tema que sale en más audios de la carpeta (F9)."""
+
+    name: str
+    color: str
+
+
 class CaseOut(_CamelModel):
     """Una carpeta."""
 
@@ -75,6 +92,9 @@ class CaseOut(_CamelModel):
     shared_with: list[PersonOut]
     created_at: datetime
     updated_at: datetime
+    valuation: CaseValuationOut
+    duration_seconds: float
+    top_topic: CaseTopicOut | None
 
     @classmethod
     def of(cls, case: Case, user_id: int) -> "CaseOut":
@@ -91,6 +111,19 @@ class CaseOut(_CamelModel):
             shared_with=[PersonOut.of(p) for p in case.shared_with],
             created_at=case.created_at,
             updated_at=case.updated_at,
+            valuation=CaseValuationOut(
+                high=case.valuation.high,
+                medium=case.valuation.medium,
+                low=case.valuation.low,
+                none=case.valuation.none,
+                pending=case.valuation.pending,
+            ),
+            duration_seconds=case.duration_seconds,
+            top_topic=(
+                CaseTopicOut(name=case.top_topic.name, color=case.top_topic.color)
+                if case.top_topic
+                else None
+            ),
         )
 
 
